@@ -466,7 +466,7 @@ means it returns a Promise. Every write is OFF unless marked NET.
 | Call | Does | Mode |
 |---|---|---|
 | `initTrackers(agent, did, handle?)` | reads the snapshot (`state/deviceCopy.js`, §2.1 "The snapshot") and the queue, and paints the one with the other laid over it in one `set()`, with what only this device knows (`tracker-only-here-<did>`: `recount`, §2.13, and a clock on a private tracker; apart, so that another tab's snapshot never takes it back), binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load; both wait for that first paint. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
-| `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot, `tracker-only-here-<did>` and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
+| `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot, `tracker-only-here-<did>`, `tracker-counted-<did>` and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
 | `load({ launch = false })` async | reads every collection in parallel, straight from your own host where its address is known (§3.1). Unless it is the `launch`'s (a resync says so, the session having just been asked about), it asks beside that whether this session still stands, and one that was refused applies nothing: what is held stays and `loadedAt` doesn't move. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (a space's entries that didn't read are kept for every tracker of it still there, however many loads fail), resolves a pending referrer and forward-syncs connected trackers, archived ones aside. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load, then the Bluesky posts that are due (§2.19) (pull to refresh) | NET |
 | `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good decides that rkey's live part op before it is itself dropped (`partDecision`: the part op's versions riding with refused writes go, and it is put back as the newest left that is tagged 0 (the host's part, or one written alone) or rode with a write this tab saw land, with any later put whose write's answer never came merged over it, or deleted when that is the host's part already; while a newer write of the record is queued it waits for the next pass); a retried failure leaves that op taken (`_tried`: it may have landed), so an edit over it starts its own `since`; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued. An answer that isn't the host's word (`isUnclear`: a 404 without a name a host gives one, `XRPCNotSupported` included, since the backend's SDK calls a bare 404 that; any other 4xx with no error name, which the backend passes on as `HOST_UNCLEAR`, `backend/lib/unclear-answer.js`, but for the ones about the request itself: 400, 413, 414, 415, 422 and 431, `utils/unclearAnswer.js`) keeps that op and the parts that follow it, and the drain goes on: later passes send such ops last, the one asked longest ago first, and three such answers in a row end the pass. It is never dropped; the sync words count it as any change that waits. A space's own `MethodNotImplemented`, 501 or `XRPCNotSupported` is final. Any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
@@ -1100,7 +1100,24 @@ read newest first, at most 4,000 records; a read that stopped there leaves
 the day it reached (`reachedDay`) and the counted days before it as they are
 and takes no day away, except one it read whole when the owner has just
 changed what is counted; a `distinct` count then only grows from its last
-counted day on, since a value first seen before the read looks new. Order on save with import:
+counted day on, since a value first seen before the read looks new.
+
+After each load every connected tracker is counted again, a source at a time,
+read once however many trackers count it (`syncAllConnections`, `syncSource`).
+A source of three pages or more isn't read when nothing in it has changed: the
+host's proofs for the lowest and the highest key the collection could have
+(`com.atproto.sync.getRecord`, two requests, about 10 KB) hold a mark of every
+record in it (`ownRepo.js#rangeMark`, `utils/repoRange.js`), which stays the
+same while the rest of the repo is written to. The mark of the last whole read
+is kept in `tracker-counted-<did>` (`state/countedSources.js`, which has the
+rules), and goes for nothing when the connection, the time zone, the days the
+tracker holds or `COUNTED_AS` isn't what it was, when the tracker has a write
+waiting or is to be counted again, when it couldn't be told that the records
+read were the ones the mark is of, and after a day. A host that doesn't
+answer, or a read through the backend, has no mark, and the source is read.
+Raise `COUNTED_AS` with any change to what the same records count as.
+
+Order on save with import:
 `connectTracker` first, then `backfillWithFeedback`, so the import uses the new
 config. A connected tracker refuses hand logging: hide its log actions and say
 why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlocker` says so (and a half-made condition, and this app's own records), and `trackerForm.createBlocker` asks it, before the name. A tracker's settings connect only one with nothing logged (writing its unit and precision with it) and fix the source once it has counted days; a connected count reads as a count (today and the week, `countsRecords`), never as a measurement. The UI (P6.9) is `screens/tracker/settings/ConnectionFields.jsx` over `hooks/useConnectionForm.js`, in New tracker's details step and one page and in the settings' `ConnectionSection`.
@@ -1336,8 +1353,24 @@ page and a group's page read `utils/spacesView.js`.
 probe; `status: 'off'` with `reason: 'backend' | 'pds'` where they can't
 work), `resetGroups({ forgetCache })`, `refreshGroups()` (your groups and
 invites; makes your inbox once), `resolveGroupRef(handleOrDid)`,
-`loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadSession(did)`
-→ `{ signedIn, scope }`. As the person: `joinGroup(did, { message, invite })` →
+`loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadMembers`,
+`loadSession(did)` → `{ signedIn, scope }`.
+
+A group is read in two parts. `loadRoster` is what the group wrote in its
+members space (roles, memberships, the space index, rules) and your own
+confirmation: two hosts, read at launch for each of your groups, and enough
+for your roles, for the waiting requests and for hearing that you were let in.
+`loadMembers` is everyone's confirmations, one host for each member, read only
+for a screen that shows them: a group's page (`loadGroup`) and Groups
+(`loadMemberCounts`, the groups not read yet this launch, two at a time). So a
+member's `confirmed` has three values: true, false, and null where nobody has
+asked or their host didn't answer (`utils/atgroups.js#withConfirmations`).
+Null never reads as not confirmed: Confirm and "hasn't confirmed yet" are said
+on false alone. Ask `membersRead(entry)` before saying who is in a group, and
+`memberCount(entry)` for how many: until everyone has answered it is the count
+last read, kept on the device (`lastCount`), as far as it can still be true.
+
+As the person: `joinGroup(did, { message, invite })` →
 `'admitted' | 'pending' | false`, `withdrawRequest`, `confirmGroup`,
 `leaveGroup`, `loadHost()`, `startGroup(draft)` → `{ did } | { error, code }`.
 As the group: `signInAsGroup(did, returnTo)` (leaves the page),
@@ -1358,7 +1391,9 @@ each run group's waiting requests feed `utils/atgroups.js#groupNotifications`,
 which `state/notificationStore.js` merges (`subscribeGroups`); at sign-in,
 `registerInviteNotify` asks the backend to register for your inbox where
 `capabilities.groupNotify`. Finding: `loadDiscover()` → `state.discover`
-(`{ state, list }`, the AppView's declarations, then each profile). Hooks:
+(`{ state, list }`, the AppView's declarations), then `loadFound(blocked)`, the
+profiles of the newest twenty, in order and four at a time, until there are as
+many rows as Find a group draws (`FOUND_SHOWN`). Hooks:
 `hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref)`, `useFindGroups`,
 `useGroupAvatar`, `useTrackerSpaceGroup`). Screens: Groups'
 `AtGroupsSection.jsx` (with Find a group), `AtGroupPage.jsx` and
@@ -1707,9 +1742,10 @@ beside names reads it through `hooks/useSupporters.js`;
 
 Called through the store (§2.13); don't call it from a screen. Exports
 `listForeignRecords(agent, did, collection, { maxPages = 40 })` →
-`{ records, capped }` (100 a page, so at most about 4,000 records, from your
-own host as the store's load reads, §3.1),
-`listRepoCollections`, `previewConnection`, `fetchSampleFields`.
+`{ records, capped, pages, listed }` (100 a page, so at most about 4,000
+records, from your own host as the store's load reads, §3.1; `listed` is which
+records they were), `sourceMark(agent, collection)` and `readMark(read)` (has
+it changed since: §2.13), `listRepoCollections`, `previewConnection`, `fetchSampleFields`.
 `readOtherApps` (§2.13) reads with `maxPages` 1 to 3, so a suggestion costs
 at most 300 records a collection.
 
@@ -1740,7 +1776,9 @@ anywhere: `isOwnSpace(spaceUri, did)`.
 Called through `groupStore` (§2.20a); `docs/GROUPS.md`. As the person:
 `myGroupDids(agent)` (`listSpaces` of `org.atgrp.members`), `ensureInbox`,
 `loadInvites`, `loadProfile` (meta space, the group's repo only),
-`loadRoster` (two reads of the members space), `requestJoin`,
+`loadRoster` (the members space: the group's repo and yours; a group's repo
+read in part is a failed read), `loadConfirmations` (the same space, every
+member's), `requestJoin`,
 `cancelJoinRequest`, `myJoinRequest` (group-host's own method; `undefined`
 when unknown), `confirmMembership` / `removeConfirmation`, `leaveGroup`,
 `createGroup` (group-host's `org.atgrp.internal.createGroup`). As the group
@@ -2720,7 +2758,7 @@ for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
 `tracker-cache-v2-<did>` (the snapshot where it can't be in IndexedDB's
 `tracker-snapshot-v1`, `state/deviceCopy.js`), `tracker-notif-seen-<did>`,
 `tracker-spaces-<did>`, `tracker-spaces-support-<did>`, `tracker-groups-<did>`,
-`tracker-bsky-graph-<did>`, `tracker-support-<did>` (whether you support the
+`tracker-bsky-graph-<did>`, `tracker-counted-<did>` (§2.13), `tracker-support-<did>` (whether you support the
 app and the free limits, as last answered: `state/limitsStore.js`), `tracker-share-<did>`,
 `tracker-appview-url`, `tracker-plc-directory-url`, `tracker-last-clock`, the
 device check-in keys (`tracker-checkin-device-<did>`,

@@ -91,18 +91,81 @@ export function roleName(role) {
 }
 
 /**
- * The roster out of a read of the members space.
+ * Who has confirmed, as far as this app has read: a confirmation is in its
+ * member's own repo, at `self`, so each is one more host to ask.
+ *
+ *   { said: { [did]: true | false | null }, rest }
+ *
+ * `rest` is the word on anyone not in `said`: null (nobody knows) until every
+ * writer of the members space has been asked, false (they never wrote one)
+ * from then on. Null is never told as "hasn't confirmed": it only means that
+ * nobody asked, or that a host didn't answer.
+ */
+export const NOT_ASKED = { said: {}, rest: null }
+
+export function confirmedOf(known, did) {
+  const { said, rest } = known || NOT_ASKED
+  return did in said ? said[did] : rest
+}
+
+/**
+ * What is known once a read of the confirmations came back, of everyone
+ * (`dids` null) or of these people. Somebody whose host didn't answer stays as
+ * they were known by an answer of their own: `rest` was said of whoever had
+ * written nothing then, and they are among the writers now.
+ */
+export function withConfirmations(known, { records, failures } = {}, dids = null) {
+  const from = (list) => (list || []).filter((r) => r?.did && r.collection === ATGRP.confirmation)
+  const wrote = new Set(from(records).filter((r) => r.rkey === 'self').map((r) => r.did))
+  const unread = new Set(from(failures).map((f) => f.did))
+  const said = dids ? { ...(known || NOT_ASKED).said } : {}
+  for (const did of dids || [...wrote, ...unread]) said[did] = wrote.has(did) || (unread.has(did) ? (known?.said[did] ?? null) : false)
+  return { said, rest: dids ? (known || NOT_ASKED).rest : false }
+}
+
+/** What is known, once the group let these people in since everyone was asked: nobody has asked them. */
+export function withNewcomers(known, dids) {
+  return { ...(known || NOT_ASKED), said: { ...Object.fromEntries(dids.map((d) => [d, null])), ...known?.said } }
+}
+
+/** A roster with what is known now of who confirmed. */
+export function withConfirmed(roster, known) {
+  return roster && { ...roster, members: roster.members.map((m) => ({ ...m, confirmed: confirmedOf(known, m.did) })) }
+}
+
+/** Has everyone in the group been asked whether they confirmed? */
+export const membersRead = (entry) => !!entry?.roster && entry.confirmations?.rest === false
+
+/**
+ * How many are in the group: everyone who confirmed. While some aren't known,
+ * the count last read (`lastCount`) stands as far as it can still be true;
+ * with none, it is how many were found once everyone was asked, and null, no
+ * count at all, before that.
+ */
+export function memberCount(entry) {
+  const last = entry?.lastCount ?? null
+  if (!entry?.roster) return last
+  const found = entry.roster.members.filter((m) => m.confirmed).length
+  const unknown = entry.roster.members.filter((m) => m.confirmed == null).length
+  if (!unknown) return found
+  if (last != null) return Math.min(Math.max(last, found), found + unknown)
+  return membersRead(entry) ? found : null
+}
+
+/**
+ * The roster out of a read of the group's own repo in its members space.
  *
  *   { roles: [{ id, displayName, description, permissions, canAssign, default }],
- *     members: [{ did, roles: [id], createdAt, confirmed }],   confirmed first, then waiting
+ *     members: [{ did, roles: [id], createdAt, confirmed }],   in the group's order
  *     spaces: [{ space, type, createdAt }],         the group's space index
  *     rules: [{ uri, title, text, order }] }
  *
- * Memberships, roles, the index and rules count only from the group's repo; a
- * confirmation only from its member's own repo, at `self`, and only beside a
- * membership (spec §5: apps ignore a confirmation without one).
+ * Memberships, roles, the index and rules count only from the group's repo.
+ * `known` is who confirmed (above): true, false, or null where that isn't
+ * known; a confirmation beside no membership is nobody's (spec §5: apps
+ * ignore a confirmation without one).
  */
-export function buildRoster(records, groupDid) {
+export function buildRoster(records, groupDid, known = NOT_ASKED) {
   const list = records || []
   const fromGroup = list.filter((r) => r?.did === groupDid)
   const roles = fromGroup
@@ -124,10 +187,7 @@ export function buildRoster(records, groupDid) {
       createdAt: typeof r.value?.createdAt === 'string' ? r.value.createdAt : null,
     })
   }
-  const confirmed = new Set(list.filter((r) => r?.collection === ATGRP.confirmation && r.rkey === 'self' && r.did && r.did !== groupDid).map((r) => r.did))
-  const members = [...memberships]
-    .map(([did, m]) => ({ did, roles: m.roles, createdAt: m.createdAt, confirmed: confirmed.has(did) }))
-    .sort((a, b) => Number(b.confirmed) - Number(a.confirmed))
+  const members = [...memberships].map(([did, m]) => ({ did, roles: m.roles, createdAt: m.createdAt, confirmed: confirmedOf(known, did) }))
   const spaces = fromGroup
     .filter((r) => r.collection === ATGRP.space && typeof r.value?.space === 'string' && parseSpaceUri(r.value.space)?.authority === groupDid)
     .map((r) => ({ space: r.value.space, type: parseSpaceUri(r.value.space).type, createdAt: r.value.createdAt || null }))
@@ -499,15 +559,15 @@ export function rolesWords(roster, member) {
 // ---- how someone stands with a group ----
 
 /**
- *   member     in it, and confirmed
+ *   member     in it, and confirmed (or nobody knows: `confirmed` null)
  *   confirm    the group let them in; their confirmation isn't written yet
  *   pending    they asked, and are waiting
  *   invited    an invite from the group is in their inbox
  *   open | approval | closed   not in it: how they could join (closed: invite only)
  *   unknown    the group's join policy couldn't be read
  */
-export function joinState({ member = false, confirmed = false, pending = false, invited = false, joinPolicy = null } = {}) {
-  if (member) return confirmed ? 'member' : 'confirm'
+export function joinState({ member = false, confirmed = null, pending = false, invited = false, joinPolicy = null } = {}) {
+  if (member) return confirmed === false ? 'confirm' : 'member'
   if (pending) return 'pending'
   if (invited) return 'invited'
   if (joinPolicy === 'open') return 'open'
@@ -723,6 +783,9 @@ export function groupNotifications({ invites = [], events = [], groups = {}, min
 }
 
 // ---- finding groups ----
+
+/** How many rows Find a group draws, so how many profiles are worth reading. */
+export const FOUND_SHOWN = 8
 
 /**
  * The rows "Find a group" lists: the groups that published a declaration

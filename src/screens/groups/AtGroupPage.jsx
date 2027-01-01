@@ -92,7 +92,9 @@ import {
   joinPolicyWords,
   joinState,
   joinWords,
+  memberCount,
   memberCountWords,
+  membersRead,
   roleName,
   rolesWords,
 } from '../../utils/atgroups.js'
@@ -200,12 +202,12 @@ function JoinSheet({ open, onClose, name, onSend, busy }) {
 function MembersBlock({ entry, myDid, abilities, signedIn, offline, onRoles, onRemove, desk }) {
   const roster = entry?.roster
   const confirmed = (roster?.members || []).filter((m) => m.confirmed)
-  const waiting = (roster?.members || []).filter((m) => !m.confirmed)
+  const waiting = (roster?.members || []).filter((m) => m.confirmed === false)
   const people = useProfiles(confirmed.map((m) => m.did))
   let body
-  if (!roster) {
+  if (!membersRead(entry)) {
     body =
-      entry?.rosterState === 'error' ? (
+      ['error', 'closed'].includes(entry?.membersState) ? (
         <ReadFailed onRetry={entry.retry} offline="The members need a connection." className={s.line}>
           Couldn’t load the members.
         </ReadFailed>
@@ -735,8 +737,8 @@ export default function AtGroupPage({ groupRef }) {
   const handle = entry?.handle || (!/^did:/.test(String(groupRef || '')) ? String(groupRef).replace(/^@/, '') : null)
   const name = groupName(entry?.profile, handle)
   const policy = entry?.profile?.config?.joinPolicy || null
-  const state = joinState({ member: !!member, confirmed: !!member?.confirmed, pending: asked, invited: !!invite, joinPolicy: policy })
-  const count = entry?.roster ? entry.roster.members.filter((m) => m.confirmed).length : null
+  const state = joinState({ member: !!member, confirmed: member?.confirmed, pending: asked, invited: !!invite, joinPolicy: policy })
+  const count = memberCount(entry)
   const groupSession = entry?.session || null
   const signedIn = !!groupSession?.signedIn
 

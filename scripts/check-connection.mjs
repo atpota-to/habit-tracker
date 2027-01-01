@@ -2,17 +2,26 @@
 /**
  * check-connection — auto-tracking's form model (src/utils/connectionForm.js,
  * plan P6.9): where it counts from, what it counts, conditions, what stops a
- * save, the preview's figures and words, and the connected summary.
+ * save, the preview's figures and words, and the connected summary; and how a
+ * source that hasn't changed is told from the repo's tree
+ * (src/utils/repoRange.js), with a mark of the code that counts one, which
+ * `COUNTED_AS` (src/state/countedSources.js) goes with.
  *
  *   node scripts/check-connection.mjs     → exits 0, prints a line per group
  */
 process.env.TZ = 'Europe/London'
 
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { transformSync } from 'esbuild'
 import * as C from '../src/utils/connectionForm.js'
 import { KNOWN_SOURCES, cleanConnection, connectionDefinition, countsRecords, deriveEntries, fieldPath, flattenPaths, getByPath, knownSource, matchesFilters, recordLocalDate, unitFor, usualDateField } from '../src/utils/connection.js'
 import { PRESETS, buildPresetFields } from '../src/constants/onboardingPresets.js'
 import { createBlocker, kindOf, pickKind } from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT, buildFields, withConnection } from '../src/utils/trackerDraft.js'
+import { EDGES, repoRange } from '../src/utils/repoRange.js'
+import { COUNTED_AS, newNote, noteStands } from '../src/state/countedSources.js'
+import { repoTree } from './repo-tree.mjs'
 
 let failures = 0
 let checks = 0
@@ -611,6 +620,101 @@ group('a connected count reads in its own words', () => {
   ok(unitFor({ value: { ...films.value, unit: 'shows' } }, 1) === 'shows' && unitFor({ value: { ...films.value, unit: 'constructor' } }, 1) === 'constructor', 'a unit of your own is your word')
   ok(unitFor({ value: { unit: 'kg' } }, 1) === 'kg' && unitFor({ value: { unit: 'artists', connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } } }, 1) === 'artists', 'anything else as stored')
   ok(countsRecords(posts) && countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'distinct' } } }) && !countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'sum' } } }) && !countsRecords({ value: {} }), 'counts records: how many and new ones, not a total')
+})
+
+group('whether a collection has changed, told from the repo’s tree', () => {
+  const me = 'did:plc:me'
+  const POSTS = 'app.bsky.feed.post'
+  const heldOf = (records, collection = POSTS, did = me) => {
+    const tree = repoTree(did, '3rev', [...records])
+    return repoRange(EDGES.map((rkey) => tree.proof(`${collection}/${rkey}`)), did, collection).held.join('\n')
+  }
+  // Everything that happens to a repo, a step at a time, its collections
+  // beside each other in name: what is told of one is the same when nothing
+  // in it has changed (nearly always: a doubt only costs a read), and is never
+  // what was told of it when it held anything else.
+  const near = [POSTS, 'app.bsky.feed.postgate', 'app.bsky.feed.like', 'app.bsky.feed.repost', 'a.b.c', 'zz.y.x']
+  let seed = 7
+  const any = (n) => (seed = (seed * 48271) % 2147483647) % n
+  const rkey = () => (any(8) ? `3k${any(1e9).toString(36)}` : ['-', '~', '~a', 'self', 'Zed', '0', ':x', '_y'][any(8)])
+  const records = new Map()
+  const told = new Map() // what was told -> what the collection held
+  let [stood, missed] = [0, 0]
+  let last = null
+  for (let step = 0; step < 400; step++) {
+    const keys = [...records.keys()]
+    for (let n = step < 20 ? 30 : 1 + any(2); n > 0; n--) {
+      if (step > 20 && keys.length && any(2)) records[any(2) ? 'delete' : 'set'](keys[any(keys.length)], step)
+      else records.set(`${near[any(near.length)]}/${rkey()}`, step)
+    }
+    const held = JSON.stringify([...records].filter(([k]) => k.startsWith(`${POSTS}/`)).sort())
+    const now = heldOf(records)
+    if (told.has(now) && told.get(now) !== held) ok(false, `step ${step}: the same was told of something else`)
+    told.set(now, held)
+    if (last?.held === held) {
+      stood++
+      if (last.now !== now) missed++
+    }
+    last = { held, now }
+  }
+  ok(stood > 150 && missed < stood / 20, `it stood still ${stood} times, and ${missed} of them weren’t told`)
+
+  const few = new Map([[`${POSTS}/3a`, 1], [`${POSTS}/3b`, 1], ['a.b.c/self', 1]])
+  ok(heldOf(few) !== heldOf(new Map([...few, [`${POSTS}/3b`, 2]])), 'an edit, the keys the same')
+  ok(heldOf(new Map()) === '' && heldOf(new Map([['a.b.c/self', 1]])) === '' && heldOf(few) !== '', 'a collection with nothing in it')
+  const tree = (did, rev, list = few) => EDGES.map((e) => repoTree(did, rev, [...list]).proof(`${POSTS}/${e}`))
+  ok(repoRange(tree(me, '3a'), me, POSTS).rev === '3a', 'the commit’s revision')
+  ok(repoRange([tree(me, '3a')[0], tree(me, '3b')[1]], me, POSTS) === null, 'written to between the two answers')
+  const throws = (fn) => {
+    try {
+      fn()
+      return false
+    } catch {
+      return true
+    }
+  }
+  ok(throws(() => repoRange(tree('did:plc:other', '3a'), me, POSTS)), 'another repo’s')
+  const whole = tree(me, '3a')
+  for (const [what, bytes] of Object.entries({ nothing: new Uint8Array(), 'a page of HTML': Buffer.from('<html><body>Bad gateway</body></html>'), 'half of it': whole[0].subarray(0, 90), 'the end cut off': whole[0].subarray(0, whole[0].length - 5) })) {
+    ok(throws(() => repoRange([bytes, bytes], me, POSTS)), what)
+  }
+})
+
+group('a note of what was counted, and when it goes for something', () => {
+  const at = (rev, mark) => ({ rev, mark })
+  const now = 1e12
+  const note = (x) => newNote({ read: 'r', days: {}, now, ...x })
+  ok(note({ before: at('1', 'm'), after: at('1', 'm') }).sure, 'the repo stood still')
+  ok(!note({ before: at('1', 'm'), after: at('2', 'm') }).sure && !note({ before: null, after: at('2', 'm') }).sure, 'it was written to, or nobody knows')
+  ok(note({ before: at('1', 'm'), after: at('2', 'm'), last: { mark: 'm', read: 'r' } }).sure, 'the same records twice under the same mark')
+  ok(!note({ before: at('1', 'm'), after: at('2', 'm'), last: { mark: 'm', read: 'q' } }).sure && !note({ after: at('2', 'm'), last: { mark: 'l', read: 'r' } }).sure, 'other records, or another mark')
+  ok(note({ before: at('1', 'm'), after: null }) === null, 'a host that doesn’t say')
+  const sure = note({ before: at('1', 'm'), after: at('1', 'm') })
+  ok(noteStands(sure, at('9', 'm'), now + 1) && !noteStands(sure, at('1', 'n'), now + 1) && !noteStands(sure, null, now + 1) && !noteStands(null, at('1', 'm'), now), 'it goes by the mark alone')
+  ok(!noteStands(sure, at('1', 'm'), now + 24 * 36e5) && !noteStands(sure, at('1', 'm'), now - 1) && !noteStands({ ...sure, at: undefined }, at('1', 'm'), now), 'for a day, by a clock that hasn’t gone back')
+})
+
+group('the code that counts a source is the one COUNTED_AS is of', () => {
+  // A declaration at the left margin, to the line that closes it.
+  const from = (file, ...names) => {
+    const lines = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8').split('\n')
+    return names.map((name) => {
+      const start = lines.findIndex((l) => new RegExp(`^(export )?((async )?function ${name}\\(|const ${name} = )`).test(l))
+      const open = /[{[(]$/.test(lines[start] || '')
+      return start < 0 ? `no ${name}` : lines.slice(start, open ? lines.findIndex((l, i) => i > start && /^[}\])]/.test(l)) + 1 : start + 1).join('\n')
+    })
+  }
+  const code = [
+    ...from('utils/connection.js', 'OLD_FIELDS', 'fieldPath', 'hop', 'getByPath', 'BARE_DATE', 'recordLocalDate', 'localDateOf', 'testFilter', 'matchesFilters', 'toEntries', 'deriveEntries', 'LAST_FEW', 'reachedDay'),
+    ...from('utils/scale.js', 'toStored'),
+    ...from('services/connectionService.js', 'PAGE', 'DEFAULT_MAX_PAGES', 'listForeignRecords'),
+    ...from('state/trackerStore.js', 'toWrite', 'countIn'),
+  ]
+  ok(!code.some((c) => c.startsWith('no ')), code.filter((c) => c.startsWith('no ')).join(', '))
+  const mark = createHash('sha256')
+  for (const c of code) mark.update(transformSync(c.replace(/^export /, ''), { minifyWhitespace: true }).code)
+  const got = mark.digest('hex').slice(0, 12)
+  ok(COUNTED_AS === 1 && got === 'f212ed20cd69', `it has changed: where the same records now count as anything else, raise COUNTED_AS in src/state/countedSources.js; then this is ${got}`)
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

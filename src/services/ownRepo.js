@@ -32,13 +32,21 @@
 // a page at a time. Never through the backend, which has a session to check
 // and a lock to take for every call.
 //
+// Whether a collection has changed can be asked without reading it
+// (`rangeMark`): the host's proofs for its lowest and its highest key say so
+// from the repo's own tree (utils/repoRange.js), about 10 KB for one of any
+// length. Never through the backend, and an answer that isn't one is none.
+//
 // A session that ended isn't noticed by a read that carries none. A load
 // that isn't the launch's asks about it beside its reads (`sessionStands`),
 // and drops them when it has.
 import { isRecordNotFound } from '../utils/recordNotFound.js'
+import { EDGES, repoRange } from '../utils/repoRange.js'
+import { deterministicRkey } from '../utils/tid.js'
 
 const LIST = 'com.atproto.repo.listRecords'
 const GET = 'com.atproto.repo.getRecord'
+const PROOF = 'com.atproto.sync.getRecord'
 // How long the host may take to begin an answer, and then to send the rest of
 // it: a dozen pages side by side share the line, and on a slow one each can be
 // a long time on its way. The backend is asked after that, and it has its own
@@ -81,7 +89,9 @@ const goesDown = (keys) => keys.every((k, i) => !i || k < keys[i - 1])
 
 // One plain GET, no header of ours (one would cost a question to the host
 // before each) and nothing kept: `{ ok, status, data }`, or a throw.
-async function ask(pds, method, params) {
+const asJson = (res) => res.json()
+const asBytes = async (res) => (res.ok ? new Uint8Array(await res.arrayBuffer()) : null)
+async function ask(pds, method, params, read = asJson) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
   const within = (ms) => (ctrl ? setTimeout(() => ctrl.abort(), ms) : null)
   let timer = within(ANSWER_TIMEOUT_MS)
@@ -90,7 +100,7 @@ async function ask(pds, method, params) {
     const res = await fetch(`${pds}/xrpc/${method}?${query}`, { cache: 'no-store', ...(ctrl ? { signal: ctrl.signal } : {}) })
     clearTimeout(timer)
     timer = within(BODY_TIMEOUT_MS)
-    return { ok: res.ok, status: res.status, data: await res.json() }
+    return { ok: res.ok, status: res.status, data: await read(res) }
   } finally {
     clearTimeout(timer)
   }
@@ -160,9 +170,27 @@ export function ownRepoReader({ pds, did, proxied, signedIn, sessionStands }) {
     return { records: [...first.records, ...ranges.flatMap((r) => r.records)] }
   }
 
+  /**
+   * What the repo holds under `collection` now, without reading it: `{ rev,
+   * mark }`, the repo's revision and a text that is the same only while every
+   * record of the collection is. Null when the host doesn't say, or something
+   * was written between its two answers.
+   */
+  const rangeMark = async (collection) => {
+    if (!signedIn()) return null
+    try {
+      const proof = async (rkey) => (await ask(pds, PROOF, { did, collection, rkey }, asBytes)).data
+      const range = repoRange(await Promise.all(EDGES.map(proof)), did, collection)
+      return range && { rev: range.rev, mark: await deterministicRkey(range.held.join('\n')) }
+    } catch {
+      return null
+    }
+  }
+
   return {
     com: { atproto: { repo: { listRecords: read(LIST, proxied.listRecords), getRecord: read(GET, proxied.getRecord) } } },
     listInRanges,
+    rangeMark,
     sessionStands,
   }
 }
