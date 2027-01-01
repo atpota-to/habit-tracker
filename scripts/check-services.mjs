@@ -41,6 +41,11 @@
  *     the end of a double press signs nobody else out. A trip to another site,
  *     or closing the tab, asks first while a change is kept nowhere else
  *     (state/outbox.js#losesUntold)
+ *   services/ownRepo.js, oauth-client-backend.js   your own public records come
+ *     straight from the host this session's answer names, and only its page,
+ *     its record or its "no such record" is believed: anything else is asked
+ *     again through the backend. A load asks beside that whether the session
+ *     still stands; the same answer again draws nothing
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap
  *
@@ -1350,6 +1355,234 @@ await check('Edit profile: a Bluesky profile that wasn’t read is not “none�
     Store.resetTrackers()
     delete globalThis.localStorage
   }
+})
+
+/* --------------------------- your own records, straight from your host */
+
+const NS = 'app.ethogram'
+const own = (collection, rkey, value = {}) => ({ uri: `at://${ME}/${NS}.${collection}/${rkey}`, cid: BLOCK, value })
+/**
+ * An account's host and our backend, each answering `(nsid, query)` with a
+ * Response (the backend's as the proxy words it), and who was asked for what.
+ */
+async function straight({ host, backend = () => null, session = {} }, fn) {
+  const saved = { fetch: globalThis.fetch, window: globalThis.window }
+  device({ 'tracker-backend-did': ME, [`tracker-backend-session-${ME}`]: 't1' })
+  globalThis.window = { location: { origin: 'https://app.test', pathname: '/', search: '', href: 'https://app.test/' }, history: { replaceState() {} } }
+  const w = { asked: [], sent: [], session: { authenticated: true, user: { did: ME, handle: 'me.test' }, pds: HOST, ...session }, host, backend }
+  globalThis.fetch = async (url, init = {}) => {
+    const u = new URL(url)
+    const q = Object.fromEntries(u.searchParams)
+    if (u.pathname === '/oauth/session') {
+      w.asked.push('session')
+      const a = typeof w.session === 'function' ? await w.session(init) : w.session
+      return a instanceof Response ? a : json(a)
+    }
+    const direct = u.pathname.startsWith('/xrpc/')
+    const nsid = direct ? u.pathname.slice('/xrpc/'.length) : init.headers['X-XRPC-Method']
+    w.asked.push([direct ? 'host' : 'backend', nsid.split('.').pop(), q.collection.slice(NS.length + 1), q.cursor].filter(Boolean).join(' '))
+    w.sent.push({ direct, init, q })
+    if (direct) return w.host(nsid.split('.').pop(), q, init)
+    const res = w.backend(nsid.split('.').pop(), q)
+    const body = await res.json()
+    return res.ok ? json({ success: true, data: body }) : json({ success: false, error: body.message, code: body.error }, res.status)
+  }
+  try {
+    const M = await load({ Client: 'oauth-client-backend.js', T: 'src/services/trackerService.js', C: 'src/services/connectionService.js', L: 'src/services/libraryService.js', Own: 'src/services/ownRepo.js' })
+    const client = new M.Client.BackendOAuthClient()
+    client.backendUrl = 'https://backend.test'
+    await client.initialize()
+    w.asked.length = 0
+    return await fn({ ...M, client, agent: client.agent, w, since: () => w.asked.splice(0) })
+  } finally {
+    Object.assign(globalThis, saved)
+    delete globalThis.localStorage
+  }
+}
+/** Rows as a PDS pages them: newest first, the cursor after every page with one in it. */
+const paged = (rows, size = 100) => (nsid, q) => {
+  const key = (r) => r.uri.split('/').pop()
+  const at = `at://${ME}/${q.collection}/`
+  const all = rows.filter((r) => r.uri.startsWith(at)).sort((a, b) => (key(a) < key(b) ? 1 : -1))
+  if (nsid === 'getRecord') {
+    const r = all.find((x) => key(x) === q.rkey)
+    return r ? json(r) : json({ error: 'RecordNotFound', message: `Could not locate record: ${at}${q.rkey}` }, 400)
+  }
+  const page = all.filter((r) => !q.cursor || key(r) < q.cursor).slice(0, size)
+  return json({ records: page, ...(page.length ? { cursor: key(page.at(-1)) } : {}) })
+}
+const never = (who) => () => {
+  throw new Error(`${who} was asked`)
+}
+
+await check('your own records are read off your own host: a plain question, nothing kept, and the record as you wrote it', async () => {
+  const long = { name: 'a\nb', note: 'x'.repeat(9000) }
+  const rows = [own('number', 'aaa', long), own('folder', 'bbb', { name: 'Body' }), own('preferences', 'self', { theme: 'dark' }), own('time', 'ccc', {})]
+  await straight({ host: paged(rows) }, async ({ agent, T, C, L, w, since }) => {
+    eq((await T.loadTrackersOfKind(agent, ME, 'number'))[0].value, long, 'whole: it is written back')
+    eq(since(), ['host listRecords number', 'host listRecords number aaa'])
+    eq([(await T.loadPreferences(agent, ME)).value, await T.loadRunningTimer(agent, ME)], [{ theme: 'dark' }, null], 'a record, and the host’s word that there is none')
+    eq(since(), ['host getRecord preferences', 'host getRecord timer'])
+    eq((await C.listForeignRecords(agent, ME, `${NS}.folder`)).records, [{ name: 'Body' }])
+    eq((await C.fetchSampleFields(agent, ME, `${NS}.folder`)).count, 1)
+    eq((await L.listCollections(agent, ME, [`${NS}.time`]))[`${NS}.time`].records.length, 1)
+    ok(since().every((a) => a.startsWith('host ')), 'another app’s records in your repo too')
+    for (const { init } of w.sent) eq([init.method, init.headers, init.credentials, init.cache], [undefined, undefined, undefined, 'no-store'])
+    w.backend = paged([])
+    await thrown(() => agent.ownReads().com.atproto.repo.listRecords({ repo: MIRA, collection: `${NS}.number`, limit: 1 }))
+    eq(since(), ['backend listRecords number'], 'only your own repo')
+    eq([typeof agent.ownReads().com.atproto.repo.putRecord, agent.ownReads().com.atproto.space], ['undefined', undefined], 'it writes nothing, and a space isn’t there')
+  })
+})
+
+// What a host says that is neither the page nor "there is no such record".
+const NOT_THE_PAGE = {
+  'a page of HTML': () => page('<html>'),
+  'a server away': () => page('<h1>503</h1>', 503),
+  'a repo it doesn’t have': () => json({ error: 'InvalidRequest', message: `Could not find repo: ${ME}` }, 400),
+  'too many requests': () => json({ error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' }, 429),
+  'a server error': () => json({ error: 'InternalServerError' }, 500),
+  'an answer with no records in it': () => json({}),
+  'null for its records': () => json({ records: null }),
+  'a record it doesn’t have, of a list': () => json({ error: 'RecordNotFound', message: 'Could not locate record' }, 400),
+  'another repo’s': () => json({ records: [{ uri: `at://${MIRA}/${NS}.number/zzz`, cid: BLOCK, value: { name: 'Hers' } }] }),
+  'another collection’s': () => json({ records: [own('numberx', 'zzz')] }),
+  'a row with nothing in it': () => json({ records: [{ uri: `at://${ME}/${NS}.number/zzz`, cid: BLOCK }] }),
+  'a cursor that isn’t one': () => json({ records: [], cursor: 7 }),
+  'no answer': () => Promise.reject(new TypeError('Failed to fetch')),
+  'one that never comes': (nsid, q, init) => new Promise((_, no) => init.signal.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError')))),
+}
+/** The ten seconds a host gets, in five milliseconds. */
+async function hurried(fn) {
+  const real = globalThis.setTimeout
+  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 10_000 ? 5 : ms, ...a)
+  try {
+    return await fn()
+  } finally {
+    globalThis.setTimeout = real
+  }
+}
+await check('anything else it says is asked again through the backend, and so is the rest of that load', async () => {
+  const rows = [own('number', 'aaa', { name: 'Run' }), own('number', 'bbb', { name: 'Swim' }), own('folder', 'ccc')]
+  for (const [what, answer] of Object.entries(NOT_THE_PAGE)) {
+    await hurried(() => straight({ host: answer, backend: paged(rows) }, async ({ agent, T, Own, w, since }) => {
+      const reads = Own.ownReads(agent)
+      eq((await ends(T.loadTrackersOfKind(reads, ME, 'number'), what)).length, 2, `${what}: read whole`)
+      eq((await T.loadFolders(reads, ME)).length, 1)
+      eq(since(), ['host listRecords number', 'backend listRecords number', 'backend listRecords number aaa', 'backend listRecords folder', 'backend listRecords folder ccc'], `${what}: asked once`)
+      w.backend = () => json({ error: 'InternalServerError', message: 'no' }, 500)
+      ok(await thrown(() => T.loadFolders(agent, ME)), `${what}, and no answer from the backend either: a failed read, never none`)
+      eq(since(), ['host listRecords folder', 'backend listRecords folder'], 'the next load asks the host again')
+      // Half way through a list, from where it was.
+      w.backend = paged(rows, 1)
+      w.host = (nsid, q, init) => (q.cursor ? answer(nsid, q, init) : paged(rows, 1)(nsid, q))
+      eq((await ends(T.loadTrackersOfKind(agent, ME, 'number'), what)).map((t) => t.rkey), ['bbb', 'aaa'], `${what}, after the first page`)
+      eq(since().filter((a) => a.startsWith('host')).length, 2)
+    }))
+  }
+  for (const [what, answer] of Object.entries({ ...NO_ANSWER, 'another record': () => json(own('preferences', 'other', { theme: 'dark' })), 'one with no value': () => json({ uri: `at://${ME}/${NS}.preferences/self` }) })) {
+    await straight({ host: answer, backend: paged([own('preferences', 'self', { theme: 'light' })]) }, async ({ agent, T, since }) => {
+      eq((await T.loadPreferences(agent, ME)).value, { theme: 'light' }, `a singleton: ${what}`)
+      eq(since(), ['host getRecord preferences', 'backend getRecord preferences'])
+    })
+  }
+})
+
+await check('a short page isn’t the end of a list, and one whose cursors go round fails it', async () => {
+  const rows = Array.from({ length: 7 }, (_, i) => own('number', `k${i}`))
+  await straight({ host: paged(rows, 3), backend: never('the backend') }, async ({ agent, T, w, since }) => {
+    eq((await T.loadTrackersOfKind(agent, ME, 'number')).length, 7)
+    eq(since().length, 4, 'up to the page with nothing after it')
+    w.host = () => json({ records: [own('number', 'k1')], cursor: 'k1' })
+    ok(/circle/.test((await thrown(() => ends(T.loadTrackersOfKind(agent, ME, 'number'), 'the circle')))?.message), 'never a list read short')
+  })
+})
+
+await check('the address of your host is this session’s answer’s, and only ever that', async () => {
+  const at = (session) => straight({ host: paged([]), backend: paged([]), session }, async ({ client, agent, T, since }) => {
+    await T.loadFolders(agent, ME)
+    ok(!/pds\.test|"pds"/.test(localStorage.getItem(`tracker-backend-profile-${ME}`)), 'never kept on the device')
+    return [client.pds, since()[0].split(' ')[0]]
+  })
+  eq(await at({}), [HOST, 'host'])
+  eq(await at({ pds: `${HOST}/` }), [HOST, 'host'])
+  eq(await at({ pds: 'http://127.0.0.1:2583' }), ['http://127.0.0.1:2583', 'host'], 'one on this machine')
+  for (const pds of [undefined, null, '', 'pds.test', 'http://pds.test', 'javascript:alert(1)', 7, { url: HOST }]) eq(await at({ pds }), [null, 'backend'], `${JSON.stringify(pds)}: through the backend`)
+  eq(await at({ oauthSessionMissing: true }), [null, 'backend'], 'the sign-in behind it is gone')
+  // Launched with no answer, the saved session stands and its host isn't known.
+  await straight({ host: paged([]), backend: paged([]), session: {} }, async ({ Client, w, since }) => {
+    w.session = () => json({ error: 'down' }, 503)
+    const c = new Client.BackendOAuthClient()
+    c.backendUrl = 'https://backend.test'
+    await c.initialize()
+    eq([c.offline, c.pds, c.agent.ownReads() === c.agent], [true, null, true])
+    since()
+    w.session = { authenticated: true, user: { did: ME }, pds: HOST }
+    await c.agent.com.atproto.repo.listRecords({ repo: ME, collection: `${NS}.folder` })
+    await tick()
+    eq([c.offline, c.pds, since()], [false, HOST, ['backend listRecords folder', 'session']], 'a call that goes through still ends that, and the answer names it')
+  })
+})
+
+await check('a load asks whether the session stands: refused, moved or replaced by a sign-in at another host, it doesn’t; no answer isn’t a refusal', async () => {
+  const good = { authenticated: true, user: { did: ME, handle: 'me.test' }, pds: HOST }
+  const refusal = (code) => () => json({ success: false, authenticated: false, error: 'no', code }, 401)
+  const asked = (session, before = () => {}) => straight({ host: paged([]), backend: paged([]) }, async ({ client, agent, w, since }) => {
+    const reads = agent.ownReads()
+    w.session = session
+    before(client, w)
+    const stands = await ends(reads.sessionStands(), 'the question')
+    ok(client.signInReason ? !client.pds && agent.ownReads() === agent : stands === (client.pds === HOST || w.session.pds === null), 'refused, its host goes with it')
+    return [stands, since().length, client.signInReason]
+  })
+  eq(await asked(good), [true, 1, null], 'asked once')
+  eq(await asked({ ...good, pds: null }), [true, 1, null], 'an answer that doesn’t name the host says nothing against it')
+  eq(await asked({ ...good, pds: 'https://moved.test' }), [false, 1, null], 'the account’s records are somewhere else now')
+  eq(await asked({ ...good, oauthSessionMissing: true }), [false, 1, 'reauth'])
+  eq(await asked(refusal('FRONTEND_SESSION_INVALID')), [false, 1, 'expired'])
+  for (const [what, answer] of Object.entries({ 'a server error': () => json({}, 500), 'too many': () => json({ authenticated: false }, 429), 'a page': () => page('<html>'), 'no network': () => Promise.reject(new TypeError('Failed to fetch')) })) eq(await asked(answer), [true, 1, null], what)
+  // Another tab signed in to this account again: the new session is asked about.
+  const newer = (next) => asked((init) => (init.headers.Authorization === 'Bearer t1' ? refusal('FRONTEND_SESSION_INVALID')() : next()), () => localStorage.setItem(`tracker-backend-session-${ME}`, 't2'))
+  eq(await newer(() => json(good)), [true, 2, null])
+  eq(await newer(() => json({ ...good, pds: 'https://moved.test' })), [false, 2, null])
+  eq(await newer(() => json({ ...good, pds: null })), [false, 2, null])
+  eq(await newer(() => json({}, 500)), [false, 2, null], 'not heard of: what was read isn’t known to be its')
+  // Deleted elsewhere: the handler has cleared the device before the load hears.
+  const told = []
+  eq(await asked(refusal('DATA_DELETED'), (client) => client.onDataDeleted(async (did) => (told.push(did), client.eraseAccount(did)))), [false, 1, null])
+  eq(told, [ME])
+})
+
+await check('the same answer again draws nothing; a grant that is short stays said; one that comes after a sign-out puts nothing back', async () => {
+  await straight({ host: paged([]), backend: paged([]) }, async ({ client, agent, w }) => {
+    let told = 0
+    client.onChange(() => told++)
+    client.onAccountsChange(() => told++)
+    const { session } = client
+    eq([await agent.ownReads().sessionStands(), told, client.session === session], [true, 0, true])
+    w.session = { ...w.session, user: { did: ME, handle: 'new.test' } }
+    await agent.ownReads().sessionStands()
+    eq([told > 0, client.session.handle, client.accounts()[0].handle], [true, 'new.test', 'new.test'], 'a new name does')
+    // A write was refused for a collection the sign-in came before.
+    w.session = { ...w.session, grants: { collections: [], missingAppCollections: [`${NS}.checkin`] } }
+    client._setSignIn('scope')
+    eq([await agent.ownReads().sessionStands(), client.signInReason], [true, 'scope'])
+    w.session = { ...w.session, grants: { collections: [], missingAppCollections: [] } }
+    eq([await agent.ownReads().sessionStands(), client.signInReason], [true, null], 'given since')
+  })
+  await straight({ host: paged([]), backend: paged([]) }, async ({ client, agent, w }) => {
+    let answer
+    const reads = agent.ownReads()
+    const good = w.session
+    w.session = () => new Promise((yes) => (answer = () => yes(json(good))))
+    const asking = reads.sessionStands()
+    await tick()
+    client.eraseAccount(ME)
+    answer()
+    eq(await asking, false)
+    eq([client.session, client.pds, localStorage.getItem(`tracker-backend-profile-${ME}`), client.accounts()], [null, null, null, []])
+    ok(/Not authenticated/.test((await thrown(() => reads.com.atproto.repo.listRecords({ repo: ME, collection: `${NS}.folder` })))?.message), 'and a list half read isn’t read on')
+  })
 })
 
 /* ------------------------------- leaving with a change only the page has */

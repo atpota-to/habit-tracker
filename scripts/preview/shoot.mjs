@@ -15,7 +15,9 @@
 //   2. answers that path from ./fixture.mjs: /oauth/session signs the fixture
 //      account in, /oauth/proxy is an in-memory PDS (reads, and writes that
 //      land and read back), /spaces/read and com.atproto.space.* serve the
-//      permissioned side under --spaces; every other host gets a harmless
+//      permissioned side under --spaces; the session names the account's own
+//      host, where the app reads that same repo straight from (socialNet.mjs,
+//      OWN_PDS); every other host gets a harmless
 //      empty answer, unless --social lights the AppView up (appview.mjs, a
 //      fake PostgREST on <origin>/__appview over socialFixture.mjs, and
 //      socialNet.mjs for the people's profiles, DIDs and PDS repos) or
@@ -83,7 +85,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
-import { makeSocialNet } from './socialNet.mjs'
+import { OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
 import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
 import {
   BSKY_BIO,
@@ -1099,6 +1101,8 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
   }
 }
 
+const accountRepo = (other, { state, repos }) => (state.repos[other.did] ??= makeRepo({ did: other.did, records: repos?.[other.did] || {} }))
+
 function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false, extra = null) {
   if (extra?.deleting) return extra.deleting
   const route = pathname.slice(BFF_PATH.length) || '/'
@@ -1118,12 +1122,14 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     // --accounts: another account's own token answers as it (a switch, or
     // the Accounts sheet asking which sessions still stand).
     const other = ACCOUNT_TOKENS[method.bearer]
-    if (other) return json({ authenticated: true, user: { did: other.did, handle: other.handle, displayName: other.displayName, avatar: null }, capabilities: { spaces: !!spaces } })
+    if (other) return json({ authenticated: true, user: { did: other.did, handle: other.handle, displayName: other.displayName, avatar: null }, pds: OWN_PDS, capabilities: { spaces: !!spaces } })
     if (loggedOut && method.bearer !== SESSION_TOKEN) return json({ success: false, error: 'Missing or invalid authorization header', authenticated: false }, 401)
     const said = extra?.terms || extra?.email ? contactSession({ terms: extra.terms, email: extra.email, state: extra.state, version: TERMS_VERSION }) : { capabilities: {} }
     return json({
       authenticated: true,
       user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: null },
+      // Its own host, which the app reads the account's public repo from.
+      pds: OWN_PDS,
       // Gate 1 of two (docs/SPACES.md "Turning it on"): the backend has to have
       // asked for the `space:` OAuth grants. spaceService.probeSupport reads
       // exactly this before it will even try listSpaces.
@@ -1163,8 +1169,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     // when --social gives it one.
     const other = ACCOUNT_TOKENS[method.bearer]
     if (other) {
-      const own = (extra.state.repos[other.did] ??= makeRepo({ did: other.did, records: extra.repos?.[other.did] || {} }))
-      return handleXrpc(own, other, xrpc, params, body, spaces)
+      return handleXrpc(accountRepo(other, extra), other, xrpc, params, body, spaces)
     }
     return handleXrpc(repo, fixture, xrpc, params, body, spaces)
   }
@@ -2273,6 +2278,27 @@ async function main() {
         const req = route.request()
         const u = new URL(req.url())
         if (visitor() && isWriteMethod(req.method())) once(`signed out, a ${req.method()} went to ${u.host}${u.pathname}; a public page writes nothing`)
+        // The account's own host: counted, held and failed (--first-load) as
+        // the fake BFF's reads are.
+        if (u.origin === OWN_PDS) {
+          const firstLoad = firstLoadAction(null, { xrpc: u.pathname.slice('/xrpc/'.length), params: u.searchParams, did: fixture.did, mode: opts.firstLoad, seen: firstLoadSeen, direct: true })
+          const held = firstLoad === 'hold' ? hold : null
+          if (!held) activity.inflight++
+          activity.last = Date.now()
+          try {
+            if (visitor()) once(`signed out, the page read ${u.pathname} off the signed-in account's host`)
+            if (held) await held.promise
+            const other = Object.values(ACCOUNT_TOKENS).find((p) => p.did === u.searchParams.get('repo'))
+            const repoOf = (did) => (did === fixture.did ? repo : other ? accountRepo(other, { state: bffState, repos: social?.repos }) : null)
+            await route.fulfill(firstLoad === 'fail' ? firstLoadFailure(true) : ownHostAnswer(u, repoOf))
+          } catch {
+            // The page moved on, or gave up waiting, while the read was held.
+          } finally {
+            if (!held) activity.inflight--
+            activity.last = Date.now()
+          }
+          return
+        }
         if (net?.held(u, req.resourceType())) {
           const until = hold
           if (opts.verbose) console.log(`    ${label} ${currentPath} --pds hold: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} held until the shot`)

@@ -1803,8 +1803,9 @@ const forbidden = (p) => p.startsWith('src/ui/') || p.startsWith('src/app/')
 if (esbuild) {
   await groupAsync('import rules · the tracker models and hooks reach no UI layer', async () => {
     // permalinks reads the NSID table from trackerService (data-map §7.1), the
-    // one kept import outside utils and constants a model may make.
-    const allowed = (p) => p.startsWith('src/utils/') || p.startsWith('src/constants/') || p === 'src/services/trackerService.js'
+    // one kept import outside utils and constants a model may make; it brings
+    // ownRepo.js, which it reads through.
+    const allowed = (p) => p.startsWith('src/utils/') || p.startsWith('src/constants/') || p === 'src/services/trackerService.js' || p === 'src/services/ownRepo.js'
     for (const rel of [...PURE_TRACKER, ...TRACKER_HOOKS, 'src/utils/landingSample.js', 'src/utils/onboarding.js']) {
       let graph = {}
       try {

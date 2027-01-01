@@ -15,6 +15,9 @@
  *                 and holds an app update's reload; one sent while a load
  *                 is out stays on screen; a stamp is later than every one
  *                 waiting, whatever the clock says
+ *   your host     the repo read straight from it, the backend taking over when
+ *                 it says anything odd; a load after the launch's asks whether
+ *                 the session stands, and applies nothing when it doesn't
  *   spaces        a space whose entries won't read keeps the ones held; a
  *                 launch reads the account once, its spaces with it, and a
  *                 set of spaces that changes after that is read too
@@ -39,6 +42,7 @@ const STATE = path.resolve(process.env.CHECK_SYNC_SRC || path.join(ROOT, 'src/st
 const { TRACKER_COLLECTIONS: TC } = await import('../src/services/trackerService.js')
 const { reachedDay } = await import('../src/utils/connection.js')
 const { deterministicEntryRkey } = await import('../src/utils/tid.js')
+const { ownRepoReader } = await import('../src/services/ownRepo.js')
 
 let esbuild
 try {
@@ -154,6 +158,15 @@ class FakeIndexedDB {
 // ---- a host -----------------------------------------------------------------
 const xrpc = (status, message, code) => Object.assign(new Error(message), { status, code })
 const lost = () => Object.assign(new TypeError('Failed to fetch'), {})
+// The hosts whose address is known (`Host#home`), by that address.
+const HOMES = new Map()
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+globalThis.fetch = async (url) => (await HOMES.get(String(url).split('/xrpc/')[0])?.answer(new URL(url))) || { ok: false, status: 404, headers: { get: () => null } }
+const page = (all, limit, cursor) => {
+  const from = Number(cursor) || 0
+  const to = from + (limit || 50)
+  return { data: { records: all.slice(from, to), cursor: to < all.length ? String(to) : undefined } }
+}
 class Host {
   constructor(did) {
     this.did = did
@@ -166,6 +179,10 @@ class Host {
     this.after = null // the same once it is applied: throws an answer lost
     this.reads = null // async (collection) => {}: may throw
     this.listed = null // async (collection) => {}: once the listing is made up, before it is answered
+    this.home = null // its address, once the session says it: reads then come straight here
+    this.odd = null // (method, query) => a Response in place of the host's own answer to one of those, or null
+    this.asked = [] // the public reads: 'straight listRecords number', 'proxied getRecord profile'…
+    this.stands = null // async () => false: the session was refused. Asked beside a load's reads
     this.collections = undefined // what describeRepo lists: an array, none (undefined), or null for a repo that won't list
   }
   put(collection, rkey, value) {
@@ -177,6 +194,53 @@ class Host {
   }
   all(collection) {
     return [...this.repo].filter(([k]) => k.startsWith(`${collection}/`)).map(([k, value]) => ({ rkey: k.slice(collection.length + 1), value }))
+  }
+  /** From now on a session answer names this host's address. */
+  atHome() {
+    this.home = `https://${this.did.replaceAll(':', '-')}.test`
+    HOMES.set(this.home, this)
+  }
+  /** One plain GET, as the browser sends it. */
+  async answer(url) {
+    const q = Object.fromEntries(url.searchParams)
+    const method = url.pathname.split('.').pop()
+    const odd = await this.odd?.(method, q)
+    if (odd) {
+      this.asked.push(`straight ${method} ${q.collection.split('.').pop()}`)
+      return odd
+    }
+    try {
+      return json((await this.reading('straight')[method]({ ...q, limit: Number(q.limit) || undefined })).data)
+    } catch (e) {
+      return json({ error: e.code || 'InternalServerError', message: e.message }, e.status || 500)
+    }
+  }
+  /** The reads of the public repo, `reach` first. */
+  reading(way, reach = async () => {}) {
+    const newestFirst = (a, b) => (a.rkey < b.rkey ? 1 : -1)
+    const asked = (method, collection) => this.asked.push(`${way} ${method} ${collection.split('.').pop()}`)
+    return {
+      listRecords: async ({ collection, limit, cursor }) => {
+        asked('listRecords', collection)
+        await reach()
+        await this.reads?.(collection)
+        const all = this.all(collection)
+          .sort(newestFirst)
+          .map((r) => ({ uri: `at://${this.did}/${collection}/${r.rkey}`, cid: this.cids.get(`${collection}/${r.rkey}`), value: structuredClone(r.value) }))
+        const res = page(all, limit, cursor)
+        await this.listed?.(collection)
+        return res
+      },
+      getRecord: async ({ collection, rkey }) => {
+        asked('getRecord', collection)
+        await reach()
+        await this.reads?.(collection, null, rkey)
+        const value = this.get(collection, rkey)
+        if (!value) throw xrpc(400, 'Could not locate record', 'RecordNotFound')
+        if (this.empty === collection) return { data: {} }
+        return { data: { uri: `at://${this.did}/${collection}/${rkey}`, cid: this.cids.get(`${collection}/${rkey}`), value: structuredClone(value) } }
+      },
+    }
   }
   agent(device) {
     const reach = async () => {
@@ -198,35 +262,27 @@ class Host {
       await this.after?.(kind, a.collection, a.rkey, a.record)
       return { data: { uri: `at://${this.did}/${id}`, cid: this.cids.get(key) || 'c' } }
     }
-    const page = (all, limit, cursor) => {
-      const from = Number(cursor) || 0
-      const to = from + (limit || 50)
-      return { data: { records: all.slice(from, to), cursor: to < all.length ? String(to) : undefined } }
-    }
-    const newestFirst = (a, b) => (a.rkey < b.rkey ? 1 : -1)
-    return {
+    const proxied = this.reading('proxied', reach)
+    const agent = {
+      // As the client builds it, the session's answer given by the case.
+      ownReads: () =>
+        this.home
+          ? ownRepoReader({
+              pds: this.home,
+              did: this.did,
+              proxied,
+              signedIn: () => device.store?.getTrackerState() && !device.signedOut,
+              sessionStands: async () => {
+                this.asked.push('session')
+                return (await this.stands?.()) ?? true
+              },
+            })
+          : agent,
       uploadBlob: async () => ({ data: { blob: null } }),
       com: {
         atproto: {
           repo: {
-            listRecords: async ({ collection, limit, cursor }) => {
-              await reach()
-              await this.reads?.(collection)
-              const all = this.all(collection)
-                .sort(newestFirst)
-                .map((r) => ({ uri: `at://${this.did}/${collection}/${r.rkey}`, cid: this.cids.get(`${collection}/${r.rkey}`), value: structuredClone(r.value) }))
-              const res = page(all, limit, cursor)
-              await this.listed?.(collection)
-              return res
-            },
-            getRecord: async ({ collection, rkey }) => {
-              await reach()
-              await this.reads?.(collection, null, rkey)
-              const value = this.get(collection, rkey)
-              if (!value) throw xrpc(400, 'Could not locate record', 'RecordNotFound')
-              if (this.empty === collection) return { data: {} }
-              return { data: { uri: `at://${this.did}/${collection}/${rkey}`, cid: this.cids.get(`${collection}/${rkey}`), value: structuredClone(value) } }
-            },
+            ...proxied,
             describeRepo: async () => {
               await reach()
               if (this.collections === null) throw xrpc(500, 'Internal Server Error')
@@ -251,6 +307,7 @@ class Host {
         },
       },
     }
+    return agent
   }
 }
 
@@ -309,7 +366,6 @@ const newPage = (globals) => {
   const own = `const { navigator, localStorage, indexedDB, window } = globalThis.__pages[${n}]\n`
   return import(`data:text/javascript;base64,${Buffer.from(own + CODE).toString('base64')}`)
 }
-globalThis.fetch = async () => ({ ok: false, status: 404, headers: { get: () => null } })
 globalThis.location = { origin: 'https://app.example', hostname: 'app.example', href: 'https://app.example/' }
 
 // A browser goes on after a promise nobody caught.
@@ -1579,6 +1635,179 @@ check('…and signing in as someone else mid-read leaves nothing of it behind', 
   await wait(50)
   eq([other.names(d), other.times('entry')], [['Pills', 'Water'], 2])
   d.close()
+})
+
+// ==== your own host ==============================================================
+/** An account whose host's address is known, with a tracker, a day logged and its preferences. */
+function homeWorld(records = {}) {
+  const w = world({ records: { [TC.number]: { water: WATER }, [TC.preferences]: { self: { theme: 'dark', onboardedAt: '2026-10-01T10:00:00.000Z' } }, ...records } })
+  w.host.atHome()
+  w.host.put(TC.entry, 'e1', { $type: TC.entry, tracker: w.uri('number', 'water'), trackerKind: 'number', date: '2026-10-17', value: 3, visibility: 'public', createdAt: '2026-10-17T10:00:00.000Z' })
+  return Object.assign(w, {
+    asked: (way) => w.host.asked.filter((a) => a.startsWith(way)).length,
+    log: (rkey, date, value) => w.host.put(TC.entry, rkey, { ...w.host.get(TC.entry, 'e1'), date, value }),
+  })
+}
+const PAGE = () => new Response('<html>Sign in to the network</html>', { headers: { 'content-type': 'text/html' } })
+
+check('the repo is read straight from your host, and only a load after the launch’s asks whether the session stands', async () => {
+  const w = homeWorld()
+  const d = await w.device().open()
+  const water = w.uri('number', 'water')
+  eq([d.state.status, d.days(water), d.state.preferences.value.theme], ['ready', { '2026-10-17': 3 }, 'dark'])
+  eq([w.asked('straight') > 15, w.asked('proxied'), w.asked('session')], [true, 0, 0], 'the launch just asked')
+  w.log('e2', '2026-10-18', 5)
+  const { loadedAt } = d.state
+  pass(MIN)
+  await d.refresh()
+  eq([d.days(water), d.state.loadedAt > loadedAt, w.asked('proxied'), w.asked('session')], [{ '2026-10-17': 3, '2026-10-18': 5 }, true, 0, 1])
+  // Writes go where they went.
+  await d.store.logNumber(d.tracker(water), 6)
+  await d.settle()
+  eq(w.host.get(TC.entry, await deterministicEntryRkey(water, '2026-10-18')).value, 6)
+  // No address (launched offline, an older backend): all of it as it was.
+  w.host.home = null
+  w.host.asked.length = 0
+  await d.refresh()
+  eq([w.asked('straight'), w.asked('session'), w.asked('proxied') > 15], [0, 0, true])
+  d.close()
+})
+
+check('…what it says oddly half way is read on through the backend, whole', async () => {
+  const many = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`m${pad(i)}`, { name: `F${i}`, members: [] }]))
+  const odd = {
+    'a page of HTML': PAGE,
+    'a repo it doesn’t have': () => json({ error: 'InvalidRequest', message: 'Could not find repo' }, 400),
+    'a rate limit': () => json({ error: 'RateLimitExceeded' }, 429),
+    'no answer': () => Promise.reject(lost()),
+  }
+  for (const [what, answer] of Object.entries(odd)) {
+    const w = homeWorld({ [TC.folder]: many })
+    w.host.odd = (method, q) => (q.collection === TC.folder && q.cursor === '100' ? answer() : null)
+    const d = await w.device().open()
+    eq([d.state.folders.length, d.state.trackers.length, !!d.state.loadedAt], [250, 1, true], what)
+    ok(w.host.asked.includes('proxied listRecords folder'), what)
+    // Neither answers: the load is not a whole one, and nothing held goes.
+    const { loadedAt } = d.state
+    w.host.reads = async (c) => {
+      if (c === TC.folder) throw xrpc(502, 'down')
+    }
+    await d.refresh()
+    eq([d.state.folders.length, d.state.loadedAt], [250, loadedAt], `${what}, and the backend away`)
+    d.close()
+  }
+})
+
+check('…a session that was refused applies nothing of what was read, and never opens first run', async () => {
+  const w = homeWorld()
+  const d = await w.device().open()
+  const before = JSON.stringify([d.state.trackers, d.state.entriesByTracker, d.state.preferences, d.state.loadedAt])
+  // Everything deleted on another device: the repo answers, empty.
+  const kept = new Map(w.host.repo)
+  w.host.repo.clear()
+  w.host.stands = async () => false
+  pass(MIN)
+  await d.refresh()
+  eq(JSON.stringify([d.state.trackers, d.state.entriesByTracker, d.state.preferences, d.state.loadedAt]), before, 'what is held stays')
+  eq([d.state.status, d.queued(), w.host.writes], ['ready', [], []])
+  d.close()
+  // A device with nothing kept, whose first load failed and is tried again.
+  const e = w.device()
+  w.host.reads = async () => {
+    throw xrpc(502, 'down')
+  }
+  await e.open()
+  eq([e.state.status, e.state.loadedAt], ['error', null])
+  w.host.reads = null
+  await e.refresh()
+  eq([e.state.status, e.state.loadedAt, e.state.preferences], ['error', null, null], 'never an account with nothing in it')
+  for (const [k, v] of kept) w.host.repo.set(k, v)
+  await e.refresh()
+  eq([e.state.status, e.state.loadedAt, e.state.preferences], ['error', null, null])
+  // One opened offline with nothing kept, still loading as the network comes back.
+  const f = w.device()
+  f.online = false
+  await f.open()
+  eq(f.state.status, 'loading')
+  await f.go(true)
+  eq([f.state.loadedAt, f.state.preferences], [null, null], 'nor drawn before the rest')
+  w.host.stands = null
+  await e.refresh()
+  eq([e.state.status, e.state.trackers.length, e.state.preferences.value.theme], ['ready', 1, 'dark'])
+  e.close()
+  f.close()
+})
+
+check('…deleted elsewhere, the device it was cleared from stays clear', async () => {
+  const w = homeWorld()
+  const d = await w.device().open()
+  w.host.repo.clear()
+  // What the client does as it hears (useAuth's onDataDeleted), before it answers.
+  w.host.stands = async () => {
+    d.signedOut = true
+    d.store.resetTrackers({ forgetSnapshot: true })
+    d.store.forgetAccountOnDevice(w.did)
+    return false
+  }
+  await d.refresh()
+  await wait(50)
+  eq([d.state.status, d.state.trackers, [...d.local.keys()].filter((k) => k.includes(w.did))], ['idle', [], []])
+  d.close()
+})
+
+check('…nothing of a load shows until the session’s answer is in; an older load never lands on a newer one', async () => {
+  const w = homeWorld()
+  const d = await w.device().open()
+  const water = w.uri('number', 'water')
+  const answers = []
+  w.host.stands = () => new Promise((yes) => answers.push(yes))
+  w.log('e2', '2026-10-18', 5)
+  const first = d.store.refresh()
+  await wait(50)
+  eq([answers.length, d.days(water)], [1, { '2026-10-17': 3 }])
+  w.log('e2', '2026-10-18', 7)
+  const second = d.store.refresh()
+  await wait(50)
+  answers[1](true)
+  await second
+  eq(d.days(water), { '2026-10-17': 3, '2026-10-18': 7 })
+  answers[0](true)
+  await first
+  eq(d.days(water), { '2026-10-17': 3, '2026-10-18': 7 })
+  // A day logged while the load waits is kept over what it read.
+  const third = d.store.refresh()
+  await wait(50)
+  await d.store.logNumber(d.tracker(water), 9)
+  answers[2](true)
+  await third
+  eq(d.days(water)['2026-10-18'], 9)
+  w.host.stands = null
+  d.close()
+})
+
+check('…and signing out, or in as someone else, while it is read leaves nothing of it behind', async () => {
+  const w = homeWorld()
+  const other = homeWorld({ [TC.number]: { swim: { ...WATER, name: 'Swim' } } })
+  for (const when of ['reading', 'asking']) {
+    const d = await w.device().open()
+    let go
+    const held = new Promise((yes) => (go = yes))
+    if (when === 'reading') w.host.reads = (c) => (c === TC.entry ? held : null)
+    else w.host.stands = () => held
+    d.store.refresh().catch(() => {})
+    await wait(30)
+    d.signedOut = true
+    d.store.resetTrackers()
+    eq([d.state.status, d.state.trackers.length], ['idle', 0])
+    d.signedOut = false
+    d.store.initTrackers(other.host.agent(d), other.did, 'you.example')
+    go(true)
+    await d.settle()
+    await wait(30)
+    w.host.reads = w.host.stands = null
+    eq(d.state.trackers.map((t) => t.value.name), ['Swim'], when)
+    d.close()
+  }
 })
 
 // ==== the clock =================================================================

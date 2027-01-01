@@ -254,24 +254,31 @@ export function parseFirstLoad(spec) {
 }
 
 /**
- * What --first-load does with one request to the fake BFF: 'fail', 'hold',
+ * What --first-load does with one of the account's own reads: 'fail', 'hold',
  * or null to answer it as usual. `params` is the query (URLSearchParams or an
  * object), `did` the account's, `seen` a Set of the collections whose first
  * read has already failed (per target: shoot.mjs clears it as each one loads).
+ * A read goes to the account's host first (`direct`, socialNet.mjs#OWN_PDS)
+ * and is asked again through the fake BFF when that fails, so a collection's
+ * first read has failed once the BFF's has.
  */
-export function firstLoadAction(route, { xrpc, params, did, mode, seen }) {
-  if (!mode || route !== '/oauth/proxy' || xrpc !== 'com.atproto.repo.listRecords') return null
+export function firstLoadAction(route, { xrpc, params, did, mode, seen, direct = false }) {
+  if (!mode || (!direct && route !== '/oauth/proxy') || xrpc !== 'com.atproto.repo.listRecords') return null
   const get = (k) => (typeof params?.get === 'function' ? params.get(k) : params?.[k])
   if (get('repo') !== did) return null
   if (mode === 'hold') return 'hold'
   const collection = get('collection') || ''
   if (seen.has(collection)) return null
-  seen.add(collection)
+  if (!direct) seen.add(collection)
   return 'fail'
 }
 
-/** The fake BFF's answer to a read --first-load fail fails: a PDS that didn't answer. */
-export function firstLoadFailure() {
+/**
+ * The answer to a read --first-load fail fails: the fake BFF's for a PDS that
+ * didn't answer, or (`direct`) what stands in front of that PDS.
+ */
+export function firstLoadFailure(direct = false) {
+  if (direct) return { status: 503, contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<h1>503 Service Unavailable</h1>' }
   return json({ success: false, error: 'The PDS did not answer (preview --first-load fail)', code: 'UpstreamFailure' }, 503)
 }
 
@@ -287,7 +294,7 @@ export function firstLoadFailure() {
  * repo fails; with `:<method>` (listRecords, getRecord, describeRepo) only
  * that read, and `:<who>/<method>` both, so a page's entries can hold while
  * its record answers (shoot.mjs#pdsWho splits the method off `who`). The
- * account's own reads through the fake BFF are untouched. Needs the people's
+ * account's own reads (its host and the fake BFF) are untouched. Needs the people's
  * repos served: --social or --logged-out (--all's signed-out rows).
  * `{ mode, who }`, `who` null for everyone.
  */

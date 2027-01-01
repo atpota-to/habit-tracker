@@ -2,12 +2,13 @@
 //
 // A connected tracker sources its datapoints from another collection in the
 // user's OWN repo. com.atproto.repo.listRecords / describeRepo are world-readable
-// and already routed through the BFF proxy for our own collections — passing a
-// different `collection` needs no backend change (the proxy dispatches the XRPC
-// method dynamically, and reads need no OAuth scope at all).
+// and need no OAuth scope: the records are read straight from the user's host,
+// or through the BFF proxy as the app's own are (ownRepo.js), and describeRepo
+// through the proxy.
 
 import { deriveEntries, flattenPaths } from '../utils/connection.js'
 import { eachCursor, rowsOf } from '../utils/eachCursor.js'
+import { ownReads } from './ownRepo.js'
 
 const PAGE = 100
 // Cap how deep we page a source collection per refresh. A busy collection (e.g.
@@ -18,11 +19,12 @@ const DEFAULT_MAX_PAGES = 40 // up to ~4000 records
 // Paginate a collection from the user's repo → { records: rawValues[], capped }.
 export async function listForeignRecords(agent, did, collection, { maxPages = DEFAULT_MAX_PAGES } = {}) {
   if (!collection) return { records: [], capped: false }
+  const reads = ownReads(agent)
   const out = []
   let pages = 0
   let capped = false
   await eachCursor(async (cursor) => {
-    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: PAGE, cursor })
+    const res = await reads.com.atproto.repo.listRecords({ repo: did, collection, limit: PAGE, cursor })
     for (const r of rowsOf(res, 'records')) out.push(r.value)
     pages++
     capped = !!res.data.cursor && pages >= maxPages
@@ -59,7 +61,7 @@ export async function previewConnection(agent, did, connection, scale = 0) {
 export async function fetchSampleFields(agent, did, collection) {
   if (!collection) return { sample: null, fields: [] }
   try {
-    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: PAGE })
+    const res = await ownReads(agent).com.atproto.repo.listRecords({ repo: did, collection, limit: PAGE })
     const records = (res?.data?.records || []).map((r) => r.value)
     const byPath = new Map()
     for (const rec of records) {

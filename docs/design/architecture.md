@@ -180,6 +180,9 @@ src/
                         as last answered, rule 19); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
   services/             the PDS, AppView and backend calls (data-map §3);
+                        ownRepo.js (your own public records read straight
+                        from your host, the backend asked for what it
+                        doesn't answer plainly);
                         routeFiles.js (Import from a file's reader, P8.6)
                         and routeParse.worker.js, the app's one Web Worker,
                         here and not in utils/ since they touch File and

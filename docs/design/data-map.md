@@ -111,6 +111,8 @@ com.atproto.space.{createRecord, putRecord, deleteRecord, getRecord, listRecords
 com.atproto.memberspace.{putMembers, removeMembers, listMembers}
 app.bsky.actor.getProfile          (unused)
 uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET
+ownReads()                         what one load reads your own public repo with (§3.1);
+                                   through `services/ownRepo.js#ownReads(agent)`, never a screen
 ```
 
 Beside the agent, the client's own calls: `readSpace` (POST `/spaces/read`)
@@ -428,7 +430,7 @@ means it returns a Promise. Every write is OFF unless marked NET.
 |---|---|---|
 | `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>` and what only this device knows (`tracker-only-here-<did>`: `recount`, §2.13, and a clock on a private tracker; apart, so that another tab's snapshot never takes it back), binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
 | `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot, `tracker-only-here-<did>` and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
-| `load()` async | reads every collection in parallel. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (a space's entries that didn't read are kept for every tracker of it still there, however many loads fail), resolves a pending referrer and forward-syncs connected trackers, archived ones aside. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
+| `load({ launch = false })` async | reads every collection in parallel, straight from your own host where its address is known (§3.1). Unless it is the `launch`'s (a resync says so, the session having just been asked about), it asks beside that whether this session still stands, and one that was refused applies nothing: what is held stays and `loadedAt` doesn't move. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (a space's entries that didn't read are kept for every tracker of it still there, however many loads fail), resolves a pending referrer and forward-syncs connected trackers, archived ones aside. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load, then the Bluesky posts that are due (§2.19) (pull to refresh) | NET |
 | `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good decides that rkey's live part op before it is itself dropped (`partDecision`: the part op's versions riding with refused writes go, and it is put back as the newest left that is tagged 0 (the host's part, or one written alone) or rode with a write this tab saw land, with any later put whose write's answer never came merged over it, or deleted when that is the host's part already; while a newer write of the record is queued it waits for the next pass); a retried failure leaves that op taken (`_tried`: it may have landed), so an edit over it starts its own `since`; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued. An answer that isn't the host's word (`isUnclear`: a 404 without a name a host gives one, `XRPCNotSupported` included, since the backend's SDK calls a bare 404 that; any other 4xx with no error name, which the backend passes on as `HOST_UNCLEAR`, `backend/lib/unclear-answer.js`, but for the ones about the request itself: 400, 413, 414, 415, 422 and 431, `utils/unclearAnswer.js`) keeps that op and the parts that follow it, and the drain goes on: later passes send such ops last, the one asked longest ago first, and three such answers in a row end the pass. It is never dropped; the sync words count it as any change that waits. A space's own `MethodNotImplemented`, 501 or `XRPCNotSupported` is final. Any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
 | `syncConnectedTracker(t, { history = false, from })` async → `{ ok, capped?, changed? }` (`from`: a history import of only the days from that one on, `importPastFrom`) | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker that isn't archived | NET |
@@ -1362,7 +1364,8 @@ and BFF extras.
 
 | Channel | Config | Offline | AppView dark |
 |---|---|---|---|
-| BFF XRPC proxy (`oauthClient.agent`) | `VITE_BACKEND_URL` + `/oauth/proxy` | throws (`err.status` undefined) | n/a |
+| BFF XRPC proxy (`oauthClient.agent`): every write, every space, and whatever your own host didn't answer plainly | `VITE_BACKEND_URL` + `/oauth/proxy` | throws (`err.status` undefined) | n/a |
+| Your own PDS, your public records only, no sign-in (`services/ownRepo.js#ownReads`) | `pds` in this session's `/oauth/session` answer, never kept on the device; without one (launched offline) the row above | throws | n/a |
 | BFF extras (`/spaces/read`, `/oauth/upload-blob`, `/moderation/report`, `/api/stripe/*`, `/push/*`) | `VITE_BACKEND_URL` | throws or `null`s | n/a |
 | Supabase AppView | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, schema `trackerapp` | caught, empty | empty |
 | Public Bluesky AppView | `utils/appViewService.js#getAppViewUrl()` (default `https://public.api.bsky.app`) | `[]`, empty Map, null | n/a |
@@ -1583,7 +1586,8 @@ beside names reads it through `hooks/useSupporters.js`;
 
 Called through the store (§2.13); don't call it from a screen. Exports
 `listForeignRecords(agent, did, collection, { maxPages = 40 })` →
-`{ records, capped }` (100 a page, so at most about 4,000 records),
+`{ records, capped }` (100 a page, so at most about 4,000 records, from your
+own host as the store's load reads, §3.1),
 `listRepoCollections`, `previewConnection`, `fetchSampleFields`.
 `readOtherApps` (§2.13) reads with `maxPages` 1 to 3, so a suggestion costs
 at most 300 records a collection.
@@ -1739,7 +1743,8 @@ through `hooks/useBskyGraph.js`: `useBskyGraph(active)` → `{ status:
 TMDB id, `filmsFromSparql`) → `catalogFilm`[]; both under `MIN_QUERY` (2)
 letters return [] and throw on a failed read (the hook says "The search
 didn’t answer."). `libraryService`: `listAll(agent, did, collection)` →
-`{ records: [{ uri, cid, value }], capped }`; `runOps(agent, did, ops)`;
+`{ records: [{ uri, cid, value }], capped }`, from your own host (§3.1);
+`runOps(agent, did, ops)`, through the backend;
 `uploadCover(agent, url)` (a book's cover from the catalogue as the
 record's blob, best effort); `writeWords(error, app)` (a refused swap,
 a missing grant, offline). Only `state/libraryStore.js` and the sheets'
@@ -3599,7 +3604,8 @@ variant): the dev server spawn (vite with `VITE_BACKEND_URL=<origin>/__bff`,
 so no CORS), the same-origin fake BFF (`/oauth/session`, `/oauth/login`,
 `/oauth/proxy`, `/oauth/upload-blob`, `/spaces/read`, Stripe and moderation
 stubs), the in-memory fake PDS (a new collection needs no harness change:
-add rows to `fixture.records`), the space fakes (`--spaces`), the off-origin
+add rows to `fixture.records`), the account's own host serving the same repo
+(the session answer's `pds`, §3.1), the space fakes (`--spaces`), the off-origin
 stubs (images as a 1×1 GIF, other DIDs resolve to nothing, and Supabase
 unset so every AV read is empty unless `--social` lights a fake AppView
 built from the consumer's own mapper), session and snapshot seeding, the

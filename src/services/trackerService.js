@@ -1,6 +1,8 @@
 // PDS CRUD for the tracker substrates + shared entries.
 // Everything writes to the signed-in user's own repo via the OAuth agent
-// (oauthClient.agent.com.atproto.repo.*). Reads of your own data use listRecords.
+// (oauthClient.agent.com.atproto.repo.*). Reads of your own data use listRecords
+// and getRecord, straight from your host where its address is known (ownRepo.js):
+// the loaders take the agent, or the one reader a whole load shares.
 //
 // Substrate recut (see docs/tracker-framework-build-spec.md §2a/§2b):
 //   number  — one scalar per day (absorbs habit/target/average)
@@ -23,6 +25,7 @@ import { generateTid, deterministicEntryRkey } from '../utils/tid.js'
 import { buildSpaceRecordUri } from '../utils/spaceUri.js'
 import { isRecordMissing } from '../utils/recordNotFound.js'
 import { eachCursor, rowsOf } from '../utils/eachCursor.js'
+import { ownReads } from './ownRepo.js'
 
 // Single source of truth for the namespace — the only place to touch on rename.
 export const NS = 'app.ethogram'
@@ -100,8 +103,9 @@ export async function createTracker(agent, did, substrate, fields = {}) {
 
 // Every record of one of the user's own collections, a page of rows at a time.
 async function eachPage(agent, did, collection, take) {
+  const reads = ownReads(agent)
   await eachCursor(async (cursor) => {
-    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
+    const res = await reads.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
     take(rowsOf(res, 'records'))
     return res.data.cursor
   })
@@ -198,13 +202,14 @@ export async function loadDashboardWidgets(agent, did) {
 // taken for "no record" would make the next save rebuild the record from {}
 // and wipe every field it didn't touch on the PDS.
 async function loadSingleton(agent, did, collection) {
+  const reads = ownReads(agent)
   try {
-    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
+    const res = await reads.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
     const value = res?.data?.value
     if (!value || typeof value !== 'object') throw new Error(`${collection} wasn't read`)
     return { uri: res.data.uri, cid: res.data.cid || null, rkey: 'self', value }
   } catch (e) {
-    const list = async () => (await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100 })).data
+    const list = async () => (await reads.com.atproto.repo.listRecords({ repo: did, collection, limit: 100 })).data
     if (await isRecordMissing(e, 'self', list)) return null
     throw e
   }

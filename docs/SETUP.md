@@ -296,7 +296,8 @@ app is dormant.) The client code already targets the schema (see §3 / the
 - `SUPABASE_URL` = `https://zdzjtziydmwkxbzlkwxv.supabase.co`
 - **anon key** (public) → frontend `VITE_SUPABASE_ANON_KEY`. Safe to expose; it's
   embedded in the frontend bundle. Only needed once the AppView/consumer is live
-  (social phase) — the frontend reads personal data through the BFF, not Supabase.
+  (social phase) — the frontend reads personal data from the account's own host
+  (its private spaces through the BFF), not Supabase.
 - **`service_role` key** (secret) → backend `SUPABASE_SERVICE_KEY`. Copy it from
   the dashboard; the backend uses it to read/write the session + lock tables
   (it bypasses RLS). **Never commit it or expose it client-side.**

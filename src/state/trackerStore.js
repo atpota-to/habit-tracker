@@ -8,6 +8,7 @@
 // after which we reload from the PDS to reconcile.
 import { useEffect, useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
+import { ownReads } from '../services/ownRepo.js'
 import * as connSvc from '../services/connectionService.js'
 import { hasConnection, deriveEntries, localDateOf, reachedDay, connectionDefinition } from '../utils/connection.js'
 import { suggestionReads } from '../utils/appSuggestions.js'
@@ -537,13 +538,14 @@ let _lastResyncAt = 0
 let _resyncCount = 0
 let _resyncing = 0
 async function resync() {
+  const launch = !_lastResyncAt // the session was asked about a moment ago
   _lastResyncAt = Date.now()
   const gen = sessionGen
   const mine = (_resyncing = ++_resyncCount)
   try {
     await flush()
     if (gen !== sessionGen) return // another account's now, and it has its own
-    await load()
+    await load({ launch })
   } finally {
     if (gen === sessionGen && mine === _resyncing) {
       _resyncing = 0
@@ -743,7 +745,13 @@ let appliedLoadSeq = 0
 // Loads in flight that started from 'error' (`state.retrying` while any is).
 let retries = 0
 
-export async function load() {
+// The public repo is read straight from your host (services/ownRepo.js), which
+// goes on answering when the session has ended. So a load that isn't the
+// launch's asks about the session beside its reads, and one that was refused
+// drops them and keeps what the store holds: an account whose data was
+// deleted elsewhere clears this device (useAuth's onDataDeleted), and is never
+// taken for one with nothing in it.
+export async function load({ launch = false } = {}) {
   if (!agent || !did || !mayWriteHere(did)) return
   // Offline there's nothing to read. A painted snapshot is already 'ready';
   // without one the store stays 'loading' rather than calling an account it
@@ -765,6 +773,8 @@ export async function load() {
   // Snapshot the running-clock epoch: if the user starts/stops the clock while
   // these reads are in flight, the PDS snapshot below is stale for the clock.
   const timerEpochAtStart = timerEpoch
+  const reads = ownReads(agent)
+  const stands = launch ? null : reads.sessionStands?.()
   try {
     // A failed read keeps what the store already holds for that collection
     // and marks the load partial (so `loadedAt` doesn't move). The fallbacks
@@ -791,10 +801,11 @@ export async function load() {
     // the app's chrome around the loading screen (app/gate.js#bootChrome),
     // and the account's theme applies then too. The load's own set below
     // takes the same read.
-    const preferencesRead = svc.loadPreferences(agent, did)
+    const preferencesRead = svc.loadPreferences(reads, did)
     if (state.status === 'loading') {
       preferencesRead.then(
-        (p) => {
+        async (p) => {
+          if (stands && !(await stands)) return
           if (p && gen === sessionGen && state.status === 'loading') set({ preferences: p })
         },
         () => {},
@@ -803,42 +814,44 @@ export async function load() {
     let occurrencesRead = false
     const trackersRead = new Set(SPACE_TRACKER_COLLECTIONS)
     const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, timerRec, checkins, checkinRecords] = await Promise.all([
-      svc.loadAllTrackers(agent, did, {
+      svc.loadAllTrackers(reads, did, {
         onError: (substrate) => {
           partial = true
           trackersRead.delete(C_[substrate])
           return publicOnly(state.trackers).filter((t) => t.substrate === substrate)
         },
       }),
-      svc.loadEntriesByTracker(agent, did),
-      keep(svc.loadFolders(agent, did), publicOnly(state.folders)),
-      keep(svc.loadChallenges(agent, did), publicOnly(state.challenges)),
-      keep(svc.loadParticipations(agent, did), publicOnly(state.participations)),
-      keep(svc.loadFollows(agent, did), state.follows || []),
-      keep(svc.loadLikes(agent, did), state.likes || []),
-      keep(svc.loadBlocks(agent, did), state.blocks || []),
-      keep(svc.loadDashboards(agent, did), state.dashboards || []),
-      keep(svc.loadDashboardWidgets(agent, did), state.widgets || []),
+      svc.loadEntriesByTracker(reads, did),
+      keep(svc.loadFolders(reads, did), publicOnly(state.folders)),
+      keep(svc.loadChallenges(reads, did), publicOnly(state.challenges)),
+      keep(svc.loadParticipations(reads, did), publicOnly(state.participations)),
+      keep(svc.loadFollows(reads, did), state.follows || []),
+      keep(svc.loadLikes(reads, did), state.likes || []),
+      keep(svc.loadBlocks(reads, did), state.blocks || []),
+      keep(svc.loadDashboards(reads, did), state.dashboards || []),
+      keep(svc.loadDashboardWidgets(reads, did), state.widgets || []),
       // The singleton loaders throw on a failed read (null only when the
       // record is absent), so a blip keeps the record we had instead of
       // erasing it, and the next merge-write can't rebuild it from {}. What
       // "we had" is read when the load lands (`held` below), not now: a
       // confirmSingleton read may fill it in meanwhile.
       keep(preferencesRead, undefined, 'preferences'),
-      keep(svc.loadProgress(agent, did), undefined, 'progress'),
-      keep(svc.loadReferral(agent, did), undefined, 'referral'),
-      keep(svc.loadProfile(agent, did), undefined, 'profile'),
+      keep(svc.loadProgress(reads, did), undefined, 'progress'),
+      keep(svc.loadReferral(reads, did), undefined, 'referral'),
+      keep(svc.loadProfile(reads, did), undefined, 'profile'),
       // undefined: the read failed, so whatever clock we have stands.
-      keep(svc.loadRunningTimer(agent, did), undefined),
-      keep(svc.loadCheckins(agent, did), undefined, 'checkins'),
+      keep(svc.loadRunningTimer(reads, did), undefined),
+      keep(svc.loadCheckins(reads, did), undefined, 'checkins'),
       keep(
-        svc.loadCheckinRecords(agent, did).then((list) => {
+        svc.loadCheckinRecords(reads, did).then((list) => {
           occurrencesRead = true
           return list
         }),
         state.checkinRecords || [],
       ),
     ])
+    if (gen !== sessionGen) return
+    if (stands && !(await stands)) throw new Error('This session has ended')
     if (gen !== sessionGen) return
     // atproto Spaces: anything the user keeps in a permissioned repo is invisible
     // to the reads above (different namespace, no firehose), so it's loaded
@@ -994,12 +1007,13 @@ async function clockTracker(running) {
   if (held) return held
   const [, repo, collection, rkey] = AT_URI_RE.exec(running.trackerUri) || []
   if (repo !== did || collection !== C_.time) return null
+  const reads = ownReads(agent)
   try {
-    const { data } = await agent.com.atproto.repo.getRecord({ repo, collection, rkey })
+    const { data } = await reads.com.atproto.repo.getRecord({ repo, collection, rkey })
     if (!data?.value) throw new Error('the answer had no record in it')
     return { uri: running.trackerUri, cid: data.cid || null, rkey, substrate: 'time', value: data.value }
   } catch (e) {
-    const list = async () => ({ records: await svc.loadTrackersOfKind(agent, did, 'time') })
+    const list = async () => ({ records: await svc.loadTrackersOfKind(reads, did, 'time') })
     if (await isRecordMissing(e, rkey, list)) return null
     if (retryable(e)) throw e
     return null
