@@ -1951,6 +1951,15 @@ what you skip. The times you set aren’t public."), and everything on the list 
 have no check-in, clock or board. No XP comes from a private check-in, which never
 earned any, nor from private trackers on the board others see (D-46).
 
+**First run asks too (2027-01-01, later that day; a default the owner hasn't
+reviewed).** Item 3 says "when it is made", and first run made its check-ins public
+without asking, under a line saying check-ins are public even when it made none (the
+owner's phone shot: Books alone). Its last step now says that line only for the
+check-ins it really makes, and where a private check-in can be kept each one it
+makes has a row of its own, Public or A private space, Public to start (spec §6
+"First run, who can see a check-in", §10.48). If the owner would rather first run
+didn't ask, the row goes and the line's fix stays.
+
 ---
 
 ## D-51 · Insights: trends on every tracker, a third view in Trackers, and a challenge's lines

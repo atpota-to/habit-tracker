@@ -175,7 +175,27 @@ import Testing
             #expect(plan.checkins.map { $0.ideas.map(\.id) } == (row["checkins"]?.arrayValue ?? []).map { Self.strings($0.objectValue?["ideas"]) })
             #expect(plan.left.map(\.id) == Self.strings(row["left"]) && plan.apart.map(\.id) == Self.strings(row["apart"]))
             #expect(FirstRun.joinSentence(plan) == row["sentence"]?.stringValue, "\(row["ideas"] ?? .null) \(times) \(row["inSpace"] ?? .null)")
+            // Said only with a check-in to make or add to.
+            #expect(FirstRun.checkinsLine(plan) == row["line"]?.stringValue, "\(row["ideas"] ?? .null) \(times) \(row["inSpace"] ?? .null)")
+            #expect(FirstRun.checkinsLine(plan).isEmpty == plan.checkins.isEmpty)
         }
+        #expect(Set(rows.compactMap { $0["line"]?.stringValue }) == ["", CheckinSetup.privacyLine])
+        #expect(FirstRun.checkinsLine(nil) == "")
+    }
+
+    /// Books and Films say why their menu has two words.
+    @Test func whyNoPrivateSpace() {
+        let rows = Self.rows("locks")
+        #expect(rows.count == 16)
+        for row in rows {
+            #expect(FirstRun.libraryLockLine(Self.ideas(row["ideas"]), spaces: row["spaces"] == true) == row["line"]?.stringValue,
+                    "\(row["ideas"] ?? .null) \(row["spaces"] ?? .null)")
+        }
+        #expect(FirstRun.libraryLockLine([Self.of(.books)], spaces: true)
+            == "Books can’t go in a private space: it’s kept in Bookhive, where anyone can see it.")
+        #expect(FirstRun.libraryLockLine([Self.of(.books), Self.water, Self.of(.films), nil], spaces: true)
+            == "Books and Films can’t go in a private space: they’re kept in Bookhive and Popfeed, where anyone can see them.")
+        #expect(FirstRun.libraryLockLine([Self.of(.books)], spaces: false) == "" && FirstRun.libraryLockLine([Self.water], spaces: true) == "")
     }
 
     @Test func whoCanSeeIt() {

@@ -187,9 +187,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 319 rulings (§7, C-1 to C-319). §4 says where
+   concurrency rules (§6) and 321 rulings (§7, C-1 to C-321). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-320, and a new question I-152.
+   free number, C-322, and a new question I-154.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2189,7 +2189,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 151 (I-1 to I-151), each with its options, the
+`00-conventions.md` §8 lists 153 (I-1 to I-153), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2221,6 +2221,12 @@ stands on its default until you answer. These matter most:
   Not carried: the app's Counts is the two, and a year's goal there is From
   a date with its two dates picked. Left so until three segments can be
   built and seen on a Mac.
+- **I-153 Who can see the check-in first run makes** (web spec §10.48,
+  2027-01-01): on the web, where a private check-in can be kept, first run's
+  last step has a row for each check-in it makes, Public or A private space.
+  Not carried: the app has no private check-ins (I-148), so it can't be.
+  The row is a default on the web you haven't reviewed; if it goes there,
+  this goes with it.
 - **I-146 The Support card, the sheet's pitch and a badge that is a mark**
   (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
   supporter has a Support card on You and Settings, the sheet shows what is
@@ -3805,3 +3811,19 @@ What the research could not confirm without Xcode, and what the build found:
     to look at on a Mac is item 9 of [Next session](#next-session-start-here).
   - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by hand):
     C-321 and I-153.
+- 2027-01-01 (Linux cloud session, no Xcode), who can see a check-in on first run's last step:
+  - The owner, from a phone shot of the web's step with Books alone: it said check-ins are public though no check-in
+    was made, and Books' menu had two words with no reason. The app had both faults.
+  - Carried (C-321): the line about what others see of check-ins is said only while the step makes a check-in or
+    adds to one (`FirstRun.checkinsLine`, where `SetupStepView` said it whenever a time was on), and Books and Films
+    say once why they have no private space, where spaces work (`FirstRun.libraryLockLine`). Both are held to the
+    web by `first-run.json` (`joins`' `line`, `locks`), which `export-trackerkit-data.mjs` wrote again with the
+    fixtures' `README.md` (140 files, 2 written). 11 §9.3 says both.
+  - Not carried (I-153): the web's row for the check-in itself, Public or A private space. It needs private
+    check-ins (I-148).
+  - Checked: the package's first-run suites on Linux (`FirstRunTests`, `FirstRunStateTests`, `AppSuggestionsTests`,
+    `CheckinSetupTests`). `SetupStepView.swift` was only parsed (`swiftc -frontend -parse`): not built, not run,
+    not seen. To look at on a Mac: `-fixture first-run,other-apps -spaces`, Books alone (no line about check-ins,
+    Books' reason under its row), then Books with Mood (the line back, both notes under the rows).
+  - The next free numbers, with what `main` had taken meanwhile (I-152, Home with none to log by hand; C-320,
+    Trackers grouped by area): C-322 and I-154.
