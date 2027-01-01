@@ -1287,5 +1287,60 @@ check('a daily run walks past a day the calendar skipped (Samoa, 30 December 201
   eq(r.stdout.trim(), JSON.stringify([[8, '8-day streak'], [6, '6-day streak']]), r.stderr)
 })
 
+const { watchMinute } = await import('../src/hooks/useMinute.js')
+check('the minute is read again as the page is seen after a sleep, or in another time zone', () => {
+  const real = { Date: globalThis.Date, setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, document: globalThis.document, TZ: process.env.TZ }
+  // A clock that is set, timers that are kept and run only when asked, and a page that is shown.
+  let at = 0
+  const timers = new Map()
+  const shown = new Set()
+  const hold = (fn, ms) => timers.set(timers.size + 1, { fn, ms }) && timers.size
+  const drop = (id) => timers.has(id) && timers.set(id, null)
+  const live = () => [...timers.values()].filter(Boolean)
+  const show = (state = 'visible') => {
+    globalThis.document.visibilityState = state
+    for (const l of shown) l()
+  }
+  try {
+    process.env.TZ = 'Europe/London'
+    at = new real.Date(2026, 9, 16, 20, 20, 10).getTime()
+    globalThis.Date = class extends real.Date {
+      constructor(...a) {
+        super(...(a.length ? a : [at]))
+      }
+    }
+    Object.assign(globalThis, { setInterval: hold, setTimeout: hold, clearInterval: drop, clearTimeout: drop })
+    globalThis.document = { visibilityState: 'visible', addEventListener: (_, l) => shown.add(l), removeEventListener: (_, l) => shown.delete(l) }
+    const said = []
+    const end = watchMinute((d) => said.push(`${dayKey(d)} ${d.getHours()}:${d.getMinutes()}`))
+    const midnight = () => live().find((t) => t.ms !== 60_000)?.ms
+    at += 20_000
+    show()
+    eq(said, [], 'looked away from for a moment')
+    at += 11 * 3600_000
+    show('hidden')
+    eq(said, [], 'not while it is hidden')
+    show()
+    eq(said, ['2026-10-17 7:20'], 'eleven hours asleep')
+    eq([live().length, midnight()], [2, (16 * 60 + 40) * 60_000 - 30_000], 'one interval, and one timer to the midnight to come')
+    process.env.TZ = 'Pacific/Kiritimati'
+    show()
+    eq(said.slice(1), ['2026-10-17 20:20'], 'the same moment, in another time zone')
+    show()
+    eq(said.length, 2, 'read once')
+    at += 60_000
+    live().find((t) => t.ms === 60_000).fn()
+    show()
+    eq(said.slice(2), ['2026-10-17 20:21'], 'the minute had just been read')
+    end()
+    eq([live().length, shown.size], [0, 0], 'nothing left running')
+  } finally {
+    Object.assign(globalThis, { Date: real.Date, setInterval: real.setInterval, clearInterval: real.clearInterval, setTimeout: real.setTimeout, clearTimeout: real.clearTimeout, document: real.document })
+    if (real.document === undefined) delete globalThis.document
+    if (real.TZ === undefined) delete process.env.TZ
+    else process.env.TZ = real.TZ
+  }
+})
+
 console.log(`check-home: ${passed} passed, ${failed} failed`)
 if (failed) process.exit(1)

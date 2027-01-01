@@ -3207,7 +3207,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useCricketTurn(session)` | pending marks to field values, thrower swap | `CricketGrid.jsx` |
 | `useStableRowIds(list)` | stable row ids for string arrays | `VocabularyEditor.jsx`, `CategoryEditor` |
 | `useElementWidth(ref)` | ResizeObserver width | `charts/useChartWidth.js` |
-| `useMinute()` | minute tick | `profile/useMinute.js` |
+| `useMinute()` | minute tick, the turn of the day, and the clock read again as the page is seen after a minute or in another time zone | `profile/useMinute.js` |
 | `useReader()` | who reads the figures (units, pins, locale) as one string, for the dependencies of a memo that words them: a load keeps the records it held, so the units can change with nothing else moving | `screens/tracker/History.jsx` |
 | `useEscapeClose(fn)` (unreferenced, §7.4) | capture-phase Escape (or fold into `Sheet`/`Dialog`) | `settings/useEscapeClose.js` |
 
