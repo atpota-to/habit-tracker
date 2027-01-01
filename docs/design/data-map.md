@@ -2815,6 +2815,32 @@ with the legacy CSS.
   hold its device on the bad one, after it was taken back, for as long.
   Everything else, `/app.js`, `index.html` and `sw.js` with it, is checked
   with the server every time.
+- A lazy chunk's file that didn't come is asked for again before the screen
+  gives up (`utils/chunkFiles.js#loadChunk`: every screen through
+  `app/screens.jsx#loadScreen`, every app-wide sheet in `app/OverlayHost.jsx`,
+  the report sheet warmed in `screens/moderation/items.jsx`). The build's
+  loader (Vite's, in `/app.js`) asks for a chunk's stylesheets beside its
+  module and never asks twice for a file on one page. So a stylesheet that
+  failed once left two faults: a screen opened cold showed the error page,
+  whose Reload got the browser's kept 404 again for the ten minutes above, and
+  a screen loaded ahead (`preloadScreens`, which swallows a failure) was then
+  drawn with none of its styles, its module resolving alone the second time.
+  Now the stylesheet is fetched with `cache: 'reload'`, which goes to the
+  server and replaces what the browser kept, then linked again beside the
+  failed link (at a second address where that link fails too), and the import
+  is made once more; a module the failure names (Chrome's and Firefox's words
+  name it, Safari's name none) is fetched again the same way. A file the
+  server no longer has, a 404 past the cache, rejects as before, and
+  `RouteError` reloads into the new build. No chunk is taken while a
+  stylesheet the page asked for is missing, since which chunks it belongs to
+  isn't known at run time: each is tried again first, at most every five
+  seconds, so nothing is drawn unstyled, and a page whose server lacks one of
+  its files costs a reload at the next screen opened. `check-shell` runs it
+  over the build's loader imitated, `check-build` holds the built `/app.js` to
+  the words and the event it reads, and `scripts/preview/serve-built.mjs`
+  plays both faults to a real build in a browser. Seen in Chromium only. The
+  worker's own install still fails on a kept 404 until it runs out
+  (`public/sw-install.js` asks with the browser's cache).
 - The files of the screen a visitor arrives at are asked for beside the entry
   instead of after it: the build writes their names into `index.html` with a
   line that adds them as `modulepreload` links (`vite.config.js`,
@@ -3252,7 +3278,7 @@ viewer makes too, with no viewer DID.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Group by area, the grouping both views open in (D-53), or by check-in (D-13, D-27; `?group=checkin`; `screens/trackers/useTrackersView.js` over `utils/boardGroups.js#groupFrom`, `groupQuery`, and `Trackers.jsx#GroupSelect` over `GROUP_CHOICES`), "In no area", "Not in a check-in"; an area's trackers in its joined order, so one kept in your personal space draws under it; an area holding only private trackers this device can't draw says why where "Nothing in it yet." goes | `hooks/useTrackerGroups.js` (with `state.folderParts` and `useAreaPartsState()`) over `utils/boardGroups.js#checkinGroups`, `folderGroups(trackers, folders, { withEmpty, parts, privateRead, partsLoading })`; `filterGroups`, `countTrackers` | OFF |
+| Group by area, the grouping both views open in (D-53), or by check-in (D-13, D-27; `?group=checkin`; `screens/trackers/useTrackersView.js` over `utils/boardGroups.js#groupFrom`, `groupQuery`, and `Trackers.jsx#GroupSelect` over `GROUP_CHOICES`), "In no area", "Not in a check-in" (no heading where it is the only group: no check-in asks a live tracker); an area's trackers in its joined order, so one kept in your personal space draws under it; an area holding only private trackers this device can't draw says why where "Nothing in it yet." goes | `hooks/useTrackerGroups.js` (with `state.folderParts` and `useAreaPartsState()`) over `utils/boardGroups.js#checkinGroups`, `folderGroups(trackers, folders, { withEmpty, parts, privateRead, partsLoading })`; `filterGroups`, `countTrackers` | OFF |
 | Each area's heading links to its page (one stop, its own words; the list only, the board's headings stay plain) | `utils/areas.js#areaPath` | |
 | One-tap action per tracker | `hooks/useOneTap.js` (§2.2) | OFF |
 | Reading per tracker | `utils/boardTiles.js#rowReading`, the live clock's elapsed (`useLiveSeconds`) | OFF |
