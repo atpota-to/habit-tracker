@@ -12,7 +12,7 @@ const { TtlCache } = require('./ttl-cache');
 // Per-instance cache of frontend session token -> { userDid, expiresAt }.
 // Tokens are opaque 30-day randoms, so the mapping is stable for the token's life.
 // Removes the frontend_sessions read on warm instances for the calls that go to
-// the account's host (proxy, upload-blob, spaces/read), which ask for it with
+// the account's host (proxy, upload-blob, spaces/read, spaces/blob), which ask for it with
 // { cached: true }: they can do nothing without the OAuth row, which the library
 // reads for every request. Everything else reads the table, so a session that
 // ended a moment ago on another instance can't write a row of ours again

@@ -155,7 +155,7 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
               {!compact && it.route && <RouteFigure size="sm" tone="surface" tracker={tracker} polyline={it.route.polyline} label={it.route.label} className={s.itemRoute} />}
               {it.text && <span className={s.text}>{compact && it.text.length > 120 ? `${it.text.slice(0, 119)}…` : it.text}</span>}
               {it.flag && <span className={s.flag}>{it.flag}</span>}
-              {!compact && it.images.length > 0 && <EntryImages did={did} images={it.images} />}
+              {!compact && it.images.length > 0 && <EntryImages did={did} space={tracker.space || null} images={it.images} />}
             </span>
             {!compact && canChange && (
               <Menu

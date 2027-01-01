@@ -340,7 +340,8 @@ accessibility tree).
                      and the boot screen gives way to the app (below)
 --spaces [off]       serve atproto Spaces (below); `--spaces off` serves none, as a plain
                      run does, and says so: where spaces don't work, for --variant
-                     private-fields and --variant areas (below)
+                     private-fields and --variant areas (below); `early`: a sign-in that may
+                     not keep check-ins, settings, clocks or boards there yet (D-50)
 --social             light the AppView up with the social fixture (below)
 --appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
 --pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):
@@ -450,7 +451,7 @@ so it never takes the record's file.
 
 ```
 /  /check-ins  /check-ins/<id>  /check-ins/new  /check-in/<id>  /check-in/<id>/done
-/trackers  /trackers/board  /trackers/new  /friends  /friends/groups
+/trackers  /trackers/board  /trackers/insights  /trackers/new  /friends  /friends/groups
 /challenge/<did>/<rkey>  /activity/<did>/<rkey>  /profile  /profile/edit
 /profile/<actor>  /profile/<actor>/<tab>  /settings  /settings/blocked
 /notifications  /achievements  /leaderboard
@@ -481,6 +482,10 @@ space:Rowan/"Crew km"        a group member's own record in the group space (wit
                              Rowan or Imani), the page RemoteTracker reads through
                              /spaces/read: space-rowan-tracker-crew-km
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
+"/trackers/insights?scope=private&period=week"
+                             Insights (D-51): ?scope= is area:<rkey>, checkin:<id> or private
+                             (with --spaces), ?period= week, month or year, ?at= a period gone by
+                             (its first day)
 challenge:"Easy rides"       the challenge Ride stopped counting for (with --variant private-fields:
                              challenge-easy-rides-private-fields-with-spaces)
 detail:Running  "detail:Pool swims"  log:Running  settings:Running/input
@@ -496,6 +501,19 @@ other: `tracker-ride-metrics`, and so are the challenge private-fields adds,
 `tracker-running-workouts`, `tracker-cycling-workouts` and
 `tracker-pool-swims-workouts`). A name is found whole, so `detail:Run` is
 always Run, never Running.
+
+Trends and Insights (D-51) need no flag of their own. A tracker's trends are
+on its page (`detail:Run` bars against a weekly goal, `detail:Mood` a
+rating's line, `detail:Reading` time; `--click "4 weeks"` changes the range),
+someone else's with `--social` (`detail:Mira/Run`), and a challenge's How
+it’s going on `challenge:"Autumn kilometres"` (with `--social` the leaders'
+lines come from the fake AppView; `--variant pace` gives it a 100 km target,
+so the pace line and the standings' pace notes draw; `--appview error`
+leaves your line alone and says so). A private group's challenge has no
+shortcut: `/friends/groups --spaces --click "Morning run crew" --click "Crew
+400 km"`. A chart draws in over about half a second: `--preload --motion
+60,200,420` shoots it on the way.
+
 With `--social` or `--logged-out` (the people's repos are served under
 both), a shortcut can name someone else:
 
@@ -559,7 +577,7 @@ address it must end at:
 
 | What | Paths | Screen |
 |---|---|---|
-| the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
+| the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board`, `/trackers/insights`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
 | the flows (FocusLayout) | `/check-in/evening`, `/check-in/morning/done`, `/trackers/new`, `/friends/groups/new`, `/friends/groups/new-group` | `checkin`, `checkin-done`, `create`, `new-challenge`, `new-group` |
 | record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`, `/edit/metrics` (P8.2; Run carries none in the default fixture, `--variant metrics` gives it two); the challenge and entry permalinks; the folder permalink, Body's area page (P8.4), and again with `--variant areas` and the space fakes on (its private part lists Resting pulse: `folder-body-areas-with-spaces`); someone else's folder permalink (Mira's, `mira-folder`: her profile, at `/profile/<mira>`); the group space's descriptor folder at its `/space/…` permalink (`space-folder-group-descriptor`: never an area); an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `area`, `profile`, `not-found` |
 | legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
@@ -1869,7 +1887,7 @@ states the artboards draw; comma-separate to combine.
 | `other-apps` | other apps' records in the repo with no tracker counting them (D-45), as those apps write them: a month of teal.fm plays in `fm.teal.feed.play` (the current format: `artists[]`, `playedTime`, no `createdAt`), six Bookhive books (four finished this year), eight Popfeed logs (films and TV episodes), six Semble cards (links and a note), and one standard.site document from long ago, which suggests nothing. Listed newest first, as a host lists them | first run's From your other apps (`--variant first-run,other-apps /`), New tracker's rows (`--variant other-apps "/trackers/new/details?kind=auto"`), and a suggested tracker's first 30 days (`--writes`) |
 | `no-trackers` | onboarded (`onboardedAt` set, so first run doesn't open) with nothing to track: no trackers, entries, folders, boards, challenges, joins, occurrences or clock. Deleting a tracker takes it out of every check-in, so the check-ins record stays with Morning, Evening and Mood each naming none (the check-in route reads "Nothing to ask in this check-in", Check-ins "No trackers"), and this device keeps its times. Follows, blocks, the profile and the singletons stay; with `connected`, so do the other apps' records | P6.18: Home's "Nothing to track yet", the log sheet's empty picker, Trackers' "No trackers yet" list and board |
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
-| `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
+| `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line is the same either way) |
 | `metrics` | metrics on three trackers (P8.2, D-26), each a `#metric` in the record after its `goal`: **Run** "This month" (the amount, total, this month: 47.6 km) and "Longest day" (the amount, most, all time, at least 10 km: `targetValue` 100 at Run's scale 1; 10.0 km, met); **Strength** "This week’s volume" (its volume total, this week: 6,625 kg) and "Heaviest" (the weight column, most, all time: 107.5 kg); **Reading** "Fiction this week" (time in the Fiction category, this week: 2h 37m). Plus **Ride**, a dataset (`slate`, 🚴, in no check-in, folder, board or challenge) written in base units: a Distance column measuring distance (metres at scale 3) and a Moving time duration column in whole minutes, 2 to 4 rides a week on different days over the five weeks to today (16 rows, 12 to 48 km at 18 to 27 km/h, none after `now`), with four metrics: "This week’s distance" (at least 60 km, `targetValue` 60000000: 57.50 km, the bar nearly full), "Longest ride" (44.30 km), "Speed" (a ratio, distance over moving time, all time, at least 25 km/h: 6944444, m/s × 10^6; 22.5 km/h) and "Pace" (moving time over distance, this month, at most 2:30 /km: 150000, s/m × 10^6; 2:35 /km, an at-most draws no bar). Four makes Ride's list row fold "and 1 more". Reach it with `--variant metrics detail:Ride` and `settings:Ride/metrics` (named `tracker-ride-metrics`, `tracker-ride-edit-metrics-metrics`). With `measured` too the metric targets convert as the goal does (Longest day 100 → 10000000; a column's target by that column's factor, a total's by the unit's size alone, a count never; Ride is already in base) and with `--units imperial` read in miles, mph and /mi; with `legacy-extra` the running clock on Reading counts toward Fiction this week. With `--social` Mira's Run carries two (see `--social`), with `--spaces` Alex's and Rowan's Crew km one each (see `--spaces`). XP 2890 (Ride adds 20) | P8.2 |
 | `bluesky` | the account counts its Bluesky follows and blocks here (`preferences.bskyGraph`, D-36). Needs `--social` to have any: Priya and Ben, whom it follows on Bluesky, are in Following; it blocks Tomas on Bluesky; and one of each isn't here. With `first-run` it is not on yet, and the profile step offers it. `--appview empty` is a server that can't count them, which is offered nowhere | P13.2 |
 | `areas` | Body, an area (P8.4, D-27), also holds **Resting pulse**, the personal space's tracker, after Weight. The public folder can't name it (the leak rule), so Body's whole order is its **private part**, an `app.ethogram.folderPart` with Body's rkey in the personal space (`fixture.mjs#areaParts`; see `--spaces`). No public record changes. With `--spaces` the part is served and the snapshot holds it (`folderParts`, the owner's cold paint); with `--spaces off` only the snapshot holds it (read on an earlier session) and no space is served, so the area page shows Body's public members and says its private trackers aren't available here; with neither the variant changes nothing. A no-op where there is no Body (`first-run`, `no-trackers`). Reach it with `--spaces --variant areas area:Body` (`folder-body-areas-with-spaces`). Combines with the rest (`areas,private-fields`) | P8.4 |

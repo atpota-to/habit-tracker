@@ -133,6 +133,7 @@ import { useUserLevel } from '../../hooks/useUserLevel.js'
 import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
 import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
+import { useChallengeLines } from '../../hooks/useChallengeLines.js'
 import { useChallengePeople } from '../../hooks/useChallengePeople.js'
 import { cachedChallenge } from '../../hooks/useChallengeRecord.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
@@ -144,6 +145,7 @@ import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerC
 import { mainAction } from '../../utils/trackerPage.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
 import { paceLine } from '../../utils/challengeView.js'
+import { paceStandings } from '../../utils/challengeLines.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
@@ -178,6 +180,7 @@ import JoinSheet from './JoinSheet.jsx'
 import InviteSheet from './InviteSheet.jsx'
 import Notes from './Notes.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
+import HowItsGoing, { hasLines } from './HowItsGoing.jsx'
 import UnresolvedLink, { unresolved } from '../friends/UnresolvedLink.jsx'
 import { useStoreRetry } from '../groups/OwnUnknown.jsx'
 import { reportItem } from '../moderation/items.jsx'
@@ -234,14 +237,16 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   )
 }
 
-function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, stopped = '', again = false, counted, now, color, notes = false, live = false, desk }) {
+function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, stopped = '', again = false, counted, now, color, notes = false, live = false, measure = null, desk }) {
   const v = challenge.value || {}
   const space = spaceOf(challenge)
   const days = board.measure === 'days'
   // The viewer's unit for a measured challenge ("km", "mi", D-25), else the template's words; none for time.
   const unit = countsDays(v, board) ? '' : challengeUnit(v)
   const upcoming = phaseOf(v, now) === 'upcoming'
-  const rows = boardRows(board.ranked, v, { days, hrefFor: (did) => profilePath(did) })
+  // Where each row stands against the even pace to the target (D-51), under its figure.
+  const paceNotes = measure === 'total' && board.ranked.length ? paceStandings(v, board.ranked, { now, measure }) : null
+  const rows = boardRows(board.ranked, v, { days, hrefFor: (did) => profilePath(did), notes: paceNotes })
   // Ink with the alert icon and Try again online; offline, that it needs a connection.
   const failed = (online, offline) => (
     <ReadFailed onRetry={retry} busy={board.loading} offline={offline} className={s.readFailed}>
@@ -577,6 +582,10 @@ function Page({ challenge }) {
   const phase = phaseOf(v, now)
   const color = challengeColor(challenge, colorTrackerFor(challenge, tracker, trackers, spaceOf))
   const board = useChallengeBoard(challenge, { myDid, joined, tracker, now })
+  // How it's going (D-51): everyone's running total against the pace. A
+  // tracker that stopped counting or is gone has no line of yours to draw.
+  const lines = useChallengeLines(challenge, board, { myDid, joined, tracker, now })
+  const showLines = hasLines(lines)
   // How many are in (D14 "214 people"), which the board can't say before anyone logs.
   const people = useChallengePeople(challenge, { enabled: !space })
   // The standings' Try again reads the people count again too, when it failed.
@@ -889,7 +898,8 @@ function Page({ challenge }) {
           {phone ? (
             <>
               {reasonNote}
-              <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} stopped={stopped} again={join === 'again'} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} />
+              {showLines && <HowItsGoing challenge={challenge} lines={lines} color={color} now={now} space={!!space} />}
+              <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} stopped={stopped} again={join === 'again'} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} measure={lines.measure} />
               <Invited challenge={challenge} myDid={myDid} />
               <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} />
               {foot}
@@ -897,7 +907,8 @@ function Page({ challenge }) {
           ) : (
             <PageColumns>
               <MainColumn>
-                <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} stopped={stopped} again={join === 'again'} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} desk />
+                {showLines && <HowItsGoing challenge={challenge} lines={lines} color={color} now={now} space={!!space} desk />}
+                <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} stopped={stopped} again={join === 'again'} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} measure={lines.measure} desk />
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (

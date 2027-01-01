@@ -13,6 +13,7 @@ import { buildSpaceUri } from '../utils/spaceUri.js'
 import { PERSONAL_SKEY, SPACE_TYPES } from '../constants/spaces.js'
 import { useAuth } from './useAuth.js'
 import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
+import { checkinsOpenTo } from '../utils/checkinSetup.js'
 import { PICK_WHO, isHealthDraft } from '../utils/healthData.js'
 
 /**
@@ -26,9 +27,12 @@ import { PICK_WHO, isHealthDraft } from '../utils/healthData.js'
  *               ({ visibility, inSpace, privateOffered: spaces work here }, P8.3)
  *   blocker     what stops Create, in words ('' when nothing)
  *   checkins, device, checkinIds, setCheckinIds
+ *               (the ones that can ask about it: only private ones for one
+ *               in your private space, D-50)
  *   checkinsBlocked  why no check-in can ask about it ('' when one can): a
- *               tracker in a space (check-ins are public records), or one
- *               that logs itself from another app (a check-in skips those)
+ *               tracker in a group's space, a private one with no private
+ *               check-in yet, or one that logs itself from another app (a
+ *               check-in skips those)
  *   visibility  'public' | 'unlisted' | 'space': the choice, else the account
  *               default; null for a health tracker nobody has picked for
  *               yet, which stops Create (D-35); setVisibility(v)
@@ -62,14 +66,13 @@ import { PICK_WHO, isHealthDraft } from '../utils/healthData.js'
 export function useCreateTracker(initial) {
   const td = useTrackerDraft(initial)
   const { draft, setDraft, patch, patchConfig, submit, submitting } = td
-  const { preferences, folders: allFolders } = useTrackers()
+  const { settings, folders: allFolders } = useTrackers()
   const config = useCheckinConfig()
   const device = useCheckinDevice()
   const sp = useSpaces()
   const online = useOnline()
   const { session } = useAuth()
-  const checkins = useMemo(() => (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string'), [config])
-  const [checkinIds, setCheckinIds] = useState([])
+  const [chosenIds, setCheckinIds] = useState([])
   const [choice, setChoice] = useState(null)
   const [spaceUri, setSpaceUri] = useState('')
   const [folderIds, setFolderIds] = useState([])
@@ -94,19 +97,17 @@ export function useCreateTracker(initial) {
   const visibility = picked || (isHealth ? null : defaultVisibility)
   const drawnAs = isHealth ? 'public' : defaultVisibility
   const inSpace = visibility === 'space'
-  const defaultEngagement = preferences?.value?.defaultEngagement || 'everyone'
+  const defaultEngagement = settings?.value?.defaultEngagement || 'everyone'
   const auto = logsItself(kindOf(draft))
-  const checkinsBlocked = inSpace
-    ? "Check-ins are public records, so a tracker in a space can't be in one. Log it yourself from Trackers."
-    : auto
-      ? 'It logs itself from another app, so a check-in has nothing to ask.'
-      : ''
   // Its areas (D-27): one headed for your private space (Just you) can be
   // in an area where the area's private part can be written; one headed
   // for a group's space never can. A private space not made yet is made by
   // Create (where spaces work, online), so its areas are offered as for the
   // space it will be: the account's one personal space (PERSONAL_SKEY).
-  const spaceKind = inSpace ? (spaceUri ? 'group' : 'personal') : null
+  const spaceKind = inSpace ? (spaceUri && spaceUri !== sp.personal ? 'group' : 'personal') : null
+  const { list: checkins, why: noCheckin } = useMemo(() => checkinsOpenTo(spaceKind, config?.value?.checkins), [spaceKind, config])
+  const checkinIds = useMemo(() => chosenIds.filter((id) => checkins.some((c) => c.id === id)), [chosenIds, checkins])
+  const checkinsBlocked = auto ? 'It logs itself from another app, so a check-in has nothing to ask.' : noCheckin
   const madeAtCreate = spaceKind === 'personal' && !!sp.supported && !sp.personal && online && session?.did
   const partSpace = privatePartSpace() || (madeAtCreate ? buildSpaceUri(session.did, SPACE_TYPES.personal, PERSONAL_SKEY) : null)
   const partWritable = spaceKind === 'personal' && !!partSpace
@@ -178,7 +179,7 @@ export function useCreateTracker(initial) {
       // The check-ins that ask for it, one write each after the tracker; the
       // flow moves on without waiting (the setup record may still be loading).
       // A check-in never asks about a tracker that logs itself, so none is written.
-      if (!space && !t.value?.connection && checkinIds.length) {
+      if (!t.value?.connection && checkinIds.length) {
         const ids = [...checkinIds]
         ;(async () => {
           for (const id of ids) await toggleCheckinTracker(id, t.uri)

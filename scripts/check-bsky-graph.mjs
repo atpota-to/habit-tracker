@@ -184,7 +184,7 @@ export async function getOp(key) { return ops.get(key) }
 export async function countOps(did) { return (await getOps(did)).length }
 `,
   'src/state/toastStore.js': `export function pushToast() { return 1 }\nexport function dismissToast() {}\nexport function toastShowing() { return false }\nexport const useToasts = () => []\n`,
-  'src/state/spaceStore.js': `export function getSpaceState() { return { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] } }\nexport function allSpaceUris() { return [] }\nexport function subscribeSpaces() { return () => {} }\n`,
+  'src/state/spaceStore.js': `export function getSpaceState() { return { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] } }\nexport function allSpaceUris() { return [] }\nexport function subscribeSpaces() { return () => {} }\nexport const personalKeeps = () => false\nexport const ensurePersonalSpace = async () => null\n`,
   'src/services/bskyGraphService.js': `export const readBskyList = (...a) => globalThis.__bsky.read(...a)\nexport const accountsHere = (...a) => globalThis.__bsky.here(...a)\n`,
   'src/services/supabase.js': 'export const supabase = globalThis.__supabase ?? null',
   'src/services/bskyService.js': 'export const getProfiles = async () => new Map()\nexport const getProfile = async () => null',

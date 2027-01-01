@@ -384,9 +384,8 @@ Out-of-scope deps: `trackerGlyph.colorIdOf` (= `labelOf(t) ?? 'grey'`),
 | `sameMoments` | `(a, b) → bool` | same moment-defining fields |
 | `isIosLike` | `(nav) → bool` | web: iPhone/iPad detection |
 | `pushSupportFrom` | `(env) → 'ios-home-screen'\|'unsupported'\|'ok'` | web push support |
-| `REMINDER_LABEL`, `REMINDER_COPY`, `PRIVACY_LINE_REMINDING` | consts | copy (verbatim 2.5) |
+| `REMINDER_LABEL`, `REMINDER_COPY` | consts | copy (verbatim 2.5) |
 | `reminderPrivacy` | `(kind) → string` | privacy sentence |
-| `deviceReminds` | `(deviceSnap) → bool` | any check-in with `remind: true` |
 | `reminderRow` | `(input) → {state, checked, disabled, description, showPrivacy}` | the switch row |
 
 `backend/lib/push-schedule.js` (the server twin, CommonJS; semantics in
@@ -2042,7 +2041,7 @@ export const SETUP_KINDS = [
   { value: 'count', title: 'A number of times', description: 'Per day or per week, whenever you like' },
   { value: 'anytime', title: 'When you start it', description: 'No schedule' },
 ]
-export const PRIVACY_LINE = 'Anyone can look up when you checked in and what you said no to, but the times stay on this device.'
+export const PRIVACY_LINE = 'Anyone can see when you check in and what you skip. The times you set aren’t public.'
 export const NAME_MAX = 64
 export const MAX_TIMES = 24        // MAX_COUNT
 export const MAX_CHECKINS = 32
@@ -2225,7 +2224,6 @@ export const REMINDER_COPY = {
   turningOn: 'Turning on',
   turningOff: 'Turning off',
 }
-export const PRIVACY_LINE_REMINDING = 'Anyone can look up when you checked in and what you said no to, but not the times.'
 reminderPrivacy(kind) = `Reminders send this check-in’s ${kind === 'random' ? 'window' : 'times'} and time zone to this app’s server, not to your public records.`
 ```
 
@@ -2260,7 +2258,6 @@ reminderPrivacy(kind) = `Reminders send this check-in’s ${kind === 'random' ? 
   'configured'` when scheduling is local (no server), `online` ignored for
   local scheduling. The iPhone-specific `ios` and `unsupported` copy is
   browser copy and does not appear natively (open question 3).
-- `deviceReminds(snap)`: any `snap.checkins[id].remind === true`.
 - `reminderRow(input)` precedence (first that applies):
   ```
   off(state, desc, extra) = { state, checked: false, disabled: true, description: desc, showPrivacy: false, ...extra }
@@ -7372,13 +7369,11 @@ public enum Reminders {
     public static let kinds: [ScheduleKind] = [.times, .random]
     public static let label = "Remind me on this device"
     public static let copy: [String: String]                 // REMINDER_COPY
-    public static let privacyLineReminding: String
     public static func eligibility(_ c: CheckinDef?, device: CheckinDevice?) -> ReminderEligibility
     public static func schedule(_ c: CheckinDef?, device: CheckinDevice?, timezone: String?, pausedUntil: String? = nil) -> ReminderSchedule?
     public static func fingerprint(_ s: ReminderSchedule?) -> String
     public static func sameMoments(_ a: ReminderSchedule?, _ b: ReminderSchedule?) -> Bool
     public static func privacy(kind: ScheduleKind?) -> String
-    public static func deviceReminds(_ settings: [String: CheckinDevice]) -> Bool
     public static func row(_ i: ReminderRowInput) -> ReminderRow
     // backend/lib/push-schedule.js twins the native planner needs (2.5.1)
     public static let staleSeconds: TimeInterval = 30 * 60
@@ -8386,7 +8381,7 @@ phone = `{ …, answered: [], skipped: [], startedAt: '2026-10-18T20:20:00.000Z'
 | archived but included | `[('Old', archived, included, 'Archived, so it isn’t asked')]` |
 | Run made connected (`app.bsky.feed.post`) | not `canAsk`; choice blocked `connected`, why `Logs itself from your Bluesky posts, so a check-in doesn’t ask it`; included → blocked nil; evening counts `{asked 5, missing 0}`; row subtitle `Every day at 20:30 · 5 trackers`; `trackerCounts([run, 'at://gone/x/y'])` → `{0, 1}` |
 | `askedTrackers({trackers: [run, gone, archived, space, run]})` | `[Run]` |
-| `PRIVACY_LINE` | one sentence; contains `look up`, `said no to`, `on this device`; none of `—`, `!`, private, encrypt, remind, public, off your profile |
+| `PRIVACY_LINE` | `Anyone can see when you check in and what you skip. The times you set aren’t public.`; none of `—`, `!`, private, encrypt, remind, on this device, off your profile |
 
 ### 5.7 Reminders (`RemindersTests`)
 
@@ -8407,7 +8402,6 @@ phone = `{ …, answered: [], skipped: [], startedAt: '2026-10-18T20:20:00.000Z'
 | kind + on + endsOnSave description | `Only check-ins at set times or random moments can remind you. Saving turns this check-in’s reminder off.` |
 | no-time + endsOnSave | `Add a time on this device first. Saving turns this check-in’s reminder off.` |
 | precedence: unsupported beats unconfigured beats …; ios beats kind; kind beats unconfigured; unconfigured beats denied; denied beats offline | |
-| `deviceReminds({checkins: {evening: {remind: true}}})` / none / `{}` / nil | true / false / false / false |
 | copy: every line sentence case, no `—`/`!`, no `PDS`/`substrate`/`VAPID`/`endpoint`/`push service`; privacy lines one sentence ending in `.` | |
 
 Backend twin (`backend/scripts/check-push.mjs`, `PushScheduleParityTests`;

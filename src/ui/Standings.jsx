@@ -12,7 +12,9 @@ import s from './Standings.module.css'
  *
  * Props
  *   rows      [{ id, rank, name, initials?, value: "47.6", fraction: 0..1,
- *             you?: true, href? }]; fraction is the bar's length (the
+ *             you?: true, href?, note? }]; `note` is a short line under
+ *             the value ("3.1 km ahead": where the row stands against a
+ *             pace, D-51); fraction is the bar's length (the
  *             leader is 1), null for no bar (a figure that couldn't be
  *             read, its value ''). A row with href is a link to that person: its
  *             hit area is the whole row (44px or more) and the focus ring is
@@ -71,9 +73,17 @@ export default function Standings({
                 </span>
               )}
             </span>
-            <span className={s.value}>
-              {r.value}
-              {unit && r.value !== '' && <span className="sr"> {unit}</span>}
+            <span className={s.value} data-noted={r.note ? true : undefined}>
+              <span>
+                {r.value}
+                {unit && r.value !== '' && <span className="sr"> {unit}</span>}
+              </span>
+              {r.note && (
+                <span className={s.valueNote}>
+                  <span className="sr">, </span>
+                  {r.note}
+                </span>
+              )}
             </span>
           </li>
         )

@@ -22,8 +22,8 @@
  *   GET  /groups/host                         the group host New group uses: its
  *                                             address and the domain handles go under
  *   GET  /groups/blob?space=&repo=&cid=       an image in a group's space (its
- *                                             picture), read with the person's space
- *                                             credential, as the bytes
+ *                                             picture), as the bytes, read as the
+ *                                             person (lib/space-blob.js)
  *
  * Everything but the callback carries the frontend session token (Bearer).
  * Reads of a group's spaces (its profile, its members, the tracker space) go
@@ -42,12 +42,10 @@ const {
   parseSpaceUri,
   resolvePds,
   httpError,
-  getSpaceCredential,
-  credentialHeaders,
-  evictCredentials,
   inTime,
 } = require('../../lib/spaces');
-const { didDocument, ownHostFetch, publicFetch } = require('../../lib/hosts');
+const { readSpaceImage, sendImage } = require('../../lib/space-blob');
+const { didDocument, publicFetch } = require('../../lib/hosts');
 const { hostErrorCode } = require('../../lib/host-answer');
 const { checkCall } = require('../../lib/group-names');
 const { TtlCache } = require('../../lib/ttl-cache');
@@ -109,8 +107,6 @@ const RPC_METHODS = {
 const HOST_LEVEL = new Set(['org.atgrp.internal.createGroup', 'org.atgrp.internal.getActorInvites']);
 
 const MAX_UPLOAD_BYTES = 2000000; // org.atgrp.about#avatar maxSize
-const MAX_BLOB_BYTES = 5 * 1024 * 1024;
-const CID_RE = /^[a-z2-7]{20,120}$/i;
 
 // How long a host has: to say who it is, and to do what it is asked (making a
 // group makes an account). The function is stopped at 30 s (vercel.json).
@@ -366,32 +362,7 @@ const handlers = {
 
 async function blob(req, res) {
   const personDid = await personOf(req);
-  const space = String(req.query.space || '');
-  const repo = String(req.query.repo || '');
-  const cid = String(req.query.cid || '');
-  const p = parseSpaceUri(space);
-  if (!p || p.did || !DID_RE.test(repo) || !CID_RE.test(cid)) throw httpError(400, 'A space, a repo and a CID are required');
-  const session = await personSession(personDid);
-  const entry = await getSpaceCredential(session, personDid, p.spaceUri);
-  const url = new URL('/xrpc/com.atproto.space.getBlob', await resolvePds(repo));
-  url.searchParams.set('space', p.spaceUri);
-  url.searchParams.set('repo', repo);
-  url.searchParams.set('cid', cid);
-  const signal = AbortSignal.timeout(WORK_MS);
-  const ask = repo === personDid ? ownHostFetch : publicFetch;
-  const up = await inTime(signal, 'getBlob', () => ask(url, { headers: credentialHeaders(entry, repo), signal }));
-  if (!up.ok) {
-    if (up.status === 401) evictCredentials(personDid);
-    await readXrpcResponse(up, 'getBlob');
-  }
-  const type = String(up.headers.get('content-type') || '');
-  if (!/^image\/(png|jpeg|webp|gif)$/.test(type.split(';')[0].trim())) throw httpError(415, 'Only images are passed on');
-  const bytes = Buffer.from(await up.arrayBuffer());
-  if (bytes.length > MAX_BLOB_BYTES) throw httpError(413, 'Too large');
-  res.setHeader('content-type', type);
-  res.setHeader('cache-control', 'private, max-age=3600');
-  res.setHeader('x-content-type-options', 'nosniff');
-  return res.status(200).send(bytes);
+  return sendImage(res, await readSpaceImage(await personSession(personDid), personDid, req.query || {}));
 }
 
 async function callback(req, res) {

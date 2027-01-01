@@ -204,6 +204,10 @@
       "destination": "/api/spaces/read"
     },
     {
+      "source": "/spaces/blob",
+      "destination": "/api/spaces/blob"
+    },
+    {
       "source": "/account/email",
       "destination": "/api/account/email"
     },

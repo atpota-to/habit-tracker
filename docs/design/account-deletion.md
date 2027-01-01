@@ -430,7 +430,8 @@ flag's `spaces`, the spaces cache or the snapshot names.
    `deleteSpaceRecord`, entries first. There is no call to leave a space: they
    stay a member until its owner removes them.
 2. **Groups they made**, for everyone in them, then **the personal space**
-   (trackers, entries, areas, `entryPart`, `folderPart`):
+   (trackers, entries, areas, check-ins, boards, a clock, `entryPart`, `folderPart`,
+   `privateSettings`):
    `spaceService.deleteSpace(agent, space)`. The host deletes the records with
    it.
 3. `refreshSpaces({ force: true })` again. Done when it lists none of theirs;
@@ -487,7 +488,7 @@ and the intents can ask it). It is false when
 | `trackerStore`: `enqueue`, `enqueueBatch`, `persist`, `flush`, `load` and what follows it (`syncAllConnections`) | nothing is written, queued, sent or read, and any page but the one deleting reloads, since what it shows is no longer so. Every mutation goes through them |
 | `spaceStore`, `spaceService` and `groupStore`, before they keep what they know on the device | nothing is kept: a tab on its way out may still hear the end of something it asked |
 | `oauth-client-backend.js`, of the token itself (`_leftHere`), as an answer about a session lands | the profile, the list's entry and the pointer stay as the other tab left them, and a launch that waited for the answer begins again as whoever the device opens as now |
-| a tab about to reload because its account's token is gone (`deletionStore#takeBack`) | the profile, the spaces, whether they work, the groups and the support answer are removed once more: a browser tells each tab a moment late what another changed, so this one may have written them after that tab had cleared. The profile alone where the list says the session ended by itself (`utils/accounts.js`' `ended`): nobody signed out, and the groups' key holds what no host gives back, an invite turned down and a request to join |
+| a tab about to reload because its account's token is gone (`deletionStore#takeBack`) | the profile, the spaces, whether they work, the groups, the support answer and the check-in times (a load brings those from the private space, D-50) are removed once more: a browser tells each tab a moment late what another changed, so this one may have written them after that tab had cleared. The profile alone where the list says the session ended by itself (`utils/accounts.js`' `ended`): nobody signed out, and two of the others hold what no host gives back: an invite turned down and a request to join, and which check-ins remind on this device |
 | a tab, on `pageshow` (kept in the back/forward cache) and `visibilitychange` | everything in memory is dropped and the page reloads: such a page hears no `storage` event |
 | **iOS**: also Apple Health copying, `ReminderSync`, the inbox's writer in the widget and the intents | §14 |
 
@@ -709,8 +710,8 @@ agent's `applyWrites` returns `{ data, limit }`; the same on iOS.
   whenever the sign-in was: a session's own date is fixed at sign-in, and
   could be tomorrow.
 - **The cache is for the calls that go to a host.** `validateWithDetails`
-  takes `{ cached: true }`, passed by `/oauth/proxy`, `/oauth/upload-blob` and
-  `/spaces/read` alone, which can do nothing without the OAuth row. Everything
+  takes `{ cached: true }`, passed by `/oauth/proxy`, `/oauth/upload-blob`,
+  `/spaces/read` and `/spaces/blob` alone, which can do nothing without the OAuth row. Everything
   that writes our own tables (reminders, reports, the App Store ID, the wanted
   scopes, logout) reads the session from the table, so a device whose session
   has just ended can't put a row back. It also means `/oauth/logout` with an

@@ -13,8 +13,11 @@
  * At send time the backend reads two PUBLIC records from the user's PDS, best
  * effort (a failed read never stops a reminder): the check-ins record, so a
  * check-in deleted, paused or changed on another device isn't reminded about,
- * and the occurrence record, so one already finished isn't either. The pure
- * maths is lib/push-schedule.js; the tables are lib/push-store.js.
+ * and the occurrence record, so one already finished isn't either. One the
+ * public record doesn't list may be a private check-in (D-50): the same two
+ * records are then read in the person's own private space, through their
+ * stored sign-in, and nowhere else. A space that can't be read sends nothing
+ * (the check-in may be deleted) and drops nothing. The pure maths is lib/push-schedule.js; the tables are lib/push-store.js.
  */
 
 const { TtlCache } = require('./ttl-cache');
@@ -40,6 +43,7 @@ const {
 // "Lexicon namespace"): a rename touches this pair.
 const CHECKINS_COLLECTION = 'app.ethogram.checkins';
 const CHECKIN_COLLECTION = 'app.ethogram.checkin';
+const PERSONAL_SPACE_TYPE = 'app.ethogram.personal';
 
 const RUN_LIMIT = 200; // due rows one run takes on
 const CONCURRENCY = 6;
@@ -48,7 +52,7 @@ const READ_TIMEOUT_MS = 4000;
 const SEND_TIMEOUT_MS = 8000;
 const PUSH_TTL_SECONDS = 30 * 60; // a reminder older than its staleness is no use
 const MAX_FAILURES = 20; // consecutive non-404/410 failures before a subscription is dropped
-// A schedule whose check-in the public record doesn't list is never sent;
+// A schedule whose check-in no record lists is never sent;
 // it is kept this long before it goes (the record may lag a brand-new
 // check-in: the device's outbox), then deleted.
 const MISSING_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -151,23 +155,56 @@ async function readPublicRecord(did, collection, rkey) {
    The send run
    ========================================================================== */
 
-// The check-in as the public record has it now, for this moment only:
-//   { gone: true }                        the record lists it no more
-//   { checkin, pausedUntil }              found
-//   null                                  couldn't read it
-async function freshCheckin(row, cache) {
-  if (!cache.has(row.did)) cache.set(row.did, readPublicRecord(row.did, CHECKINS_COLLECTION, 'self'));
-  const rec = await cache.get(row.did);
-  if (!rec) return null;
-  const list = rec.found && Array.isArray(rec.value?.checkins) ? rec.value.checkins : [];
-  const checkin = list.find((c) => c && c.id === row.checkin_id);
-  if (!checkin) return { gone: true };
-  return { checkin, pausedUntil: typeof rec.value?.pausedUntil === 'string' ? rec.value.pausedUntil : null };
+/**
+ * One record of the person's own private space, read as them: as
+ * readPublicRecord answers. Spaces off here, a host without them and a
+ * sign-in that can't read it are none there; anything else that isn't the
+ * record, or no sign-in kept, is null.
+ */
+async function readPrivateRecord(did, collection, rkey, deps = {}) {
+  // Loaded here, not above: /push/send must run where sign-in isn't set up.
+  const on = deps.spacesEnabled ?? require('./config').spacesEnabled === true;
+  if (!on) return { found: false };
+  const { rawXrpc } = require('./spaces');
+  const restore = deps.restoreSession || ((d) => require('./oauth-client').restoreSession(d));
+  try {
+    const session = await restore(did);
+    if (!session) return null;
+    const { data } = await rawXrpc(session, 'com.atproto.space.getRecord', {
+      params: { space: `at:space/${did}/${PERSONAL_SPACE_TYPE}/self`, repo: did, collection, rkey },
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    });
+    return data?.value && typeof data.value === 'object' ? { found: true, value: data.value } : null;
+  } catch (e) {
+    const none = e?.status === 403 || e?.status === 404 || e?.status === 501 || (e?.status === 400 && saysNoRecord({ error: e.error, message: e.message }));
+    return none ? { found: false } : null;
+  }
 }
 
-async function isFinished(did, rkey) {
+const reads = { public: readPublicRecord, private: readPrivateRecord };
+
+// The check-in as its record has it now, for this moment only:
+//   { gone: true }                        no record lists it any more
+//   { unread: true }                      the public one doesn't, and the
+//                                         private space couldn't be read
+//   { checkin, pausedUntil, place }       found, `place` 'public' | 'private'
+//   null                                  couldn't read the public one
+async function freshCheckin(row, cache, readers = reads) {
+  for (const place of ['public', 'private']) {
+    const key = `${place} ${row.did}`;
+    if (!cache.has(key)) cache.set(key, readers[place](row.did, CHECKINS_COLLECTION, 'self'));
+    const rec = await cache.get(key);
+    if (!rec) return place === 'public' ? null : { unread: true };
+    const list = rec.found && Array.isArray(rec.value?.checkins) ? rec.value.checkins : [];
+    const checkin = list.find((c) => c && c.id === row.checkin_id);
+    if (checkin) return { checkin, pausedUntil: typeof rec.value?.pausedUntil === 'string' ? rec.value.pausedUntil : null, place };
+  }
+  return { gone: true };
+}
+
+async function isFinished(did, rkey, place = 'public', readers = reads) {
   if (!rkey) return false;
-  const rec = await readPublicRecord(did, CHECKIN_COLLECTION, rkey);
+  const rec = await readers[place](did, CHECKIN_COLLECTION, rkey);
   return !!(rec?.found && rec.value?.finishedAt);
 }
 
@@ -186,9 +223,10 @@ async function send(config, sub, payload) {
  *   { due, sent, gone, failed, skipped: { reason: n } }
  * reasons: claimed (another run has it), late (more than 30 minutes late),
  * changed (the schedule no longer has this moment), paused, done (the
- * occurrence is finished), missing (the check-ins record doesn't list it:
- * deleted on some device, or not written yet), deleted (missing for over a
- * day: the row goes), orphan.
+ * occurrence is finished), missing (no check-ins record lists it: deleted on
+ * some device, or not written yet), deleted (missing for over a day: the row
+ * goes), unread (the public record doesn't list it and the private space
+ * couldn't be read: the row stays), orphan.
  */
 async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
   const config = pushConfig();
@@ -212,7 +250,7 @@ async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
     const moment = { at: Date.parse(row.next_due_at), date: row.next_due_date, n: row.next_due_n };
     const fresh = await freshCheckin(row, shapes);
     if (fresh?.gone) {
-      // The record was read and doesn't list it: deleted on some device (or a
+      // The records were read and don't list it: deleted on some device (or a
       // brand-new one the device's outbox hasn't written yet). Never remind
       // about it; an old row goes, a young one only moves on to its next moment.
       const created = Date.parse(row.created_at);
@@ -228,6 +266,10 @@ async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
       if (!(await store.claimSchedule(row, next))) return skip('claimed');
       return skip('missing');
     }
+    if (fresh?.unread) {
+      if (!(await store.claimSchedule(row, next))) return skip('claimed');
+      return skip('unread');
+    }
     const freshName = fresh?.checkin && typeof fresh.checkin.name === 'string' ? fresh.checkin.name.trim().slice(0, 64) : '';
     const patch = freshName && freshName !== schedule.name ? { name: freshName } : {};
     if (!(await store.claimSchedule(row, next, patch))) return skip('claimed');
@@ -239,7 +281,7 @@ async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
       const veto = freshVeto(fresh, schedule, moment);
       if (veto) return skip(veto);
     } else if (isPausedAt(schedule, moment.at)) return skip('paused');
-    if (await isFinished(row.did, occurrenceRkey(schedule.checkinId, moment.date, moment.n))) return skip('done');
+    if (await isFinished(row.did, occurrenceRkey(schedule.checkinId, moment.date, moment.n), fresh?.place)) return skip('done');
 
     try {
       await send(config, sub, reminderPayload(schedule, moment));
@@ -314,4 +356,8 @@ module.exports = {
   readSubscription,
   runDue,
   sendToDid,
+  // For backend/scripts/check-push.mjs.
+  readPrivateRecord,
+  freshCheckin,
+  isFinished,
 };

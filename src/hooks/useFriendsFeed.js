@@ -53,6 +53,7 @@ import { supabase } from '../services/supabase.js'
 import { loadRelationship } from '../services/feedService.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../services/trackerService.js'
 import { myFeedItems } from '../utils/feedItem.js'
+import { publicOccurrences } from '../utils/privateCheckins.js'
 import { effectiveProfile } from '../utils/profile.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem, decorateOwnItem, itemTime, mergeOwnItems, occurrenceIndex } from '../utils/friendsFeed.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
@@ -110,7 +111,7 @@ export function useOwnItems(enabled) {
 export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   const { session } = useAuth()
   const viewer = session?.did || null
-  const { checkins, checkinRecords, graph } = useTrackers()
+  const { checkinSetup, checkinRecords, graph } = useTrackers()
   const online = useOnline()
   const configured = !!supabase
   const all = scope === 'all'
@@ -150,9 +151,10 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   // Other people's check-ins, off their own PDSes (the AppView has none).
   const theirs = useFriendsOccurrences(items, { viewerDid: viewer, enabled: settled })
   const occurrenceOf = useMemo(() => {
-    const idx = occurrenceIndex(checkinRecords || [], checkins)
+    // A private check-in groups nothing here: the card is a public one's (D-50).
+    const idx = occurrenceIndex(publicOccurrences(checkinRecords), checkinSetup)
     return (item) => (viewer && item.actorDid === viewer ? idx(item) : theirs(item))
-  }, [checkinRecords, checkins, viewer, theirs])
+  }, [checkinRecords, checkinSetup, viewer, theirs])
 
   // The leads already shown keep their cards (utils/friendsFeed.js): Show
   // older or a refresh never moves a card's like target or its thread.

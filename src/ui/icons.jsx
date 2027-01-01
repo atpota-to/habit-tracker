@@ -326,6 +326,14 @@ export const Icons = {
       <path d="M6 4.5h11l-2.2 4 2.2 4H6" />
     </>,
   ),
+  // Insights: a line that climbs over its baseline.
+  trend: makeIcon(
+    'trend',
+    <>
+      <path d="M4 19.5h16" />
+      <path d="M5 15l4.5-4.5 3.5 3L19 7" />
+    </>,
+  ),
   block: makeIcon(
     'block',
     <>
