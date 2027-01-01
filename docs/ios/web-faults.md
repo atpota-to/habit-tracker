@@ -303,7 +303,7 @@ January 2027, three of 31 December, one of 28 December). *Both*: mended in both 
 ### A moderator's page that went by the older of two answers, 1 January 2027
 
 *Both.* AZ. For a moderator whose queue was loaded,
-`src/hooks/useModerated.js#said`, as first written for D-49, took what stood
+`src/hooks/useModerated.js#said`, as first written for D-52, took what stood
 in their queue, else the index's answer only when it was read BEFORE the
 queue (`a.at < mod.loadedAt`), else "not taken down". So a page asked about
 before the queue loaded kept saying "isn’t available" for up to ten minutes
@@ -316,7 +316,7 @@ rewritten the same day and the app changed to it: what stands in the
 moderator's own list is down without asking; an answer asked before they
 last acted on that account (`moderationStore.js`' `touched`) is asked for
 again; otherwise an answer is good for ten minutes, stamped with when it
-was asked (C-311). iOS: `ModeratedReads` over `ModeratorStore.touched`,
+was asked (C-320). iOS: `ModeratedReads` over `ModeratorStore.touched`,
 held by `ModeratorStoreTests`.
 
 ### A short address that skipped the probe, 1 January 2027
@@ -332,7 +332,7 @@ a record page's address is nil until its handle has resolved
 ### A list's filter that compared a record with a word, 1 January 2027
 
 *Web.* `src/utils/moderator.js#itemsShown` and `trackersShown`, as first
-written for D-49, compared the account's standing action, a whole record,
+written for D-52, compared the account's standing action, a whole record,
 with the word `'stop'`, so a stopped account's rows were never dropped from
 a moderator's lists before the index was read again. Read, while the model
 was ported; mended the same day on the web (the comparison is on the

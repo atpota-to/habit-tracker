@@ -104,7 +104,7 @@ export function ChallengeRow({ item, now, myDid, compact = false }) {
 }
 
 // A challenge you joined whose record isn't here: gone (open it to take it
-// off your list), hidden by a moderator (D-49: nothing of it is drawn, its
+// off your list), hidden by a moderator (D-52: nothing of it is drawn, its
 // name neither), or not reachable just now (open it to try again).
 // `compact` as ChallengeRow's.
 export function UnreadRow({ item, online, compact = false }) {

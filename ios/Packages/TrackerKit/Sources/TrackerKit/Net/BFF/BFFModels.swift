@@ -42,7 +42,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
     /// (`groupGrantHeld`).
     public var groupGrant: Bool = true
     /// Whether the backend's list of moderators names this account (web
-    /// D-49). It only decides what is drawn: the server checks every action
+    /// D-52). It only decides what is drawn: the server checks every action
     /// itself. False from a backend that doesn't say.
     public var moderator: Bool = false
 

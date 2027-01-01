@@ -57,7 +57,7 @@
 //                             phone's time, which is what they go by
 //   -deleting [<state>], -deletes <state>, -keep <new|on>
 //                             the account's data being deleted (`PreviewDeletion`)
-//   -moderator                the account is a moderator (web D-49; brings
+//   -moderator                the account is a moderator (web D-52; brings
 //                             -social): the menus that carry Report gain the
 //                             moderator's items, and Settings' Moderation has a
 //                             queue of reports (`PreviewModeration`)
@@ -206,7 +206,7 @@ public struct PreviewArguments: Sendable, Hashable {
     public var groupReads: HostMode?
     /// nil: signed in as no group yet, and any host says yes.
     public var groupSession: GroupSession?
-    /// The account is a moderator (web D-49).
+    /// The account is a moderator (web D-52).
     public var moderator: Bool
     /// What a moderator did before the app opened, as written; nil: nothing.
     public var moderated: String?

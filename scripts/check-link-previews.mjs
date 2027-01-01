@@ -379,7 +379,7 @@ await check('mayAsk: https to a name, and nothing else', () => {
   }
 })
 
-await check('what a moderator took down gets the home card, byte for byte (D-49)', async () => {
+await check('what a moderator took down gets the home card, byte for byte (D-52)', async () => {
   const { buildModeration, parseMarks } = await import('./preview/moderation.mjs')
   const SAM = social.byKey.get('sam')
   const JONAS = social.byKey.get('jonas')
@@ -451,7 +451,7 @@ await check('a host that may not be asked is never asked', async () => {
 await check('a read that fails is never read as none', async () => {
   const down = await read(pageOf('number', 'Run'), network({ pds: { mode: 'error', did: null, method: null } }))
   ok(isHome(down) && !down.settled, 'a host that is down: the home card, to be asked again')
-  // The index says whether a moderator took a page down (D-49). One that
+  // The index says whether a moderator took a page down (D-52). One that
   // doesn't answer can't say it didn't, so the card is the app's own, asked
   // again in a minute: never the page's card on a guess.
   for (const [why, address] of [

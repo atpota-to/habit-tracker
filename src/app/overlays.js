@@ -14,7 +14,7 @@
 // Popfeed, openLibrarySheet, D-31), 'support' (Support the app,
 // openSupport: the Support card, the sidebar's link and every place a free
 // limit is met, D-43, D-47) and 'moderate' (a moderator's confirm before an
-// account is kept off feeds or stopped showing, openModerate, D-49).
+// account is kept off feeds or stopped showing, openModerate, D-52).
 // These act as the account
 // (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
 // closes one at once: signed out, the sign-in page lists the accounts. And
@@ -115,7 +115,7 @@ export function openReport(target) {
 
 /**
  * A moderator's confirm before an account is kept off feeds or no longer
- * shown (D-49): `target` is a report's, `choice` one of
+ * shown (D-52): `target` is a report's, `choice` one of
  * utils/moderator.js#moderatorChoices. Drawn by
  * screens/moderation/ModerateSheet.jsx.
  */

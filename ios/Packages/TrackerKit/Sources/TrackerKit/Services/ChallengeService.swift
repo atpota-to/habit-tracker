@@ -78,7 +78,7 @@ public struct ChallengeService: Sendable {
     private static let leaderboard = "trackerapp_challenge_leaderboard"
     private static let challenges = "trackerapp_challenge_records"
     /// A board's own view, which leaves out a participant a moderator stopped
-    /// showing and a hidden challenge's rows (sql/036, web D-49); on an index
+    /// showing and a hidden challenge's rows (sql/036, web D-52); on an index
     /// without it, the leaderboard itself.
     static let standings = "trackerapp_challenge_standings"
     /// Starting soon's own view, which leaves out challenges made by accounts

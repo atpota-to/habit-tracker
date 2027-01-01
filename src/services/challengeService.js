@@ -52,7 +52,7 @@ export async function loadChallengeStandings(uri, { limit = 200 } = {}) {
   if (dark(uri)) return { rows: [], answered: false, failed: false }
   try {
     // The board's own view leaves out a participant a moderator stopped
-    // showing, and a hidden challenge's rows (sql/036, D-49); on an index
+    // showing, and a hidden challenge's rows (sql/036, D-52); on an index
     // without it, the leaderboard itself.
     const { data, error } = await onView(STANDINGS, LEADERBOARD, (from) => from.select('participant_did,participant_handle,total,days_logged,rank_by').eq('challenge_uri', uri).limit(limit))
     if (error || !Array.isArray(data)) return { rows: [], answered: false, failed: true }

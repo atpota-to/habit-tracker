@@ -94,15 +94,15 @@ P22.7's list.
 (D-48): offensive names and ones that pass for us, a company or a sign-in page are
 refused, by a gate in front of our group host and by the backend. Merging puts the
 backend's half live; **the gate needs the owner to send it to the droplet** (P23.2).
-**Phase 24** (2027-01-01) is D-49: moderators act on reports in the app
+**Phase 27** (2027-01-01) is D-52: moderators act on reports in the app
 (`docs/MODERATION.md` §4). A moderator, an account the backend's
 `MODERATOR_DIDS` names, can hide a record for everyone, keep an account off
 feeds or stop showing it, from the More menus that carry Report and from a
 Moderation page in Settings; the index enforces it in its own read rules, so
 every client honours it; the person isn't told. Built on the server, in SQL,
-on the web and in the iOS app (P24.1 to P24.3). **Nothing is on**: `sql/036`
-is not applied and no moderator is named (P24.4, the owner's, `docs/SETUP.md`
-§9b). What it leaves open is spec §10.53.
+on the web and in the iOS app (P27.1 to P27.3). **Nothing is on**: `sql/036`
+is not applied and no moderator is named (P27.4, the owner's, `docs/SETUP.md`
+§9b). What it leaves open is spec §10.56.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -992,11 +992,11 @@ What was measured, how, and the whole list: `docs/performance.md`.
   the droplet).
 - [ ] **P23.3** Report on a group's page, so that what gets past the lists is heard
   of (`docs/GROUPS.md`, "Left out"). Not asked for yet.
-## Phase 24 · Moderators' controls (D-49)
+## Phase 27 · Moderators' controls (D-52)
 
 `docs/MODERATION.md` §4 is the design; spec §6 "Moderators" the words.
 
-- [x] **P24.1** The server. `sql/036_moderation_actions.sql`: the private
+- [x] **P27.1** The server. `sql/036_moderation_actions.sql`: the private
   table of what moderators did, the read rules of sixteen index tables made
   again to leave out hidden records, stopped accounts and what points at
   either (through three functions in `trackerapp_private`, never exposed),
@@ -1010,7 +1010,7 @@ What was measured, how, and the whole list: `docs/performance.md`.
   `check-moderation-sql` (the real SQL in PGlite), `check-moderation`,
   `check-account-sql`, `check-account-delete`, `check-session`,
   `check-oauth-scopes`.
-- [x] **P24.2** The web. `utils/moderator.js` (the model and every word),
+- [x] **P27.2** The web. `utils/moderator.js` (the model and every word),
   `services/moderationService.js`, `state/moderationStore.js`,
   `hooks/useModerator.js` and `useModerated.js`, the menus' items
   (`screens/moderation/items.jsx#moderatorItems`), the confirm
@@ -1024,17 +1024,17 @@ What was measured, how, and the whole list: `docs/performance.md`.
   `--moderated`.
   `check-moderation`, `check-link-previews`, `check-preview-social`,
   `check-shell`, `check-you`.
-- [x] **P24.3** The iOS app: the same controls, model and words
+- [x] **P27.3** The iOS app: the same controls, model and words
   (`docs/ios/README.md`'s session log says what was run where).
-- [ ] **P24.4** Turn it on (the owner's, `docs/SETUP.md` §9b), in this
+- [ ] **P27.4** Turn it on (the owner's, `docs/SETUP.md` §9b), in this
   order: deploy this work, apply `sql/036`, keep `trackerapp_private` out of
   Exposed schemas, set `MODERATOR_DIDS`, Redeploy the backend. Then, signed in as a moderator on a
   real account: hide a check-in and see it leave All for another account;
   open its address signed out; paste a hidden tracker's link somewhere that
   previews; undo it.
-- [ ] **P24.5** Not built: telling the person and an appeal; a note with an
+- [ ] **P27.5** Not built: telling the person and an appeal; a note with an
   action; a count on the You tab or a push for a new report; a menu that
-  scrolls within itself on a phone (spec §10.53).
+  scrolls within itself on a phone (spec §10.56).
 
 ## Session log
 

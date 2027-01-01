@@ -1,4 +1,4 @@
-// useModerator(): the moderator's side, for a screen (D-49).
+// useModerator(): the moderator's side, for a screen (D-52).
 //
 //   { moderator, did, client, index, state }
 //

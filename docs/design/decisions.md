@@ -59,7 +59,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-46 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
 | D-47 | Support the app: where it is, its price and what its sheet says | You, Settings, the sidebar, the Support sheet, the backend's status | asked for by the owner; the numbered details are defaults |
 | D-48 | What a group may not be called under our domain | New group, a group's edit, `group-host/`, the backend | asked for 2027-01-01; the rules and numbers are defaults |
-| D-49 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
+| D-52 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -92,7 +92,7 @@ on 2027-01-01 in one message over a phone shot; where it went and every word are
 defaults chosen while building.
 D-48 (group names under our domain) was asked for by the owner on 2027-01-01; what
 it refuses, and the five a day, are defaults chosen while building.
-D-49 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
+D-52 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
 server, the person not told in this first pass, the controls on the web and in
 the iOS app. Its numbered details are defaults chosen while building.
 
@@ -1787,7 +1787,7 @@ table):
   everyone else; worth it only if the gate proves too little.
 - **Challenge, area and profile names.** They are records in people's own repos, not
   under our domain, and are held to nothing but reports.
-## D-49 · Moderators act on reports in the app
+## D-52 · Moderators act on reports in the app
 
 **Question.** Reports went into a private table that moderators read in the
 Supabase dashboard, and nothing could be done about one from the app. The
@@ -1840,7 +1840,7 @@ whole of it):
    hidden by a moderator."
 7. **Not told, but not hidden from them either.** Their own app looks the
    same. From outside it they could find out, and so they could from the
-   replies and likes that stop showing under something hidden (§10.53).
+   replies and likes that stop showing under something hidden (§10.56).
 8. **Deleting your data** deletes what moderators kept about anything since
    undone, but whatever still stands (a hide, a limit or a stop) is kept as
    one mark with the DID, so deleting and coming back doesn't lift it. The
@@ -1853,5 +1853,5 @@ whole of it):
     it), a note field, an appeal, labels other apps can read.
 
 Built 2027-01-01: the SQL (`sql/036`, run on a test Postgres only, **not
-applied**), the backend, the web and the iOS app (P24.1 to P24.3). Turning it
-on is the owner's (P24.4, `docs/SETUP.md` §9b).
+applied**), the backend, the web and the iOS app (P27.1 to P27.3). Turning it
+on is the owner's (P27.4, `docs/SETUP.md` §9b).

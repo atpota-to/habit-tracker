@@ -139,7 +139,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
 
   const { items, ownOlder } = useMemo(() => {
     // A page held from the scope before is not this scope's.
-    // A moderator's own actions leave the feed as they are done (D-49).
+    // A moderator's own actions leave the feed as they are done (D-52).
     const app = settled ? itemsShown((feed.items || []).filter((i) => !blocked.has(i.actorDid)), staff.index, { viewerDid: viewer }).map(decorateAppItem) : []
     if (!all) return { items: app, ownOlder: false }
     // Your own entries reach as far back as the AppView's pages do (so no gap

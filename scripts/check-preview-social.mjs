@@ -2292,7 +2292,7 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     // are all public here, so it is digested as nothing but checked to be those.
     eq(av2.views.trackerapp_feed_entries.map((r) => r.uri), entryRows.filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: the feeds' entries`)
     const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, trackerapp_feed_entries: _en, trackerapp_profile_entries: pe, trackerapp_profile_trackers: pt, trackerapp_xp_leaderboard: xl, trackerapp_challenge_discovery: cd, trackerapp_challenge_standings: cs, ...olderViews } = av2.views
-    // sql/036's five (D-49), left out of the digest: with nobody moderated each is the view it stands beside.
+    // sql/036's five (D-52), left out of the digest: with nobody moderated each is the view it stands beside.
     ok(pe === av2.views.trackerapp_feed_entries && pt === av2.views.trackerapp_tracker_discovery && xl === av2.views.trackerapp_levels && cs === board, `${v}: sql/036's views are the ones they stand beside`)
     eq(cd.map((r) => r.uri), (av2.tables.get('trackerapp_challenge_records') || []).filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: Starting soon's challenges`)
     const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, ...rest }) => rest) }

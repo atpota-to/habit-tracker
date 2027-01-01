@@ -1,5 +1,5 @@
 /**
- * /moderation/review: the moderators' queue, and acting on it (D-49,
+ * /moderation/review: the moderators' queue, and acting on it (D-52,
  * docs/MODERATION.md §4, sql/036).
  *
  *   GET   what is waiting and what stands:
