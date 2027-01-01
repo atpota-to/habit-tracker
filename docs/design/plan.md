@@ -142,6 +142,13 @@ but was made on Linux (P28.2): the core is tested there, the app and its own
 tests were only parsed, so a Mac has to build it and run them (P28.3). What it
 leaves open is spec §10.58, first of all that the web doesn't keep the choice.
 
+**Phase 30** (2027-01-01) is D-55: how a tracker's tile on the board is drawn
+is its owner's to pick, and a goal longer than a week starts as its progress
+rather than this week's seven bars. Built on the web (P30.1, P30.2), its
+lexicon field published by the push to `main`. Not in the iOS app (P30.3, iOS
+spec 00, I-156). What it leaves open is spec §10.62. (Phase 29 is an open
+pull request's.)
+
 **The consistency pass** (2027-01-01, P7.10) is an audit of every screen in
 both themes and sizes and its 3 High and 16 Medium findings mended on the web
 (spec §10.56 lists them and what each departs from). Its 22 Low findings are
@@ -1331,6 +1338,23 @@ side changed.
   shoot the list and the board in both groupings. The UI tests' reference
   shots of a plain `/trackers` will differ, as meant.
 
+## Phase 30 · How a tile is drawn (D-55)
+
+No artboard: built from D5's and DD3's tiles (spec §10.62). One optional field
+on the six tracker lexicons; nothing server side.
+
+- [x] **P30.1** A goal longer than a week starts as its progress.
+  `boardTiles.js#outlastsWeek` says which goals, `goalTile` is the tile: the
+  goal engine's figures in the words of a tracker's page, held to its head by
+  the check. New tracker's preview draws it too (`create/Preview.jsx#firstTile`).
+- [x] **P30.2** Edit on the board. `utils/tileViews.js` has every picture and
+  which are offered, `trackers/TileSheet.jsx` the sheet, `shared/TilePicture.jsx`
+  the drawing, `trackerStore.js#setTileView` the write; `ui/Tile` gains
+  `badge`. `check-tile-views` (new), `check-tracker-models` (the write, a copy),
+  `validate-lexicons` (the field's parity); the harness's `--variant tiles`.
+- [ ] **P30.3** iOS: the better start first, which needs no field, then the
+  pick (iOS spec 00, I-156).
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1338,6 +1362,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | claude/happy-thompson-3yfb1o | P30.1, P30.2: how a tile is drawn (web) | **The owner, with a phone shot of Films and Books at "0 of 24" over seven empty bars each**: "on the tracker page … or like specifically the board view, you should be able to edit what the default tracker visualization is", and the week's bars make no sense for "a year-long goal and it just started". **Built** (D-55, spec §10.62): a tile whose goal adds up over longer than a week starts as the goal's progress; and Edit on the board turns each tile into a button that offers its pictures (Progress, This week, Last 12 weeks, This year, Just the figure), each the tracker's own tile, kept as `tile` on its record. Where a pick can't be drawn (its goal is gone), the default is drawn and the pick waits. New tracker's preview follows the better start. Two things on the way: `Preview.jsx` and `BoardTile.jsx` each had their own switch from a tile's kind to its chart, now one (`shared/TilePicture.jsx`); and a row tile's `caption` was never drawn. Shot in both themes at phone, desktop and 320px, axe and the focus walk clean. **Not seen**: a real account, Safari, a screen reader. Left for the owner: D-55's numbered details, first of all whether the pick belongs on the tracker (every device has it, and it is public with the record) |
 | 2027-01-01 | #245, claude/amazing-gates-i03e63 | P7.15, P8.8: whole numbers, and how precise a measured tracker is (web) | **The owner: "How do we account for the fact that floats are not allowed … Do we already account for this so that our lexicons don't accidentally save float data or try to?"** Mostly: figures were scaled integers, and the app's forms were found writing none that wasn't. But nothing checked. A fraction, or a figure past 2^53, was shown as saved, refused by the host and taken back, and a `float` in a lexicon passed the lint. **Built** (architecture rule 23): `scale.js#numberFault`, asked by the store before it changes anything (`refuseFigures`) and by the queue for every op; the lint fails a type atproto hasn't got, at any depth; `trackerDraft.js#clamp6` truncates. Found on the way and mended: a connected tracker whose source added up past 2^53 wrote that day, was refused, loaded again and wrote it again, without end; the day is left out now (`COUNTED_AS` stays 1). **Then the owner, from a phone shot of New tracker (Water, Volume, fl oz, "0.0"): "I also need to be able to like control precision of logging entries …"** (D-54): How precise beside a measured unit, for an amount and a form's column, kept as `precision: { unit, places }`, for reading and typing alone; fewer places round the goal, checkpoints, metrics' targets and picks in the form. Spec §6 "Units", §10.61. **Checked**, over the merge with `main`: the 54 quick check scripts (cases added to `check-units`, `check-tracker-form` and `check-you`; `check-whole-numbers` is new), `check-sync` (172), `check-build` (242), `check-preview-social` (102), `check-controls` (322), the backend's before the merge; New tracker, a tracker's settings, page and log sheet and a form shot in both themes and sizes and read, with axe and a Tab walk; `--all` on a phone in light and on desktop in dark. No artboard draws the control. **Left**: nothing to deploy by hand (the push to `main` publishes the two lexicons); the consumer, SQL, backend and MCP need nothing; no real account has saved one yet; iOS reads such a tracker at the unit's own places (iOS spec 00, I-155). |
 | 2027-01-01 | #246, claude/confident-turing-57emt8 | Today on a board tile (web; iOS core and views) | **The owner, with a phone shot of the board holding two yes or no trackers**: "0 days running" is confusing ("it makes it sound like they're trackers for running"), a name of two lines needs tighter lines, and the dashed border for today "needs to be finer and more number of dashes. There's only like 4 dashes". **Built** (spec §10.60): the tile says "5 day streak", as the list, Home and its own summary already did, by the goal's cadence (`boardTiles.js#streakPeriod`; a weekly goal's tile had said "days", a monthly one's row "day"), and so do New tracker's preview and the app's own link card; a tile's name is on 17px lines with the head's padding giving back the rest, so a one-line tile didn't move; and today is `ui/DashedOutline`, an SVG rect whose dashes are counted to the box (`ui/dashes.js`, held by `check-trackers`) in place of `2px dashed`, whose dash the browser picks: the day boxes, tonight's bar, a rating not given yet, the week ledger. The gallery's Tiles section holds the owner's two tiles. Carried into the iOS app and its specs (05, 10, 11, 12, 00's front matter): TrackerKit tested on Linux, the views only parsed. **Left**: nobody has seen it in Safari (only Chromium here), and the brand kit's banners still say "days running" (`scripts/brand/banners.mjs`), for the owner. |
 | 2027-01-01 | #243, claude/eloquent-shannon-m4ud1j | D-42: the tab's icon (web) | **The owner: "I think we need to update the favicon for the website maybe to have the new logo."** The file has been the new mark since #207 and production serves it; browsers that had seen the dot kept it, since they hold a tab's icon by its address and the address hadn't changed (seen in Chromium: a second visit asks for no icon at all). `index.html`'s icon links now end in `?v=` and the drawing's hash (`vite.config.js#iconMark`), so this change and any later one is fetched at the next visit. And `public/favicon.ico` (16, 32, 48, from `render-icons.mjs`) is new: without it `vercel.json` answered `/favicon.ico` with the app's page. It is left out of the precache. `check-build` holds both. Seen in Chromium over a production build: a profile holding the dot fetched the new SVG, not the `.ico`. Not seen in Safari or Firefox, nor deployed. |

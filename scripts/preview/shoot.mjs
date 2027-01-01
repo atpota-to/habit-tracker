@@ -286,6 +286,9 @@ Flags
                        detail:Films; --writes shows a save; not with pace), bluesky (the
                        account counts its Bluesky follows and blocks here, D-36, with
                        --social; with first-run, the profile step offers them),
+                       tiles (the board's tiles as the account has picked them, D-55: every
+                       picture on a tracker that doesn't start with it; with pace, its Books,
+                       Films and Sketchbook too),
                        only:<names> (the account keeps only the trackers named, joined
                        by "+": library,only:Books is Home with trackers and none logged
                        day by day; refused with first-run, no-trackers and evening:<k>),

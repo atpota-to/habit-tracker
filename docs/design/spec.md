@@ -563,7 +563,10 @@ artboard.
 - `Tile`: a board tile on the label tint, 24px radius, 140–164px tall, drawn to
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
-  workout, the last note for a list, a trend line for a measurement. D5, DD3.
+  workout, the last note for a list, a trend line for a measurement, and the
+  goal's progress for a total that runs longer than a week (D-55). D5, DD3.
+  Its owner may pick another picture for it ("Trackers, board" in §6).
+  `badge` is a small ink disc over its top right corner (§10.62).
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
   artboards drew none), and its meta gives way before the name wraps. A name
@@ -684,7 +687,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is drawn (D-55, not drawn: §10.62) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -4481,3 +4484,42 @@ accessibility, product and privacy, a first-time user) led to:
     - **Logged figures keep what they were**, so a day's 12.4 and 12.4 read
       "12" each and "25" together.
     - **Not in the iOS app** (iOS spec 00, I-155).
+62. **How a tile is drawn is yours to pick** (D-55, the owner, 2027-01-01,
+    with a phone shot of the board holding Films and Books, "0 of 24 films",
+    each over seven empty bars). No artboard: built from D5's and DD3's
+    tiles.
+    - **A goal longer than a week starts as its progress.** Where a tile
+      would draw the week's days and its goal is a total for the month, a
+      total in all, one by a date or a monthly limit, it draws the figure
+      against the target, what is left and a bar, with the pace's mark where
+      the goal has a date (`boardTiles.js#outlastsWeek`, `goalTile`). On a
+      phone that is a half tile. Goals for a day or a week keep their days,
+      and a journal, a form, a workout, a rating, a ring, a split by
+      category and a measurement start as they did. New tracker's preview
+      follows.
+    - **Edit** ("Edit tiles" from 1000px) is a bare text button at the end
+      of the board's tools. While it is on, the tools give way to "Press a
+      tile to change how it’s drawn." and Done; every tile wears a pencil on
+      its corner and is one button, "Films. Change how it’s drawn", and its
+      own action is put away, so a press never logs. Done or `Esc` ends it.
+      Starting it goes back to This week and closes the inspector.
+    - **The sheet** ("How Films is drawn") is a radio group of tiles, two
+      across, each the tracker's own tile with its own figures: the one it
+      starts with first, marked Default, then Progress, This week, Last 12
+      weeks, This year and Just the figure, each only where the tracker can
+      be drawn so. A pick applies at once, and shows on the board behind.
+    - **The figure never changes with the picture**, but where Progress
+      brings the goal's. Words that only made sense over the week's bars
+      gain their scope over another ("5.9 km to go this week").
+    - **A year's bars keep their month letters** at every size; a week's
+      have them on a phone only.
+    What it leaves open:
+    - **Last week is always days**, whatever was picked: it asks about one
+      week.
+    - **Only on the board.** The list has no pictures, a custom board's
+      charts are changed in their own sheet, and a tracker's settings show
+      the pick in the preview without offering it.
+    - **Nothing for a tile's size or place.** Edit picks a picture; the
+      order is the area's or the check-in's.
+    - **At 320px a half tile's twelve letters nearly touch.**
+    - **Not in the iOS app** (iOS spec 00, I-156).

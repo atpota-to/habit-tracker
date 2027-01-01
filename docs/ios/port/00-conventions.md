@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-155; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-156; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -31,8 +31,9 @@ I-149 that of the web's Trends and Insights, I-150 that of the web's
 consistency pass, I-151 that of a yearly goal on the web, I-152 that of
 the web's Home with trackers and none to log day by day, I-153 that
 of the web's first run asking who can see a check-in, I-154 that of
-a card leaving the web's feed and I-155 that of how precise a measured
-tracker is on the web (all fourteen 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
+a card leaving the web's feed, I-155 that of how precise a measured
+tracker is on the web and I-156 that of picking how a tile is drawn there
+(all fifteen 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
@@ -719,6 +720,19 @@ the card on the page. `myFeedItems`, `entryOnProfile`, `mergeOwnItems` and
 fixtures hold. `scripts/check-friends.mjs` asserts the new rules.
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
+
+**How a tile is drawn (2027-01-01; web D-55, plan P30.1 and P30.2, web spec
+§10.62).** Not carried (I-156). On the web's board (1) a tile whose goal adds
+up over longer than a week (`boardTiles.js#outlastsWeek`: a total for the
+month or in all, one by a date, a monthly limit) starts as the goal's
+progress, kind `progress` with `chart: { value, max, mark? }`, where 12 §4.4
+has the week's bars or boxes; (2) Edit opens the pictures a tracker can be
+drawn as, and the pick is a `tile` field on its record (all six tracker
+lexicons: `progress`, `week`, `calendar`, `year`, `figure`). Every other tile
+is as 05 and 12 say, and `tileModel`'s callers on the landing and
+`previewModel` are untouched. `export-trackerkit-data.mjs` was run with Node
+22 and wrote only the harness's new `tiles` variant (`fixture-tiles.json`, its
+name in `fixture-default.json`, its row in `preview-worlds-london.json`).
 
 **How precise a measured tracker is (2027-01-01; web D-54, plan P8.8).** Not
 carried (I-155). On the web a measured amount, and a form's measured column,
@@ -3925,6 +3939,9 @@ card that leaves the feed" at the end.
 **Raised by the web's how precise (2027-01-01): I-155**, under "How precise
 a measured tracker is" at the end.
 
+**Raised by the web's tiles (2027-01-01): I-156**, under "How a tile is
+drawn" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5298,6 +5315,21 @@ a measured tracker is" at the end.
   there is no Mac, since it stops the app losing what the web wrote. Touches
   04, 05, 12.
 
+**How a tile is drawn** (web D-55, plan P30.3, 2027-01-01)
+
+- **I-156 Picking how a tile is drawn.** On the web since 2027-01-01 (the
+  owner, from a phone shot of Films and Books at "0 of 24" over seven empty
+  bars: "you should be able to edit what the default tracker visualization
+  is"): a goal longer than a week starts as its progress, and Edit on the
+  board offers each tracker's pictures, kept as `tile` on its record. The app
+  draws the week's bars for such a goal and doesn't read the field. Options:
+  (a) left so; (b) the better start alone (`tileModel`'s progress tile, in
+  the core and testable on Linux, with the bar in the tile's view); (c) both,
+  with the edit mode and its sheet. Meanwhile an edit made in the app keeps the
+  web's pick: `updateTracker` lays a patch over the record as it was read (by
+  reading it; not run). **Default: (a)** until a session takes it
+  up; then (c), and (b) first if there is no Mac. Touches 05, 10, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5309,6 +5341,12 @@ a measured tracker is" at the end.
 ---
 
 ## Review notes
+
+**How a tile is drawn (2027-01-01; web D-55, plan P30.1 and P30.2).** The
+front matter says what the web changed and that none of it is carried. §8:
+I-156 new. No Swift changed or was compiled; the preview world the exporter
+added hasn't been through the Swift tests. The next free numbers are 322
+for a ruling and 157 for an owner question.
 
 **How precise, and whole numbers (2027-01-01; web D-54, plan P8.8 and
 P7.15).** The front matter says what the web changed and that none of it is

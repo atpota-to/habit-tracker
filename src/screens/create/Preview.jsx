@@ -10,6 +10,9 @@
 // as the list draws them (D-26 B), so editing a metric changes the preview.
 import { DayBoxes, Icons, MiniBars, MiniLine, Ring, Tile, TileSession, TrackerRow } from '../../ui'
 import { goalLineFor, kindOf, previewModel, projectStepsWords, shapeOf } from '../../utils/trackerForm.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { outlastsWeek } from '../../utils/boardTiles.js'
+import { drawnTile } from '../../utils/tileViews.js'
 import { draftAsTracker } from '../../utils/trackerGlyph.js'
 import TilePicture from '../shared/TilePicture.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -137,6 +140,17 @@ function TileChart({ tile }) {
   }
 }
 
+// The tile a new tracker starts with where its goal adds up over longer than a
+// week (D-55): the goal's progress, as the board will draw it on its first day.
+// Null for anything else, and for one that logs itself, which has nothing to
+// count until it is made.
+function firstTile(draft, now) {
+  if (!outlastsWeek(draft.goal) || draft.connection || (draft.substrate !== 'number' && draft.substrate !== 'time')) return null
+  const { substrate, ...value } = shapeOf(draft)
+  const tile = drawnTile({ uri: '', substrate, value: { ...value, goal: draft.goal, createdAt: now.toISOString() } }, [], { now })
+  return tile.kind === 'progress' ? tile : null
+}
+
 // The metric lines in words, for the preview's description ("This month
 // 47.6 km; Longest day 10.0 km, at least 10 km; and 1 more").
 function detailWords({ lines, more }) {
@@ -156,6 +170,7 @@ function detailWords({ lines, more }) {
  * `as` 'div' inside a Rail.
  */
 export default function Preview({ as: Tag = 'aside', draft, offProfile = false, headingId, always = false, checkin = true, live = null, auto = null }) {
+  const now = useMinute()
   if (!draft?.substrate) {
     return (
       <Tag className={s.preview} data-always={always || undefined} aria-labelledby={Tag === 'aside' ? headingId : undefined}>
@@ -181,7 +196,7 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
       : m.row.action
         ? { text: m.row.action, kind: 'tint' }
         : null
-  const t = live?.tile
+  const t = live?.tile || (auto ? null : firstTile(draft, now))
   const glyphOf = live?.tracker || draftAsTracker(draft)
   const board = t ? t.summary : auto ? auto.summary : [m.tile.value, m.tile.unit, m.tile.note].filter(Boolean).join(' ')
   // The row's metric lines (a tracker's settings), as the list draws them.
