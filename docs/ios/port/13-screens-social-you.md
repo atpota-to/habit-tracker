@@ -237,9 +237,9 @@ the web paths they serve:
   Since 2027-01-01 the web's hook goes further: Home is a parent these
   pages can name (`FromHomeLink`, on Home's bell), a page pushed from one
   it can't name reads `Back` and pops there, and a page Home opened stays
-  in Home, its tab lit (`nav.js#placeOf`, web spec §10.49). The stack gives
+  in Home, its tab lit (`nav.js#placeOf`, web spec §10.51). The stack gives
   the app none of that by itself, since the mover puts such a page on You's
-  stack whatever opened it: not carried (00, I-144).
+  stack whatever opened it: not carried (00, I-145).
 - **Record permalinks with a handle** (`/profile/:handle/…challenge/…`,
   `…entry/…`): 11's record route resolves the handle (port of
   `hooks/useRecordUri.js#useRecordUriState` over
@@ -1655,8 +1655,8 @@ You and Settings (its value `{n} new`), a notification-count badge on the
 You tab (file 11 §2.3), and Home's bell (11 §3). Native back names the
 screen underneath (You or Settings). From Home's bell the app changes to the
 You tab and pushes the page there, so its back button shows You; the web,
-since 2027-01-01, keeps it in Home and goes back to Home (web spec §10.49;
-00, I-144).
+since 2027-01-01, keeps it in Home and goes back to Home (web spec §10.51;
+00, I-145).
 
 ### 4.2 Data (`NotificationStore`, port of `state/notificationStore.js`)
 

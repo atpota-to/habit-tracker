@@ -550,7 +550,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   (`hooks/useYouBack.js`: the page the link named, else "Back"), and one
   that Home's own page opened stays in Home, its tab lit, until you go back
   (`nav.js#placeOf`, which the shell asks in place of `tabForPath`; spec
-  §10.49). A page that deletes its
+  §10.51). A page that deletes its
   own record leaves by `useLeaveRecord(uri, fallback)`: back past every page
   of that record (`state/router.js#getTrail`), so Back never opens one that is
   gone, and the delete runs once the page has gone. The one legacy opener

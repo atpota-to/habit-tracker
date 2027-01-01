@@ -640,7 +640,7 @@ Check-ins, Settings and its pages, Notifications, Achievements and the
 leaderboard sit under You (`app/nav.js#tabForPath`). One of them that Home's
 own page opened (the bell, the paused check-ins row, the level toast pressed
 there) stays in Home until you go back: the Home tab stays lit and its way
-back reads "Home" (`nav.js#placeOf`; §10.49). Other old addresses go
+back reads "Home" (`nav.js#placeOf`; §10.51). Other old addresses go
 somewhere near: `/challenges/…` to Groups and challenges, `/folder/…` to
 Trackers, and `/log`, `/quick-log` and `/record` to Home (`app/routes.jsx`
 REDIRECTS). A folder's permalink is its area's page; someone else's opens
@@ -1876,7 +1876,7 @@ Just you).
   ("Sam Lee replied") and opens what it is about. A moment after the page
   opens everything is marked seen; read state is per device. Its way back
   goes to the page it was opened from and names it: "Home" from Home's bell,
-  "You" or "Settings" from their rows (§10.49).
+  "You" or "Settings" from their rows (§10.51).
 - **Achievements** puts its one privacy sentence before the badge choice:
   "The badge you wear is public. It shows beside your name wherever your
   level does." Your level counts everything you log, at once; where some of it
@@ -3470,7 +3470,7 @@ accessibility, product and privacy, a first-time user) led to:
       it is always a press.
     - **Not on a real host.** Checked against the harness's fake host only.
     - **Not in the iOS app** (iOS spec 00, I-143).
-49. **A page under You goes back to where it was opened** (the owner,
+51. **A page under You goes back to where it was opened** (the owner,
     2027-01-01, with a recording: Home's bell opened Notifications, the You
     tab lit up, and "‹ You" then went to You, not back to Home). Not drawn.
     Notifications, Check-ins, Achievements and Settings' pages (Blocked
@@ -3507,5 +3507,5 @@ accessibility, product and privacy, a first-time user) led to:
     - **The other sub-pages keep one parent's word** whatever opened them
       (a tracker opened from Home reads "Trackers" and goes back to Home):
       `nav.js#useBack`, as before.
-    - **Not in the iOS app** (iOS spec 00, I-144): its bell still opens
+    - **Not in the iOS app** (iOS spec 00, I-145): its bell still opens
       Notifications on the You tab, and Back there still shows You.

@@ -251,8 +251,8 @@ the DesignSystem port file; this file only says how the screens use them.
   You also go back to Home when Home's page opened them (the bell, `Check-ins
   are paused`), say `Back` alone when pushed from a page they can't name,
   and stay in Home, its tab lit, until that Back (`nav.js#placeOf`; web spec
-  §10.49). Not carried: here the mover still sets the You tab and pushes on
-  its stack (00, I-144).
+  §10.51). Not carried: here the mover still sets the You tab and pushes on
+  its stack (00, I-145).
 
 ### 1.3 Deep links and universal links
 
@@ -3280,7 +3280,7 @@ link names that page and pops to it; otherwise (a toast, a shared link)
 2027-01-01 the web's link also names Home when Home's `Check-ins are paused`
 row opened the page, which then stays in Home; pushed from any other page it
 reads `Back` and pops there, and only a cold open reads `‹ You` (web spec
-§10.49). Not carried (00, I-144): from Home the app shows the list on the
+§10.51). Not carried (00, I-145): from Home the app shows the list on the
 You tab.
 
 States:

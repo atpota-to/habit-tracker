@@ -1862,7 +1862,7 @@ opens one says where it is, `FromHomeLink` on Home's bell, and code asks
 `nav.js#fromHere`), and one that Home's page opened stays in Home, its tab
 lit, until you go back: the shell and the transitions ask
 `app/nav.js#placeOf(location, me)` for the place a page is shown in, never
-`tabForPath` alone (spec §10.49; web only, iOS spec 00's I-144).
+`tabForPath` alone (spec §10.51; web only, iOS spec 00's I-145).
 
 **Public profiles.** `/profile/:actor[/:tab]` (`screens/profile/Profile.jsx`; a DID
 or a handle; your own goes to You): the head (avatar, name, handle and bio with

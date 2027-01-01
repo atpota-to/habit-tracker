@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-144; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-145; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -22,7 +22,7 @@ raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
 I-134 those of 26, I-135 that of emoji and any colour (web D-37,
 2026-12-28), I-136 to I-140 those of the web's changes of 2026-12-31
 that the app doesn't carry, I-141 the widgets', I-142 that of the web's
-splash, I-143 that of a private space in the web's first run and I-144
+splash, I-143 that of a private space in the web's first run and I-145
 that of the web's pages under You going back to where they were opened (all
 three 2027-01-01). The build proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
@@ -361,7 +361,7 @@ words), each answers what it did, so the fixtures hold:
 the session was on Linux and compiled nothing.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
-P7.9, web spec §10.49).** Not carried (I-144). The owner sent a recording of
+P7.9, web spec §10.51).** Not carried (I-145). The owner sent a recording of
 the web on a phone: Home's bell opened Notifications, the You tab lit up,
 and the page's `‹ You` then went to You, not back to Home. On the web a page
 under You (Notifications, Check-ins, Achievements, Blocked accounts, Private
@@ -3491,7 +3491,7 @@ screen" at the end.
 under "First run and From another app" at the end.
 
 **Raised by the web's pages under You going back to where they were opened
-(2027-01-01): I-144**, under "Pages under You" at the end.
+(2027-01-01): I-145**, under "Pages under You" at the end.
 
 **Copy, identity, accounts**
 
@@ -4560,12 +4560,12 @@ under "First run and From another app" at the end.
 
 **Pages under You** (the web's plan P7.9, 2027-01-01)
 
-- **I-144 Notifications from Home's bell goes back to Home.** The owner
+- **I-145 Notifications from Home's bell goes back to Home.** The owner
   found the web's Notifications weird to check: the bell on Home opened it
   as a page of the You tab, and Back went to You. On the web since
   2027-01-01 a page under You goes back to where it was opened, and one
   opened from Home's own page stays in Home with the Home tab lit (web spec
-  §10.49). Here `openNotifications()` is `go(.notifications)`, whose place
+  §10.51). Here `openNotifications()` is `go(.notifications)`, whose place
   is `tabForPath`'s, You: the tab changes to You, the page goes on You's
   stack, and the system's back button shows You; the Home tab then shows
   Home as it was left. The same holds for Check-ins from Home's `Check-ins
@@ -4598,9 +4598,9 @@ under "First run and From another app" at the end.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is
-carried. §8: I-144 new. No exporter was run (none reads `nav.js`,
+carried. §8: I-145 new. No exporter was run (none reads `nav.js`,
 `pageTransition.js` or `useYouBack.js`) and no Swift changed or was
-compiled. The next free numbers are 311 for a ruling and 145 for an owner
+compiled. The next free numbers are 311 for a ruling and 146 for an owner
 question.
 
 **A private space in the web's first run (2027-01-01).** The front matter

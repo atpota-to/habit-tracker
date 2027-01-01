@@ -2143,7 +2143,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 144 (I-1 to I-144), each with its options, the
+`00-conventions.md` §8 lists 145 (I-1 to I-145), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2152,7 +2152,7 @@ Trackers tab opens on the board, as the web's, C-307) and I-138 (an iPad's
 loading screen keeps its sidebar, C-308) by asking for both. Everything else
 stands on its default until you answer. These matter most:
 
-- **I-144 Notifications from Home's bell goes back to Home** (web plan
+- **I-145 Notifications from Home's bell goes back to Home** (web plan
   P7.9, 2027-01-01): on the web a page under You goes back to where it was
   opened, and one opened from Home stays in Home with its tab lit. Not
   carried: the app's bell changes to the You tab and pushes Notifications
@@ -3575,15 +3575,15 @@ What the research could not confirm without Xcode, and what the build found:
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-144.
 - 2027-01-01 (Linux cloud session, no Xcode), the web's pages under You go back to where they were opened (web
-  plan P7.9, web spec §10.49):
+  plan P7.9, web spec §10.51):
   - The owner's recording of the web on a phone: Home's bell opened Notifications on the You tab, and Back went to
     You. On the web such a page now goes back to the page that opened it and names it (`Home`, `You`, `Settings`,
     else `Back`), and one opened from Home stays in Home, its tab lit (`hooks/useYouBack.js`, `nav.js#placeOf`).
   - Not carried: the app does what the web did (`go(.notifications)` sets the You tab and pushes on its stack).
     `00-conventions.md`'s front matter says what changed in `nav.js`, `useYouBack.js` and `pageTransition.js`, 11
-    §1.2 and §6 and 13 §1.2 and §4.1 say it where they quote the web, and I-144 is the owner's question (default:
+    §1.2 and §6 and 13 §1.2 and §4.1 say it where they quote the web, and I-145 is the owner's question (default:
     left as it is, until the router can be built and run on a Mac).
   - `tabForPath` and `transitionFor` answer as they did for the app's calls, so no vector changed. No exporter
     reads those files, so none was run.
   - No Swift changed, and nothing was compiled or run.
-  - The next free numbers: C-311 and I-145.
+  - The next free numbers: C-311 and I-146.
