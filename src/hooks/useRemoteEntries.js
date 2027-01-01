@@ -25,33 +25,16 @@
 // so the Try again that asked keeps focus. A read that didn't finish is
 // never an empty history (architecture rule 9).
 import { useCallback, useEffect, useState } from 'react'
-import { fromTheirHost, listRecordsFromPds } from '../utils/didResolver.js'
 import { TRACKER_COLLECTIONS, byEntryTime } from '../services/trackerService.js'
+import { readPublicEntries } from '../services/memberTrackers.js'
 import { readAcrossMembers } from '../services/spaceService.js'
 import { useOnline } from '../state/syncStore.js'
 import { useAuth } from './useAuth.js'
 import { useSignedOut } from './useSignedOut.js'
 
-const MAX_PAGES = 100
 const NONE = Object.freeze([])
 
 const rowOf = (r) => ({ uri: r.uri, cid: r.cid, rkey: String(r.uri || r.rkey || '').split('/').pop(), value: r.value })
-
-/** Every entry of one tracker in its owner's public repo: { entries, partial }. */
-const readPublic = (did, trackerUri) => fromTheirHost(did, (pdsEndpoint) => readAll(pdsEndpoint, did, trackerUri))
-
-async function readAll(pdsEndpoint, did, trackerUri) {
-  const out = []
-  let cursor
-  for (let i = 0; i < MAX_PAGES; i++) {
-    const page = await listRecordsFromPds(pdsEndpoint, did, TRACKER_COLLECTIONS.entry, { cursor, limit: 100 })
-    const records = page?.records || []
-    for (const r of records) if (r?.value?.tracker === trackerUri) out.push(rowOf(r))
-    cursor = page?.cursor
-    if (!cursor || !records.length) return { entries: out.sort(byEntryTime), partial: false }
-  }
-  return { entries: out.sort(byEntryTime), partial: true }
-}
 
 /** The same in a space, through the backend: that one member's repo. */
 async function readSpace(oauthClient, space, did, trackerUri) {
@@ -88,7 +71,7 @@ export function useRemoteEntries(did, trackerUri, { space = null, enabled = true
     let alive = true
     const blip = (s) => s.key === key && (s.status === 'failed' || s.status === 'partial')
     setState((s) => (held(s) ? s : blip(s) ? { ...s, busy: true } : { entries: NONE, status: 'loading', busy: false, key }))
-    const read = space ? readSpace(client, space, did, trackerUri) : readPublic(did, trackerUri)
+    const read = space ? readSpace(client, space, did, trackerUri) : readPublicEntries(did, trackerUri)
     read
       .then((r) => {
         if (!alive) return

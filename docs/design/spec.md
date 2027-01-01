@@ -563,7 +563,10 @@ artboard.
 - `Tile`: a board tile on the label tint, 24px radius, 140–164px tall, drawn to
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
-  workout, the last note for a list, a trend line for a measurement. D5, DD3.
+  workout, the last note for a list, a trend line for a measurement, and the
+  goal's progress for a total that runs longer than a week (D-58). D5, DD3.
+  Its owner may pick another picture for it ("Trackers, board" in §6).
+  `badge` is a small ink disc over its top right corner (§10.65).
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
   artboards drew none), and its meta gives way before the name wraps. A name
@@ -689,7 +692,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is drawn (D-58, not drawn: §10.65) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -1433,8 +1436,8 @@ Just you).
     off a post, and a board's post names its tracker among those left out
     ("Bluesky posts are public, so Strength is left out.").
   - **Challenges.** A tracker whose counted column or total is private
-    isn't offered to count for a challenge (Start something together counts
-    a form's rows, never a column). One already counting whose column went
+    isn't offered to count for a challenge (Start something together offers a
+    form's rows and the columns that aren't private, D-57). One already counting whose column went
     private shows no figure, only "Heart rate is private now, so Ride
     doesn’t count here." on the challenge, Home's challenge card and the
     check-in summary. On the challenge page a stopped tracker is treated as
@@ -2052,6 +2055,12 @@ Just you).
     takes the history's place in the rail, and About reads "Kept in ·
     Bookhive". Month and week sections, History and Last session are left
     out: the shelf is the history.
+  - **Challenges.** A Books or Films tracker starts a challenge as well as
+    joining one (so does any tracker that fills itself in): Start something
+    together lists it under One of my trackers, where it is kept as its line
+    ("Kept in Bookhive"), and the challenge's own button keeps its words
+    ("Add a book", never "Add a book: Books"). Whoever joins with a new
+    tracker gets one that fills itself in the same way (D-57, §10.64).
   - **Adding a book.** "Add a book" opens a sheet, a SearchField ("Find a
     book", "Title, author or ISBN") over Bookhive's own catalogue, results
     as rows (the cover, "Susanna Clarke · 2020 · 272 pages", and "On your
@@ -2215,7 +2224,8 @@ Just you).
   with a copy offers "Also delete my copy (12 entries)", off by default),
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
-  Start something together is three steps; New group is one page, and a
+  Start something together is three steps, and its kinds, what it is raced
+  on and Count it with are §10.64; New group is one page, and a
   group left half made offers Finish it. A new group made from Start
   something together says what is missing under its name, and Create goes on
   with that group before it makes the challenge.
@@ -4571,7 +4581,6 @@ accessibility, product and privacy, a first-time user) led to:
       says nothing of Anisota, and Anisota's own lists of its members are public.
     - **Moderators are another list** where a branch has them (the backend's
       own setting), not a role here.
-
 63. **The people you follow on Bluesky, from Friends, and a profile that
     isn't here yet** (§6 "Friends", "Someone who isn't here yet"; D-56, the
     owner's ask of 2027-01-01). No artboard draws the phone's row, the
@@ -4600,6 +4609,87 @@ accessibility, product and privacy, a first-time user) led to:
       who is here; nothing tells you when someone you follow on Bluesky
       joins; whether an account not here should show followers it has here
       (it shows no counts); the iOS app has none of it (iOS spec 00, I-157).
+64. **A challenge of nearly any kind, counted with the trackers you have**
+    (D-57, the owner, 2027-01-01, with two phone shots: New tracker's kinds
+    beside the five of Something new). Not drawn; built from New tracker's
+    tiles and editors and the Join sheet's cards (D14).
+    - **What will it count?** Something new lists twelve tiles in New
+      tracker's words: An amount, A count, Yes or no, Time spent, Entries, A
+      rating, A workout, A form, A project ("Same steps for all"), Books
+      ("Kept in Bookhive"), Films ("Kept in Popfeed") and From another app.
+      The first five keep their one field. Picking one of the others opens
+      its setup under the tiles, scrolled into view: a rating's range, a
+      workout's sport and columns, a form's columns, a project's steps, what
+      another app's records count. It is New tracker's editor less what is a
+      tracker's own: no name, emoji, colour, goal, privacy or question, and
+      nothing about bringing in past history, nor a measured column's Unit
+      and How precise, since everyone reads it in their own units.
+    - **How does it work?** A form or a workout has a Counts select first:
+      its rows ("Runs"), then each number column that isn't private
+      ("Distance"), a workout starting on its distance. The ways to win read
+      in that measure: "Most runs", "Most km", "Highest average" for a
+      rating, "Most films".
+    - **Who it's for** ends with Take part. Where you have a tracker that
+      can count, Count it with lists it as the Join sheet does ("Your Books
+      tracker", "What’s in Books from 1 January counts."), then "A new
+      tracker for this". The one it is built from is picked where it can
+      count as it is. With nothing that fits there is no list, only what a
+      new one is.
+    - **In a group** your public trackers are listed after the group's own,
+      each saying "It stays public, not only the group’s."
+    - **Count it with another tracker** is in a challenge's More while it
+      runs and another tracker of yours fits. It opens the Join sheet's
+      cards with the one counting now picked, Save, and no new tracker.
+      Saving the same one closes the sheet and writes nothing; another says
+      "Run counts for Crew 400 km now."
+    - **What it leaves open.** No game (D-57.1). A public challenge on a
+      rating, a form, a workout or a project shows only your own figure
+      until `sql/036` is applied. A member's public tracker that can't be
+      read shows no figure on a group's board. Hosts keep a lexicon for up
+      to a day, so a template's connection may be refused by a strict one
+      until then. An amount of one reads "1 books", as free-text units do
+      everywhere. Web only (iOS spec 00, I-158). Seen in the preview
+      harness, never with real accounts. Preview: `/friends/groups/new`
+      with `--variant library`, `workouts` or `metrics`, and `--spaces`.
+65. **How a tile is drawn is yours to pick** (D-58, the owner, 2027-01-01,
+    with a phone shot of the board holding Films and Books, "0 of 24 films",
+    each over seven empty bars). No artboard: built from D5's and DD3's
+    tiles.
+    - **A goal longer than a week starts as its progress.** Where a tile
+      would draw the week's days and its goal is a total for the month, a
+      total in all, one by a date or a monthly limit, it draws the figure
+      against the target, what is left and a bar, with the pace's mark where
+      the goal has a date (`boardTiles.js#outlastsWeek`, `goalTile`). On a
+      phone that is a half tile. Goals for a day or a week keep their days,
+      and a journal, a form, a workout, a rating, a ring, a split by
+      category and a measurement start as they did. New tracker's preview
+      follows.
+    - **Edit** ("Edit tiles" from 1000px) is a bare text button at the end
+      of the board's tools. While it is on, the tools give way to "Press a
+      tile to change how it’s drawn." and Done; every tile wears a pencil on
+      its corner and is one button, "Films. Change how it’s drawn", and its
+      own action is put away, so a press never logs. Done or `Esc` ends it.
+      Starting it goes back to This week and closes the inspector.
+    - **The sheet** ("How Films is drawn") is a radio group of tiles, two
+      across, each the tracker's own tile with its own figures: the one it
+      starts with first, marked Default, then Progress, This week, Last 12
+      weeks, This year and Just the figure, each only where the tracker can
+      be drawn so. A pick applies at once, and shows on the board behind.
+    - **The figure never changes with the picture**, but where Progress
+      brings the goal's. Words that only made sense over the week's bars
+      gain their scope over another ("5.9 km to go this week").
+    - **A year's bars keep their month letters** at every size; a week's
+      have them on a phone only.
+    What it leaves open:
+    - **Last week is always days**, whatever was picked: it asks about one
+      week.
+    - **Only on the board.** The list has no pictures, a custom board's
+      charts are changed in their own sheet, and a tracker's settings show
+      the pick in the preview without offering it.
+    - **Nothing for a tile's size or place.** Edit picks a picture; the
+      order is the area's or the check-in's.
+    - **At 320px a half tile's twelve letters nearly touch.**
+    - **Not in the iOS app** (iOS spec 00, I-159).
 66. **A card per sitting, and a line for each log** (D-59, the owner,
     2027-01-01, with a phone shot of a friend's profile). "Reading · 14:01"
     said "On Reading Light Bringer" twice, where it had said it once. The
