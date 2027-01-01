@@ -120,7 +120,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `earlyFetch.js`, a public page's reads
     begun early and someone's host remembered for five minutes; `repoRange.js`, a repo's
     proofs read; `blockMemory.js`, who blocked whom, kept for two minutes), `state/`
-    (`trackerStore.js`, `outbox.js`, `deviceCopy.js`, this device's snapshot,
+    (`trackerStore.js`, `outbox.js`, `outboxBatch.js`, which queued
+    writes may go in one request, `deviceCopy.js`, this device's snapshot,
     `countedSources.js`, what was last counted from a connected
     tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
@@ -625,7 +626,10 @@ PDS, your own public records straight from the browser with no sign-in
 
 - **Auth = BFF.** The browser never holds OAuth tokens. `oauth-client-backend.js`
   talks to `backend/` (`/oauth/login`, `/oauth/callback`, `/oauth/session`,
-  `/oauth/proxy` with `X-XRPC-Method`, `/oauth/upload-blob`, `/oauth/logout`). All
+  `/oauth/proxy` with `X-XRPC-Method`, `/oauth/upload-blob`, `/oauth/logout`).
+  A picture goes to `/oauth/upload-blob` as the request's body, its type the
+  Content-Type, private photos too; the JSON form with base64 is still taken, for older
+  pages and the iOS app, and is what the app sends where the bytes can't be read. All
   feature code uses `oauthClient.agent.com.atproto.repo.*` so the auth backend
   is swappable.
   `/oauth/session` also says `pds`, the https origin the account's writes go to
@@ -948,7 +952,12 @@ app counts nothing.
   anything is shown. A background flush drains the outbox to the PDS when online;
   offline changes sync on reconnect (`resync` = flush then load), and what a pass
   couldn't send is tried again by one timer (3 s doubling to 2 minutes, or as long
-  as a 429 asks, only on screen and online). Only permanent (4xx) writes are
+  as a 429 asks, only on screen and online). Ten or more plain writes in a row (a
+  deleted tracker's public entries, an import's new days) go in one `applyWrites`, at most
+  200 (`outboxBatch.js`, `trackerStore#sendTogether`), and anything but a plain yes sends
+  each alone; never one a private part follows, nor anything in a space. `deleteTracker`
+  queues the tracker's delete and its entries' in one write, so neither is ever queued
+  without the other. Only permanent (4xx) writes are
   dropped (then we reload to reconcile); transient/offline failures stay queued. A
   tracker write refused for good is remembered (`state.refused`, `wasRefused`,
   `claimRefused`), so its page says it wasn't saved rather than that it is gone;
@@ -961,7 +970,9 @@ app counts nothing.
   saved since (`deviceCopy.js#copyStamp`). One tab at a time sends one record's
   writes: the drain takes the record's turn (`utils/tabTurn.js`, the Web Locks
   API) from its look at the queue to the answer, and waits at most 35 s for it,
-  since a tab the system froze may never end its own. So a newer write never
+  since a tab the system froze may never end its own: that one is then taken with every
+  other the tab kept. A request of many writes takes each record's turn first, in one order
+  (`takeTurns`). So a newer write never
   overtakes an older one still on its way; only where a frozen tab's request
   lands after those 35 s, or the browser has no locks, can the older land last.
 - **Nothing in the state is edited in place**: a record or a list is replaced.
@@ -975,6 +986,8 @@ app counts nothing.
   (read again as the page is seen after a sleep or in another time zone), and one
   that words figures names `useReader()` (`hooks/useReader.js`: units, whose pins,
   locale).
+- A list that can be hundreds of rows long is drawn in steps (`hooks/useSteps.js`), its
+  rows memoised; give the hook's `last` to the last row drawn and to no other.
 - The snapshot's old localStorage value (`tracker-cache-v2-<did>`) is moved over
   once, and is still the snapshot where there is no IndexedDB or it doesn't
   answer; `status` is `idle`, the boot screen, until the snapshot has been read
@@ -2089,7 +2102,7 @@ there whole when a private tracker is put on it (`boardTakes`, `moveBoard`), sin
 public chart may name a space tracker. The pure `utils/analytics.js` maps entries → real (unscaled)
 series, period buckets and calendar cells, `utils/metrics.js` gives streak/rate
 stats, and `utils/charts.js` + `utils/dashboard.js` pick each tile's words and
-drawing. UI: the Board Select on `/trackers/board` (`?board=<rkey>`, D-4): New
+drawing, worked out once a chart by `hooks/useChartModels.js`. UI: the Board Select on `/trackers/board` (`?board=<rkey>`, D-4): New
 board, Rename, Delete, Add a chart, Arrange, a chart's sheet (`screens/boards/`),
 drawn with `ui/Tile` and `ui/charts` (`TrendLine`, `MiniBars`, `HBar`, the
 calendar), with Share to Bluesky in a board's More and a chart's sheet.
