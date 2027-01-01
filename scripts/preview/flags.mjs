@@ -601,6 +601,7 @@ export function flagSuffix(sc = {}) {
     sc.terms && `terms-${sc.terms}`,
     sc.email && `email-${sc.email}`,
     sc.bskyProfile && 'bsky-profile',
+    sc.pictures && 'pictures',
     sc.offline && 'offline',
     sc.updating && (sc.updating === 'reload' ? 'updating-reload' : 'updating'),
     load,

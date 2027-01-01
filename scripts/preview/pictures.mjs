@@ -8,9 +8,23 @@
 //     tall (`._SY75_`), and at the sizes a new book's is uploaded at
 //     (services/libraryService.js#sizedCovers)
 //
-// shoot.mjs asks pictureAnswer() first; anything that isn't 200 is a problem.
+// and, under --pictures, where everyone has a Bluesky picture, Alex's profile
+// here the same one (imported) and Mira's one of her own, and the library
+// variant's books and films have their covers, all but one (addPictures):
+//
+//   cdn.bsky.app      Bluesky's picture host, at the sizes it has (PRESETS), of a
+//     picture its owner's Bluesky profile or repo names
+//   com.atproto.sync.getBlob   the whole file, on the host its owner's DID
+//     document names: Alex's is then one of Bluesky's (socialNet.mjs#OWN_BSKY_PDS),
+//     everyone else's isn't
+//
+// shoot.mjs asks makePictures()'s answer first; anything that isn't 200 is a
+// problem.
 import { createHash } from 'node:crypto'
 import { crc32, deflateSync } from 'node:zlib'
+
+import { OWN_BSKY_PDS, didDoc } from './socialNet.mjs'
+import { SOCIAL_PDS } from './socialFixture.mjs'
 
 const COVERS = 'https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1609095173i/'
 
@@ -51,13 +65,56 @@ const picture = (seed, width, height) => ({
 })
 const unknown = (status) => ({ status, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' }, body: '' })
 
-/** What the picture server at `url` answers, or null where it isn't one of them. */
-export function pictureAnswer(url) {
-  if (url.hostname === 'i.gr-assets.com') {
-    const m = /^(\d+)(?:\._(SY75|SY800|SX318)_)?\.jpg$/.exec(url.href.startsWith(COVERS) ? url.href.slice(COVERS.length) : '')
-    if (!m) return unknown(404)
-    const [w, h] = { SY75: [50, 75], SY800: [533, 800], SX318: [318, 477] }[m[2]] || [1600, 2400]
-    return picture(m[1], w, h)
+/** What Goodreads' image server answers at `url`. */
+function coverAnswer(url) {
+  const m = /^(\d+)(?:\._(SY75|SY800|SX318)_)?\.jpg$/.exec(url.href.startsWith(COVERS) ? url.href.slice(COVERS.length) : '')
+  if (!m) return unknown(404)
+  const [w, h] = { SY75: [50, 75], SY800: [533, 800], SX318: [318, 477] }[m[2]] || [1600, 2400]
+  return picture(m[1], w, h)
+}
+
+// ------------------------------------------------------------ --pictures
+
+// The long edge of each size Bluesky's picture host has; a face is square.
+const PRESETS = { avatar: 1000, avatar_thumbnail: 128, feed_thumbnail: 1000 }
+const cidOf = (seed) => `bafkreipreview${createHash('sha1').update(seed).digest('hex')}`
+const blobOf = (seed) => ({ $type: 'blob', ref: { $link: cidOf(seed) }, mimeType: 'image/jpeg', size: 182000 })
+
+/** Someone's Bluesky picture, as the AppView and the session give it. */
+export const faceOf = (did) => `https://cdn.bsky.app/img/avatar/plain/${did}/${cidOf(did)}`
+
+/** Puts pictures in the records: Alex's (`fixture`, whose repo and snapshot share them) and the people's (`social`). */
+export function addPictures(fixture, social = null) {
+  const rows = (records, collection) => records?.[collection] || []
+  for (const r of rows(fixture.records, 'app.ethogram.profile')) r.value.avatar = blobOf(fixture.did)
+  for (const r of rows(fixture.records, 'buzz.bookhive.book')) if (r.value.title !== 'Infinite Jest') r.value.cover = blobOf(r.value.title)
+  for (const c of ['social.popfeed.feed.log', 'social.popfeed.feed.listItem']) for (const r of rows(fixture.records, c)) r.value.poster = blobOf(r.value.title)
+  const mira = [...(social?.directory.values() || [])].find((p) => p.key === 'mira')
+  for (const r of rows(social?.repos[mira?.did], 'app.ethogram.profile')) r.value.avatar = blobOf('a picture of her own')
+}
+
+/**
+ * What the picture servers answer: `(url) -> answer | null`, null where `url`
+ * is none of theirs. `faces`: --pictures is on. `did`: the signed-in account,
+ * `recordsOf(did)`: what a repo holds now, for the pictures it names.
+ */
+export function makePictures({ faces = false, did = null, recordsOf = () => [] } = {}) {
+  const knows = (who, cid) => cid === cidOf(who) || JSON.stringify(recordsOf(who)).includes(`"${cid}"`)
+  const shape = (who, cid, edge) => picture(cid, cid === cidOf(who) ? edge : Math.round((edge * 2) / 3), edge)
+  return (url) => {
+    if (url.hostname === 'i.gr-assets.com') return coverAnswer(url)
+    if (!faces) return null
+    if (url.hostname === 'cdn.bsky.app') {
+      const [, , preset, plain, who, cid, ...rest] = url.pathname.split('/')
+      if (!url.pathname.startsWith('/img/') || !PRESETS[preset] || plain !== 'plain' || rest.length || !cid || !knows(who, cid)) return unknown(400)
+      return shape(who, cid, PRESETS[preset])
+    }
+    if (url.pathname === '/xrpc/com.atproto.sync.getBlob') {
+      const who = url.searchParams.get('did')
+      const cid = url.searchParams.get('cid')
+      return url.origin === (who === did ? OWN_BSKY_PDS : SOCIAL_PDS) && knows(who, cid) ? shape(who, cid, 2048) : unknown(400)
+    }
+    if (did && url.hostname === 'plc.directory' && decodeURIComponent(url.pathname) === `/${did}`) return { status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(didDoc({ did, handle: 'alexrivera.bsky.social' }, OWN_BSKY_PDS)) }
+    return null
   }
-  return null
 }

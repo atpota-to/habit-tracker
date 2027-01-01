@@ -50,6 +50,9 @@
  *     still stands; the same answer again draws nothing
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap
+ *   screens/library/Cover.jsx, utils/bskyPictures.js   a cover in a list is the
+ *     small copy Bluesky's picture host has of it, for a picture on one of
+ *     Bluesky's own hosts alone, then the whole file, then the glyph
  *
  *   node scripts/check-services.mjs     → exits 0, prints a line per check
  */
@@ -113,6 +116,7 @@ async function load(rel, stubs = {}) {
     write: false,
     format: 'esm',
     platform: 'node',
+    jsx: 'automatic',
     logLevel: 'silent',
     define: { 'import.meta.env': '{"VITE_OAUTH_BACKEND_URL":"https://backend.test"}', 'process.env.NODE_ENV': '"production"' },
     plugins: [
@@ -1265,6 +1269,74 @@ await check('a profile whose handle got no answer says so and asks again; an acc
   } finally {
     globalThis.fetch = saved
   }
+})
+
+/* ------------------------------------------------------ where pictures are read */
+
+const CID = 'bafkreibl4bjx7trp7lhtj7qm2gztcpqueuwvgnws3ddrsf47l3pebdead4'
+const blobRef = (cid = CID) => ({ $type: 'blob', ref: { $link: cid }, mimeType: 'image/jpeg', size: 182000 })
+const HOSTS = { [ME]: 'https://morel.us-east.host.bsky.network', [MIRA]: 'https://pds.test' }
+const getBlobOf = (did, cid = CID) => `${HOSTS[did]}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${cid}`
+const DRAWN = {
+  react: HOOKED.react,
+  'react/jsx-runtime': 'export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx',
+  ui: "export const Icons = { film: 'a film', book: 'a book' }",
+  'Library.module.css': 'export default {}',
+}
+
+/** Run `fn` with the directory answering `status`, or failing where it is 0; counts what was asked of it. */
+async function withDirectory(fn) {
+  const saved = globalThis.fetch
+  const dir = { status: 200, asked: 0 }
+  globalThis.fetch = async (url) => {
+    const did = decodeURIComponent(String(url).split('https://plc.directory/')[1] || '')
+    if (!HOSTS[did]) throw new Error(`asked ${url}`)
+    dir.asked++
+    if (!dir.status) throw new TypeError('Failed to fetch')
+    return json({ id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: HOSTS[did] }] }, dir.status)
+  }
+  try {
+    return await fn(dir)
+  } finally {
+    globalThis.fetch = saved
+  }
+}
+
+await check('a cover in a list: the small copy Bluesky’s picture host has, then the whole file, then the glyph', async () => {
+  await withDirectory(async () => {
+    const M = await load({ Cover: 'src/screens/library/Cover.jsx', React: 'react' }, DRAWN)
+    const draw = async (props) => {
+      const h = M.React.renderHook(() => M.Cover.default(props).props.children)
+      h.render()
+      await tick()
+      return h
+    }
+    /** Every address it asks for when none of them draws, and what is there at the end. */
+    const asks = async (props) => {
+      const h = await draw(props)
+      const srcs = []
+      while (h.result.type === 'img' && srcs.length < 9) {
+        srcs.push(h.result.props.src)
+        h.result.props.onError()
+      }
+      return [...srcs, h.result.type]
+    }
+    const small = `https://cdn.bsky.app/img/feed_thumbnail/plain/${ME}/${CID}`
+    eq(await asks({ did: ME, blob: blobRef(), thumbnail: true }), [small, getBlobOf(ME), 'a book'], 'on a host of Bluesky’s')
+    eq(await asks({ did: MIRA, blob: blobRef(), thumbnail: true }), [getBlobOf(MIRA), 'a book'], 'on any other, its host alone is asked')
+    eq(await asks({ did: ME, blob: blobRef() }), [getBlobOf(ME), 'a book'], 'its own sheet has the whole file')
+    eq(await asks({ url: 'https://images.test/1.jpg', kind: 'film', thumbnail: true }), ['https://images.test/1.jpg', 'a film'], 'an address the record gave is as it is')
+    eq(await asks({ thumbnail: true }), ['a book'])
+    eq(await asks({ did: ME, blob: blobRef('../../x?y'), thumbnail: true }), [getBlobOf(ME, encodeURIComponent('../../x?y')), 'a book'], 'a name that isn’t a blob’s goes in no address of ours')
+    // A cover changed meanwhile is a new address, tried from the start.
+    const props = { did: ME, blob: blobRef(), thumbnail: true }
+    const h = await draw(props)
+    h.result.props.onError()
+    props.blob = blobRef('bafkreinew')
+    h.render()
+    await tick()
+    eq(h.result.props.src, small.replace(CID, 'bafkreinew'))
+  })
 })
 
 await check('signing in: only an answer that says no account has the handle reads so', async () => {

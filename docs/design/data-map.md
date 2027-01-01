@@ -1719,6 +1719,13 @@ picture through the backend. AppView: `loadDeclaredGroups()` (Supabase,
 `prepareImage(file)` (§2.9), `MAX_ENTRY_IMAGES`. Online and
 signed in only; gate on `useOnline()` and `oauthClient.agent?.uploadBlob`.
 
+A host gives only the whole file, so a cover in a list
+(`screens/library/Cover.jsx`'s `thumbnail`) whose owner is on one of Bluesky's
+own hosts asks Bluesky's picture host for a small copy first
+(`utils/bskyPictures.js#smallPicture`, null for any other host: no one new
+learns what is read there), then the host. `ui/usePicture.js` goes down the
+addresses as each fails.
+
 ### 3.15 Shapes services return
 
 `FeedItem` (from `feedService`, also produced by `utils/feedItem.js#myFeedItems`
@@ -1862,6 +1869,7 @@ hooks call them.
 | `utils/engagement.js` | §2.15, plus `ENGAGEMENT_MODES`, `DEFAULT_ENGAGEMENT` (`'everyone'`), `needsViewerEdge`, `FOLLOWS_UNKNOWN`, `FOLLOW_WAITS`, `likeCountWithLocal` | |
 | `utils/profile.js` | `effectiveProfile`, `DISPLAY_NAME_MAX`, `BIO_MAX` | |
 | `utils/images.js` | §3.14 | NET |
+| `utils/bskyPictures.js` | §3.14 | |
 | `utils/richtext.js` | `utf8Len`, `buildRichText`, `externalEmbed`, `clampPostText`, `POST_MAX_GRAPHEMES`, `postBudget`, `hostOf` | the composer's budget (300 graphemes less the mention line) |
 | `utils/og.js` | `ogImageUrl(params)`, `shareUrl({ ref, to, ... })` | URL builders; the functions may not be deployed; `hue` is accepted from older links and ignored |
 | `utils/pagePreview.js` | `previewTarget(address)`, `canonicalPath`, `homeCard`, `profileCard`, `trackerCard`, `challengeCard`, `entryCard`, `groupCard`, `shareCard`, `entriesFromRows`, `previewTile`, `weekChart`, `dayWords`, `windowWords` | pure; no screen imports it: the link-preview functions do (`og/read.js`, `api/og.js`; `docs/OG.md`, D-44). A preview is a broadcast surface, so every card goes through `feedItem.js#broadcastItemFields` and `entryOnProfile`; `check-link-previews` |

@@ -94,6 +94,7 @@ src/
                         is index.html's, outside the root (html[data-splash])
     <Name>.jsx + <Name>.module.css
     icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
+    usePicture.js       the first of some picture addresses that draws
     scrollEdges.js      what is hidden at an edge, measured (ScrollFoot's
                         fade and arrow, TabBar's fade, a box's mask)
     useKeyboardFill.js  a bottom sheet's fill under the iOS keyboard: page

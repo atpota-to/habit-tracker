@@ -85,8 +85,8 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
-import { OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
-import { coverOf, pictureAnswer } from './pictures.mjs'
+import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
+import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
 import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
 import {
   BSKY_BIO,
@@ -411,6 +411,9 @@ Flags
                        notifications rows; with --terms due the terms screen says so, and
                        offers the newsletter's tick where an address is kept
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo
+  --pictures           everyone has a Bluesky picture, Mira one of her own here, and --variant
+                       library's books and films their covers; the account's host is one of
+                       Bluesky's. Each a flat colour, the same at any size (pictures.mjs)
   --offline            take the browser offline once the app has booted and loaded (implies
                        --preload)
   --preload            once loaded, import every lazy screen the route table uses (and the log
@@ -530,6 +533,7 @@ function parseArgs(argv) {
     terms: null,
     email: null,
     bskyProfile: false,
+    pictures: false,
     accounts: false,
     offline: false,
     preload: null, // null: as --offline says
@@ -660,6 +664,7 @@ function parseArgs(argv) {
       o.email = val()
       if (!EMAIL_MODES.includes(o.email)) throw new Error(`--email must be ${EMAIL_MODES.join(' | ')}`)
     } else if (a === '--bsky-profile') o.bskyProfile = true
+    else if (a === '--pictures') o.pictures = true
     else if (a === '--offline') o.offline = true
     else if (a === '--preload') o.preload = true
     else if (a === '--no-preload') o.preload = false
@@ -1133,9 +1138,9 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     const said = extra?.terms || extra?.email ? contactSession({ terms: extra.terms, email: extra.email, state: extra.state, version: TERMS_VERSION }) : { capabilities: {} }
     return json({
       authenticated: true,
-      user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: null },
+      user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: extra?.pictures ? faceOf(fixture.did) : null },
       // Its own host, which the app reads the account's public repo from.
-      pds: OWN_PDS,
+      pds: extra?.pictures ? OWN_BSKY_PDS : OWN_PDS,
       // Gate 1 of two (docs/SPACES.md "Turning it on"): the backend has to have
       // asked for the `space:` OAuth grants. spaceService.probeSupport reads
       // exactly this before it will even try listSpaces.
@@ -1817,7 +1822,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, bskyProfile: opts.bskyProfile, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
+  const runFlags = { accounts: opts.accounts, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -1951,6 +1956,9 @@ async function main() {
     // AppView stays dark unless --social lights it.
     const bskyBio = opts.bskyProfile ? BSKY_BIO : ''
     const social = opts.social || scenario.loggedOut ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio, referrals: opts.referrals }) : null
+    if (opts.pictures) addPictures(fixture, social)
+    const recordsOf = (did) => (did === fixture.did ? repo.collections().flatMap((c) => repo.list(c)) : Object.values(social?.repos[did] || {}))
+    const pictureAnswer = makePictures({ faces: opts.pictures, did: fixture.did, recordsOf })
     // --groups with --social: the groups' declarations, for Find a group.
     if (social && scenario.groups) addGroupDeclarations(social, now)
     // --social adds Alex's own few (the like on Mira's Run, two Bluesky follows).
@@ -1968,7 +1976,7 @@ async function main() {
       : null
     const net =
       social || referrer
-        ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts, pds })
+        ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts, pds, faceOf: opts.pictures ? faceOf : null })
         : null
     // What holds a read on purpose until the shot (--appview hold, --pds
     // hold): a region still busy then is the state being shot.
@@ -2231,7 +2239,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, pictures: opts.pictures, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
@@ -2297,7 +2305,7 @@ async function main() {
         }
         // The account's own host: counted, held and failed (--first-load) as
         // the fake BFF's reads are.
-        if (u.origin === OWN_PDS) {
+        if (u.origin === (opts.pictures ? OWN_BSKY_PDS : OWN_PDS)) {
           const firstLoad = firstLoadAction(null, { xrpc: u.pathname.slice('/xrpc/'.length), params: u.searchParams, did: fixture.did, mode: opts.firstLoad, seen: firstLoadSeen, direct: true })
           const held = firstLoad === 'hold' ? hold : null
           if (!held) activity.inflight++

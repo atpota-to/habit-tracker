@@ -28,6 +28,7 @@ import Button from '../ui/Button.jsx'
 ```
 
 A few helpers are exported only from their file, not the barrel:
+`usePicture` (the first of some picture addresses that draws),
 `useIsoLayoutEffect`, `useJustDone`, `useLateWords` (Skeleton), `countShows` (TextArea),
 `NavLink`, `badgeWords` and `badgeText` (`shell/navIcons.jsx`), and the scroll
 edges' `useScrollEdges`, `watchScrollEdges`, `useFootOver`, `watchContentOver`

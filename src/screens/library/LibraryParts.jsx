@@ -97,7 +97,7 @@ function BookRow({ row, tracker }) {
     <ListRow
       size="lg"
       title={row.title}
-      leading={<Cover did={didOfUri(row.uri)} blob={row.cover} kind="book" />}
+      leading={<Cover did={didOfUri(row.uri)} blob={row.cover} kind="book" thumbnail />}
       subtitle={
         <span className={c.lines}>
           {lines.map((l) => (
@@ -143,7 +143,7 @@ function FilmRow({ row, tracker }) {
     <ListRow
       size="lg"
       title={row.title}
-      leading={<Cover did={didOfUri(row.uri)} blob={row.poster} url={row.posterUrl} kind="film" />}
+      leading={<Cover did={didOfUri(row.uri)} blob={row.poster} url={row.posterUrl} kind="film" thumbnail />}
       subtitle={
         <span className={c.lines}>
           <span className={c.line}>{[row.dayWords, row.revisit ? 'Seen before' : '', row.reviewed ? 'Reviewed' : ''].filter(Boolean).join(' · ')}</span>
@@ -161,7 +161,7 @@ function WatchRow({ row, tracker }) {
     <ListRow
       size="lg"
       title={row.title}
-      leading={<Cover did={didOfUri(row.uri)} blob={row.poster} url={row.posterUrl} kind="film" />}
+      leading={<Cover did={didOfUri(row.uri)} blob={row.poster} url={row.posterUrl} kind="film" thumbnail />}
       subtitle={row.line || undefined}
       onClick={() => openLibrarySheet(tracker.uri, { film: row.film })}
     />
