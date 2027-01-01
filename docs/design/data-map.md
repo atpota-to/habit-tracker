@@ -27,7 +27,7 @@ one.
 
 | Tag | Meaning |
 |---|---|
-| OFF | Works offline: optimistic store update, localStorage snapshot, IndexedDB outbox op. Safe from any screen. |
+| OFF | Works offline: optimistic store update, this device's snapshot, IndexedDB outbox op. Safe from any screen. |
 | NET | Needs the network now. Say so in the UI when offline (architecture rule 8). |
 | AV | Reads the Supabase AppView. Returns an empty value when Supabase is unset or the consumer is dark; almost never throws. |
 | PDS | Unauthenticated read of someone's PDS, the PLC directory or the public Bluesky AppView. |
@@ -85,7 +85,7 @@ one.
 | `switchAccount(did, { leavePending?, to?, reload? })` → `{ ok, reason?, pending?, unkept? }` | async | sends what the account you're in queued (`changesLeft`, at most 4 s), then `{ reason: 'pending', pending, unkept }` when some is left unless `leavePending`; else `oauthClient.switchTo(did)` and a reload to `to` (a same-origin path, `/` by default). `reason` `'signed-out'` or `'reauth'` when it didn't move |
 | `changesLeft()` → `{ pending, unkept }` | async | the active account's queued ops after a flush, and how many of them only this page holds (`outbox.countUnstored`): a reload loses those |
 | `unkeptChanges()` → number | async | the `unkept` of `changesLeft`, at once 0 when everything is stored |
-| `signOutAccount(did, { discardClock? })` → `{ ok, reason? }` | async | another account signed in here (never the active one): its backend session, token, snapshot, check-in device keys and spaces cache (`forgetAccountOnDevice`, `forgetSpacesCacheOf`); `reason: 'clock'` the first time its snapshot holds a clock only this device has. Its queued writes stay |
+| `signOutAccount(did, { discardClock? })` → `{ ok, reason? }` | async | another account signed in here (never the active one): its backend session, token, snapshot, check-in device keys and spaces cache (`forgetAccountOnDevice`, `forgetSpacesCacheOf`); `reason: 'clock'` the first time this device holds a clock of its own for it (`deviceClockOf`). Its queued writes stay |
 | `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-32, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
 | `termsAccepted` | int \| null | the newest version of the terms the account had accepted when **this launch's** session check answered (0: none); null when it wasn't told (offline, a backend with nowhere to keep acceptances). The gate reads only this, through `utils/terms.js#termsDue` (D-40) |
@@ -111,6 +111,8 @@ com.atproto.space.{createRecord, putRecord, deleteRecord, getRecord, listRecords
 com.atproto.memberspace.{putMembers, removeMembers, listMembers}
 app.bsky.actor.getProfile          (unused)
 uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET
+ownReads()                         what one load reads your own public repo with (§3.1);
+                                   through `services/ownRepo.js#ownReads(agent)`, never a screen
 ```
 
 Beside the agent, the client's own calls: `readSpace` (POST `/spaces/read`)
@@ -124,11 +126,15 @@ Anything else: `oauthClient.proxyCall('GET'|'POST', nsid, params, body, { atprot
 
 Returns the whole store object through `useSyncExternalStore`, so every write
 re-renders every subscriber. For heavy screens add a selector hook in
-`src/hooks/` rather than more full subscriptions.
+`src/hooks/` rather than more full subscriptions. A load keeps the held
+object of whatever it brings back the same (`utils/keepHeld.js`, by value, the
+joined part included): a record, a list and the map of entries are new only
+when something in them is, so work keyed on them isn't done again. A figure
+that says today or this week has to be keyed on the day too.
 
 | Field | Type | Notes |
 |---|---|---|
-| `status` | `'idle' \| 'loading' \| 'ready' \| 'error'` | `ready` at once when a snapshot exists; `error` only if the first load fails with no snapshot, and it stays `error` while a load runs again (`retrying` below); an offline cold start with no snapshot stays `loading` (the gate shows the offline boot screen) |
+| `status` | `'idle' \| 'loading' \| 'ready' \| 'error'` | `idle` until the snapshot has been read (a moment: the boot screen), then `ready` at once when there is one; `error` only if the first load fails with no snapshot, and it stays `error` while a load runs again (`retrying` below); an offline cold start with no snapshot stays `loading` (the gate shows the offline boot screen) |
 | `retrying` | boolean | a load is running again after the first one failed (`status` `error`): the gate keeps the app up, so an open flow keeps its draft; a Try again reads it to show itself busy |
 | `error` | string \| null | first-load failure message |
 | `loadedAt`, `settledAt` | ms \| null | `loadedAt`: the last `load()` this session came back with every read intact (never from the snapshot). `settledAt`: the last one came back at all (whole, partial or failed). An own record missing from the store is gone only once `loadedAt` is set (`utils/trackerPage.js#missingState`: `wait`, `offline`, `failed`, `gone`) |
@@ -188,10 +194,12 @@ saved: the dropped-write toast then counts it out (§2.1).
 | Hook or store | Returns | Notes |
 |---|---|---|
 | `useClock()` (trackerStore) | `{ running }` (= `runningTimer`) | does not tick |
-| `useTrackerClock()` (`hooks/useTrackerClock.js`) | `{ running, liveSeconds, liveFor(uri) }` | ticks once a second while a clock runs, not at all otherwise; `liveFor(uri)` is the elapsed seconds when the clock is on that tracker, else 0. The same file has the clock's writes with their words: `startClockWithToast(tracker, { category? })` (starts in the last session's category, `lastCategoryFor`) and `stopClockWithToast()` ("Logged 1h 06m of Reading") |
+| `useLiveSeconds(uri)` (`hooks/useTrackerClock.js`) | seconds | the time run so far while the clock is on that tracker, ticking once a second, else 0 and no tick. Called where the figure is drawn (a Trackers row, a board tile, that tracker's page), never at the root of a screen of trackers, which would work every figure out again each second |
+| `useTrackerClock()` (`hooks/useTrackerClock.js`) | `{ running }` | ticks once a second while any clock runs, not at all otherwise: for the line on a time tracker's page about a clock on another (`time/TimeParts.jsx#TimeTop`). The same file has the clock's writes with their words: `startClockWithToast(tracker, { category? })` (starts in the last session's category, `lastCategoryFor`) and `stopClockWithToast()` ("Logged 1h 06m of Reading") |
 | `useTimerConflicts()` (trackerStore) | `timerConflicts` | |
 | `useForegroundResync()` (trackerStore) | | mounted once in `app/AppRoot.jsx`: `refresh()` when the page becomes visible or comes back from the back-forward cache, at most every 30 s counting every other resync (`startForegroundResync` is the plain form) |
 | `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing, waited }` | `online` follows the browser's `online` and `offline` events from load, signed in or out (syncStore's own listeners, §5.7); the rest is written by trackerStore. Feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer) |
+| `useOnline()` (`state/syncStore.js`) | bool | `online` alone, for everything that prints no count: `pending` and `syncing` move several times on each log, and `useSync()` redraws for each |
 | `useSignedOut()` (`hooks/useSignedOut.js`) | bool | the session has resolved and nobody is signed in (`isReady && !isAuthenticated`): the one flag a public page drops what writes on (§5.7); false while the session resolves. Never infer it from the store being `idle` or `useOwnRecords()` saying `wait`: signed out both hold for good |
 | `useHeadingTitle()`, `useDocumentTitle(title)` (`hooks/useDocumentTitle.js`) | | the browser tab's name (WCAG 2.4.2). `useHeadingTitle`, run by the three layouts (`AppShell`, `FocusLayout`, `PublicLayout`), keeps it "<the screen's h1> · Ethogram" ("Settings · Ethogram", "History, Run · Ethogram"), following the h1 in `<main id="main">` as a reader hears it (its aria-label, else its words without aria-hidden parts, `headingWords(el)`); no h1 yet, the app's name alone. `useDocumentTitle` names the tab while mounted and wins over the h1 ("Mira Okafor · Ethogram"); when it goes the newest claim left wins, else the h1 again, and with no layout following the h1 the title it found comes back. A falsy title claims nothing, so a public page passes null signed in and its tab follows its h1. The public pages signed out, sign-in and Create an account (`AuthFrame`), the landing, first run ("Welcome"), Home ("Home"), the check-in and its summary use it; `titleFor(words)` → "<words> · Ethogram" (the app's name alone for none) builds Home's, the check-in's and its summary's. check-shell asserts `headingWords` and `titleFor` |
 | `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, publicXp, publicLevel, privateXp, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, levelSaid, hasProgressRecord }` | local `deriveLeveling` through `ownLeveling`: this device's count, so a log counts at once, with the AppView's figure (AV) only where it is the higher of the two public totals (asked again after 5 s then: a deleted record it hasn't heard of), and what private spaces earned on top. `publicLevel` is what other people see |
@@ -425,9 +433,9 @@ means it returns a Promise. Every write is OFF unless marked NET.
 
 | Call | Does | Mode |
 |---|---|---|
-| `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>` and what only this device knows (`tracker-only-here-<did>`: `recount`, §2.13, and a clock on a private tracker; apart, so that another tab's snapshot never takes it back), binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
+| `initTrackers(agent, did, handle?)` | reads the snapshot (`state/deviceCopy.js`, §2.1 "The snapshot") and the queue, and paints the one with the other laid over it in one `set()`, with what only this device knows (`tracker-only-here-<did>`: `recount`, §2.13, and a clock on a private tracker; apart, so that another tab's snapshot never takes it back), binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load; both wait for that first paint. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
 | `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot, `tracker-only-here-<did>` and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
-| `load()` async | reads every collection in parallel. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (a space's entries that didn't read are kept for every tracker of it still there, however many loads fail), resolves a pending referrer and forward-syncs connected trackers, archived ones aside. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
+| `load({ launch = false })` async | reads every collection in parallel, straight from your own host where its address is known (§3.1). Unless it is the `launch`'s (a resync says so, the session having just been asked about), it asks beside that whether this session still stands, and one that was refused applies nothing: what is held stays and `loadedAt` doesn't move. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (a space's entries that didn't read are kept for every tracker of it still there, however many loads fail), resolves a pending referrer and forward-syncs connected trackers, archived ones aside. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load, then the Bluesky posts that are due (§2.19) (pull to refresh) | NET |
 | `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good decides that rkey's live part op before it is itself dropped (`partDecision`: the part op's versions riding with refused writes go, and it is put back as the newest left that is tagged 0 (the host's part, or one written alone) or rode with a write this tab saw land, with any later put whose write's answer never came merged over it, or deleted when that is the host's part already; while a newer write of the record is queued it waits for the next pass); a retried failure leaves that op taken (`_tried`: it may have landed), so an edit over it starts its own `since`; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued. An answer that isn't the host's word (`isUnclear`: a 404 without a name a host gives one, `XRPCNotSupported` included, since the backend's SDK calls a bare 404 that; any other 4xx with no error name, which the backend passes on as `HOST_UNCLEAR`, `backend/lib/unclear-answer.js`, but for the ones about the request itself: 400, 413, 414, 415, 422 and 431, `utils/unclearAnswer.js`) keeps that op and the parts that follow it, and the drain goes on: later passes send such ops last, the one asked longest ago first, and three such answers in a row end the pass. It is never dropped; the sync words count it as any change that waits. A space's own `MethodNotImplemented`, 501 or `XRPCNotSupported` is final. Any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
 | `syncConnectedTracker(t, { history = false, from })` async → `{ ok, capped?, changed? }` (`from`: a history import of only the days from that one on, `importPastFrom`) | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker that isn't archived | NET |
@@ -437,8 +445,67 @@ Risks left: a failed entries read fails the whole load; the store keeps
 everything, `settledAt` moves and `loadedAt` doesn't, so a screen built on
 `utils/trackerPage.js#missingState` or `screens/shared/LoadNotice.jsx#loadNotice`
 says the figures may be out of date (Home and Friends show the cache without a
-word: plan, "Known gaps P6.18 left"). There is no periodic retry beyond
-reconnect and the foreground resync.
+word: plan, "Known gaps P6.18 left"). A failed load has no periodic retry
+beyond reconnect and the foreground resync.
+
+A pass that ends with writes it couldn't send does (`retryLater`): one timer,
+which only calls `flush()`, set as long as a 429 asked (`retryAfter`), else 3
+seconds, twice that after each try and 2 minutes at most, a little over at
+random; a write that lands starts it over. It runs only while the page is on
+screen and online: a page that comes back to the foreground with changes
+waiting sends them at once, as one back online does. A sign-in that ended
+(`FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`) or that doesn't cover the
+app's own records (`SCOPE_MISSING`, `base`) sets none, and a sign-out, a switch
+of account and a deletion clear it.
+
+**The snapshot** (`state/deviceCopy.js`) is what the app paints at launch and
+all it has offline: the store's own slices, private parts included, on this
+device only. It is kept in IndexedDB, a row for each tracker's entries and for
+each other slice or few, under a head row that says it is whole. `persist()`
+asks for a save after every change; about a tenth of a second later, and at
+once when the page is hidden or left, the rows whose slice is another object
+than the one last stored are written, all in one transaction.
+
+- **The snapshot and the queue together are what the person last saw.** An op
+  leaves the outbox only once the snapshot holds what it did (the drain awaits
+  `copyHolds`), and a launch lays what is still queued over it before anything
+  is shown. So a tap on the first paint builds on every tap before it, wherever
+  the page was closed. Two tabs can still part the two, as they could before:
+  a page that ends within that tenth of a second while another tab has sent the
+  op it queued, and a load that read the host before another tab logged and
+  saves after it. The next launch paints without that log until its load lands.
+  Until then the next load in either tab puts it right: where another tab has
+  saved since this one last wrote every row, and not since the load began, its
+  save writes them all (`copyStamp`).
+- **One that can't be brought up to date is given up, never left behind.** A
+  save the browser dropped is made once more at once. With no room, or a
+  database that doesn't open or answer (5 seconds; 3 at launch, 15 offline),
+  saves go to `localStorage` as one value
+  (`tracker-cache-v2-<did>`) for a minute; where that won't take it either, the
+  next op that lands empties the value, which says there is no snapshot (the
+  rows go, where there is no room even for that): the next launch is a new
+  device's. So is a snapshot this launch couldn't read, when a change from
+  before is sent and nothing has been saved yet. Where none of that can be
+  done, an op the host has stays queued, this page neither sends it again nor
+  lays it over what a load reads, and the rest goes on; one only this page
+  holds leaves the queue all the same.
+- **The old value comes first while it holds anything**, since a build from
+  before the rows wrote it, or this one in their stead. The first save stored in
+  rows, and read back, replaces it. Where there is no IndexedDB it is the
+  snapshot, written whole at every change.
+- **If a build from before the rows is ever put back**, it neither reads nor
+  clears them: an account signed out of meanwhile leaves its rows on the device,
+  and one whose snapshot is too long for the old value (about 5 MB) is painted
+  from rows older than what was logged since, where a tap at once builds on an
+  old figure. So the build that goes out after it must take another `DB_NAME`
+  and delete this database (`utils/accountDeletion.js#DEVICE_KEYS` names it
+  too). The old value, where there is one, is then the snapshot, else the host.
+- None, or none that could be read, is `loading` ("not loaded yet"), never an
+  empty account. A sign-out empties the old value at once and the rows a moment
+  later (`forgetCopy`, `copiesGone`), at the next launch if the page closed
+  first (`sweepCopies`).
+- Two tabs: the last to change a tracker's entries, or another slice, has its
+  row stored.
 
 Outbox ops are keyed `did::collection::rkey`, or `did::space::collection::rkey`
 for a write into a space (`state/outbox.js#opKey`); a later write to the same
@@ -446,7 +513,8 @@ key replaces the queued op. An op IndexedDB won't take (no room, no database)
 is held in this page's memory and sent all the same (`isStored()` false, an
 app update's reload waits: §5.5); it is stored as soon as it can be, and
 "Couldn’t queue an offline change." is said only when it can't be sent now
-either, and not beside a question that says it (`flush({ asks: true })`).
+either, once for what waits and not at each try, and not beside a question that
+says it (`flush({ asks: true })`).
 While there is one, closing or reloading the tab gets the browser's own
 question, and a trip to another site (`useAuth().login`, `requestAccess`,
 Stripe) sends it first or asks (`hooks/useAuth.js#mayLeave`, the `leave`
@@ -615,14 +683,15 @@ trackers were read whole this session (rule 9); every challenge stays (one
 you joined is read on its own). A reorder made where the part couldn't be
 read changes only the folder, so where the part is read its order wins.
 
-**Load.** `spaceService.loadSpaceBundle` reads `app.ethogram.folderPart`
+**Load.** `spaceService.loadSpaceBundle` takes `app.ethogram.folderPart`
 from a space whose type declares it (the personal space) beside `entryPart`;
 `mergeSpaceData` gathers the rows into `folderParts` and `folderPartsRead`
 stamps `folderPartsAt`. A failed part read keeps the parts held (never read
 as none), and where spaces turn out not to work here the held parts stay too;
 where spaces work and there is no personal space, the parts read whole as
 none. After a whole load, a part whose folder is gone
-(`areas.js#partsOfGoneFolders`) is deleted, once a session: a folder the
+(`areas.js#partsOfGoneFolders`) is left out, and deleted by the next one that
+finds it so (`stillGone`), once a session: a folder the
 host still lists counts as present even while its delete is queued here,
 and the part of an area deleted this session with no part delete queued is
 kept for this session, so the area its Undo brings back joins it again. Leveling, the
@@ -847,7 +916,12 @@ splits:
 - The drain (`trackerStore#drainOrder`) sends a part op after every queued
   op on its public entry and on the tracker it names (an area's part after
   its folder's), whatever their stamps, and never while that write keeps
-  failing. An entry (or folder) write refused for good decides that rkey's
+  failing. An op another tab has sent, or queued over, since the pass read the
+  queue isn't sent from here, where it would land on top of the later one;
+  one queued over in this tab is, and the later one, which another tab may have
+  sent by then, goes again after it, unless the host has something later still
+  (`newerGoesAgain`). An entry (or folder)
+  write refused for good decides that rkey's
   live part op before the refused op leaves the outbox (`partDecision`):
   the versions tagged at or after its `since` (or with a write this tab
   saw refused) go, but when the refused op may have landed (this page
@@ -1366,12 +1440,19 @@ and BFF extras.
 
 | Channel | Config | Offline | AppView dark |
 |---|---|---|---|
-| BFF XRPC proxy (`oauthClient.agent`) | `VITE_BACKEND_URL` + `/oauth/proxy` | throws (`err.status` undefined) | n/a |
+| BFF XRPC proxy (`oauthClient.agent`): every write, every space, and whatever your own host didn't answer plainly | `VITE_BACKEND_URL` + `/oauth/proxy` | throws (`err.status` undefined) | n/a |
+| Your own PDS, your public records only, no sign-in (`services/ownRepo.js#ownReads`) | `pds` in this session's `/oauth/session` answer, never kept on the device; without one (launched offline) the row above | throws | n/a |
 | BFF extras (`/spaces/read`, `/oauth/upload-blob`, `/moderation/report`, `/api/stripe/*`, `/push/*`) | `VITE_BACKEND_URL` | throws or `null`s | n/a |
 | Supabase AppView | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, schema `trackerapp` | caught, empty | empty |
 | Public Bluesky AppView | `utils/appViewService.js#getAppViewUrl()` (default `https://public.api.bsky.app`) | `[]`, empty Map, null | n/a |
 | PLC directory | `utils/plcDirectoryService.js#getPlcDirectoryUrl()` | throws | n/a |
 | Someone's PDS | from their DID doc | throws | n/a |
+
+Off your own PDS a list of entries or check-in occurrences longer than a page
+is read in ranges side by side (`ownRepo.js#listInRanges`), only while every
+page proves that a cursor there is the record key to go on below and each range
+runs down to the row the next one started with; otherwise it is walked a page
+at a time, as it is through the proxy.
 
 `services/supabase.js#supabase` is the client or `null` (`requireSupabase()`
 returns it or throws; nothing calls it). `!!supabase` means
@@ -1587,7 +1668,8 @@ beside names reads it through `hooks/useSupporters.js`;
 
 Called through the store (§2.13); don't call it from a screen. Exports
 `listForeignRecords(agent, did, collection, { maxPages = 40 })` →
-`{ records, capped }` (100 a page, so at most about 4,000 records),
+`{ records, capped }` (100 a page, so at most about 4,000 records, from your
+own host as the store's load reads, §3.1),
 `listRepoCollections`, `previewConnection`, `fetchSampleFields`.
 `readOtherApps` (§2.13) reads with `maxPages` 1 to 3, so a suggestion costs
 at most 300 records a collection.
@@ -1598,10 +1680,15 @@ Called through `spaceStore` (§2.20), the store's `load()`
 (`loadSpaceBundle`) and the group hooks (`useSpaceField`,
 `useGroupsChallenges`, `useChallengeNotes`, `useSpaceRecord`); don't call it
 from a screen.
-`loadSpaceBundle(agent, did, space)` also returns `parts` (the
-`entryPart` records, `{ uri, cid, rkey, space, value }`, read only from a
+`loadSpaceBundle(agent, did, space, { held })` reads a space in one listing
+of everything the account keeps there (400 a page), or a collection at a time
+for the rest of the session once the host fails a page of that; `held` is the
+collections the store holds records of in it, each asked about by itself when
+the listing had none of it. `failed` names the collections that weren't read.
+It also returns `parts` (the
+`entryPart` records, `{ uri, cid, rkey, space, value }`, taken only from a
 space whose type declares the collection, the personal space; `[]`
-elsewhere), read as their own list, never through the entries' grouping.
+elsewhere), as their own list, never through the entries' grouping.
 `loadSpaceChallengeField(oauthClient, space, substrate)` is the group
 standings source; `readAcrossMembers` (BFF `/spaces/read`) reads other
 members' repos; `probeSupport`/`resetSupportCache` own the cached capability
@@ -1635,7 +1722,7 @@ picture through the backend. AppView: `loadDeclaredGroups()` (Supabase,
 `uploadEntryImages(oauthClient, [{ file, alt }])`, `uploadBlobImage(oauthClient, file)`,
 `resolveImageUrl(did, img)` (async; PDS cached per DID), `imageCid(img)`,
 `prepareImage(file)` (§2.9), `MAX_ENTRY_IMAGES`. Online and
-signed in only; gate on `useSync().online` and `oauthClient.agent?.uploadBlob`.
+signed in only; gate on `useOnline()` and `oauthClient.agent?.uploadBlob`.
 
 ### 3.15 Shapes services return
 
@@ -1743,7 +1830,8 @@ through `hooks/useBskyGraph.js`: `useBskyGraph(active)` → `{ status:
 TMDB id, `filmsFromSparql`) → `catalogFilm`[]; both under `MIN_QUERY` (2)
 letters return [] and throw on a failed read (the hook says "The search
 didn’t answer."). `libraryService`: `listAll(agent, did, collection)` →
-`{ records: [{ uri, cid, value }], capped }`; `runOps(agent, did, ops)`;
+`{ records: [{ uri, cid, value }], capped }`, from your own host (§3.1);
+`runOps(agent, did, ops)`, through the backend;
 `uploadCover(agent, url)` (a book's cover from the catalogue as the
 record's blob, best effort); `writeWords(error, app)` (a refused swap,
 a missing grant, offline). Only `state/libraryStore.js` and the sheets'
@@ -1759,7 +1847,7 @@ hooks call them.
 |---|---|---|
 | `utils/scale.js` | `toStored`, `fromStored`, `typedNumber(typed, { locale, places })` (every number field reads what is typed through it), `typedText`, `typedDigits`, `latinDigits`, `plainFigure(n, places)` (what a field is filled with: a point, no grouping) | scale clamped 0..6 |
 | `utils/duration.js` | `formatDuration`, `formatDurationPadded` (`1h 06m`, §2.8), `formatClock`, `hoursMins` (`0:42`), `hoursSpaced` (the legacy goal voice), `hmsToSeconds` | nothing outside the file calls `hoursMins` or `hoursSpaced` |
-| `utils/format.js` | `relativeTime`, `timeLabel`, `dayLabel`, `viewerLocale`, `formatNum`, `formatPlaces(n, places, { trim })` and `formatFixed` (a figure at set places, in the reader's signs: no screen prints `toFixed`), `forOthers(write)` (the figures of a post, written once for others, in American English), `formatCompact`, `formatReading(real, unit)`, `pluralize`, `namesWords(names)` ("A, B and C", "A, B, C and 2 more"; `spacesView.js` re-exports it) | a tracker's reading is `utils/readings.js#trackerReading` |
+| `utils/format.js` | `relativeTime`, `timeLabel`, `dayLabel`, `viewerLocale`, `dateInWords(date, options, locale)` (a day as `toLocaleDateString` writes it, its formatter kept), `formatNum`, `formatPlaces(n, places, { trim })` and `formatFixed` (a figure at set places, in the reader's signs: no screen prints `toFixed`), `forOthers(write)` (the figures of a post, written once for others, in American English), `formatCompact`, `formatReading(real, unit)`, `pluralize`, `namesWords(names)` ("A, B and C", "A, B, C and 2 more"; `spacesView.js` re-exports it) | a tracker's reading is `utils/readings.js#trackerReading` |
 | `utils/dates.js` | `dayKey`, `parseDayKey`, `dayName`, `weekdayName`, `isoWeek`, `weekWindow`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `plusDays`, `hhmm`, `shortDate`, `groupByDay`, `routeDayWords(date, now)` (a route's day in its name: "today", "Saturday", "12 Oct"; `friendsFeed.js` re-exports it), `dayStamp(day)` and `stampDay(iso)` (a goal's day stored as its noon UTC, the same day in every zone, and read back; an older local-midnight stamp reads as its day), `isDayStamp(iso, day)` and `isDayOnly(item)` (a stamp that is only its day's noon in UTC, as an automatic figure's is: no time to print) | local days, Monday weeks (D-18) |
 | `utils/labels.js` | `LABELS`, `LABEL_IDS`, `labelOf`, `isCustomLabel`, `labelName` | screens go through `utils/trackerGlyph.js#colorIdOf` (§1.4); the UI applies `data-label="<id>"` and `tokens.css` maps it to the `--l-*` roles (architecture rule 3); `labelName` of a hex is the hex |
 | `utils/customColor.js` | `customRoles(hex)` → `{ light, dark, nudged }`, `customCss`, `normalizeHex`, `isCustomColor`, `contrast`, `hexToHsv`, `hsvToHex`, `ROLE_NAMES`, `TOKEN_MIRROR`, `TINT_SHOWS` | D-37, spec §3.3: a hex's fifteen roles in both themes. Imports nothing (`api/og.js` bundles it for the edge). `TOKEN_MIRROR` copies the neutrals it measures against; `check-tokens.mjs` fails when they drift from `tokens.css` |
@@ -2159,7 +2247,10 @@ page's and rows' words (`libraryHero`, `libraryRowWords`, `libraryTile`,
 | 5 | `app/AppRoot.jsx` | the app-wide effects (§5.3), then the gate (§5.2) |
 
 Import-time side effects: `trackerStore` subscribes to `spaceStore` and
-reloads when the set of spaces changes; `syncStore` seeds `online` from
+reloads when the set of spaces changes (while a resync is out, its own load
+reads them, and runs again only when it had looked at the old set already, or
+failed);
+`syncStore` seeds `online` from
 `navigator.onLine` and listens to the browser's `online` and `offline` events
 itself, signed in or out (§5.7).
 
@@ -2365,8 +2456,29 @@ with the legacy CSS.
 - The fonts are self-hosted (`ui/fonts.css`, `@fontsource`): the `.woff2`
   files are build assets in the precache, so the type works offline with no
   runtime caching.
-- `public/sw-push.js` (the reminders' push and notificationclick handlers) is
-  imported by the generated worker (`importScripts`).
+- `public/sw-push.js` (the reminders' push and notificationclick handlers, and
+  the message that lets a waiting build in) is imported by the generated worker
+  (`importScripts`).
+- The build's files under `/assets/` have their hash in their name.
+  `vercel.json` keeps them out of the rule that answers every other address
+  with `index.html`, so one that is gone is a 404: a page open since before a
+  deploy reloads (`app/RouteError.jsx`), and a worker installing a build
+  whose file is missing fails and tries again later, where the app's HTML
+  would have been kept as that file. They may be used for ten minutes without
+  asking (`max-age=600`), so the worker's first install takes what the page
+  just fetched instead of asking for each again. No longer than that needs,
+  since Vercel sends a 404 there with the same header, and a device that
+  kept one can't install the build that has the file until it runs out: a tab
+  open over a bad deploy that asks for a screen of the build before it would
+  hold its device on the bad one, after it was taken back, for as long.
+  Everything else, `/app.js`, `index.html` and `sw.js` with it, is checked
+  with the server every time.
+- The landing's files are asked for beside the entry instead of after it:
+  the build writes their names into `index.html` with a line that adds them
+  as `modulepreload` links (`vite.config.js`, `landingAhead`), only at `/`, on
+  a device with no session known (`tracker-had-session`) and not on the way
+  back from signing in. `scripts/check-build.mjs` runs that line and holds the
+  list to what the landing imports.
 - The launch update gate (`utils/updateGate.js`, started in `main.jsx`): on
   a cold open the worker serves the last build this device saw, so the gate
   forces `registration.update()` beside the session check, and AppRoot keeps
@@ -2378,13 +2490,31 @@ with the legacy CSS.
   minute of a reload it made (sessionStorage `tracker-update-reload`), and it
   is sealed once the app is drawn. A download that outlasts the budget draws
   the old build and `deferNextUpdate()` makes that update wait like a busy
-  one. Workbox precaches one file at a time and a deploy changes about 100 of
-  the 175 entries (every chunk imports the entry chunk by its hashed name), so
-  the hold is about a round trip per file. The hold starts when the new
-  worker appears (`updatefound`), not when `update()` answers: the browser's
-  own check on navigation is often running already, and `update()` queues
-  behind it until that install is done. Once a hold has lasted 1.5s
-  (`ANNOUNCE_MS`, through the reload too, which waits about a second on the
+  one. Workbox precaches one file at a time, so the hold is about a round
+  trip per file a deploy changed. Two output options keep those few
+  (`vite.config.js`): the entry is always `/app.js`, so a change to it
+  renames nothing that imports it, and exports keep their own names, so a new
+  one doesn't rename the rest. The entry sits at the root, outside `assets/`,
+  because vite-plugin-pwa gives no revision to a file there and an update
+  would never be seen. One name for every build's entry also means a worker
+  installing while another deploy goes out, or the one before is put back,
+  could keep that one's file (or the HTML that answers a missing one) as its
+  own and draw a blank page, so the precache entry carries the file's hash
+  (`integrity`, `entryAsBuilt`): any other file fails the install, and the
+  device stays on the build it has until the next check. An edit to one
+  screen is then three files of the 230 (the page, the entry and the screen;
+  130 before), which `scripts/check-build.mjs` holds. The hold starts when
+  the new worker appears (`updatefound`), not when `update()` answers: the
+  browser's own check on navigation is often running already, and `update()`
+  queues behind it until that install is done. A small deploy is installed
+  while the launch is still reading, and there Chromium often leaves the new
+  worker waiting: a request that comes as it stops the old one starts that
+  again, and the new one is let in once the old has had 30 seconds with
+  nothing to do, after the old build is drawn. So the page asks one still
+  waiting to ask again when no request has come back for a quarter of a
+  second, or after 3 seconds, once, as Chromium takes no second ask
+  (`versionService.js#letIn`; `public/sw-push.js` hears it). Once a hold
+  has lasted 1.5s (`ANNOUNCE_MS`, through the reload too, which waits about a second on the
   worker activating) `isUpdateAnnounced()` is true: the sync words read
   "Updating the app" (`app/syncWords.js`, `SyncStatus`, signed out too) and
   BootScreen's status label says it. Signed out, a held boot is the splash
@@ -2414,8 +2544,14 @@ with the legacy CSS.
   load) sends or stores such a change first, and when it can't, leaves the
   reload to the person.
   A deferred reload goes on a path change, when the app is put away or
-  reopened (`visibilitychange`, `focus`), or once busy clears.- `define` constants `__APP_VERSION__`, `__COMMIT_SHORT__`,
-  `__BUILD_TIMESTAMP__` feed `getVersionInfo()` (Settings → About).
+  reopened (`visibilitychange`, `focus`), or once busy clears.
+- `getVersionInfo()` (Settings → About): the version is a `define` constant
+  (`__APP_VERSION__`), the commit and the build's time are in index.html
+  (`<meta name="app-build">`, `vite.config.js#buildStamp`), so a build of the
+  same code is the same files but that one. A merge that touches nothing the
+  web app is built from makes no deployment at all (`vercel.json`'s
+  `ignoreCommand`, `scripts/skip-build.sh`), so the commit shown is the last
+  one that changed the app. `scripts/check-build.mjs` checks both.
 
 ### 5.6 Routes and public URLs
 
@@ -2493,7 +2629,8 @@ Storage keys (localStorage unless named): `tracker-had-session`,
 sessionStorage when localStorage refuses, §5.7),
 `tracker-backend-profile-<did>` (the last confirmed profile and capabilities,
 for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
-`tracker-cache-v2-<did>` (snapshot), `tracker-notif-seen-<did>`,
+`tracker-cache-v2-<did>` (the snapshot where it can't be in IndexedDB's
+`tracker-snapshot-v1`, `state/deviceCopy.js`), `tracker-notif-seen-<did>`,
 `tracker-spaces-<did>`, `tracker-spaces-support-<did>`, `tracker-groups-<did>`,
 `tracker-bsky-graph-<did>`, `tracker-support-<did>` (whether you support the
 app and the free limits, as last answered: `state/limitsStore.js`), `tracker-share-<did>`,
@@ -2591,7 +2728,7 @@ viewer DID. What makes it work:
     page would show a write that never happened. `check-shell` calls each
     one with no account: no state change, no outbox op, no toast.
   - `state/syncStore.js` listens to the browser's `online` and `offline`
-    events itself from load, so `useSync().online` is live signed out
+    events itself from load, so `useOnline()` is live signed out
     (before, only `initTrackers` attached the listeners); the tracker
     store's own `online` listener only resyncs, and only with an agent and a
     DID.
@@ -2737,7 +2874,7 @@ viewer makes too, with no viewer DID.
 | Group by check-in or by area (D-13, D-27; `?group=folder`), "Not in a check-in", "In no area"; an area's trackers in its joined order, so one kept in your personal space draws under it; an area holding only private trackers this device can't draw says why where "Nothing in it yet." goes | `hooks/useTrackerGroups.js` (with `state.folderParts` and `useAreaPartsState()`) over `utils/boardGroups.js#checkinGroups`, `folderGroups(trackers, folders, { withEmpty, parts, privateRead, partsLoading })`; `filterGroups`, `countTrackers` | OFF |
 | Each area's heading links to its page (one stop, its own words; the list only, the board's headings stay plain) | `utils/areas.js#areaPath` | |
 | One-tap action per tracker | `hooks/useOneTap.js` (§2.2) | OFF |
-| Reading per tracker | `utils/boardTiles.js#rowReading`, the live clock's elapsed (`useTrackerClock`) | OFF |
+| Reading per tracker | `utils/boardTiles.js#rowReading`, the live clock's elapsed (`useLiveSeconds`) | OFF |
 | Its metrics under the row (P8.2, D-26 B): up to three read-only lines (name, figure, target), then "and 2 more"; none that repeats the row's figure, is broken, or sits on an archived tracker, and none while the entries aren't loaded; on a form with a private column, none reading it until your private parts are read (P8.3, `wait`) | `utils/boardTiles.js#metricLines(t, entries, { now, running, liveSeconds, wait })` → `{ lines: [{ key, label, text, target }], more }` or null, over `trackerMetrics#deriveMetrics` and `trackerPage.js#figureSpec` (`where: 'row'`), `repeatsFigure`, `metricNothingWords`; drawn as `ui/TrackerRow`'s `details` (`screens/trackers/TrackerListRow.jsx`) | OFF |
 | Search name and description, empty-search state | `utils/trackers.js#matchesQuery` | |
 | Archived trackers reachable (collapsed) | `utils/trackers.js#archivedTracks` | |
@@ -3109,7 +3246,8 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useCricketTurn(session)` | pending marks to field values, thrower swap | `CricketGrid.jsx` |
 | `useStableRowIds(list)` | stable row ids for string arrays | `VocabularyEditor.jsx`, `CategoryEditor` |
 | `useElementWidth(ref)` | ResizeObserver width | `charts/useChartWidth.js` |
-| `useMinute()` | minute tick | `profile/useMinute.js` |
+| `useMinute()` | minute tick, the turn of the day, and the clock read again as the page is seen after a minute or in another time zone | `profile/useMinute.js` |
+| `useReader()` | who reads the figures (units, pins, locale) as one string, for the dependencies of a memo that words them: a load keeps the records it held, so the units can change with nothing else moving | `screens/tracker/History.jsx` |
 | `useEscapeClose(fn)` (unreferenced, §7.4) | capture-phase Escape (or fold into `Sheet`/`Dialog`) | `settings/useEscapeClose.js` |
 
 ### 7.3 App and screens
@@ -3573,8 +3711,9 @@ SQL.
 
 Volume: one occurrence record per occurrence forever (about 1,100 a year at
 three a day). `listRecords` sorts by rkey (check-in id, then date) with no date
-filter, so the store pages through all of them at load; they are cached in the
-snapshot, and parsing stays cheap.
+filter, so the store reads all of them at load, in ranges by check-in and age as
+entries are (§3.1); they are a row of
+their own in the snapshot, written only when one changes.
 
 The open questions this section listed are settled as D-16 (the streak
 setting on `preferences`), D-17 (keyboard shortcuts per device), D-18 (Monday
@@ -3592,7 +3731,8 @@ variant): the dev server spawn (vite with `VITE_BACKEND_URL=<origin>/__bff`,
 so no CORS), the same-origin fake BFF (`/oauth/session`, `/oauth/login`,
 `/oauth/proxy`, `/oauth/upload-blob`, `/spaces/read`, Stripe and moderation
 stubs), the in-memory fake PDS (a new collection needs no harness change:
-add rows to `fixture.records`), the space fakes (`--spaces`), the off-origin
+add rows to `fixture.records`), the account's own host serving the same repo
+(the session answer's `pds`, §3.1), the space fakes (`--spaces`), the off-origin
 stubs (images as a 1×1 GIF, other DIDs resolve to nothing, and Supabase
 unset so every AV read is empty unless `--social` lights a fake AppView
 built from the consumer's own mapper), session and snapshot seeding, the
@@ -3813,7 +3953,8 @@ records are about health, a workout's heart rate, what a new tracker starts
 as, what a copy asks),
 and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
-themes, no hex outside `tokens.css`, the pre-paint script in step) and
+themes, no hex outside `tokens.css`, the pre-paint script in step),
+`check-selectors.mjs` (no `:has()` rule that restyles the whole page) and
 `check-controls.mjs` (keyboard, focus and targets in the gallery). There is
 no npm script that runs them all; run the ones covering what you touched.
 

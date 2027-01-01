@@ -14,12 +14,11 @@ import { Screen } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { LIST_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
 import { usePartsState, useTrackers } from '../../state/trackerStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks } from '../../utils/trackers.js'
 import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
@@ -92,10 +91,9 @@ export default function Board() {
   const [weekOffset, setWeekOffset] = useState(0)
   const [selected, setSelected] = useState(null)
   const store = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const groups = useTrackerGroups(view.group)
   const now = useMinute()
-  const { liveFor } = useTrackerClock()
   const inspectorTitleId = useId()
   // Where focus goes once the panel has closed: the tile that opened it, or
   // (when that tile is gone) the page.
@@ -233,7 +231,6 @@ export default function Board() {
                     now={now}
                     weekOffset={weekOffset}
                     ctx={ctx}
-                    liveSeconds={liveFor(t.uri)}
                     phone={phone}
                     selected={selectedTracker?.uri === t.uri}
                     onSelect={phone ? undefined : select}

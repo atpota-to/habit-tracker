@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { remoteReadFailure } from '../utils/trackerPage.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 
 /**
  * Someone else's record, read publicly off its owner's PDS: `{ record,
@@ -24,7 +24,7 @@ import { useSync } from '../state/syncStore.js'
  * Try again that asked keeps focus.
  */
 export function useRemoteRecord(did, nsid, rkey, { enabled = true, space = null } = {}) {
-  const { online } = useSync()
+  const online = useOnline()
   const key = `${did || ''}|${nsid || ''}|${rkey || ''}`
   const [state, setState] = useState({ record: null, status: 'idle', busy: false, key })
   const [nonce, setNonce] = useState(0)

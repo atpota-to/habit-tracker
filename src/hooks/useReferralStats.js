@@ -3,7 +3,7 @@ import { useAuth } from './useAuth.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
 import { readReferralCount } from '../services/referralService.js'
 import { loadLevel } from '../services/levelingService.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 
 /**
  * How many people joined through your invite link (plan P6.15; data-map
@@ -30,7 +30,7 @@ export function useReferralStats() {
   const { session } = useAuth()
   const did = session?.did || null
   const av = useFriendsAppView()
-  const { online } = useSync()
+  const online = useOnline()
   const [count, setCount] = useState(0)
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(av.configured)

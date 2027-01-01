@@ -19,7 +19,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../hooks/useAuth.js'
 import { refresh, useTrackers } from '../../state/trackerStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCardShown } from '../../state/loadErrorStore.js'
 import { useStateToast } from './useStateToast.js'
 
@@ -59,7 +59,7 @@ function useSettled(want, ms) {
 export default function LoadErrorPrompt() {
   const { isAuthenticated, needsSignIn } = useAuth()
   const { status, retrying } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const carded = useLoadErrorCardShown()
   const show = useSettled(isAuthenticated && !needsSignIn && status === 'error' && !retrying && !carded, SETTLE_MS)
   useStateToast(show, online ? WORDS.failed : WORDS.offline, {

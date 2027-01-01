@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
 import * as M from '../src/utils/accountDeletion.js'
 import { APP_NAME, CONTACT_EMAIL } from '../src/constants/app.js'
-import { APP, BFF, FakeStorage, NS, World, bundleApp } from './deletion-world.mjs'
+import { APP, BFF, FakeStorage, NS, PDS, World, bundleApp } from './deletion-world.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const A = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa'
@@ -100,11 +100,14 @@ function setting(app, { records = null, spaces = true, storage = true, locks = t
   keys.set('ui-theme', 'dark')
   if (known) keys.set(`tracker-spaces-${A}`, JSON.stringify(known))
   d.database.rows.set(op(B, 'waiting').key, op(B, 'waiting'))
+  for (const did of [A, B]) for (const [k, text] of COPY_ROWS) d.database.copy.set(`${did}|${k}`, { key: `${did}|${k}`, text })
   const s = { w, d, a, b, S, tokens, laws: [] }
   s.before = { b: repoOf(b), foreign: foreign(a) }
   w.rule = (what, page) => watch(s, what, page)
   return s
 }
+// A copy in rows beside the old value, as a page closed between writing the one and letting go of the other leaves them.
+const COPY_ROWS = [['', '{"v":1,"at":"0","order":[]}'], ['e|x', '[]'], ['s|trackers', '{"trackers":[]}'], ['s|self', '{}']]
 const repoOf = (acct) => JSON.stringify([...acct.repo].map(([c, r]) => [c, [...r.keys()]]))
 const foreign = (acct) => JSON.stringify([...acct.repo].filter(([c]) => !c.startsWith(NS)).map(([c, r]) => [c, [...r.keys()]]))
 const op = (did, rkey, more = {}) => ({ key: `${did}::${NS}entry::${rkey}`, did, type: 'put', collection: `${NS}entry`, rkey, space: null, record: { $type: `${NS}entry` }, ts: 1, ...more })
@@ -156,8 +159,7 @@ function watch(s, what, page) {
     }
   }
   if (what.database && inUse(page) !== B && s.opsB != null) {
-    const now = [...s.d.database.rows.values()].filter((o) => o.did === B).length
-    if (now !== s.opsB) broken('the other account’s queue was touched')
+    if (s.d.database.of(B).length !== s.opsB) broken('the other account’s queue or copy was touched')
   }
   // What the app does in B, for B, is B's.
   if (what.request && s.w.sessions.get(what.token)?.did === B && !what.deletes && !what.space) s.before.b = repoOf(s.b)
@@ -167,7 +169,7 @@ function watch(s, what, page) {
   if (s.b.spaces.size !== s.spacesB) broken('someone else’s space went')
   s.flagWas = map.get(`tracker-deleting-${A}`) ?? null
   s.keysB = new Map([...map].filter(([k]) => k.includes(B)))
-  s.opsB = [...s.d.database.rows.values()].filter((o) => o.did === B).length
+  s.opsB = s.d.database.of(B).length
 }
 /** What this device still keeps of A, but the flag. */
 function remains(s) {
@@ -178,6 +180,8 @@ function remains(s) {
   if (map.get('tracker-backend-did') === A) out.push('the pointer')
   const ops = [...s.d.database.rows.values()].filter((o) => o.did === A).length
   if (ops) out.push(`${ops} queued`)
+  const rows = s.d.database.of(A).length - ops
+  if (rows) out.push(`${rows} rows of its copy`)
   return out
 }
 /** What the host still keeps of A's that is this app's. */
@@ -191,7 +195,7 @@ function still(s) {
 function arm(s) {
   s.spacesB = s.b.spaces.size
   s.keysB = new Map([...s.d.local.map].filter(([k]) => k.includes(B)))
-  s.opsB = [...s.d.database.rows.values()].filter((o) => o.did === B).length
+  s.opsB = s.d.database.of(B).length
   return s
 }
 
@@ -742,6 +746,8 @@ async function lists(app) {
     'src/services/accountDeletionService.js key': [], // DEVICE_KEYS itself
     'src/screens/moderation/ReportSheet.jsx key': [], // reportDraftKey, below
     'oauth-client-backend.js k': ['SESSION_PREFIX'],
+    'src/state/deviceCopy.js oldKey': ['OLD_PREFIX'],
+    'src/state/deviceCopy.js k': ['OLD_PREFIX'],
   }
   const table = new Map(M.DEVICE_KEYS.map((k) => [k.key, k]))
   const known = (k) => M.DEVICE_KEYS.some((d) => (/[-:]$/.test(d.key) ? k.startsWith(d.key) : k === d.key))
@@ -1138,8 +1144,10 @@ async function device(app) {
   })
 
   /* DATA_DELETED, at each of the four places it is heard */
-  const cleared = (s, did) => [...s.d.local.map.keys()].filter((k) => k.includes(did) && !k.startsWith('tracker-deleting-')).concat(rows(s, did).map((o) => o.key))
-  const untouched = (s, did) => [`tracker-cache-v2-${did}`, `tracker-backend-session-${did}`, `tracker-share-${did}`].filter((k) => !s.d.local.map.has(k))
+  const cleared = (s, did) => [...s.d.local.map.keys()].filter((k) => k.includes(did) && !k.startsWith('tracker-deleting-')).concat(s.d.database.of(did).map((o) => o.key))
+  // (The copy is in its rows once the app has been open as that account.)
+  const untouched = (s, did) =>
+    [`tracker-cache-v2-${did}`, `tracker-backend-session-${did}`, `tracker-share-${did}`].filter((k) => !s.d.local.map.has(k) && !(k.includes('cache') && s.d.database.copy.has(`${did}|`)))
   const deletedToast = `@a.test’s ${APP_NAME} data was deleted, so it’s signed out and cleared here.`
   for (const [name, flag, want] of [
     ['no flag', null, 'toast'],
@@ -1174,6 +1182,32 @@ async function device(app) {
     same(s.w.calls.slice(from).filter((c) => c.path === '/oauth/session').length, 1, 'times it asked')
     const q = await open(s, p.to, { tab })
     same([inUse(q), cleared(s, A), q.said.startsWith(deletedToast)], [B, [], true], 'on as B, cleared, and told')
+  })
+  await check('heard by a load that read the records straight from their host: cleared, never drawn as an account with nothing in it', async () => {
+    for (const emptied of [true, false]) {
+      // With no spaces nothing of a load goes through our server but the question about the session.
+      const s = setting(app, { spaces: false })
+      s.a.hostSpaces = s.a.backendSpaces = false
+      s.w.rule = null // the repo is emptied by hand
+      const tab = new FakeStorage()
+      const p = await open(s, '/', { tab })
+      await loaded(s, p)
+      const had = p.app.store.getTrackerState().trackers.length
+      if (emptied) s.a.deleteElsewhere()
+      else for (const session of s.w.sessions.values()) if (session.did === A) session.state = 'deleted'
+      const from = s.w.calls.length
+      p.app.store.load().catch(() => {})
+      let fewest = had
+      for (let i = 0; i < 1000 && !p.dead; i++) {
+        await s.w.pass(10)
+        const { status, trackers } = p.app.store.getTrackerState() // 'idle' once it is cleared, and the page on its way
+        if (!p.dead && status === 'ready') fewest = Math.min(fewest, trackers.length)
+      }
+      const straight = s.w.calls.slice(from).filter((c) => c.url.origin === PDS)
+      ok(straight.length && straight.every((c) => !c.token), `the load read from the host itself, with no sign-in (${straight.length})`)
+      const q = await open(s, p.to, { tab })
+      same([had > 0, fewest, inUse(q), cleared(s, A), q.said.startsWith(deletedToast)], [true, had, B, [], true], emptied ? 'nothing left at the host' : 'all of it still there')
+    }
   })
   await check('heard on the way into the other account, and by the look at the others at launch', async () => {
     for (const how of ['switch', 'launch']) {
@@ -1671,7 +1705,9 @@ async function scenes(app) {
       ended(s, out)
       same(out.problems, ['device', 'device'], 'it said so')
     })
-  await stuck('its queue', (s) => (s.d.database.stuck = true), (s) => (s.d.database.stuck = false))
+  await stuck('its queue', (s) => (s.d.database.stuck = 'tracker-outbox-v2'), (s) => (s.d.database.stuck = false))
+  await stuck('its copy', (s) => (s.d.database.stuck = 'tracker-snapshot-v1'), (s) => (s.d.database.stuck = false))
+  await stuck('a copy that never answers', (s) => (s.w.fault = (i, c) => (c.path === '/account/delete' && (s.d.database.mute = 'tracker-snapshot-v1'), null)), (s) => (s.d.database.mute = false))
   await stuck('its database', (s) => (s.w.fault = (i, c) => (c.path === '/account/delete' && (s.d.database.shut = true), null)), (s) => (s.d.database.shut = false))
   await stuck('a database that never answers', (s) => (s.w.fault = (i, c) => (c.path === '/account/delete' && (s.d.database.mute = true), null)), (s) => (s.d.database.mute = false))
   for (const key of [`tracker-cache-v2-${A}`, `tracker-share-${A}`, `tracker-backend-session-${A}`, `tracker-backend-profile-${A}`]) await stuck(key.replace(A, '…'), (s) => (s.d.local.stuck = (k) => k === key), (s) => (s.d.local.stuck = null))
@@ -1801,6 +1837,28 @@ async function scenes(app) {
     const out = await person(s)
     ended(s, out)
     ok(sent < 8, `all ${sent} were sent`)
+  })
+  await check('a change waiting to be tried again as it begins is never sent, by this tab or one that is asleep', async () => {
+    for (const here of [true, false])
+      for (let ms = 250; ms <= 12000; ms += 1250) {
+        const s = arm(setting(app))
+        const p = await open(s)
+        const other = here ? p : await open(s)
+        await loaded(s, p)
+        if (!here) await loaded(s, other)
+        let away = true
+        s.w.fault = (i, call) => (away && call.xrpc?.endsWith('putRecord') ? 500 : null)
+        other.app.store.createTracker('number', { title: 'New', inputMethod: 'toggle' }).catch(() => {})
+        await s.w.pass(ms)
+        ok([...s.d.database.rows.values()].some((o) => o.did === A), `${ms} ms: it waits`)
+        away = false
+        other.asleep = !here
+        await confirm(s, p)
+        await s.w.until(() => p.dead)
+        await s.w.pass(HOUR)
+        const late = s.w.calls.filter((c) => c.xrpc?.endsWith('putRecord') && c.sent > s.flagAt)
+        same([late.length, s.laws, remains(s)], [0, [], []], `${ms} ms, ${here ? 'this tab' : 'another'}`)
+      }
   })
   await check('an answer lost after they had left the rest never reads as all gone', async () => {
     const s = arm(setting(app))

@@ -319,6 +319,16 @@ apps' loading screens are as they were. No exporter reads the new files
 (`brandMark.js`, which `export-mark.mjs` reads, is unchanged), so none was
 run, and no Swift changed: the session was on Linux and compiled nothing.
 
+**A profile's Follow row (2027-01-01; web spec §10.47).** On a phone the
+web's Follow and Share row starts at the 16 pt gutter the tabs and tiles
+keep, where it started 22 pt in with the head's words
+(`screens/profile/Profile.module.css`'s `.actions`), and the page's loading
+shape follows (`app/BootPlaces.module.css`). Carried the same day (13 §5.3
+item 4): `ProfileHeader`'s actions and `ProfileBoot`'s take the leading
+step out that the tabs already took. It needed no ruling: the two apps do
+the same. The two Swift files were edited on Linux and only parsed
+(`swiftc -frontend -parse`), not built, run or seen.
+
 **A private space in the web's first run (2027-01-01).** Not carried
 (I-143). On the web, where spaces work on the device, each pick on first
 run's last step can be kept in the account's private space: the menu under
@@ -327,7 +337,7 @@ Books or Films), one lock line stands under the step's words (`A private
 space keeps it to only you, and it can’t be moved out later.` then the
 not-encrypted sentence, `firstRun.js#SPACE_MEANS`), Finish makes the
 personal space first, over the network, and a pick kept there joins no
-check-in (web spec §6 "Health trackers ask", §10.47). The app's step offers
+check-in (web spec §6 "Health trackers ask", §10.48). The app's step offers
 the two words it did (11 §9.3's `Who can see each one`), and the Swift is as
 it was. What the specs quote that changed: (1) `firstRun.js#planCheckins`
 is `(ideas, times = {}, { inSpace })` and answers `apart` beside

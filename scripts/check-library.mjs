@@ -490,7 +490,7 @@ if (esbuild) {
     'src/services/libraryService.js': `const F = globalThis.__lib
 export const listCollections = (agent, did) => new Promise((resolve, reject) => F.reads.push({ did, resolve, reject }))
 export const runOps = async () => ({ ok: true, written: [] })`,
-    'src/state/syncStore.js': 'export const useSync = () => ({ online: globalThis.__lib.online !== false })',
+    'src/state/syncStore.js': 'export const useOnline = () => globalThis.__lib.online !== false',
     'src/state/trackerStore.js': `const F = globalThis.__lib
 export const networkAccount = () => (F.did ? { did: F.did, agent: {} } : null)
 export const getTrackerState = () => ({ trackers: [{ uri: 'at://t', substrate: 'number', value: { inputMethod: 'value', connection: F.connection } }] })

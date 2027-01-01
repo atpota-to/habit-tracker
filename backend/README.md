@@ -25,7 +25,7 @@ All under the deployment origin (rewrites in `vercel.json`):
 | `/oauth/login?handle=<h>&redirect_uri=<frontend>` | GET | Start the flow; redirects to the PDS authorize URL (or answers `{ authUrl }` for `Accept: application/json`). Round-trips `redirect_uri` via `state`. |
 | `/oauth/callback` | GET | PDS redirects here; exchanges the code, stores the session, mints a frontend token, redirects to the frontend (or the native app) with `?session=<token>&did=<did>`. |
 | `/oauth/step-up` | POST (`Authorization: Bearer`) | `{ collections, redirect_uri }` → `{ authUrl }`: sign in again with write access to more collections. |
-| `/oauth/session` | GET (`Authorization: Bearer <token>`) | `{ success, authenticated, oauthSessionMissing, user:{ did, handle, ... } }`. |
+| `/oauth/session` | GET (`Authorization: Bearer <token>`) | `{ success, authenticated, oauthSessionMissing, capabilities, grants, issuer, pds, user:{ did, handle, ... } }`. `issuer` is the server the account signed in at; `pds` the https address its writes go to, where its own public records can be read with no sign-in. Either is `null` when it can't be read. |
 | `/oauth/proxy` | POST (`Authorization: Bearer`, `X-XRPC-Method: <nsid>`, optional `X-Atproto-Proxy`) | Executes the XRPC method against the user's PDS; `{ success, data }`. |
 | `/oauth/upload-blob` | POST (`Authorization: Bearer`) | `{ blob:<base64>, encoding }` → uploads, returns the blob ref. |
 | `/oauth/logout` | POST (`Authorization: Bearer`) | Revokes tokens with the PDS and deletes the session(s). |
@@ -171,7 +171,8 @@ Apply these SQL files (in `../sql/`) to your Supabase project before logging in:
 
 - `001_oauth_tables.sql` — `oauth_sessions`, `oauth_state`, `frontend_sessions`.
 - `002_oauth_locks.sql` — `oauth_locks` + `acquire_oauth_lock` / `release_oauth_lock`
-  RPCs (the cross-instance refresh lock).
+  RPCs (the cross-instance refresh lock; `lib/refresh-lock.js` says when it is
+  taken, and why `@atproto/oauth-client` is pinned).
 
 The optional features need their own: `024_push_reminders.sql` (reminders),
 `016_supporters.sql` then `027_supporters_apple.sql` (supporters; deploy this
@@ -189,11 +190,18 @@ Deploy as **its own Vercel project**, separate from the frontend:
 
 - **Root Directory** = `backend/` (Vercel project settings).
 - Set all the env vars above in the project.
+- A push to `main` that changes nothing that runs here isn't built
+  (`scripts/skip-build.sh`, `vercel.json`'s `ignoreCommand`). A changed env var
+  needs a Redeploy of the current deployment (`../docs/SETUP.md` §3).
 - Point your custom domain at it and make sure `OAUTH_CLIENT_ID` /
   `OAUTH_REDIRECT_URI` use that exact domain.
 
 The frontend is a second Vercel project (repo root) that reaches this backend via
 `VITE_BACKEND_URL`; CORS is already configured here for cross-origin calls.
+A browser keeps the answer to its preflight for up to two hours
+(`Access-Control-Max-Age` in `vercel.json`), so a request header or a method
+the app is to send for the first time is allowed here, and live, two hours
+before the app sends it.
 
 ## Local development
 

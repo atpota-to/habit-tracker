@@ -704,12 +704,14 @@
   margin-top: 8px;
 }
 
+/* Follow and Share, the tabs and the tiles are boxes: on a phone they start
+   at the gutter, 6px out from the head's words, and end where the head does. */
 .profileActions {
   display: flex;
   align-items: center;
   gap: var(--s-2);
   align-self: stretch;
-  margin-top: 6px;
+  margin: 6px 0 0 calc(var(--gutter) - var(--gutter-title));
 }
 
 .profileFollow {
@@ -718,7 +720,7 @@
 
 .profileTabs {
   align-self: stretch;
-  margin: var(--s-2) calc(var(--gutter) - var(--gutter-title)) 0 calc(var(--gutter) - var(--gutter-title));
+  margin: var(--s-2) 0 0 calc(var(--gutter) - var(--gutter-title));
 }
 
 .profileTiles {
@@ -726,7 +728,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  margin: var(--s-3) calc(var(--gutter) - var(--gutter-title)) 0 calc(var(--gutter) - var(--gutter-title));
+  margin: var(--s-3) 0 0 calc(var(--gutter) - var(--gutter-title));
 }
 
 /* Someone else's tracker's tile: its chip, its name, a figure, its action. */
@@ -754,6 +756,7 @@
     align-self: flex-start;
     width: 420px;
     max-width: 100%;
+    margin-left: 0;
   }
 
   .profileTabs {

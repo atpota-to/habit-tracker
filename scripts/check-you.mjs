@@ -314,6 +314,18 @@ check('your streak is the longest current one across your check-ins', () => {
   eq(Y.yourStreak(state.checkins.value, [], now), null, 'no records, no streak')
 })
 
+check('your streak turns over at the minute yesterday closes, not at the hour', () => {
+  // Friday 16 October: Tuesday was the week's rest day, and Thursday closes at Friday's 08:15.
+  const day = (d) => `2026-10-${String(d).padStart(2, '0')}`
+  const records = [5, 6, 7, 8, 9, 10, 11, 12, 14].map((d) => ({ rkey: `morning-${day(d)}-1`, value: { checkin: 'morning', date: day(d), n: 1, startedAt: `${day(d)}T07:20:00.000Z`, finishedAt: `${day(d)}T07:24:00.000Z` } }))
+  const setup = { checkins: [{ id: 'morning', name: 'Morning', trackers: [], schedule: { kind: 'times', count: 1 } }] }
+  const at = (hhmm) => Y.yourStreak(setup, records, new Date(`2026-10-16T${hhmm}:00`), () => ({ times: ['08:15'] }))?.length
+  eq([at('08:10'), at('08:20')], [9, 1])
+  // So the hook works it out again each minute (a load that brings the same records moves nothing else in it).
+  const hook = readFileSync(new URL('../src/hooks/useYouStreak.js', import.meta.url), 'utf8')
+  ok(/\[config, records, device, now\]/.test(hook), 'hooks/useYouStreak.js is keyed on the minute')
+})
+
 check('the streak note is the streak alone: who sees it is the row\'s (one privacy sentence)', () => {
   eq(Y.streakNote({ length: 23, unit: 'day' }), '23 days checked in')
   eq(Y.streakNote({ length: 1, unit: 'day' }), '1 day checked in')

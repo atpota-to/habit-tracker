@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { readOtherApps, useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { useAuth } from './useAuth.js'
 import { suggestionsFrom, trackedSuggestion } from '../utils/appSuggestions.js'
 
@@ -27,7 +27,7 @@ let kept = null // { did, at, reads }
 export function useAppSuggestions(enabled = true) {
   const { session } = useAuth()
   const did = session?.did || null
-  const { online } = useSync()
+  const online = useOnline()
   const { trackers } = useTrackers()
   const fresh = () => (kept && kept.did === did && Date.now() - kept.at < KEEP_MS ? kept.reads : null)
   const [state, setState] = useState(() => {

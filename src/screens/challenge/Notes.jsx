@@ -30,7 +30,7 @@ import { useModeration } from '../profile/Moderation.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { spaceOf } from '../../state/trackerStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useChallengeNotes } from '../../hooks/useChallengeNotes.js'
 import { noteAuthor, notesPrivacy } from '../../utils/groupsNotes.js'
@@ -38,7 +38,7 @@ import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Challenge.module.css'
 
 export default function Notes({ challenge, canPost = false, readOnlyLine = '', desk = false }) {
-  const { online } = useSync()
+  const online = useOnline()
   const v = challenge?.value || {}
   const space = !!spaceOf(challenge)
   const { notes, loading, busy, post, failed, retry, retrying } = useChallengeNotes(challenge)

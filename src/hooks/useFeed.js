@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
 import { ownBlockRead } from './useOwnRecords.js'
 
@@ -145,7 +145,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   }, [refresh])
 
   // Back online after a first page that failed: read it again.
-  const { online } = useSync()
+  const online = useOnline()
   const failedNow = settledScope === scope && failed
   useEffect(() => {
     if (online !== false && failedNow) refresh()

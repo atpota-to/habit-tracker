@@ -20,7 +20,7 @@
 // that carries a route (P8.6) draws it small under the line (the owner's: a
 // private one from its part), on the page and at …/history, never in the
 // inspector.
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Menu, Section } from '../../ui'
 import {
@@ -44,6 +44,7 @@ import { historyItems, listWords, privateHistoryNote } from '../../utils/tracker
 import { metricReadsPrivate } from '../../utils/fieldPrivacy.js'
 import { isBrokenMetric, metricsOf } from '../../utils/trackerMetrics.js'
 import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
+import { useReader } from '../../hooks/useReader.js'
 import { refusalFor } from '../../utils/trackerPageLog.js'
 import { countWords, isWorkout, sportOf } from '../../utils/workout.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -176,19 +177,32 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
 }
 
 /**
+ * The newest `limit` lines of a history, and how many entries it has in all
+ * (the ones with a date, as historyItems counts them). Putting a row into
+ * words is what costs, so only the rows drawn are, and again only when the
+ * entries, the minute or the one reading them (their units, whose pins they
+ * read, their locale) change. None at 0, for a list (its journal draws them).
+ */
+function useHistory(tracker, entries, now, limit) {
+  const reader = useReader()
+  const items = useMemo(() => (limit ? historyItems(tracker, entries, { now, limit }) : []), [tracker, entries, now, limit, reader])
+  const total = useMemo(() => entries.reduce((n, e) => (e?.value?.date ? n + 1 : n), 0), [entries])
+  return { items, total }
+}
+
+/**
  * The History section of a tracker's page (or "Recent" in the inspector, or
  * "Journal" for a list).
  */
 export default function History({ tracker, entries, now, compact = false, headingLevel = 2, limit }) {
   const partsHold = usePrivatePartsHold(tracker, entries)
-  // A list's history is its journal: day headings, titles and photos (journal/Journal.jsx).
-  if (!compact && substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} />
-  const max = limit ?? (compact ? 3 : 10)
-  const all = historyItems(tracker, entries, { now })
-  const items = all.slice(0, max)
   const list = substrateOf(tracker) === 'list'
+  const journal = list && !compact
+  const { items, total } = useHistory(tracker, entries, now, journal ? 0 : (limit ?? (compact ? 3 : 10)))
+  // A list's history is its journal: day headings, titles and photos (journal/Journal.jsx).
+  if (journal) return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} />
   const title = compact ? 'Recent' : list ? 'Journal' : 'History'
-  const more = all.length > items.length
+  const more = total > items.length
   // A metric tile reading a private column already says why (MetricTiles; a broken one draws no tile).
   const tileSays = metricsOf(tracker).some((m) => metricReadsPrivate(tracker, m) && !isBrokenMetric(tracker, m))
   const held = items.length > 0 && !tileSays ? privateHistoryNote(tracker, partsHold) : null
@@ -213,25 +227,25 @@ export function FullHistory({ tracker, entries, now, headingLevel = 2 }) {
   const [shown, setShown] = useState(50)
   const wrapRef = useRef(null)
   const partsHold = usePrivatePartsHold(tracker, entries)
-  if (substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} full />
-  const all = historyItems(tracker, entries, { now })
-  const items = all.slice(0, shown)
+  const journal = substrateOf(tracker) === 'list'
+  const { items, total } = useHistory(tracker, entries, now, journal ? 0 : shown)
+  if (journal) return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} full />
   const more = () => {
     setShown((n) => n + 50)
     focusRowAt(() => [...(wrapRef.current?.querySelectorAll(':scope > ul > li') || [])], shown)
   }
   // No entries: the line alone (the page's title is History), not "0 entries" over it.
-  if (!all.length) return <p className={s.note}>Nothing logged yet.</p>
+  if (!total) return <p className={s.note}>Nothing logged yet.</p>
   const held = privateHistoryNote(tracker, partsHold)
   // A workout counts in its sport's nouns ("11 runs").
-  const title = isWorkout(tracker) ? countWords(all.length, sportOf(tracker)) : `${all.length} ${all.length === 1 ? 'entry' : 'entries'}`
+  const title = isWorkout(tracker) ? countWords(total, sportOf(tracker)) : `${total} ${total === 1 ? 'entry' : 'entries'}`
   return (
     <Section title={title} headingLevel={headingLevel}>
       {held && <p className={s.note}>{held}</p>}
       <div ref={wrapRef}>
         <HistoryList tracker={tracker} items={items} />
       </div>
-      {all.length > shown && (
+      {total > shown && (
         <Button variant="secondary" size="sm" className={s.more} onClick={more}>
           Show older entries
         </Button>

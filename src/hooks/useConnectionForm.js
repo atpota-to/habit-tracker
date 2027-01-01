@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchRepoCollections, fetchSampleFields, previewConnection } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { looksLikeNsid } from '../utils/connection.js'
 import { previewFacts, readyConnection } from '../utils/connectionForm.js'
 
@@ -33,7 +33,7 @@ const PREVIEW_DELAY = 450
  * @param {{ connection: object|null, scale?: number, connectedAt?: string|null, enabled?: boolean }} opts
  */
 export function useConnectionForm({ connection, scale = 0, connectedAt = null, enabled = true } = {}) {
-  const { online } = useSync()
+  const online = useOnline()
   const [repo, setRepo] = useState({ status: 'loading', collections: [] })
   const [sample, setSample] = useState({ collection: null, status: 'idle', fields: [], count: 0 })
   const [preview, setPreview] = useState({ status: 'idle', facts: null, key: '' })

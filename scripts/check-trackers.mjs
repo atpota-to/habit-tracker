@@ -252,6 +252,13 @@ await group("a tracker's page (D6)", () => {
   const hist = tp.historyItems(T('Run'), E('Run'), { now, limit: 2 })
   eq(hist.map((x) => `${x.day} ${x.reading}${x.text ? ` ${x.text}` : ''}`).join(' | '), 'Yesterday 6.1 km | Thu 15 8.0 km Hill repeats. Legs gone.', 'history, newest first with notes')
   eq(tp.historyItems(T('Strength'), E('Strength'), { now, limit: 1 })[0].reading, 'Bench 5×5 · 55 kg', 'a dataset row reads as words')
+  // History draws the newest few and counts the rest (History.jsx#useHistory): the lines it asks for are the whole list's first ones, and the count is the whole list's.
+  for (const t of S.trackers) {
+    const es = S.entriesByTracker[t.uri] || []
+    const all = tp.historyItems(t, es, { now })
+    for (const limit of [1, 3, 10, 50]) eq(JSON.stringify(tp.historyItems(t, es, { now, limit })), JSON.stringify(all.slice(0, limit)), `${t.value.name}: the newest ${limit} are the first ${limit} of them all`)
+    eq(es.filter((e) => e?.value?.date).length, all.length, `${t.value.name}: every entry with a date is a line`)
+  }
   eq(tp.weekStats(T('Weight'), E('Weight'), now)[0].label, 'Average', 'a measurement averages, never totals')
 })
 

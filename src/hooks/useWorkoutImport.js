@@ -27,6 +27,7 @@ import { routeVisibility } from '../utils/fieldPrivacy.js'
 import { sportOf } from '../utils/workout.js'
 import { EMPTY_READS, IMPORT_NOTHING_WORDS, beginRead, finishRead, importCandidates, importRows, importedWords, readsPending } from '../utils/workoutImport.js'
 import { useMinute } from './useMinute.js'
+import { useReader } from './useReader.js'
 
 const claimed = new Set()
 
@@ -113,9 +114,12 @@ export function useWorkoutImport(trackerUri, { open = true, onClose = () => {} }
   const rows = (tracker && store.entriesByTracker[tracker.uri]) || []
   const trackersByUri = useMemo(() => new Map(store.trackers.map((t) => [t.uri, t])), [store.trackers])
   const held = heldEntryRkeys()
+  const reader = useReader()
   const { found, problems } = useMemo(
     () => importCandidates(tracker, reads, { held, rows, trackersByUri, now }),
-    [tracker, reads, held, rows, trackersByUri, now],
+    // `reader`: whose units the lines read in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tracker, reads, held, rows, trackersByUri, now, reader],
   )
   const isChecked = (c) => !c.disabled && (picks[c.id] ?? c.checked)
   const checked = found.filter(isChecked)

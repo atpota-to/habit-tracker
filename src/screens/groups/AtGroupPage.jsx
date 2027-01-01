@@ -75,7 +75,7 @@ import {
   withdrawRequest,
 } from '../../state/groupStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { GROUP_COPY, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, JOIN_MESSAGE_MAX, JOIN_POLICIES, MEMBER_ROLE } from '../../constants/groups.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -665,7 +665,7 @@ export default function AtGroupPage({ groupRef }) {
   const now = useMinute()
   const { session } = useAuth()
   const myDid = session?.did || null
-  const { online } = useSync()
+  const online = useOnline()
   const offline = online === false
   const store = useGroupStore()
   const { did, status, entry, member, abilities, manages, trackerSpace, asked, invite, retry } = useAtGroup(groupRef)

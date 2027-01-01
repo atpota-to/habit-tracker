@@ -77,7 +77,7 @@
 // parameter. scripts/check-metrics.mjs asserts it.
 
 import { fromStored, toStored } from './scale.js'
-import { formatNum } from './format.js'
+import { dateInWords, formatNum } from './format.js'
 import { buckets, bucketLabel } from './analytics.js'
 import { NUMERIC_FIELD_TYPES, fieldScalesOf, rollupAstsFor, rowRollup } from './dataset.js'
 import { dayKey, parseDayKey, shortDate, weekWindow, weekdayName } from './dates.js'
@@ -783,7 +783,7 @@ function longLabel(key, period) {
   if (period === 'day') return `${weekdayName(key)}, ${shortDate(key)}`
   if (period === 'week') return `Week of ${shortDate(key)}`
   if (period === 'year') return key.slice(0, 4)
-  return parseDayKey(key).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+  return dateInWords(parseDayKey(key), { month: 'long', year: 'numeric' })
 }
 
 // The last periods for a small chart: [{ key, label, long, value, text, empty }].

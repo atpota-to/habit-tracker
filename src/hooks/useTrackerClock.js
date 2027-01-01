@@ -1,8 +1,16 @@
-// useTrackerClock() → the one running clock (state.runningTimer) and how long
-// it has run, ticking once a second while it runs and not at all otherwise:
-// `{ running, liveSeconds, liveFor(uri) }`. `liveFor(uri)` is the elapsed
-// seconds when the clock is on that tracker, else 0 (a time tracker's
-// reading counts its running session toward today).
+// The one running clock (state.runningTimer) as a screen reads it, each hook
+// redrawing only what it has to:
+//
+//   useLiveSeconds(uri)  the seconds run so far when the clock is on that
+//     tracker, else 0 (a time tracker's reading counts its running session
+//     toward today). It ticks once a second while the clock is on it and not
+//     at all otherwise, so call it in what prints the figure: a row, a tile,
+//     that tracker's own page. Never at the root of a screen of trackers,
+//     where every other figure would be worked out again each second.
+//   useTrackerClock()    `{ running }`, ticking while any clock runs: for a
+//     line about a clock on another tracker ("Reading is running (42m)").
+//   trackerStore's useClock()  `{ running }` with no tick: for what only
+//     needs to know which clock runs (a Stop instead of a Start).
 //
 // Also the clock's two writes with their words (data-map §2.8: every stop
 // says what it logged): startClockWithToast and stopClockWithToast.
@@ -53,17 +61,27 @@ export async function startClockWithToast(tracker, { category } = {}) {
   return prior
 }
 
-export function useTrackerClock() {
-  const { running } = useClock()
+// Redraws the caller once a second while there is a start to count from.
+function useTick(since) {
   const [, setTick] = useState(0)
   useEffect(() => {
-    if (!running) return undefined
+    if (!since) return undefined
     const id = setInterval(() => setTick((t) => t + 1), 1000)
     return () => clearInterval(id)
-  }, [running])
-  const liveSeconds = running ? elapsedSeconds(running.startedAt) : 0
-  const liveFor = (uri) => (running && running.trackerUri === uri ? liveSeconds : 0)
-  return { running, liveSeconds, liveFor }
+  }, [since])
+}
+
+export function useLiveSeconds(uri) {
+  const { running } = useClock()
+  const since = running && running.trackerUri === uri ? running.startedAt : null
+  useTick(since)
+  return since ? elapsedSeconds(since) : 0
+}
+
+export function useTrackerClock() {
+  const { running } = useClock()
+  useTick(running?.startedAt)
+  return { running }
 }
 
 export default useTrackerClock

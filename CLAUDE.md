@@ -61,7 +61,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   - `main.jsx`: boot (`?ref=` capture, the theme, the data router).
   - `app/`: the shell and app-wide behaviour. `AppRoot.jsx` (the global effects,
     then the gate, written on `<html data-app>`; `gate.js`), `routes.jsx` (the one
-    route table) and `screens.jsx` (every screen lazy), `Shell.jsx`,
+    route table) and `screens.jsx` (every screen lazy, the landing too, the others
+    loaded ahead a few at a time once the first is up: `gate.js#screensAhead`),
+    `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
     permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1),
@@ -90,12 +92,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `OrderList`, a
     list while its order is changed, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
-    BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
+    BFF calls; `ownRepo.js`, your own public records read straight from your
+    host; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
     records, P10), `utils/` (pure models,
     most asserted by a check script), `state/`
-    (`trackerStore.js`, `outbox.js`, `checkinDevice.js`, `spaceStore.js`,
+    (`trackerStore.js`, `outbox.js`, `deviceCopy.js`, this device's snapshot,
+    `checkinDevice.js`, `spaceStore.js`,
     `libraryStore.js`, `limitsStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
     account's hosts).
@@ -127,7 +131,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `api/email/*` (sending through Resend), `api/groups/*` (Atmosphere
   Groups); `lib/`; `scripts/` (the OAuth and VAPID key generators, the
   `check-*.mjs` scripts, and `account-tables.mjs`, every table and what a
-  deleted account's rows become).
+  deleted account's rows become). A push to `main` that changes nothing that runs
+  there isn't built (`scripts/skip-build.sh`), nor is the web app (`scripts/`'s
+  own),
+  so a changed environment variable goes live only with a Redeploy
+  (`docs/SETUP.md` §3). Browsers keep a preflight's answer for two hours, so a new
+  request header must be allowed here two hours before the app sends it.
 - `jetstream-consumer/`: the firehose → Supabase worker (registry-driven,
   `src/collections.js`). Not Vercel: a server of the owner's, as `tracker-jetstream`.
   A push to `main` that touches it deploys it (`.github/workflows/consumer.yml`,
@@ -177,10 +186,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
-  D-46 and today's); `build-emojis.js`; `icons/` (`render-icons.mjs`, and `lib.mjs`: the
+  D-46 and today's); `build-emojis.js`; `skip-build.sh` (`vercel.json`'s
+  `ignoreCommand`: no deployment for a push that leaves the web app as it was);
+  `icons/` (`render-icons.mjs`, and `lib.mjs`: the
   tokens read from `tokens.css`, an SVG drawn to a PNG); `brand/`
   (`render-brand.mjs`, `banners.mjs`);
-  `design/` (`check-tokens.mjs`, `check-controls.mjs`, `shoot-gallery.mjs`,
+  `design/` (`check-tokens.mjs`, `check-selectors.mjs`, `check-controls.mjs`,
+  `shoot-gallery.mjs`,
   `shoot-artboards.mjs`); `preview/`, the headless harness (`shoot.mjs` boots the
   app against a fake BFF and PDS with the artboards' sample account, `fixture.mjs`;
   `socialFixture.mjs`, `appview.mjs` and `socialNet.mjs` fake the AppView, Bluesky
@@ -193,7 +205,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `docs/`: `SETUP.md` deploy and config; `EMAIL.md` the terms step and the
   account's email address (D-40, D-41); `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
-  `OG.md` link previews (the cards and the page tags); `tracker-framework*.md` the data model;
+  `OG.md` link previews (the cards and the page tags);
+  `performance.md` speed (what was measured and done, the ranked list of what is
+  left, what was tried and left alone); `tracker-framework*.md` the data model;
   `books-and-films.md` the study behind Books and films (D-31, built as
   P10: writing Bookhive's and Popfeed's records from a tracker).
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
@@ -289,7 +303,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   isn't); the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; the splash: its markup from the mark's drawing,
   `index.html`'s copy of its pre-paint script and that script over fake
-  storage, its switch; a sheet's fill under the iOS keyboard; the sign-in's
+  storage, its switch; which screens load ahead and for whom; a failed chunk's
+  reload; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
   the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea and a pick kept in a private space); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
@@ -332,26 +347,41 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   collections and Rocksky as one, what is already tracked, the words, how
   far back each starts, first run's index and seeding, New tracker's draft,
   the policy's line; the store's part import and `readOtherApps` are in
-  `check-sync`, which takes about two minutes);
+  `check-sync`);
   link previews `check-link-previews` (`utils/pagePreview.js`, `og/` and the
   two functions over the harness's fakes, in UTC and en-US: which address
   gets which card, the cards' words, every private or off-profile thing
   getting the app's own card byte for byte, the hosts that may be asked and
   the limits on a read, a failed read never read as none, the page tags and
-  their escaping, `vercel.json`'s rule against real `User-Agent` strings,
+  their escaping, `vercel.json`'s rule against real `User-Agent` strings, a missing
+  `/assets/` file never answered with the app's page,
   `og/board.js`'s colours against `tokens.css`, a face asked for as a JPEG
   where Bluesky's picture host would answer a WebP, a drawn card with no
   ink past a box's edge when its words are handles and tags, the faces'
   widths against the font files);
-  the harness's fakes `check-preview-social`.
+  the harness's fakes `check-preview-social`; the store and its outbox end to
+  end `check-sync` (the queue, sending again, how the account is read, this
+  device's snapshot with the page ended at every write, connections, the clock,
+  posting; its cases shared between four processes, about 40 s); the build
+  `check-build` (it makes real builds, about 30 s: which pushes make a
+  deployment, an edit to one screen changing three files, every precached file
+  with a revision or a hash in its name); and `check-names` (every name the
+  app's code uses is declared, as written and as the build compiles it for its
+  browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
   pairs over a sweep of 7,102 custom colours, a tint that shows against the
   page, `customColor.js`'s copy of the neutrals, no hex outside
-  `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
+  `src/ui/tokens.css`, no legacy imports), `scripts/design/check-selectors.mjs`
+  (no `:has()` rule whose last part names nothing, which restyles the whole page
+  at nearly every tap: put the state on the element as a class),
+  `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery; a sheet's fill under a
   simulated iOS keyboard) and `cd backend && npm run check`
   (`check-hosts`, the public hosts it may ask; `check-push`, the reminder
   schedule; `check-native-auth`, the native app's sign-in redirect;
+  `check-refresh-lock`, when a token read takes the account's lock, over the real
+  OAuth library; `check-session`, `/oauth/session`'s reads and the preflight's
+  two hours; `check-skip-build`, when Vercel may skip a push;
   `check-appstore`, App Store supporters; `check-account-delete` and
   `check-account-sql`, Delete account; `check-account-terms`, accepting
   the terms, the `ENABLE_EMAIL` switch and its ladder, the address kept at
@@ -467,13 +497,32 @@ The web has no test suite beyond those scripts; a screen is checked by shooting 
 handle → DID (`com.atproto.identity.resolveHandle`) → DID doc (did:plc via the
 PLC directory; did:web via `.well-known/did.json`) → PDS endpoint (`#atproto_pds`).
 Writes go to the user's PDS via `com.atproto.repo.*`. Personal reads come from the
-PDS; aggregated social reads come from the Supabase AppView.
+PDS, your own public records straight from the browser with no sign-in
+(`services/ownRepo.js`); aggregated social reads come from the Supabase AppView.
 
 - **Auth = BFF.** The browser never holds OAuth tokens. `oauth-client-backend.js`
   talks to `backend/` (`/oauth/login`, `/oauth/callback`, `/oauth/session`,
   `/oauth/proxy` with `X-XRPC-Method`, `/oauth/upload-blob`, `/oauth/logout`). All
-  feature code uses `oauthClient.agent.com.atproto.repo.*` so the auth backend is
-  swappable. The sign-in's return address carries a one-time nonce
+  feature code uses `oauthClient.agent.com.atproto.repo.*` so the auth backend
+  is swappable.
+  `/oauth/session` also says `pds`, the https origin the account's writes go to
+  (null when it can't be read), never kept on the device. `ownReads(agent)` reads
+  your own public repo there, and asks the backend for anything that isn't a plain
+  answer, then for the rest of that load. Writes, spaces, parts and groups always
+  go through the backend. A load that isn't the launch's asks `/oauth/session`
+  beside its reads and applies nothing when the session was refused, so an
+  account deleted elsewhere is never read as an empty one.
+  The server reads tokens with more than 45 s left without the account's lock and
+  refreshes only under it (`backend/lib/refresh-lock.js`, which stands in for a
+  part of `@atproto/oauth-client` outside its public types, so both packages are
+  pinned: after raising either, run `check-refresh-lock`). Tokens the host refuses
+  are refreshed once between all copies of the server, and only the ones refused,
+  so a late refusal, or a copy still holding an older sign-in, leaves the new ones
+  alone. The lock gives up after 6 s, so a host slower than that to refresh can
+  still end a sign-in. Whatever ends a
+  sign-in runs inside `afterAnyRefresh`: a sign-out, Delete account, and a new
+  sign-in's callback, which gives back the one before. The sign-in's return
+  address carries a one-time nonce
   (`?signin=`) the browser kept, and `initialize()` takes the `?session=&did=`
   only with it, so a shared link carrying someone's session signs nobody in.
   Several accounts (P9.1, D-29): a token per DID with one active pointer
@@ -606,13 +655,18 @@ cover number, time, list and dataset, not game or project.
   sign in again, the outbox keeps the op).
 - **Supabase schema:** all tracker DB objects live in a dedicated **`trackerapp`
   Postgres schema** (object names keep the `trackerapp_` prefix; the project is
-  shared with Anisota in `public` and the aturi app in `aturi`). Every Supabase
-  client sets `db: { schema: 'trackerapp' }` (backend `lib/supabase.js`, consumer
-  `src/db.js`, frontend `src/services/supabase.js`), so `.from('trackerapp_*')` /
+  shared with Anisota in `public` and the aturi app in `aturi`). Every
+  client names it (backend `lib/supabase.js` and consumer `src/db.js` with
+  `db: { schema: 'trackerapp' }`; the frontend's `src/services/supabase.js` is
+  PostgREST's client alone, `@supabase/postgrest-js`, since it only reads), so
+  `.from('trackerapp_*')` /
   `.rpc('trackerapp_*')` resolve there. The schema must be added to the project's
   API "Exposed schemas" for PostgREST to serve it (a dashboard step, not SQL).
 - **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type.
   A measured tracker's are in its dimension's base unit (Units, below).
+  A figure or a day is put into words through `utils/format.js` (`formatNum`,
+  `dateInWords`), which keeps its formatters: `toLocaleString` and
+  `toLocaleDateString` build one a call, which a long list feels.
 - **Entries.** `number` entries upsert one datapoint/day via the deterministic per-day
   rkey (`utils/tid.js#deterministicEntryRkey`). **`time`, `list`, `dataset` and
   `game` are the exception:** they append with fresh TID rkeys (many per day). A
@@ -710,14 +764,54 @@ each is for, so change the two together.
 ## Frontend state & offline
 
 - `src/state/trackerStore.js` is the optimistic, **offline-first** store: mutations
-  update local state instantly, persist a localStorage snapshot (instant cold
-  paint), and enqueue a durable op in the IndexedDB **outbox** (`src/state/outbox.js`).
-  A background flush drains the outbox to the PDS when online; offline changes
-  sync on reconnect (`resync` = flush then load). Only permanent (4xx) writes are
+  update local state instantly, save this device's snapshot a moment later
+  (`src/state/deviceCopy.js`: IndexedDB `tracker-snapshot-v1`, a row per tracker's
+  entries and per other slice, only the changed ones written), and enqueue a
+  durable op in the IndexedDB **outbox** (`src/state/outbox.js`). An op leaves the
+  outbox only once the snapshot holds what it did, or has been given up
+  (`copyHolds`; where it can be neither, the op waits and the rest goes on:
+  `leaveQueue`), and a launch lays what is queued over the snapshot before
+  anything is shown. A background flush drains the outbox to the PDS when online;
+  offline changes sync on reconnect (`resync` = flush then load), and what a pass
+  couldn't send is tried again by one timer (3 s doubling to 2 minutes, or as long
+  as a 429 asks, only on screen and online). Only permanent (4xx) writes are
   dropped (then we reload to reconcile); transient/offline failures stay queued. A
   tracker write refused for good is remembered (`state.refused`, `wasRefused`,
   `claimRefused`), so its page says it wasn't saved rather than that it is gone;
   `state.retrying` is true while a load runs again after a failed first load.
+- **Two tabs share one outbox and one snapshot.** A pass looks each op up before
+  sending it and leaves one another tab has sent or queued over; a newer op goes
+  again when an older one lands on top of it (`newerGoesAgain`, asking the host
+  first once the newer has left the queue); a load lets go of what another tab has
+  sent (`letGoOfSent`), and after one every row is written where another tab has
+  saved since (`deviceCopy.js#copyStamp`). A request already on its way in one tab
+  while another queues and sends a newer one can still land last (plan, Known gaps).
+- **Nothing in the state is edited in place**: a record or a list is replaced.
+  What changed is told by its reference: the snapshot saves only the slices that
+  are new, and streaks, goal periods and check-in occurrences are kept by the
+  object they were worked out from (`utils/metrics.js#periodData`,
+  `utils/checkin.js#readOccurrence`; what they hand back is shared and frozen, so
+  filter it, never sort it). A load is compared by value with what is held
+  (`utils/keepHeld.js`), so one that brings nothing new changes no reference:
+  a memo that says a day or a time names `useMinute()`'s Date in its dependencies
+  (read again as the page is seen after a sleep or in another time zone), and one
+  that words figures names `useReader()` (`hooks/useReader.js`: units, whose pins,
+  locale).
+- The snapshot's old localStorage value (`tracker-cache-v2-<did>`) is moved over
+  once, and is still the snapshot where there is no IndexedDB or it doesn't
+  answer; `status` is `idle`, the boot screen, until the snapshot has been read
+  (data-map §2.1, "The snapshot"). If the app is ever taken back to a build from
+  before the rows (2027-01-01), the build after that takes another `DB_NAME`
+  (`deviceCopy.js`) and deletes `tracker-snapshot-v1`: the older build neither
+  keeps those rows up nor clears them at a sign-out.
+- A load reads the account once: a set of spaces that changes while it is out is
+  read with it, or by one more load when it changed after the load had looked.
+  Entries and check-in occurrences are read in ranges side by side where the
+  host's cursors prove to be keys, else a page at a time, and a space is one
+  listing of everything in it, a collection at a time for the session where that
+  fails.
+- Ask `useOnline()` for the connection alone; `useSync()` redraws with every
+  change to the count waiting, several times on each log.
 - Outbox ops are keyed `did::collection::rkey` (`did::space::collection::rkey` in a
   space), so repeated edits to one record coalesce (last-write-wins). A form
   row's private part (P8.3) is its own op keyed to the personal space
@@ -767,7 +861,23 @@ each is for, so change the two together.
   `src/constants/app.js`, its theme and background the check-in ink `#17161D`, icons
   in `public/`; a Workbox SW with `navigateFallback` for offline launch, importing
   `public/sw-push.js`; `/s` and `/api/` never fall back to the shell). The app shell
-  is precached; data comes from the IndexedDB/localStorage caches offline. At
+  is precached; data
+  comes from the snapshot and the outbox in IndexedDB offline. A deploy renames
+  only what it changed, since the worker fetches each renamed file while the boot
+  screen is up: the entry is always `/app.js`, at the root so that it gets a
+  revision (never move it under `assets/`, where updates would stop reaching
+  anyone), internal exports keep their names, and the commit and build time are in
+  `index.html` alone (`vite.config.js`; `check-build`). A missing file under
+  `/assets/` is a 404, never the app's page, and the others are kept ten minutes,
+  no longer: Vercel sends a 404 with the same header, and a device that kept one
+  can't install a build that has the file (`vercel.json`; data-map §5.5). The
+  precache names what `/app.js` holds (`vite.config.js#entryAsBuilt`), so a worker
+  installing while another build goes out fails its install rather than keep that
+  build's entry; a test server that rewrites `/app.js` must rewrite the hash in
+  `sw.js` too. A new worker left waiting after it installs is asked once more to
+  take over, when the launch's requests have stopped for a quarter of a second or
+  after three seconds (`utils/versionService.js#letIn`, heard in
+  `public/sw-push.js`). At
   launch the update gate (`utils/updateGate.js`, anisota's splash update gate)
   asks for a new build beside the session check and, when one is installing,
   holds the boot screen and reloads behind it, so a stale cache never draws the
@@ -849,7 +959,9 @@ step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
 "Accepting the terms and the account's email", below. Phase 19 is link
 previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
-(P21.1 to P21.4, D-46): "Leveling", below.
+(P21.1 to P21.4, D-46): "Leveling", below. Phase 22 is speed
+(P22.1 to P22.5): `docs/performance.md` has what was measured, what was done
+and what is left, in order; read it before any work on speed.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1014,8 +1126,9 @@ which trackers made before 2026-12-31 stored, is read as that path:
 `{ path, op, equals }` with `op` ∈ `eq`/`neq`/`contains`/`exists`/`absent` (string
 comparison, arrays element-wise; e.g. count a post only when `embed.$type` is
 `app.bsky.embed.external`). `services/connectionService.js` reads the source
-with `com.atproto.repo.listRecords` (world-readable, through the BFF proxy), lists
-the repo's collections with `describeRepo` and suggests field paths from a sample
+with `com.atproto.repo.listRecords` (world-readable, straight from your host), lists
+the repo's collections with `describeRepo` (through the backend) and suggests
+field paths from a sample
 page (`fetchSampleFields` + `utils/connection.js#flattenPaths`); the pure
 `utils/connection.js` maps records → one `{date,value}` per **local** day, with an
 optional `since` window. `metric:distinct` counts newly seen values per day, so
@@ -1089,7 +1202,10 @@ consumer-ignored), so it syncs across devices: `state.runningTimer` (loaded in
 `stopClock` (single-flight) turns it into the session and deletes it,
 `cancelClock` deletes without committing; a start and stop before a sync coalesce
 on the `…timer/self` key. **One global clock:** starting any clock stops and logs
-the one running. A clock on a tracker in a space never writes the singleton: it
+the one running. A figure that counts the running clock ticks where it is drawn
+(`hooks/useTrackerClock.js#useLiveSeconds(uri)`), never at the root of a screen of
+trackers; `useClock()` says which clock runs and doesn't tick. A clock on a
+tracker in a space never writes the singleton: it
 stays on this device (`isLocalClock`, "Only on this device"). **Double stops:** two
 devices stopping the same clock write two sessions sharing its `startedAt`;
 `analytics.findSessionConflicts` finds them, `state.timerConflicts` drives a
@@ -1317,9 +1433,11 @@ store never makes it, settings' Save and New tracker call
 only, and `state.partsAt` (the parts read whole this session, never from the
 snapshot) gates an edit that moves a private value. Deleting a row deletes
 its part only when the store holds it (never blind; its Undo puts it back),
-deleting a tracker deletes its parts, and a part whose entry is gone is kept,
-never joined and never deleted (there is no sweep: an orphaned part is
-private and read by nothing). Each row write queues its entry and its part
+deleting a tracker deletes its parts, a part whose tracker is gone is left out
+by a whole load and deleted by the next that finds it so
+(`trackerStore#stillGone`: another device may make both while this one reads),
+and a part whose entry is gone is kept, never joined and never deleted (an
+orphaned part is private and read by nothing). Each row write queues its entry and its part
 in one outbox transaction (`enqueueBatch`), the part op's `versions`
 tagged with the entry op's `since`. The drain sends a part only after its
 entry's and its tracker's queued writes, never while those keep failing,
@@ -1397,7 +1515,8 @@ and `createFolder`, `createArea`, `seedArea`, `updateFolder`,
 its split; edits start from `areaMembersOf(folder).order`; `folderPartOf`,
 `areaGateFor`, `areasContaining`, `useAreaPartsState`. Deleting an area deletes
 its part where the gate is `ready` (Undo through `restoreArea`), a whole load
-sweeps parts whose folder is gone (not while its delete is queued, nor one
+leaves out parts whose folder is gone and the next one that finds them so
+deletes them (`stillGone`; not while the folder's delete is queued, nor one
 this session's Undo may need), the folder and its part are queued in one
 outbox transaction, the drain sends a part only after its folder's write (a
 refused one decides it as a row's: `partDecision`), and enqueue refuses a folder naming a space URI or a part bound anywhere but the
@@ -1892,7 +2011,7 @@ work a pick can be kept in A private space, never Books or Films,
 `whoChoices`, with one lock line carrying `SPACE_COPY.notEncrypted`,
 `SPACE_MEANS`; such a pick joins no check-in and the step's sentence says
 so, `planCheckins`' `apart`, `joinSentence`; web only, iOS spec 00's I-143;
-spec §10.47). Finish makes the personal space first when a pick asks for it
+spec §10.48). Finish makes the personal space first when a pick asks for it
 (`ensurePersonalSpace`, over the network: offline, or when it can't be made,
 the step stays and nothing is written, and such a pick is never made public
 instead), then writes the
@@ -2225,8 +2344,9 @@ space-form `uri`, entries carry `tracker`, participants carry `challenge`), the 
 has a `space` field the drain switches on, and `space` is part of the coalescing
 key. A record only follows its parent into a space whose type **declares** that
 collection. A tracker's destination is **fixed at create** (moving one would
-rewrite its URI and every URI referencing it). Reading your own repo in a space is
-an OAuth-only call; reading *another member's* needs a space credential
+rewrite its URI and every URI referencing it). Reading your own repo in a
+space is an OAuth-only call, one paged `listRecords` with no collection; reading
+*another member's* needs a space credential
 (`authorizeSpaceSync` at the authority's host) bound to a key the caller holds,
 each request signed with it (RFC 9421), so that runs in the backend
 (`backend/lib/spaces.js` → `POST /spaces/read`: every writer `listWriters`

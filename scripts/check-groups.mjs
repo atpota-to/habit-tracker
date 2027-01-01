@@ -19,6 +19,7 @@
  *   node scripts/check-groups.mjs     → exits 0, prints a line per group
  */
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 // The artboards' locale and a pinned zone, so every machine reads the same
@@ -196,6 +197,17 @@ check('a stored day reads the same in every zone and every reader', () => {
   ok(G.wholeMonth(autumn.value), 'October is a whole month')
   ok(G.wholeMonth(november.value), 'November is a whole month')
   ok(!G.wholeMonth({ startDate: G.dayIso('2026-10-03'), endDate: G.dayIso('2026-10-31') }), 'a part month is not')
+})
+
+check('a private group’s board is scored again on a new day', () => {
+  const t = { uri: 'at://x/app.ethogram.number/t', value: { inputMethod: 'toggle', scale: 0 }, substrate: 'number' }
+  const days = ['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15'].map((date) => ({ value: { date, value: 1 } }))
+  const on = (day) => deriveGoalStatus({ ...t, value: { ...t.value, goal: { type: 'streak', cadence: { frequency: 'daily' } } } }, days, { now: new Date(`${day}T10:00:00`) }).current
+  eq([on('2026-10-16'), on('2026-10-17')], [4, 0], 'the same rows, a day later')
+  // So the board's rows go by the day, and by your place in it, not only by what was read.
+  const hook = readFileSync(new URL('../src/hooks/useSpaceLeaderboard.js', import.meta.url), 'utf8')
+  const deps = /return rankParticipants\(out\)[^[]*\[([^\]]*)\]/.exec(hook)?.[1].split(', ') || []
+  eq(['mine', 'myTracker', 'myEntries', 'today'].filter((d) => !deps.includes(d)), [], 'what hooks/useSpaceLeaderboard.js keeps its rows by')
 })
 
 /* ---- the rule in words ---- */

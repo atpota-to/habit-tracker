@@ -38,7 +38,7 @@ import { useProfiles } from '../../hooks/useProfiles.js'
 import { useSupporterSet } from '../../hooks/useSupporters.js'
 import { markAppViewLive, useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { reportItem } from '../moderation/items.jsx'
@@ -88,7 +88,7 @@ function replyMenu(comment, name, handle, viewerDid, mod) {
  */
 export default function FeedThread({ id, item, replyTo, onCount, onState, readOnlyNote, privacy, mod }) {
   const { session } = useAuth()
-  const { online } = useSync()
+  const online = useOnline()
   const signedOut = useSignedOut()
   const av = useFriendsAppView()
   const thread = useThread(item?.uri, item)

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { getProfiles } from '../services/bskyService.js'
 import { acceptReferral, declineReferral, followUser, isFollowing, useTrackers } from '../state/trackerStore.js'
-import { getSync, useSync } from '../state/syncStore.js'
+import { getSync, useOnline } from '../state/syncStore.js'
 import { inviterHandle, inviterName } from '../utils/firstRunProfile.js'
 import { answerWords } from '../utils/referrals.js'
 
@@ -72,7 +72,7 @@ export function resetReferralInvites() {
 export function useReferralInvite(referrer) {
   useSyncExternalStore(subscribe, read, read)
   const did = referrer?.did || null
-  const { online } = useSync()
+  const online = useOnline()
   const { graph } = useTrackers()
   const [follow, setFollow] = useState(false)
   const [busy, setBusy] = useState(false)

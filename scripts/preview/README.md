@@ -30,7 +30,7 @@ PNG.
 | `fixture.mjs` | `buildFixture(did, now, { theme, variant, units, spaces, spacesMode })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed (`spaces: false` is `--spaces off`: the `private-fields` snapshot without its parts; `spacesMode` is the run's `--spaces` word, `'on'` or `'off'`, absent without the flag: with the `areas` variant either puts Body's part in the snapshot). `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units, metric targets with them), shared with the social and space fixtures. `variantFlags(variant)` is what a variant turns on, with what it brings (`private-fields` brings `metrics`); `rideUri` and `rideParts` are Ride's URI and its private parts, and `pulseUri` and `areaParts` Resting pulse's space URI and Body's area part (`areas`), shared by the two builders so the public records and their parts never drift; `cyclingUri` and `cyclingRouteParts` are Cycling's URI and its private routes' parts (`routes`). The `routes` variant's tracks come from here too: `routeLoop(seed, metres, { lat, lon, startMs, movingS })` (a deterministic closed loop, a point every 5 to 10 m, from `ROUTE_HOME`, a made-up door in the North Atlantic), `gpxText` (the GPX writer the sample files share), `trackImport` (a track as Import from a file writes it) and `ROUTE_TRIM` (500); `RUN_ROUTES` and `RIDE_ROUTES` are the rows they replace. Its app imports are pure: `src/utils/workout.js` (the `workouts` variant's columns and metrics are the sport's own, as New tracker writes them), and `src/utils/route.js` and `src/utils/routeParse.js` (the `routes` variant's tracks are read by routeParse.js's `parseGpx` and `sourceIdOf`, then keyed, dated and trimmed by route.js's `importRkey`, `importTimes` and `storedRoute` themselves, so a routed row is what Import from a file writes). Deterministic: same `did`, `now` and `variant` give identical output. |
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`), and the other way round: a column the consumer writes that no migration adds is reported (`missingColumns`: production's upserts would fail), and without `sql/026_routes.sql`'s `route` on `trackerapp_entry_records` (a public route's polyline, null on every other entry) it refuses to start (`assertRouteColumn`). `mode` is `--appview`'s. |
-| `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. |
+| `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. On every run, the account's own host (`OWN_PDS`, `ownHostAnswer`). |
 | `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `routeParse.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
@@ -102,6 +102,14 @@ Gabarito and Rethink Sans with no font cache to fetch.
      (`com.atproto.space.putRecord at:space/<did>/app.ethogram.personal/self
      app.ethogram.entryPart/<rkey> {…}`: a row's private part, P8.3), so
      a public write (`com.atproto.repo.*`) and a private one read apart.
+   - `/oauth/session`'s `pds`, `https://home.preview.test`, is the account's
+     own host, and it holds the same in-memory repo: the app reads its public
+     records straight from there (`src/services/ownRepo.js`, plain
+     `getRecord` and `listRecords`, a cursor after every page with a record
+     in it, `socialNet.mjs#ownHostAnswer`), and through `/oauth/proxy` only
+     what that host didn't answer, and everything else (writes, spaces). It is
+     counted, held and failed as the fake BFF's reads are, and it isn't the
+     people's PDS, which `--pds` reaches.
    Every request to another host (Supabase, `public.api.bsky.app`,
    `plc.directory`, …) gets a harmless empty answer of the right type
    (images a 1×1 GIF, other DIDs resolve to nothing), unless `--social` or
@@ -112,7 +120,9 @@ Gabarito and Rethink Sans with no font cache to fetch.
    snapshot, `tracker-notif-seen-<did>`, the theme choice `ui-theme`, and
    `fixture.storage` (this device's check-in times,
    `tracker-checkin-device-<did>`, and Later, `tracker-checkin-later-<did>`,
-   when it holds something). The app therefore boots **signed in and already
+   when it holds something). The snapshot's value is the one from before it
+   was kept in IndexedDB (`src/state/deviceCopy.js`): the app paints it, and
+   moves it with its first save. The app therefore boots **signed in and already
    painted**, then confirms itself against the fake PDS. Signed out, only
    the theme (and `--no-shortcuts`, `--referral`'s pending invite) land, and
    what an earlier target's sign-in round trip or `?ref=` left (the token,
@@ -140,7 +150,13 @@ Gabarito and Rethink Sans with no font cache to fetch.
    `/notifications` gets another second (and quiet again), because it marks
    itself read 800 ms after its read; the reads `--first-load hold` holds
    don't count either. Then `--preload`, `--offline`, the steps, `--wait`,
-   the checks and the shot. A step that leaves the document (a sign-in
+   the checks and the shot. In a run with steps the app doesn't load the
+   other screens' code in the background, as it does a few at a time once
+   the first is drawn (`src/app/screens.jsx#preloadScreens`;
+   `flags.mjs#holdPreloading`): a step waits for every script in flight, so
+   one would wait for all of that, and a toast it raised, or the launch did,
+   would be gone by the next. With `--motion` the app loads them, and the
+   steps start once it has. A step that leaves the document (a sign-in
    through the fake `/oauth/login`, a reload) waits for all of this again on
    the new page, for `ready` when it came back signed in. Every step but
    `--absent` and `--type` then lets its screen settle
@@ -363,7 +379,7 @@ accessibility tree).
                      uses (src/app/screens.jsx, plus the log and report sheets and the landing),
                      as the PWA's precache has them in production; on with --offline
 --no-preload         don't (--offline then shows the route error for a screen not yet loaded)
---cold               a device with no store snapshot (tracker-cache-v2-<did> is not seeded), so
+--cold               a device with no store snapshot (tracker-cache-v2-<did> is seeded empty), so
                      the app waits for its first load (below)
 --first-load <mode>  the account's first load goes wrong (below): fail (each of its collections'
                      first read answers 503; Try again then loads) | hold (every read of its
@@ -965,7 +981,7 @@ real state until the consumer deploys. `--social` lights it up:
   `save_count` from the copies' `source_uri`) and `trackerapp_referrals`.
   Someone else's row the consumer wouldn't have indexed by `now` (its time
   plus the few seconds' lag) isn't there; Alex's own rows are indexed as the
-  store holds them. It reads what supabase-js sends: `select` (columns,
+  store holds them. It reads what the client sends: `select` (columns,
   `alias:col`, casts, json arrows; an embedded resource answers null), `eq neq
   gt gte lt lte like ilike match imatch is in cs cd ov` with `not.`,
   `or=(…)`/`and=(…)` trees, `order` (several keys, nulls first/last),
@@ -1350,12 +1366,11 @@ every screen's chunk, but the dev server only serves a lazy screen when it is
 first asked for, so a step that moves offline to a screen not yet loaded would
 meet the route error ("This page didn't load"). Before going offline the run
 imports every lazy module the route table uses (`src/app/screens.jsx`'s
-`LOADERS`, plus `OverlayHost.jsx`'s log and report sheets and
-`AppRoot.jsx`'s landing; `flags.mjs#lazyModuleUrls` reads them off the
-source), into the page's own module map, so the app's `React.lazy()` finds
-them there. Nothing renders differently for it. `--no-preload` shoots the
-route error on purpose; `--preload` alone works online too. A module that
-won't import is a note.
+`LOADERS`, the landing among them, plus `OverlayHost.jsx`'s sheets;
+`flags.mjs#lazyModuleUrls` reads them off the source), into the page's own
+module map, so the app's `React.lazy()` finds them there. Nothing renders
+differently for it. `--no-preload` shoots the route error on purpose;
+`--preload` alone works online too. A module that won't import is a note.
 
 ```
 node scripts/preview/shoot.mjs --offline / /friends --social
@@ -1368,8 +1383,8 @@ node scripts/preview/shoot.mjs --offline --no-preload /trackers --click "New tra
 ## `--cold` and `--first-load <fail|hold>` (P6.18)
 
 A new device and its first load. `--cold` seeds no store snapshot
-(`tracker-cache-v2-<did>`; one an earlier target's load wrote is removed
-too), so the gate holds the boot screen until the first load against the fake
+(`tracker-cache-v2-<did>` empty, which says that one an earlier target's load
+saved in the database is none either), so the gate holds the boot screen until the first load against the fake
 PDS lands (`app/gate.js`), then the app paints from what it read. On its own
 the shots end as the default ones do (the file name gains `-cold`).
 
@@ -1379,9 +1394,11 @@ the snapshot: a returning device whose load fails, `-warm` in the name; see
 the paragraph on `-warm` below for what that shows):
 
 - `fail`: the first `com.atproto.repo.listRecords` of each of the account's
-  own collections answers 503 (`{ success: false, code: 'UpstreamFailure' }`,
-  as the BFF relays a PDS that didn't answer), so the store's first load
-  fails (`status: 'error'`, its entries read throws) and the gate opens on an
+  own collections answers 503, from the account's host (a page of HTML, as
+  from what stands in front of it) and then through the BFF, where the app
+  asks it again (`{ success: false, code: 'UpstreamFailure' }`, as it relays
+  a PDS that didn't answer), so the store's first load fails
+  (`status: 'error'`, its entries read throws) and the gate opens on an
   empty account. A screen that draws its own card for it says it there, with
   Try again, and LoadErrorPrompt's toast stands aside while the card is up
   (`state/loadErrorStore.js#useLoadErrorCard`, through `hooks/useLoadRetry`
@@ -1395,7 +1412,9 @@ the paragraph on `-warm` below for what that shows):
   through, so `--click "Try again"` (the store's refresh) loads the account and
   the recovery can be shot. Reads of other repos and `getRecord` are left alone.
 - `hold`: every `listRecords` of the account's collections is held open until
-  the shot (and answered after it), so the first load never lands. The gate
+  the shot (and answered after it), so the first load never lands. The app
+  gives the account's host ten seconds and then asks through the BFF, which
+  holds it too. The gate
   holds the boot screen (`data-app="booting"`, `data-screen="booting"`); the
   run accepts `ready` too, should the app draw its own loading shapes instead.
   The held reads don't count for the quiet wait. The preferences `getRecord`
@@ -1516,8 +1535,8 @@ directly lives on) goes wrong, so the failed and loading states of a page
 that reads someone else's records off their server can be shot: a tracker,
 a check-in, a challenge, the Friends cards' check-in heads (a profile falls
 back to its Bluesky profile). It needs the people's repos served, so `--social` or `--logged-out`
-(and `--all`'s signed-out rows); the account's own reads through the fake
-BFF are untouched, and so are the PLC directory, the public Bluesky API and
+(and `--all`'s signed-out rows); the account's own reads, off its own host
+or through the fake BFF, are untouched, and so are the PLC directory, the public Bluesky API and
 the fake AppView.
 
 - `--pds error`: every read answers 502, as a server that isn't answering

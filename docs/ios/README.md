@@ -3551,9 +3551,16 @@ What the research could not confirm without Xcode, and what the build found:
   - No Swift changed, nothing was compiled or run, and no exporter was run (none reads the new files; the mark's
     drawing, `brandMark.js`, is unchanged).
   - The next free numbers: C-311 and I-143.
+- 2027-01-01 (Linux cloud session, no Xcode), a profile's Follow row (web spec §10.47):
+  - On a phone the web's Follow and Share row now starts at the 16 pt gutter, with the tabs and tiles under it,
+    where it started 22 pt in with the head's words. Carried: `ProfileHeader`'s actions and `ProfileBoot`'s step
+    out to the gutter as the tabs do (13 §5.3 item 4; `00-conventions.md`'s front matter).
+  - The two Swift files were only parsed (`swiftc -frontend -parse`): not built, not run, not seen. To look at on
+    a Mac: someone's profile on an iPhone, the Follow row's left edge against the tabs'.
+  - No exporter was run (none reads a stylesheet). The next free numbers: C-311 and I-143.
 - 2027-01-01 (Linux cloud session, no Xcode), a private space in the web's first run:
   - On the web, first run's last step offers A private space for each pick where spaces work (web spec §6
-    "Health trackers ask", §10.47). Not carried: `00-conventions.md`'s front matter says what changed in
+    "Health trackers ask", §10.48). Not carried: `00-conventions.md`'s front matter says what changed in
     `firstRun.js` (`planCheckins`' `inSpace` and `apart`, `joinSentence`'s last sentence, `seedItemsFor`'s
     `space`, and four new exports), and I-143 is the owner's question (default: left as it is).
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files): called as the app's ports are, the web's

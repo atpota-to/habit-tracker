@@ -30,6 +30,8 @@ export function setSync(patch) {
       setSync({ waited: true })
     }, WAIT_MS)
   }
+  // A drain says where it stands after every op; only what moved is news.
+  if (Object.keys(next).every((k) => Object.is(next[k], state[k]))) return
   state = next
   listeners.forEach((l) => l())
 }
@@ -42,6 +44,14 @@ function subscribe(l) {
 }
 export function useSync() {
   return useSyncExternalStore(subscribe, () => state)
+}
+/**
+ * Whether the browser is online, for what needs only that: a count of changes
+ * waiting moves several times on every log, and would redraw the whole screen
+ * for a figure it doesn't print.
+ */
+export function useOnline() {
+  return useSyncExternalStore(subscribe, () => state.online)
 }
 
 // The browser's online flag, live whatever the auth state: signed out (a

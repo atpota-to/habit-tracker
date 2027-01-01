@@ -3,10 +3,12 @@
  * inline checkbox (Checkins.module.css .inset) with the switch role; these
  * rules only draw "unavailable": the switch keeps its Tab stop and says
  * aria-disabled (so its reason can be found), and looks it: the box faded,
- * the words dim, no pointer.
+ * the words dim, no pointer. The row takes the state as a class: a :has() on
+ * the input restyled the whole app at nearly every tap
+ * (scripts/design/check-selectors.mjs).
  */
-.switch:has(input[aria-disabled='true']) label,
-.switch:has(input[aria-disabled='true']) input {
+.switch.unavailable label,
+.switch.unavailable input {
   cursor: not-allowed;
 }
 
@@ -21,13 +23,13 @@
   opacity: 1;
 }
 
-.switch:has(input[aria-disabled='true']) label > span > span:first-child {
+.switch.unavailable label > span > span:first-child {
   color: var(--dim);
 }
 
 /* While it turns on or off, a wait cursor instead. */
-.switch:has(input[aria-busy='true']) label,
-.switch:has(input[aria-busy='true']) input {
+.switch.busy label,
+.switch.busy input {
   cursor: progress;
 }
 

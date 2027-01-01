@@ -27,7 +27,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blockedDids, blueskyHas, unblockUser, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { stillOnBluesky } from '../utils/bskyGraph.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { loadBlockEdges } from '../services/feedService.js'
 import { useOwnGraph } from './useOwnRecords.js'
 
@@ -62,7 +62,7 @@ function readRemote(viewerDid) {
  * failure on reconnect or retry(); `busy` while a read runs.
  */
 function useRemoteEdges(viewerDid) {
-  const { online } = useSync()
+  const online = useOnline()
   const [state, setState] = useState({ key: null, edges: null, failed: false })
   const [nonce, setNonce] = useState(0)
   // The viewer DID whose read is running (null when none is).

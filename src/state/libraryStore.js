@@ -13,7 +13,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { LIBRARIES, libraryOf } from '../utils/library.js'
 import { listCollections, runOps } from '../services/libraryService.js'
-import { useSync } from './syncStore.js'
+import { useOnline } from './syncStore.js'
 import { getTrackerState, networkAccount, syncLibraryCount } from './trackerStore.js'
 import { isReadOnly } from '../utils/limits.js'
 
@@ -126,7 +126,7 @@ export async function saveLibrary(id, ops) {
 /** A library's records, read when first asked for, and again on reconnect while they haven't been. */
 export function useLibrary(id, { load = true } = {}) {
   const entry = useSyncExternalStore(subscribe, () => entryFor(id), () => EMPTY)
-  const { online } = useSync()
+  const online = useOnline()
   useEffect(() => {
     if (load && id) loadLibrary(id)
   }, [id, load, online])

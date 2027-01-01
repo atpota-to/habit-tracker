@@ -696,7 +696,7 @@ struct ProfileBoot: View {
                 BootDot(size: 48)
             }
             .frame(maxWidth: isPhone ? nil : 420)
-            .padding(.top, 6)
+            .padding(EdgeInsets(top: 6, leading: out, bottom: 0, trailing: 0))
             SwitchShape(count: 3, at: 0)
                 .frame(maxWidth: isPhone ? nil : 420)
                 .padding(EdgeInsets(top: Space.s2, leading: out, bottom: 0, trailing: 0))

@@ -44,7 +44,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AlertIcon, Button, ChoiceCard, ChoiceGroup, Icons, PrivacyNote, ResponsiveSheet, TextArea } from '../../ui'
 import { getOverlays, setOverlayBusy } from '../../app/overlays.js'
 import { useAuth } from '../../hooks/useAuth.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { REPORT_DETAILS_MAX, REPORT_REASONS, reportingEnabled, submitReport } from '../../services/reportService.js'
@@ -86,7 +86,7 @@ export default function ReportSheet({ open, target, onClose }) {
 
 function ReportForm({ open, target, onClose }) {
   const { oauthClient, session, login } = useAuth()
-  const { online } = useSync()
+  const online = useOnline()
   const { graph } = useTrackers()
   const offline = online === false
   const draftKey = reportDraftKey(target)

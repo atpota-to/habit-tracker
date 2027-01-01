@@ -254,24 +254,31 @@ export function parseFirstLoad(spec) {
 }
 
 /**
- * What --first-load does with one request to the fake BFF: 'fail', 'hold',
+ * What --first-load does with one of the account's own reads: 'fail', 'hold',
  * or null to answer it as usual. `params` is the query (URLSearchParams or an
  * object), `did` the account's, `seen` a Set of the collections whose first
  * read has already failed (per target: shoot.mjs clears it as each one loads).
+ * A read goes to the account's host first (`direct`, socialNet.mjs#OWN_PDS)
+ * and is asked again through the fake BFF when that fails, so a collection's
+ * first read has failed once the BFF's has.
  */
-export function firstLoadAction(route, { xrpc, params, did, mode, seen }) {
-  if (!mode || route !== '/oauth/proxy' || xrpc !== 'com.atproto.repo.listRecords') return null
+export function firstLoadAction(route, { xrpc, params, did, mode, seen, direct = false }) {
+  if (!mode || (!direct && route !== '/oauth/proxy') || xrpc !== 'com.atproto.repo.listRecords') return null
   const get = (k) => (typeof params?.get === 'function' ? params.get(k) : params?.[k])
   if (get('repo') !== did) return null
   if (mode === 'hold') return 'hold'
   const collection = get('collection') || ''
   if (seen.has(collection)) return null
-  seen.add(collection)
+  if (!direct) seen.add(collection)
   return 'fail'
 }
 
-/** The fake BFF's answer to a read --first-load fail fails: a PDS that didn't answer. */
-export function firstLoadFailure() {
+/**
+ * The answer to a read --first-load fail fails: the fake BFF's for a PDS that
+ * didn't answer, or (`direct`) what stands in front of that PDS.
+ */
+export function firstLoadFailure(direct = false) {
+  if (direct) return { status: 503, contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<h1>503 Service Unavailable</h1>' }
   return json({ success: false, error: 'The PDS did not answer (preview --first-load fail)', code: 'UpstreamFailure' }, 503)
 }
 
@@ -287,7 +294,7 @@ export function firstLoadFailure() {
  * repo fails; with `:<method>` (listRecords, getRecord, describeRepo) only
  * that read, and `:<who>/<method>` both, so a page's entries can hold while
  * its record answers (shoot.mjs#pdsWho splits the method off `who`). The
- * account's own reads through the fake BFF are untouched. Needs the people's
+ * account's own reads (its host and the fake BFF) are untouched. Needs the people's
  * repos served: --social or --logged-out (--all's signed-out rows).
  * `{ mode, who }`, `who` null for everyone.
  */
@@ -934,11 +941,11 @@ export async function chooseOption(page, arg, nth = 0) {
 
 /**
  * --preload: the files whose lazily loaded modules it imports. The route
- * table's screens (src/app/screens.jsx, LOADERS), the app-wide overlays
- * (OverlayHost.jsx: the log sheet, the report sheet) and the landing
- * (AppRoot.jsx). Paths are relative to the repo root.
+ * table's screens and the gate's (src/app/screens.jsx, LOADERS) and the
+ * app-wide overlays (OverlayHost.jsx: the log sheet, the report sheet).
+ * Paths are relative to the repo root.
  */
-export const LAZY_SOURCES = ['src/app/screens.jsx', 'src/app/OverlayHost.jsx', 'src/app/AppRoot.jsx']
+export const LAZY_SOURCES = ['src/app/screens.jsx', 'src/app/OverlayHost.jsx']
 
 /**
  * The URLs the dev server serves those lazy modules at ('/src/screens/home/Home.jsx'),
@@ -1114,6 +1121,20 @@ export function watchScripts(page, origin) {
     page.off('requestfailed', onSettled)
   }
   return w
+}
+
+/**
+ * Runs in the page before the app does (addInitScript), for a run with steps:
+ * the other screens' code never loads in the background. The app fetches it a
+ * few screens at a time, each when the browser is idle
+ * (src/app/screens.jsx#preloadScreens, the one caller of requestIdleCallback
+ * in src/), which on the dev server goes on for up to ten seconds, and
+ * settleScreen waits for every script in flight: whatever shows for a few
+ * seconds (a toast, from a step or from the launch) would be gone by the next
+ * step or the shot. A screen a step opens loads then, and is waited for.
+ */
+export function holdPreloading() {
+  window.requestIdleCallback = () => 0
 }
 
 /**
