@@ -77,6 +77,13 @@ public struct ChallengeService: Sendable {
 
     private static let leaderboard = "trackerapp_challenge_leaderboard"
     private static let challenges = "trackerapp_challenge_records"
+    /// A board's own view, which leaves out a participant a moderator stopped
+    /// showing and a hidden challenge's rows (sql/036, web D-49); on an index
+    /// without it, the leaderboard itself.
+    static let standings = "trackerapp_challenge_standings"
+    /// Starting soon's own view, which leaves out challenges made by accounts
+    /// a moderator keeps off the feeds; on an index without it, the table.
+    static let openChallenges = "trackerapp_challenge_discovery"
     private static let participants = "trackerapp_challenge_participant_records"
     /// `CHALLENGE_SUBSTRATES`: what a challenge can count.
     private static let countable: Set<String> = ["number", "time", "list", "dataset", "project"]
@@ -104,7 +111,7 @@ public struct ChallengeService: Sendable {
         guard let (db, uri) = db(for: uri) else { return ([], false, false) }
         let answer = await db.execute(
             PostgRESTQuery(Self.leaderboard).select("participant_did,participant_handle,total,days_logged,rank_by")
-                .eq("challenge_uri", uri).limit(limit))
+                .eq("challenge_uri", uri).limit(limit), onView: Self.standings)
         guard answer.error == nil else { return ([], false, true) }
         return (answer.rows.compactMap(StandingRow.init(row:)), true, false)
     }
@@ -144,13 +151,14 @@ public struct ChallengeService: Sendable {
             }
         }
         let published = PostgRESTQuery(Self.challenges).select(Self.columns).eq("visibility", "public")
-        let upcoming = await db.execute(published.gt("start_date", nowISO).order("start_date").limit(page))
+        let upcoming = await db.execute(published.gt("start_date", nowISO).order("start_date").limit(page), onView: Self.openChallenges)
         guard upcoming.error == nil else { return ([], false, true) }
         var picked = Array(open(upcoming.rows).prefix(max(0, limit)))
         if picked.count < limit {
             // This one failing only leaves the list shorter.
             let running = await db.execute(
-                published.lte("start_date", nowISO).gte("end_date", nowISO).order("start_date", ascending: false).limit(page))
+                published.lte("start_date", nowISO).gte("end_date", nowISO).order("start_date", ascending: false).limit(page),
+                onView: Self.openChallenges)
             let have = Set(picked.map(\.uri))
             picked += open(running.rows).filter { !have.contains($0.uri) }.prefix(limit - picked.count)
         }

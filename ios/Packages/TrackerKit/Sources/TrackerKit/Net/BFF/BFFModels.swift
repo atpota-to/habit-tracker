@@ -41,14 +41,19 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
     /// `false` says it doesn't, a sign-in from before groups were on
     /// (`groupGrantHeld`).
     public var groupGrant: Bool = true
+    /// Whether the backend's list of moderators names this account (web
+    /// D-49). It only decides what is drawn: the server checks every action
+    /// itself. False from a backend that doesn't say.
+    public var moderator: Bool = false
 
     public init(spaces: Bool = false, accountDeletion: Bool = false, groups: Bool = false, groupHost: String? = nil,
-                groupGrant: Bool = true) {
+                groupGrant: Bool = true, moderator: Bool = false) {
         self.spaces = spaces
         self.accountDeletion = accountDeletion
         self.groups = groups
         self.groupHost = groupHost
         self.groupGrant = groupGrant
+        self.moderator = moderator
     }
 
     init(json: JSONValue?) {
@@ -58,6 +63,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
         groups = o?["groups"] == .bool(true)
         groupHost = o?["groupHost"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         groupGrant = o?["groupGrant"] != .bool(false)
+        moderator = o?["moderator"] == .bool(true)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -73,6 +79,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
         .object([
             .init("spaces", .bool(spaces)), .init("accountDeletion", .bool(accountDeletion)), .init("groups", .bool(groups)),
             .init("groupHost", groupHost.map(OrderedJSON.string) ?? .null), .init("groupGrant", .bool(groupGrant)),
+            .init("moderator", .bool(moderator)),
         ])
     }
 }

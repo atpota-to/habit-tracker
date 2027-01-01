@@ -70,6 +70,14 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
+- **Moderators' controls (web D-49, `port/28`, C-311 to C-315), on 1 January 2027, in a cloud
+  session with no Mac**: an account the server names can hide a record for everyone, keep an
+  account off feeds or stop showing it, from the menus that carry Report and from a Moderation
+  page in Settings, and nobody is told. Carried twice that day: as first written, then again
+  after a review changed the web and `sql/036`. **Only TrackerKit was built and tested, on Linux. The
+  app's Swift was only parsed, never built, run or seen**: the first Mac session builds it and
+  looks at it (28 §9). Nothing of it is on anywhere: `sql/036` isn't applied and no moderator is
+  named (`docs/SETUP.md` §9b), and until then the app draws none of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
   what came after `d56a583` (#179), the commit most specs name, so the fixes of 25
   and 26 December, new trackers starting Public (web D-35, C-282), your Bluesky
@@ -103,6 +111,24 @@ sign-in and a redeploy, the app's ids with their Apple team, the record in App S
 Connect and the upload. When the setting is live, sign in once on a simulator
 through the app's own scheme, `app.ethogram://oauth/callback`: no build has done
 it yet.
+
+**A moderator's controls were written on 1 January 2027, on Linux (web D-49,
+`port/28-moderation.md`), and the app has not been compiled since.** The
+package builds and its tests pass there; every app file touched or added
+was parsed (`swiftc -frontend -parse`), which proves only that it is Swift.
+So the first thing a Mac session does is build the app and mend what the
+compiler says: the files most likely to need it are the new ones
+(`Screens/Moderation/`, `Screens/Settings/ModerationView.swift`) and the
+eight menus that gained a moderator's items. Three `switch`es over a page's
+state had to learn `.takenDown` (`RemoteTrackerView`, `ActivityView`,
+`ChallengeView`), and two tests over `AppRoute` its new case. Since the
+review the same day, `TakenDownView` is generic over a button of the page's
+own (its four call sites, one with `OffYourList`), and `ChallengeListItem`'s
+state has `.down`, which no `switch` in the app names today (the rows ask
+`== .missing`, `== .loading`, `== .down`). Then run both
+test targets and look at 28 §9's screens with `-moderator` and `-moderated`.
+Nothing of it shows for anyone until `sql/036` is applied and a moderator
+named (`docs/SETUP.md` §9b).
 
 **The app's mark changed on 31 December 2026 (D-42)**, the web's and this
 app's at once: the icon, and the mark beside the name, are a tilted sheet on
@@ -704,6 +730,7 @@ give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
 | `port/25-health-opt-in.md` | I-12 decided: the Apple Health opt-in flow; where figures go, sensitive types, every entry point and its exact copy, the consent gate (`HealthGate`) and device file, App Review, privacy label and manifest |
 | `port/26-health-history.md` | How far back Apple Health fills a tracker in, and which past workouts: the step, what is kept, reading and copying years; amends 20 and 25; settles I-105 |
 | `port/27-bluesky-graph.md` | Your Bluesky follows and blocks counted here, live (web D-36): the rules, the reads, the store, the screens and their exact words; amends 01, 02, 03, 06, 11 and 13 |
+| `port/28-moderation.md` | What a moderator can do (web D-49): the pure model and its fixture, the session's capability, the probe, the queue and the actions, the five reads that ask a new view first, the page gate, the menus' items, the confirm, the Moderation page, the preview flags; amends 02, 03, 06, 11, 12 and 13 |
 
 Beside them: [app-review.md](app-review.md) (the review notes, the privacy
 label, the lines the policy needs, the release build) and
@@ -2140,6 +2167,27 @@ clean-up is its row of the account-change hub (C-129).
   Privacy; then Request a Test Notification against the deployed endpoint
   and 24 §10.4's eight sandbox steps, logged here. After F7.3; needs S0.7
   deployed and N6.5.
+
+- [ ] **F7.5** Moderators' controls (web D-49; `port/28-moderation.md`, 00's
+  C-311 to C-315). **Written on 1 January 2027 on Linux, and again after
+  the web's review that day; not built.**
+  TrackerKit is done and tested there: `Moderator` (held to
+  `src/utils/moderator.js` by `Fixtures/moderator.json`), `TakenDown`,
+  `ModerationService`, the five reads' new views, `ModeratorStore`,
+  `ModeratorActions`, `ModeratedReads`, `TakenDownModel` and
+  `TakenDownList`, the page models' `.takenDown` states, the three lists of
+  challenges you joined, Settings' row, and the preview's fakes. The app's
+  part is written and parsed only: `Screens/Moderation/` (`ModeratorHandle`
+  with `@AsModerator`, `ModerateSheet`, `TakenDownView`),
+  `Screens/Settings/ModerationView.swift`, the route and the overlay, the
+  queue's loader in `AppEffects`, and the items in eight menus. What is
+  left is a Mac's: build it (the app's folders are synchronized, so the new
+  files need no project change), run `TrackerTests` and `TrackerUITests`,
+  open every screen of 28 §9 with `-moderator` and `-moderated`, in both
+  themes and sizes, and add UI tests for the menus, the page, and a
+  taken-down challenge's row and its Remove it from your list. It does
+  nothing for anyone until the owner applies `sql/036` and names a
+  moderator (`docs/SETUP.md` §9b).
 
 ## Decisions for the owner
 
@@ -3647,3 +3695,60 @@ What the research could not confirm without Xcode, and what the build found:
   - Checked on Linux: `swift test --filter 'AtGroup|PreviewGroup'`, 350 tests in 29 suites, all passing. No file of
     the app itself changed. Nothing was built with Xcode, run or seen.
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-147.
+- 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-49, plan Phase 24: this is
+  P24.3; `port/28-moderation.md`, new; 00's C-311 to C-315). **Only TrackerKit was built and tested. The app
+  was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,
+  the second after the web's review changed the web and `sql/036` under it.
+  - TrackerKit, new: `Util/Social/Moderator.swift` (the port of `src/utils/moderator.js`, every word) and
+    `TakenDown.swift`; `Services/ModerationService.swift` (the probe `rpc trackerapp_moderated`, a GET for 20
+    things or fewer; the queue and the actions at `/moderation/review`); `Store/Social/ModeratorStore.swift`,
+    `ModeratorActions.swift`, `ModeratedReads.swift`, `TakenDownModel.swift`;
+    `Store/Preview/PreviewModeration.swift`. Changed: `BFFCapabilities.moderator` and `AuthSession.moderator`;
+    `AppViewClient.execute(_:onView:)` and the five reads that ask sql/036's views first (`FeedService`,
+    `LevelingService`, `ChallengeService`); `.takenDown(stopped:)` on `RemoteTrackerPage`, `ActivityPage` and
+    `ChallengePageModel`, `down` on `ProfilePage.Blocks`, and their models' gates; the feeds', a profile's and
+    Discover's lists through `itemsShown` and `trackersShown`; `OverlayQueue.Kind.moderate`;
+    `SettingsRows.RowID.moderation`; `Paths.moderationPath`; the preview's `-moderator` and `-moderated`.
+  - The app, written and parsed only: `Screens/Moderation/ModeratorHandle.swift` (`@AsModerator`),
+    `ModerateSheet.swift`, `TakenDownView.swift`; `Screens/Settings/ModerationView.swift`; `AppRoute.moderation`
+    with its deep link and mover; `OverlayPayload.moderate`; the queue's loader in `AppEffects`; Settings' row;
+    a moderator's items in eight menus (a check-in's card, a reply, a challenge's note, a profile's head and its
+    tracker tiles, Discover's tile, someone else's tracker, a challenge); the taken-down state on a tracker, a
+    check-in, a challenge and a profile; a stopped profile's head with no name or face for anyone but a
+    moderator; "Kept off feeds" on a limited profile for a moderator alone.
+  - `export-trackerkit-data.mjs` was run with Node 22: it wrote `Fixtures/moderator.json` (from
+    `src/utils/moderator.js`), its line in the fixtures' `README.md`, both `preview-worlds-*.json` and
+    `Tracker/Resources/Preview/fixture-catalogues.json`; run again at the end, 136 files, 0 written.
+  - The second pass, after the review: what can be hidden (`Moderator.canHide`: never a record in a space, so
+    the report sheet offers only the account's actions and Dismiss for one); what a page may ask the index
+    (`probeOwner`, `probeKeys`: by DID and `at://<did>/…` only, never the viewer's own); the toast for what
+    another moderator had done already, with no Undo (`alreadyWords`); an index from before `sql/036` asked
+    again after five minutes (`AppViewClient.missingFor`, the five reads and the probe), and at once where the
+    older name refuses the app's key; the challenges you joined (`TakenDownList` in `ChallengeListModel`,
+    `JoinedChallengeModel` and `FriendsGroupsModel`, and Remove it from your list on a taken-down challenge's
+    page, `ChallengePageModel.removeTakenDown()`; C-315); the page gate by the web's rewritten rule (C-311
+    reworded); the preview's fake index held to `sql/036` as the harness's is (sixteen tables, what points at a
+    hidden record, a hidden tracker's check-ins, the leaderboard closed to the app's key, a limit over a stop
+    answering `already`).
+  - Checked on Linux (Swift 6.4.1), at the end: `swift test --package-path ios/Packages/TrackerKit`, **6,225
+    tests in 512 suites; all pass but `TypedNumberTests.groupedAsItsLanguageGroups`, 4 issues, Linux's own**.
+    Of them the six new suites are 69 tests: `ModeratorTests` (the fixture), `ModerationProbeTests`,
+    `ModeratedViewsTests`, `ModerationReviewTests`, `ModeratorStoreTests` and `PreviewModerationTests`; four
+    more are in `ChallengeListModelTests`, `JoinedChallengeModelTests`, `GroupRowsModelTests` and
+    `ChallengePageModelTests` (a taken-down challenge in each list, and the page's Remove with its Undo). Six
+    older tests in `FeedServiceTests` and `ChallengeServiceTests` named the views a profile and a challenge
+    read before sql/036; they name the new ones now, and `ModeratedViewsTests` holds the fall back to the old.
+  - Parsed with `swiftc -frontend -parse`, 28 files, none with a word from the compiler: the 22 app files
+    changed, the 4 added, and `TrackerTests/App/DeepLinkTests.swift` and `AppRouterTests.swift`, which learned
+    the new route. A parse proves only that a file is Swift: names, types and calls are unchecked. No file name
+    is twice in a target, and no app type has a TrackerKit type's name (C-25).
+  - The Xcode project needs no change: `project.yml` gives the app's folders as synchronized
+    (`type: syncedFolder`), so a file under `ios/Tracker/` is in the target as it stands. `xcodegen` isn't
+    installed in this session and wasn't run.
+  - Not done: no test was added to `TrackerTests` or `TrackerUITests` for the menus, the sheet or the page
+    (none could be run here); nothing was shot. F7.5 in the build plan says what a Mac is to do.
+  - Web faults found, all mended on the web the same day, before anything was released (web-faults.md): AZ (a
+    moderator's page could go by the older of two answers; the web's hook was rewritten and both apps go by
+    one rule now, C-311), a short address that skipped the probe, and a list's filter that compared a record
+    with a word.
+  - The next free numbers: C-316 and I-147 (`main` took I-146 while this was written; no question was added).

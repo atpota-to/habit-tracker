@@ -160,7 +160,7 @@ struct PreviewRoutes {
     /// `leadOfNewestCard`: the first entry of the newest card, the one its
     /// likes and replies hang off. A card is one day's, each entry within the
     /// hour of the one before.
-    private static func leadOfNewestCard(_ entries: [PreviewRow]) -> PreviewRow? {
+    static func leadOfNewestCard(_ entries: [PreviewRow]) -> PreviewRow? {
         let utc = JSCalendar(timeZone: TimeZone(secondsFromGMT: 0)!)
         let dated = entries.map { (row: $0, at: JSDate.parseMs($0.value["createdAt"]?.stringValue, cal: utc) ?? 0) }
         let sorted = dated.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
@@ -204,7 +204,7 @@ struct PreviewRoutes {
         uri.split(separator: "/").last.map(String.init) ?? ""
     }
 
-    private static func oldestFirst(_ rows: [PreviewRow]) -> [PreviewRow] {
+    static func oldestFirst(_ rows: [PreviewRow]) -> [PreviewRow] {
         func key(_ row: PreviewRow) -> (String, String) { (row.value["date"]?.stringValue ?? "", row.value["createdAt"]?.stringValue ?? "") }
         return rows.enumerated().sorted { a, b in
             let (x, y) = (key(a.element), key(b.element))

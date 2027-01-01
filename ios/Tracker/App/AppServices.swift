@@ -28,6 +28,8 @@ struct AppServices {
     let referrals: ReferralService
     let supporters: SupporterService
     let reports: ReportService
+    /// What a moderator took down, and a moderator's own queue.
+    let moderation: ModerationService
     let images: ImageService
     /// The groups' pictures, in memory only.
     let groupPictures: AtGroupPictures
@@ -64,6 +66,7 @@ struct AppServices {
         referrals = ReferralService(db: db, kv: kv, webAppURL: config.webAppURL)
         supporters = SupporterService(config: config, transport: transport, db: db)
         reports = ReportService(config: config, transport: transport)
+        moderation = ModerationService(config: config, transport: transport, db: db, client: client)
         images = ImageService(agent: agent, identity: identity, clock: clock)
         groupPictures = AtGroupPictures(client: client, clock: clock)
         catalog = CatalogService(transport: transport, config: config)

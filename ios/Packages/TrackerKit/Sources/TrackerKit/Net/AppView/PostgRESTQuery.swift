@@ -18,7 +18,7 @@ struct QueryParam: Sendable, Hashable {
 }
 
 public struct PostgRESTQuery: Sendable, Hashable {
-    public let table: String
+    public private(set) var table: String
     private(set) var params: [QueryParam] = []
     private(set) var count: PostgRESTCount?
     private(set) var head = false
@@ -26,6 +26,13 @@ public struct PostgRESTQuery: Sendable, Hashable {
 
     public init(_ table: String) {
         self.table = table
+    }
+
+    /// The same read of another table or view (`AppViewClient.execute(_:onView:)`).
+    public func on(_ table: String) -> Self {
+        var q = self
+        q.table = table
+        return q
     }
 
     /// `.select(columns, { count, head })`. Whitespace outside double quotes

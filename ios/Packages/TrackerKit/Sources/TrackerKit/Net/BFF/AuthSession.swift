@@ -119,6 +119,10 @@ public final class AuthSession {
     public private(set) var signInReason: SignInReason?
     /// The accounts this device has signed in with, newest first.
     public private(set) var accounts: [DeviceAccount] = []
+    /// Whether the account is a moderator (web D-49; `useAuth().moderator`):
+    /// the backend's list names it. It only decides what is drawn; the server
+    /// checks every action itself.
+    public private(set) var moderator = false
 
     /// Whether the last launch ended signed in, readable before the first
     /// check is over: the boot screen's shape, never a security signal.
@@ -255,6 +259,7 @@ public final class AuthSession {
         guard isAuthenticated, let now = s.session, now.did == session?.did else { return }
         let wasOffline = offline, couldDo = capabilities
         capabilities = can
+        if moderator != can.moderator { moderator = can.moderator }
         offline = s.offline
         needsSignIn = s.needsSignIn
         signInReason = s.signInReason
@@ -276,6 +281,7 @@ public final class AuthSession {
         let did = result.authenticated ? result.session?.did : nil
         let isAgain = did != nil && isAuthenticated && did == session?.did && !status.offline && (offline || can != capabilities)
         capabilities = did == nil ? nil : can
+        moderator = did != nil && can.moderator
         // A warning about a clock was about the account it was given for.
         if did != session?.did { clockWarnedAt = nil }
         if let did { storesDid = did }

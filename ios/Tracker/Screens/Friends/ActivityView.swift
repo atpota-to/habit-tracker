@@ -45,6 +45,7 @@ private struct ActivityScreen: View {
             case .missing(let why, let again):
                 MissingRecordView(why, onRetry: again.map { again in { model.retry(again) } }, busy: again.map(model.isBusy) ?? false)
                     .id(why.title)
+            case .takenDown(let stopped): TakenDownView(noun: "check-in", target: model.takenTarget, stopped: stopped)
             case .card(let card):
                 MinuteClock { now in
                     FriendCardView(

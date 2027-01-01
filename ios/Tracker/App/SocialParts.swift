@@ -17,8 +17,9 @@ extension SocialServices {
     init(_ app: AppServices) {
         let client = app.client
         self.init(feed: app.feed, levels: app.levels, levelCache: app.levelCache, challenges: app.challenges, discovery: app.discovery,
-                  friends: app.friends, bsky: app.bsky, referrals: app.referrals, supporters: app.supporters, spaces: app.spaces,
-                  identity: app.identity, images: app.images, groupPictures: app.groupPictures, agent: { client.agent(as: $0) })
+                  friends: app.friends, bsky: app.bsky, referrals: app.referrals, supporters: app.supporters, moderation: app.moderation,
+                  spaces: app.spaces, identity: app.identity, images: app.images, groupPictures: app.groupPictures,
+                  agent: { client.agent(as: $0) })
     }
 }
 
