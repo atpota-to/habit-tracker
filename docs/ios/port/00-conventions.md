@@ -670,8 +670,8 @@ ran there, and the app's files and its tests (`DeepLink.swift`,
 the check-in grouping now open `?group=checkin`, so each keeps the screen it
 was written against; `testAreas` opens a plain `/trackers`.
 
-**A friend's card is one sitting (2027-01-01; web D-57, plan Phase 31, web
-spec §10.64).** Carried the same day, with no ruling of its own: the app does
+**A friend's card is one sitting (2027-01-01; web D-59, plan Phase 33, web
+spec §10.66).** Carried the same day, with no ruling of its own: the app does
 what the web does. A card of what no check-in asked for closes after 15 quiet
 minutes, measured from its earliest entry, where it was an hour from its
 newest (`FriendsFeed.sessionGapMin`, 06 §1.9 and §2.3); a tracker logged more

@@ -78,7 +78,7 @@ public struct UndoPlan: Sendable, Hashable {
         /// What it had written for the card, as it was.
         public var entries: [EntryRef]
         /// A number's day as it stood: one record, or more where another app
-        /// wrote it too (D-57).
+        /// wrote it too (D-59).
         public var day: [EntryRef]
 
         public init(answered: Bool = false, skipped: Bool = false, entries: [EntryRef] = [], day: [EntryRef] = []) {

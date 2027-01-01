@@ -248,7 +248,7 @@ import Testing
         #expect(Self.cluster([]).isEmpty)
     }
 
-    // MARK: A sitting, and what is on it (D-57; check-friends.mjs)
+    // MARK: A sitting, and what is on it (D-59; check-friends.mjs)
 
     static func guitar(_ n: Int, _ time: String, _ minutes: Double, note: String = "") -> FeedItem {
         B.row(n, B.jonas, "Guitar", "plum", substrate: "time", inputMethod: "clock", value: minutes * 60, note: note,

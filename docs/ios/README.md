@@ -3917,7 +3917,7 @@ What the research could not confirm without Xcode, and what the build found:
   - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
     hand; I-153, first run's check-in row; I-154, a card that leaves the feed; I-155, how precise a tracker is;
     C-322 and I-156, full access without paying): C-323 and I-158.
-- 2027-01-01 (Linux cloud session, no Xcode), a friend's card is one sitting (web D-57, web plan P31.2):
+- 2027-01-01 (Linux cloud session, no Xcode), a friend's card is one sitting (web D-59, web plan P33.2):
   - The owner, from a phone shot of a friend's profile on the web: one line of reading had become two. The friend's repo
     held two records of one yes, the second another app's. The app had the same rules, so the same card.
   - Carried, as `00-conventions.md`'s front matter says: cards close after 15 quiet minutes, a line with its time for each

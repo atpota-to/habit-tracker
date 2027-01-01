@@ -1406,7 +1406,7 @@ await groupAsync('entry actions and time entry', async () => {
   ok(toasts[0][0] === 'Entry deleted' && toasts[0][3].label === 'Undo', 'with Undo')
   await toasts[0][3].onAction()
   ok(calls[1][0] === 'restoreEntry' && calls[1][2] === e(run, 2), 'Undo puts the exact record back')
-  // A day another app had written too (D-57): what the store says went is what Undo puts back.
+  // A day another app had written too (D-59): what the store says went is what Undo puts back.
   const second = { rkey: '3kother', value: { ...e(run, 2).value, value: 7 } }
   const back = []
   const said = []

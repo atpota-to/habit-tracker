@@ -13,11 +13,12 @@ private let follows = "trackerapp_follow_edges", likes = "trackerapp_like_record
     private static func uri(_ did: String, _ rkey: String) -> String { "at://\(did)/\(TrackerCollection.entry.nsid)/\(rkey)" }
     private static func swim(_ did: String) -> String { "at://\(did)/\(TrackerCollection.number.nsid)/swim" }
 
-    private func entry(_ did: String, _ rkey: String, day: String = "2026-10-18", at time: String = "08:00", tracker: String? = nil, value: Int = 1) -> JSONValue {
+    private func entry(_ did: String, _ rkey: String, day: String = "2026-10-18", at time: String = "08:00", tracker: String? = nil, value: Int = 1,
+                       note: String = "") -> JSONValue {
         let when = "\(day)T\(time):00.000Z", tracker = tracker ?? Self.swim(did)
         return ["uri": .string(Self.uri(did, rkey)), "rkey": .string(rkey), "did": .string(did), "handle": .string("\(did.suffix(4)).test"), "tracker_uri": .string(tracker),
                 "tracker_kind": "number", "entry_date": .string(day), "value": .int(value), "created_at": .string(when), "indexed_at": .string(when),
-                "visibility": "public", "backfill": false,
+                "visibility": "public", "backfill": false, "note": .string(note),
                 "record": ["tracker": .string(tracker), "trackerKind": "number", "date": .string(day), "value": .int(value), "createdAt": .string(when)]]
     }
 
@@ -133,10 +134,11 @@ private let follows = "trackerapp_follow_edges", likes = "trackerapp_like_record
 
     // MARK: Older
 
+    /// Each entry has a note of its own: the same yes said again is one (D-59).
     @Test func olderPages() async throws {
         let social = try await world()
         let hours = (0 ..< 45).map { String(format: "%02d:%02d", 23 - $0 / 4, 59 - ($0 % 4) * 10) }
-        social.net.rows(entries, hours.enumerated().map { entry($0 % 2 == 0 ? mira : jonas, "e\($0)", day: "2026-10-17", at: $1) })
+        social.net.rows(entries, hours.enumerated().map { entry($0 % 2 == 0 ? mira : jonas, "e\($0)", day: "2026-10-17", at: $1, note: "\($0)") })
         await social.world.signIn()
         let feed = FriendsFeedModel(social.cx, scope: .all)
         feed.start()
@@ -160,7 +162,7 @@ private let follows = "trackerapp_follow_edges", likes = "trackerapp_like_record
     @Test func showOlderDuringARefresh() async throws {
         let social = try await world()
         let times = (0 ..< 100).map { String(format: "%02d:%02d", 23 - $0 / 10, 59 - ($0 % 10) * 5) }
-        social.net.rows(entries, times.enumerated().map { entry($0 % 2 == 0 ? mira : jonas, "e\($0)", day: "2026-10-17", at: $1) })
+        social.net.rows(entries, times.enumerated().map { entry($0 % 2 == 0 ? mira : jonas, "e\($0)", day: "2026-10-17", at: $1, note: "\($0)") })
         await social.world.signIn()
         let feed = FriendsFeedModel(social.cx, scope: .all)
         feed.start()

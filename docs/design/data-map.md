@@ -622,7 +622,7 @@ way (D-2). "No run today" on an amount is a skip on the occurrence, never a 0.
 | Call | Does |
 |---|---|
 | `editDay(t, date, valueScaled, { note? })` async → `{ ok }` | number: rewrite a day (or write one that doesn't exist yet); keeps `createdAt`, `visibility`, `backfill`; drops `auto`; `note: ''` clears, `undefined` keeps; refuses a connected tracker (toast) and a guardrail breach (toast); no archived check; no auto-share |
-| `clearDay(t, date = today, { own? })` async → the entries deleted | number: delete every record of the day, whichever app wrote it, one this app has logged over since the load included (D-57; `[]` and nothing done when connected; no archived check). `own: true` deletes only this app's record of the day and leaves another app's in view: a check-in's Undo |
+| `clearDay(t, date = today, { own? })` async → the entries deleted | number: delete every record of the day, whichever app wrote it, one this app has logged over since the load included (D-59; `[]` and nothing done when connected; no archived check). `own: true` deletes only this app's record of the day and leaves another app's in view: a check-in's Undo |
 | `editTimeEntry(t, entry, { startedAt?, endedAt?, category?, note? })` async | recomputes value and date when the times change; `''` clears category or note |
 | `deleteTimeEntry(t, entry)` async | |
 | `editListEntry(t, entry, { text?, title?, choice?, images? })` async | needs text or choice after the edit; `images` undefined keeps the photos, `[]` removes them all, an array replaces them (the kept ones plus new uploads, already blob refs, capped at four; `utils/journal.js#imagesForEdit` builds it). A removed photo's blob goes from the PDS with the edit |
@@ -1924,7 +1924,7 @@ about them. Cards group by check-in: yours from the store's occurrence
 records, anyone else's read off their PDS (`hooks/useFriendsOccurrences.js`,
 `utils/friendsOccurrences.js`); until those land, or for someone with no
 check-ins, by sitting ("Run · 20:12"): one day's entries, each at most 15
-minutes after the one before (`SESSION_GAP_MIN`, D-57). A yes or no said twice,
+minutes after the one before (`SESSION_GAP_MIN`, D-59). A yes or no said twice,
 same day and note, is one item (`foldRepeats`). An automatic figure's `createdAt` is its
 day's noon in UTC, not a time (`dates.js#isDayOnly`): a card prints its newest
 item that has one, else its day ("Songs · Today"), and Home's rows print none.

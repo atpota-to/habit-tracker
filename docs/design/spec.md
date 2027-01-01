@@ -664,7 +664,7 @@ artboard.
   like (`aria-pressed`) and reply counts. What no check-in asked for is a card
   per sitting, over after 15 quiet minutes; a tracker logged more than once in
   one has a line for each log, with its time ("On Guitar · 19:40 · 25m"), and
-  the same yes or no said twice shows once (D-57, §10.64). On desktop the reply thread opens
+  the same yes or no said twice shows once (D-59, §10.66). On desktop the reply thread opens
   inline with "Replies are public, like the check-in." D11, DD5.
 - `Kbd`: a key hint. Always `aria-hidden`; hidden on
   `(hover: none) and (pointer: coarse)`.
@@ -4600,7 +4600,7 @@ accessibility, product and privacy, a first-time user) led to:
       who is here; nothing tells you when someone you follow on Bluesky
       joins; whether an account not here should show followers it has here
       (it shows no counts); the iOS app has none of it (iOS spec 00, I-157).
-64. **A card per sitting, and a line for each log** (D-57, the owner,
+66. **A card per sitting, and a line for each log** (D-59, the owner,
     2027-01-01, with a phone shot of a friend's profile). "Reading · 14:01"
     said "On Reading Light Bringer" twice, where it had said it once. The
     friend's repo held two records of the one yes: this app's, made at 13:43,

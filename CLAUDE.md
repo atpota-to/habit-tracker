@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-57, all
+- `docs/design/decisions.md`: product decisions D-1 to D-59, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's and D-57's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's and D-59's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -1168,7 +1168,7 @@ follows from Friends", below.
 Phase 30 is full access without paying (P30.1 to P30.3, D-55), for a list admins
 keep and for Anisota's members: under "Supporters", below; `sql/037` waits for
 the owner.
-Phase 31 is a friend's card as one sitting (P31.1, P31.2, D-57), on the web, in
+Phase 33 is a friend's card as one sitting (P33.1, P33.2, D-59), on the web, in
 the MCP server and in the iOS app's core.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -1331,7 +1331,7 @@ past days too. A number tracker writes through `logNumber`, `tapToggle`,
 through their rkey-addressed actions below, which the per-day paths refuse.
 Another app can write a second record for a day under an rkey of its own, so
 `clearDay` deletes every record of the day and resolves to what it deleted, for
-Undo (D-57); `{ own: true }` takes only this app's, as a check-in's Undo does.
+Undo (D-59); `{ own: true }` takes only this app's, as a check-in's Undo does.
 
 **Projects** (`…project`, no entries): its `milestones[]` (see Conventions), each
 optionally linked to a goal-carrying tracker. On its page: the steps as
@@ -2140,8 +2140,8 @@ and derives `follow` + `like` notifications. The feeds read the AppView
 public entries only, `backfill` excluded, blocks dropped both ways. UI: Friends at
 `/friends` (`screens/friends/`): Following | All | Discover, one card per person
 per check-in, and per sitting for what no check-in asked for (over after 15
-quiet minutes, D-57: a line with its time for each log of a tracker logged more
-than once in one, the same yes or no shown once; spec §10.64), with likes and replies (`FriendCard`, `FeedThread`, the
+quiet minutes, D-59: a line with its time for each log of a tracker logged more
+than once in one, the same yes or no shown once; spec §10.66), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
 follows from Friends, below).

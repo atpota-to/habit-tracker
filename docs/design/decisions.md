@@ -66,7 +66,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-54 | How precise a measured tracker is | New tracker, a tracker's settings, every figure of it, the number and dataset lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-55 | Full access without paying: a list admins keep, and Anisota's members | Settings, a page for admins, the Support sheet, the badge, the privacy policy, `sql/037` | **decided** 2027-01-01 (the owner); built; the numbered details are defaults |
 | D-56 | The people you follow on Bluesky, from Friends, and a profile that isn't here yet | Friends, someone's profile | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
-| D-57 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
+| D-59 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -108,7 +108,7 @@ D-54 (how precise a measured tracker is) is the owner's of the same day, from a
 phone shot; its numbered details are defaults chosen while building.
 D-55 (full access without paying) was asked for by the owner on 2027-01-01 in
 one message; its numbered details are defaults chosen while building.
-D-57 (a card per sitting) is the owner's of the same day, from a phone shot and
+D-59 (a card per sitting) is the owner's of the same day, from a phone shot and
 four proposals they took whole; its numbered details are defaults.
 
 ---
@@ -2331,7 +2331,7 @@ Bluesky has just joined (a notification) was not asked for and is not built.
 Built on the web as P29.1 to P29.3; spec §6 "Friends", "Someone's profile",
 §10.63.
 
-## D-57 · A friend's card is one sitting, with a line for each log
+## D-59 · A friend's card is one sitting, with a line for each log
 
 Friends, a profile's Check-ins and a check-in's own page draw the same cards.
 What a check-in asked for is one card; anything else was grouped by the hour,
@@ -2370,4 +2370,4 @@ Not every log a card of its own: three glasses of water would be three cards.
 6. **Agents clear a day whole too**: the MCP server's `clear_day` lists the
    day first, and deletes nothing when it can't.
 
-Spec §10.64 has what it leaves open.
+Spec §10.66 has what it leaves open.

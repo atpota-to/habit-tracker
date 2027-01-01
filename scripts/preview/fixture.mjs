@@ -272,7 +272,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 survive the clearing: what a new account that already
 //                 uses those apps finds on its ideas step
 //   sittings      with --social: what Jonas logged outside his check-in, a
-//                 yes said twice and a timer used twice (socialFixture.mjs, D-57)
+//                 yes said twice and a timer used twice (socialFixture.mjs, D-59)
 //   colours       seven trackers in colours of their own, a near-white and
 //                 a near-black among them, and one with no emoji, which
 //                 wears its stand-in (D-37, P14)

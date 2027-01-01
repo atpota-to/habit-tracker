@@ -233,7 +233,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    holds none), the AppView's `likedByMe` counts as yours unless you took it
    back this session (`unliked`), so a missing local like never reads as an
    unlike.
-9. **Feed cards are sittings (web D-57, 2027-01-01).** A
+9. **Feed cards are sittings (web D-59, 2027-01-01).** A
    person's free-standing entries join their latest card when on the same local
    day and `card.oldest - t <= 15 min`, so entries 12 minutes apart in a chain
    are one card. (Until then the hour was measured from the card's newest.) A
@@ -1341,7 +1341,7 @@ for it in card.items (oldest first):
     chip = byTracker[key] or new { id: it.id || it.uri || key, name, color, item: it, seconds: 0, reading }
     time items add Number(value) || 0 to chip.seconds
     chip.logs.push({ it, reading, text: itemNote(it) })
-lines (web D-57), in the items' order: a chip with one log → its text, when it has one;
+lines (web D-59), in the items' order: a chip with one log → its text, when it has one;
            with more → one line a log: [time, reading, text] truthy, joined ' · '
            time = HH:MM of itemTime, left out for a log with no time of its own and for all of them
                   when every one would say the same minute
@@ -1357,7 +1357,7 @@ route = cardRoute(card, now)                                    // new
 → { meta, chips, notes, shown, ...(route ? { route } : {}) }    // a card with no routed item is exactly as before
 ```
 
-**`foldRepeats(rows, leads)`** (web D-57; private to the module): the rows
+**`foldRepeats(rows, leads)`** (web D-59; private to the module): the rows
 whose item is a number toggle with `value >= 1`, by actor, tracker, `date` and
 trimmed note: of each such set one row stays, the one with an occurrence, else
 the one whose URI is in `leads`, else the earliest. Everything else passes
@@ -5434,8 +5434,8 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   (the Pushups miss is hidden), Sleep's colour `grey`.
 - A card of only `Pushups 0` → `shown false`. Jonas `Reading 600 at 2026-10-17T23:50` and `Water 2 at 2026-10-18T00:10` → 2 cards.
   Two `Guitar` sessions (same trackerUri `at://j/time/g`, 1200 at 18:00 and 1500 at 18:12) → 1 card, chips `["Guitar 45m"]`,
-  lines `18:00 · 20m`, `18:12 · 25m`; at 18:40 they are 2 cards (web D-57).
-- Sittings (web D-57): 10:00 and 10:15 → 1 card, 10:00 and 10:16 → 2; 10:00, 10:12, 10:24, 10:36 → 1. A yes at 13:43 and
+  lines `18:00 · 20m`, `18:12 · 25m`; at 18:40 they are 2 cards (web D-59).
+- Sittings (web D-59): 10:00 and 10:15 → 1 card, 10:00 and 10:16 → 2; 10:00, 10:12, 10:24, 10:36 → 1. A yes at 13:43 and
   again at 14:01, same day and note `Light Bringer` → 1 card of 1 item, `Reading · 13:43`, one line.
 - Leads: `page1 = clusterItems(miraEvening[2...])`; `clusterItems(miraEvening, leads: Set(page1.map { $0.lead.uri }))` →
   same `id` and lead as `page1[0]`, 4 items; a fresh `clusterItems(miraEvening)` leads with `miraEvening[0]`.

@@ -3910,7 +3910,7 @@ export function applyPreset(tracker, preset, note) {
   return logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: String(note ?? '').trim(), presetNote: preset.note })
 }
 
-// Takes a day out: every record of it, whichever app wrote it (D-57), or the
+// Takes a day out: every record of it, whichever app wrote it (D-59), or the
 // next load would bring back what another app had put beside this one's.
 // Resolves to the entries it deleted, for an Undo (`restoreEntry` each).
 // `opts.own`: only the record this app keeps for the day, for taking back what

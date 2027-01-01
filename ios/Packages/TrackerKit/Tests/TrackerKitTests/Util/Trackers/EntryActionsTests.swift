@@ -96,7 +96,7 @@ import Testing
     }
 
     /// A number's day another app had written too: all of it goes, and Undo
-    /// puts all of it back (D-57).
+    /// puts all of it back (D-59).
     @Test func aDayTwoAppsWrote() async throws {
         let actions = Actions(), toasts = Toasts()
         let run = t("run"), entry = e("run", 2)

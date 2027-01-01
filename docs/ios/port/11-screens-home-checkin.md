@@ -3085,7 +3085,7 @@ Later: `CheckinDevice.setLater(id, date, uri, true)` + `sessionLater`;
 undoable.
 
 Undo (`revert`): `unanswerOccurrence(rkey, uri, reopen:)`; number → clear
-this app's record of the day (`own: true`, web D-57: never another app's) and
+this app's record of the day (`own: true`, web D-59: never another app's) and
 `restoreEntry` every one the day had before; appended → delete added, restore
 edited/removed; a started clock → `cancelClock`, restore the clock it
 stopped (`restoreClock`) and delete that session; a milestone → toggle back;

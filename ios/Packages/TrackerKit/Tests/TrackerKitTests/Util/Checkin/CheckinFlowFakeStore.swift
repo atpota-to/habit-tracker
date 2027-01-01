@@ -117,7 +117,7 @@ import Foundation
     private func number(_ t: TrackerRef, _ date: String, _ value: Int, _ note: String?) -> OkResult {
         let rkey = Self.dayRkey(t, date), day = entries(t.uri).filter { $0.value["date"] == .string(date) }
         if var entry = day.first {
-            // Another app's record of the day goes behind this one (D-57).
+            // Another app's record of the day goes behind this one (D-59).
             for other in day where other.rkey != rkey {
                 dropEntry(t.uri, other.rkey)
                 behind["\(t.uri)|\(date)", default: []].append(other)

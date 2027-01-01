@@ -94,7 +94,7 @@ import Testing
         #expect(entries(run).map { $0.value["createdAt"] } == [first, .string(Self.now)])
     }
 
-    /// A day another app wrote too, under an rkey of its own (D-57): cleared,
+    /// A day another app wrote too, under an rkey of its own (D-59): cleared,
     /// every record of it goes, one this app has logged over since included,
     /// and each can be put back.
     @Test func aDayTwoAppsWrote() async throws {

@@ -454,7 +454,7 @@ check('across midnight is two cards', () => {
   eq(F.clusterItems(late).length, 2)
 })
 
-/* ---- a sitting, and what is on it (D-57) ---- */
+/* ---- a sitting, and what is on it (D-59) ---- */
 
 const at18 = (hm) => `2026-10-18T${hm}:00`
 const guitar = (hm, minutes, extra = {}) => row(jonas, { name: 'Guitar', color: 'plum', substrate: 'time', inputMethod: 'clock', value: minutes * 60, at: at18(hm), trackerUri: 'at://j/time/g', ...extra })
