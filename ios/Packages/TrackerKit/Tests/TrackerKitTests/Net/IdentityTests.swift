@@ -20,6 +20,15 @@ struct HostSettingsTests {
         #expect(hosts.xrpcURL("m", []).absoluteString == "https://public.api.bsky.app/xrpc/m")
         #expect(hosts.xrpcURL("app.bsky.actor.searchActorsTypeahead", [("q", .string("mira ok")), ("limit", .int(8))]).absoluteString
             == "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?q=mira+ok&limit=8")
+        #expect(hosts.xrpcURL("m", [("a", .int(1))], at: HostSettings.peopleSearch).absoluteString == "https://typeahead.waow.tech/xrpc/m?a=1")
+    }
+
+    @Test func whomASearchForPeopleAsks() {
+        #expect(hosts.peopleSearchHosts() == ["https://typeahead.waow.tech", "https://public.api.bsky.app"])
+        hosts.setAppViewURL("https://view.test/")
+        #expect(hosts.peopleSearchHosts() == ["https://view.test"])
+        hosts.setAppViewURL(nil)
+        #expect(hosts.peopleSearchHosts().count == 2)
     }
 
     @Test func plcAddresses() {

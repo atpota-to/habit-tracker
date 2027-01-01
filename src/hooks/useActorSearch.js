@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 
 /**
- * Debounced Bluesky handle search (the public AppView's
- * `app.bsky.actor.searchActorsTypeahead`), for invite pickers, people search
- * and the sign-in field. Salvaged from `HandleTypeahead`, `PeopleSearch` and
+ * Debounced account search by name or handle
+ * (`bskyService.js#searchActorsTypeahead`: an index of every account, then
+ * Bluesky), for invite pickers, people search and the sign-in field. Salvaged from `HandleTypeahead`, `PeopleSearch` and
  * `landing/SignInForm` (data-map §7.2).
  *
  * - The query is trimmed and a leading "@" dropped; below `minLength`

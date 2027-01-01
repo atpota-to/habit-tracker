@@ -3849,3 +3849,12 @@ What the research could not confirm without Xcode, and what the build found:
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by
     hand; C-320, Trackers grouped by area; I-153 and C-321, first run's check-in row): C-322 and I-155.
+- 2027-01-01 (Linux cloud session, no Xcode), finding people asks an index of every account first (web data-map §3.7):
+  - `BskyService.searchActorsTypeahead` asks `typeahead.waow.tech`, then Bluesky where that fails, is late (2 s) or
+    finds nobody, and leaves a host that failed alone for a minute. `HostSettings.peopleSearchHosts()` says whom; an
+    AppView chosen on the device is asked alone. `00-conventions.md`'s front matter and 03 §2.8.5 have the rules.
+  - `export-trackerkit-data.mjs` was run and wrote `terms.json` alone, for the policy's new date.
+  - No file of the app's target changed. The package was built and its whole suite run on Linux: 6,262
+    tests, with only the four `TypedNumberTests` checks that fail there.
+  - For a Mac: type a handle at the sign-in and a name in Find people over a real connection, then with
+    `typeahead.waow.tech` blocked.

@@ -20,10 +20,24 @@ export function setAppViewUrl(url) {
   } catch {}
 }
 
+// Finding people by name or handle: a community-run index of every Atmosphere
+// account, which answers Bluesky's own search method at its own address, needs
+// no key and takes 60 questions a minute from one person
+// (https://typeahead.waow.tech/docs).
+const PEOPLE_SEARCH = 'https://typeahead.waow.tech'
+
+/**
+ * Whom a search for people asks, in order: the index, then the AppView. An
+ * AppView chosen on this device is the only one asked.
+ */
+export function peopleSearchHosts() {
+  const appView = getAppViewUrl()
+  return appView === DEFAULT_APPVIEW ? [PEOPLE_SEARCH, appView] : [appView]
+}
+
 // Build an XRPC URL against the configured AppView (used for public reads like
-// resolveHandle / getProfile).
-export function buildXrpcUrl(method, params = {}) {
-  const base = getAppViewUrl()
+// resolveHandle / getProfile), or against `base`.
+export function buildXrpcUrl(method, params = {}, base = getAppViewUrl()) {
   const qs = new URLSearchParams(
     Object.fromEntries(Object.entries(params).filter(([, v]) => v != null)),
   ).toString()

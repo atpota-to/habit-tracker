@@ -1,6 +1,6 @@
 // Find people to follow (data-map §6.9: "You follow nobody: people search
 // with Follow"), shown on Friends while your Following feed has nobody in
-// it. Bluesky accounts by name or handle (hooks/useActorSearch), as a list
+// it. Accounts by name or handle (hooks/useActorSearch), as a list
 // of rows: the row opens their profile, Follow beside it follows them at
 // once. A plain list, not a combobox popup, so Follow can be a control of
 // its own. Someone you blocked reads Blocked (profile/FollowButton).

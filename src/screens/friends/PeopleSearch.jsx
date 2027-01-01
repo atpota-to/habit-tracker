@@ -1,6 +1,6 @@
-// Find people (D11's search button, DD5's header field): Bluesky accounts by
-// name or handle (hooks/useActorSearch over the public Bluesky AppView,
-// debounced, stale answers dropped), each opening their profile.
+// Find people (D11's search button, DD5's header field): accounts by name or
+// handle (hooks/useActorSearch, debounced, stale answers dropped), each
+// opening their profile.
 //
 // The ARIA 1.2 combobox with a list popup: the field is role="combobox"
 // (aria-expanded, aria-controls, aria-activedescendant), the results a

@@ -1,6 +1,5 @@
-// The sign-in's handle field with Bluesky handle suggestions (data-map §6.14:
-// hooks/useActorSearch over the public AppView's typeahead, 2+ characters,
-// 220 ms). An accessible combobox (the ARIA 1.2 list autocomplete pattern):
+// The sign-in's handle field with handle suggestions (data-map §6.14:
+// hooks/useActorSearch, 2+ characters, 220 ms). An accessible combobox (the ARIA 1.2 list autocomplete pattern):
 // the text input is role="combobox" with aria-expanded and aria-controls; the
 // suggestions are a listbox under it; ↓ and ↑ move through them (focus stays
 // in the field, aria-activedescendant follows), Enter or a press picks one,

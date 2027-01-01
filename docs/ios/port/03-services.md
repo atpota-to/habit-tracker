@@ -151,7 +151,8 @@ The agent (`_buildAgent`), every method resolves `{ data }`:
 | `APPVIEW_KEY` | `'tracker-appview-url'` | user override (localStorage) |
 | `getAppViewUrl` | `() => string` | override with trailing `/` stripped, else default |
 | `setAppViewUrl` | `(url) => void` | store (trailing `/` stripped) or remove when falsy |
-| `buildXrpcUrl` | `(method, params = {}) => string` | `${base}/xrpc/${method}?${URLSearchParams(non-null params)}`; no `?` when empty |
+| `peopleSearchHosts` | `() => string[]` | whom a search for people asks, in order: `['https://typeahead.waow.tech', DEFAULT_APPVIEW]`, or the override alone |
+| `buildXrpcUrl` | `(method, params = {}, base = getAppViewUrl()) => string` | `${base}/xrpc/${method}?${URLSearchParams(non-null params)}`; no `?` when empty |
 | `getAppViewProxyHeader` | `() => 'did:web:api.bsky.app#bsky_appview'` | constant, NOT derived from the override |
 
 ### 1.3 `src/utils/plcDirectoryService.js`
@@ -290,7 +291,7 @@ answer 403 `SCOPE_MISSING` (§2.4.5).
 
 ### 1.11 `src/services/bskyService.js`
 
-`searchActorsTypeahead(query, limit = 8, { onError }) => [{ did, handle, displayName, avatar }]` (never throws; `onError` hears a failed search);
+`searchActorsTypeahead(query, limit = 8, { onError }) => [{ did, handle, displayName, avatar }]` (never throws; asks `peopleSearchHosts()` in turn, §2.8.5; `onError` hears a search no host answered);
 `getProfiles(dids) => Map<did, { did, handle, displayName, avatar, description }>` (never throws).
 
 ### 1.12 `src/services/friendsService.js`
@@ -2012,7 +2013,7 @@ makes it everywhere, and the feeds read it since web D-38.
 
 | Call | URL | Answer | Failure |
 |---|---|---|---|
-| typeahead | `${appView}/xrpc/app.bsky.actor.searchActorsTypeahead?q=<q>&limit=<n>` | `{ actors: [profileViewBasic] }` | `[]` |
+| typeahead | `https://typeahead.waow.tech/xrpc/app.bsky.actor.searchActorsTypeahead?q=<q>&limit=<n>` (2 s), then the same on `${appView}` (§2.8.5) | `{ actors: [profileViewBasic] }` | the next host, then `[]` |
 | profiles | `${appView}/xrpc/app.bsky.actor.getProfiles?actors=<enc>&actors=<enc>…` (≤ 25 per call; repeated param, `encodeURIComponent`) | `{ profiles: [profileViewDetailed] }` | that chunk skipped |
 | follows | `${appView}/xrpc/app.bsky.graph.getFollows?actor=<did>&limit=<≤100>[&cursor=]` | `{ subject, follows: [profileView], cursor? }` | stop, keep what came |
 | profile (handle) | `${appView}/xrpc/app.bsky.actor.getProfile?actor=<did>` | `{ handle, … }` | null (cached) |
@@ -2260,9 +2261,16 @@ both cases.
 #### 2.8.5 `bskyService`
 
 - `searchActorsTypeahead(query, limit, { onError })`: `q = (query || '').trim()`,
-  empty → `[]` without a request and without `onError`; `!ok` →
-  `onError(new Error('HTTP <status>'))`, `[]`; a throw → `onError(e)`, `[]`;
-  actors mapped to `{ did, handle, displayName: displayName || '', avatar: avatar || '' }`.
+  empty → `[]` without a request and without `onError`. The hosts of
+  `appViewService.js#peopleSearchHosts` in turn: `https://typeahead.waow.tech`
+  (an index of every Atmosphere account), then the AppView; an AppView chosen
+  on the device is the only one. Somebody found → them, and nobody else is
+  asked; nobody → the next host. A host with another behind it has 2 s, and
+  one that failed (`!ok`, a throw, too late) is left out for 60 s, in memory;
+  the last is asked with no limit and never left out. `onError` hears the last
+  failure (`new Error('HTTP <status>')` or the throw) only when no host
+  answered, then `[]`. On iOS a search whose task was cancelled stops there
+  and leaves nobody out. Actors mapped to `{ did, handle, displayName: displayName || '', avatar: avatar || '' }`.
   (`hooks/useActorSearch.js` passes `onError` so a picker can tell "nobody
   matches" from "the search didn't answer".)
 - `getProfiles`: unique truthy DIDs (first-occurrence order); chunks of 25,
@@ -3643,20 +3651,22 @@ Services hold `AppViewClient?`; `nil` is the dark AppView.
 public struct HostSettings: Sendable {        // appViewService.js + plcDirectoryService.js
   public static let defaultAppView = "https://public.api.bsky.app"
   public static let defaultPLC = "https://plc.directory"
+  public static let peopleSearch = "https://typeahead.waow.tech"
   public static let appViewKey = "tracker-appview-url"
   public static let plcKey = "tracker-plc-directory-url"
   public static let appViewProxyHeader = "did:web:api.bsky.app#bsky_appview"
   public init(kv: any KeyValueStore)
   public func appViewURL() -> String
   public func setAppViewURL(_ url: String?)
+  public func peopleSearchHosts() -> [String]
   public func plcDirectoryURL() -> String
   public func setPLCDirectoryURL(_ url: String?)
-  public func xrpcURL(_ method: String, _ params: QueryItems = []) -> URL      // buildXrpcUrl
+  public func xrpcURL(_ method: String, _ params: QueryItems = [], at base: String? = nil) -> URL      // buildXrpcUrl
   public func plcURL(did: String, subPath: String = "") -> URL                 // buildPlcDirectoryUrl
 }
 public struct PublicAppView: Sendable {
   public init(hosts: HostSettings, transport: any HTTPTransport)
-  public func get(_ method: String, _ params: QueryItems) async throws -> (status: Int, json: JSONValue?)
+  public func get(_ method: String, _ params: QueryItems, at base: String? = nil, timeout: TimeInterval? = nil) async throws -> (status: Int, json: JSONValue?)
   public func getProfiles(rawQuery: String) async throws -> (status: Int, json: JSONValue?)  // repeated actors=
 }
 public struct DidResolution: Sendable, Equatable { public var did: String; public var pdsEndpoint: String; public var didDoc: JSONObject }
@@ -3904,7 +3914,7 @@ public struct PostService: Sendable {
 public struct ActorSummary: Sendable, Equatable, Codable { public var did: String; public var handle: String; public var displayName: String; public var avatar: String }
 public struct BskyProfile: Sendable, Equatable, Codable { public var did: String; public var handle: String; public var displayName: String; public var avatar: String; public var description: String }
 public struct BskyService: Sendable {
-  public init(appView: PublicAppView)
+  public init(appView: PublicAppView, now: @escaping @Sendable () -> Date = { Date() })   // now: how long a host that failed is left out
   public func searchActorsTypeahead(_ query: String?, limit: Int = 8, onError: ReadErrorHandler? = nil) async -> [ActorSummary]   // onError: HTTPStatusError(status, "HTTP <status>") or the transport error
   public func getProfiles(_ dids: [String?]) async -> OrderedProfiles     // ordered map did → BskyProfile (response order)
 }
@@ -4197,7 +4207,7 @@ suite). `query(items:)` keeps `""` as `f=`; `queryDroppingEmpty` (og.js's
 | `HostSettings.xrpcURL("m", [("a",.int(1)),("b",nil),("d",.string("x y")),("e",.bool(false)),("f",.string("")),("g",.list(["p","q"]))])` (default host) | `https://public.api.bsky.app/xrpc/m?a=1&d=x+y&e=false&f=&g=p%2Cq` |
 | `xrpcURL("m", [])` | `https://public.api.bsky.app/xrpc/m` (no `?`) |
 | proxy GET for `listRecords(repo: "did:plc:alex", collection: "app.ethogram.entry", limit: 100, cursor: nil)` | URL `<backend>/oauth/proxy?repo=did%3Aplc%3Aalex&collection=app.ethogram.entry&limit=100`, headers `Authorization: Bearer <t>`, `X-XRPC-Method: com.atproto.repo.listRecords`, no body |
-| typeahead `("mira ok", 8)` | `…/xrpc/app.bsky.actor.searchActorsTypeahead?q=mira+ok&limit=8` |
+| typeahead `("mira ok", 8)` | `https://typeahead.waow.tech/xrpc/app.bsky.actor.searchActorsTypeahead?q=mira+ok&limit=8` |
 | getProfiles `["did:plc:a", "did:web:ex.com"]` query | `actors=did%3Aplc%3Aa&actors=did%3Aweb%3Aex.com` |
 | `BFFClient.loginURL(handle: "alice.bsky.social")` (callback `app.ethogram://oauth/callback`) | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=app.ethogram%3A%2F%2Foauth%2Fcallback` |
 | the same with callback `https://app.example/oauth/native` | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=https%3A%2F%2Fapp.example%2Foauth%2Fnative` |
@@ -4412,7 +4422,7 @@ read or written.
 ### 5.9 `BskyService` / `FriendsService`
 
 - `searchActorsTypeahead("  ")` → `[]`, no request; a 500 → `[]`; actors lacking `displayName` → `""`.
-- `searchActorsTypeahead("mira", 8, onError:)`: a 502 → `[]` and `onError` once with message `"HTTP 502"`; a thrown fetch → `[]` and `onError` once with the transport error; `"  "` → `[]`, no request, no `onError`.
+- `searchActorsTypeahead("mira", 8, onError:)`: the index failing (429, 503, no connection, not JSON) → Bluesky's people, no `onError`, and the index not asked again for 60 s; the index finding nobody → Bluesky asked, each time; both failing, the last with a 502 → `[]` and `onError` once with message `"HTTP 502"`, with a thrown fetch → once with the transport error; one of them answering with nobody → `[]`, no `onError`; a cancelled search → `[]`, nobody else asked, the index asked by the next; an AppView chosen here → it alone; `"  "` → `[]`, no request, no `onError`.
 - `getProfiles` of 26 unique DIDs plus `nil`, `""` and a duplicate → 2 requests in order (25 actors, then 1); a chunk answering 500 is skipped, the other's profiles kept.
 - `loadBskyFollows(max: 200)` with pages of 100 + cursor → limits `100`, `100`, stops at 200; `max: 150` → `100`, `50`; an empty page stops; the first page 500 → `{ [], answered: false }`; the second page throwing → the first page's follows, `answered: true`.
 - `loadPublicTrackerNames` of 120 DIDs → 3 queries (50, 50, 20) with `limit` 400, 400, 160; a failing chunk leaves `answered` true when another answered.

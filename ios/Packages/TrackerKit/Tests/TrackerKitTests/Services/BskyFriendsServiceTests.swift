@@ -4,6 +4,7 @@
 // with a fake `fetch` (node 22).
 
 import Foundation
+import Synchronization
 import Testing
 @testable import TrackerKit
 #if canImport(FoundationNetworking)
@@ -11,6 +12,7 @@ import FoundationNetworking
 #endif
 
 private let web = "https://public.api.bsky.app/xrpc/"
+private let index = "https://typeahead.waow.tech/xrpc/"
 
 private func appView(_ net: MockTransport) -> PublicAppView {
     PublicAppView(hosts: HostSettings(kv: MemoryKeyValueStore()), transport: net)
@@ -35,8 +37,9 @@ struct BskyServiceTests {
             ActorSummary(did: "did:plc:a", handle: "mira.test", displayName: "Mira", avatar: "https://cdn/a.jpg"),
             ActorSummary(did: "did:plc:b", handle: "miro.test"), ActorSummary(did: "did:plc:c", handle: "c.test"),
         ])
-        #expect(net.urls == [web + "app.bsky.actor.searchActorsTypeahead?q=mira+%C3%A9&limit=8"])
-        #expect(net.requests[0].headers.isEmpty)
+        // Somebody found: Bluesky isn't asked.
+        #expect(net.urls == [index + "app.bsky.actor.searchActorsTypeahead?q=mira+%C3%A9&limit=8"])
+        #expect(net.requests[0].headers.isEmpty && net.requests[0].timeout == 2)
         #expect(heard.count == 0)
     }
 
@@ -47,17 +50,78 @@ struct BskyServiceTests {
         #expect(net.requests.isEmpty && heard.count == 0)
     }
 
-    @Test func aSearchThatFailed() async {
-        let net = MockTransport(.status(502), .offline, .text("<html>"), .json(["actors": "x"]), .json([:]), .json(.null), .status(500))
-        let service = Self.service(net), heard = HeardErrors()
-        for _ in 0..<4 { #expect(await service.searchActorsTypeahead("mira", limit: 8, onError: heard.handler) == []) }
-        #expect((heard.all.first as? HTTPStatusError) == HTTPStatusError(status: 502, message: "HTTP 502"))
-        #expect((heard.all.dropFirst().first as? URLError)?.code == .notConnectedToInternet)
-        #expect(heard.count == 4)
-        // Nobody matches.
+    /// Both hosts, each with an answer of its own; `net.urls` says who was asked.
+    private static func two(_ first: MockTransport.Answer, _ bluesky: MockTransport.Answer) -> MockTransport {
+        MockTransport { try ($0.url.absoluteString.hasPrefix(index) ? first : bluesky).get() }
+    }
+
+    private static func actors(_ handles: String...) -> MockTransport.Answer {
+        .json(["actors": .array(handles.map { ["did": .string("did:plc:\($0)"), "handle": .string($0)] })])
+    }
+
+    private static func asked(_ net: MockTransport) -> [String] { net.urls.map { $0.hasPrefix(index) ? "index" : "bluesky" } }
+
+    @Test(arguments: [MockTransport.Answer.status(429), .status(503), .offline, .text("<html>"), .json(["actors": "x"])])
+    func blueskyIsAskedWhereTheIndexFails(_ failing: MockTransport.Answer) async {
+        let net = Self.two(failing, Self.actors("from.bluesky")), heard = HeardErrors(), clock = Mutex(Date(timeIntervalSince1970: 1_000))
+        let service = BskyService(appView: appView(net), now: { clock.withLock { $0 } })
+        #expect(await service.searchActorsTypeahead("mira", onError: heard.handler).map(\.handle) == ["from.bluesky"])
+        #expect(Self.asked(net) == ["index", "bluesky"] && heard.count == 0)
+        #expect(net.requests.map(\.timeout) == [2, nil])
+        // Left alone for a minute, then asked again.
+        clock.withLock { $0 += 59 }
+        _ = await service.searchActorsTypeahead("miran")
+        #expect(Self.asked(net) == ["index", "bluesky", "bluesky"])
+        clock.withLock { $0 += 2 }
+        _ = await service.searchActorsTypeahead("mirand")
+        #expect(Self.asked(net) == ["index", "bluesky", "bluesky", "index", "bluesky"])
+    }
+
+    @Test func anAccountTheIndexLacks() async {
+        let net = Self.two(Self.actors(), Self.actors("new.here")), service = Self.service(net)
+        for _ in 0..<2 { #expect(await service.searchActorsTypeahead("new").map(\.handle) == ["new.here"]) }
+        // Finding nobody is an answer: it isn't left alone for it.
+        #expect(Self.asked(net) == ["index", "bluesky", "index", "bluesky"])
+    }
+
+    @Test func aSearchNobodyAnswered() async {
+        let heard = HeardErrors()
+        // Nobody matches, by both, or by the one that answered.
+        for (first, bluesky) in [(Self.actors(), Self.actors()), (.json([:]), .json(.null)), (Self.actors(), .offline), (.offline, Self.actors())] {
+            #expect(await Self.service(Self.two(first, bluesky)).searchActorsTypeahead("mira", onError: heard.handler) == [])
+        }
+        #expect(heard.count == 0)
+        let service = Self.service(Self.two(.offline, .status(502)))
         for _ in 0..<2 { #expect(await service.searchActorsTypeahead("mira", onError: heard.handler) == []) }
-        #expect(heard.count == 4)
+        #expect(heard.count == 2)
+        #expect((heard.all.first as? HTTPStatusError) == HTTPStatusError(status: 502, message: "HTTP 502"))
+        #expect(await Self.service(Self.two(.offline, .offline)).searchActorsTypeahead("mira", onError: heard.handler) == [])
+        #expect((heard.all.last as? URLError)?.code == .notConnectedToInternet)
+    }
+
+    /// The next letter takes the last one's search away: the index is asked that letter's.
+    @Test func aSearchTakenAwayRestsNobody() async {
+        let net = MockTransport { _ in
+            if Task.isCancelled { throw CancellationError() }
+            return try Self.actors("from.index").get()
+        }
+        let service = Self.service(net)
+        let gone = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await service.searchActorsTypeahead("m")
+        }
+        #expect(await gone.value == [])
+        #expect(await service.searchActorsTypeahead("mi").map(\.handle) == ["from.index"])
+        #expect(Self.asked(net) == ["index", "index"])
+    }
+
+    @Test func anAppViewChosenHereIsAskedAlone() async {
+        let kv = MemoryKeyValueStore(), net = MockTransport(Self.actors("from.view"), Self.actors())
+        HostSettings(kv: kv).setAppViewURL("https://view.test/")
+        let service = BskyService(appView: PublicAppView(hosts: HostSettings(kv: kv), transport: net))
+        #expect(await service.searchActorsTypeahead("mira").map(\.handle) == ["from.view"])
         #expect(await service.searchActorsTypeahead("mira") == [])
+        #expect(net.urls.allSatisfy { $0.hasPrefix("https://view.test/xrpc/") } && net.urls.count == 2)
     }
 
     // MARK: Profiles

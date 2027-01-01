@@ -1977,7 +1977,7 @@ about first, and before first run.
   | | First time | After an earlier version |
   |---|---|---|
   | Title | `Terms and privacy` | `Updated terms and privacy` |
-  | To read | `Ethogram has Terms of use and a Privacy policy. Please read them before you go on.` | `The Terms of use and the Privacy policy changed on January 2, 2027. Please read them before you go on.` |
+  | To read | `Ethogram has Terms of use and a Privacy policy. Please read them before you go on.` | `The Terms of use and the Privacy policy changed on January 3, 2027. Please read them before you go on.` |
 
   with each page's name its link, opening the legal page in the Safari sheet
   (§10.3) over the step. Then the public-record line with its globe (`What you
@@ -4661,8 +4661,8 @@ you’re ready.` `hadSession` is a UserDefaults flag.
   submit label `.go`; suggestions after 2 characters (220 ms debounce, a
   late answer to an older query dropped;
   `app.bsky.actor.searchActorsTypeahead?q=&limit=6`, an **unauthenticated
-  GET to the public Bluesky AppView** (`AppViewService` base URL,
-  user-configurable, never a PDS: nobody is signed in yet), any error → no
+  GET to `typeahead.waow.tech`, then to the public Bluesky AppView** (03
+  §2.8.5; never a PDS: nobody is signed in yet), no host answering → no
   suggestions) in a list `Suggested handles` under the field (avatar,
   display name, `@handle`); picking fills the handle and keeps focus, and no
   list shows for the picked words until the next keystroke.
