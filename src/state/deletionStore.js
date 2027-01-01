@@ -20,6 +20,7 @@
 // it, and this one missed it).
 import { useSyncExternalStore } from 'react'
 import { cleanNote, newFlag, parseFlag, parseNote } from '../utils/accountDeletion.js'
+import { readAccounts } from '../utils/accounts.js'
 import { letGo } from './outbox.js'
 
 const FLAG_PREFIX = 'tracker-deleting-'
@@ -27,6 +28,11 @@ const NOTE_KEY = 'tracker-deleted'
 const ERASED_KEY = 'tracker-erased'
 // oauth-client-backend.js#SESSION_PREFIX: read here, never written.
 const TOKEN_PREFIX = 'tracker-backend-session-'
+const PROFILE_PREFIX = 'tracker-backend-profile-'
+// What a launch writes of its account by itself. The groups' holds what only
+// this device knows too (an invite turned down, a request to join); the
+// check-ins' has the times its load brought from the private space (D-49).
+const LAUNCH_PREFIXES = [PROFILE_PREFIX, 'tracker-spaces-', 'tracker-spaces-support-', 'tracker-groups-', 'tracker-support-', 'tracker-checkin-device-']
 
 const listeners = new Set()
 const emit = () => listeners.forEach((l) => l())
@@ -230,7 +236,22 @@ let reloading = false
 function reloadIfBehind(did) {
   if (leaving || reloading || typeof window === 'undefined' || !behind(did)) return
   reloading = true
+  takeBack(did)
   reload()
+}
+
+// Another tab took the account off this device. A browser tells each tab a
+// moment late what another stored or removed, so this one may have written
+// after that tab had cleared, still seeing the token. Now it sees none, and
+// writes no more: what it wrote goes too. Of a session that ended by itself
+// that is the profile alone: nobody signed out, so that tab cleared nothing
+// else, and the rest waits for the account to sign in again.
+function takeBack(did) {
+  if (!started.has(did) || read(TOKEN_PREFIX + did) != null) return
+  try {
+    const ended = readAccounts(localStorage).some((e) => e.did === did && e.ended)
+    for (const prefix of ended ? [PROFILE_PREFIX] : LAUNCH_PREFIXES) localStorage.removeItem(prefix + did)
+  } catch {}
 }
 
 /**

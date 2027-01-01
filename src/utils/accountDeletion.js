@@ -85,12 +85,14 @@ export function deleteWrites(collection, rkeys) {
  *   'prefix'   anything that starts with it (session storage)
  *   'device'   no account in it: it stays
  *   'database' IndexedDB: the account's rows
+ *   'shared'   Cache Storage: one for every account here, and it goes whole
  * `last`: only after everything else has gone, in this order.
  */
 export const DEVICE_KEYS = [
   { key: 'tracker-cache-v2-', store: 'local', per: 'account' },
   { key: 'tracker-only-here-', store: 'local', per: 'account' },
   { key: 'tracker-bsky-graph-', store: 'local', per: 'account' },
+  { key: 'tracker-counted-', store: 'local', per: 'account' },
   { key: 'tracker-checkin-device-', store: 'local', per: 'account' },
   { key: 'tracker-checkin-later-', store: 'local', per: 'account' },
   { key: 'tracker-home-letgo-', store: 'local', per: 'account' },
@@ -107,6 +109,7 @@ export const DEVICE_KEYS = [
   { key: 'report-draft:', store: 'session', per: 'prefix' },
   { key: 'tracker-outbox-v2', store: 'indexed', per: 'database' },
   { key: 'tracker-snapshot-v1', store: 'indexed', per: 'database' },
+  { key: 'tracker-pictures-v1', store: 'cache', per: 'shared' },
   { key: 'tracker-backend-profile-', store: 'local', per: 'account', last: 1 },
   { key: 'tracker-backend-session-', store: 'local', per: 'account', last: 1 },
   { key: 'tracker-backend-did', store: 'local', per: 'entry', last: 1 },

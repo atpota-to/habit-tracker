@@ -49,6 +49,17 @@ const lower = (s) => String(s || '').trim().toLowerCase().replace(/^@/, '')
 
 /** The account's own host, as /oauth/session names it (`pds`). */
 export const OWN_PDS = 'https://home.preview.test'
+/** What it is under --pictures: one of Bluesky's hosts, whose pictures Bluesky's picture host has small (pictures.mjs). */
+export const OWN_BSKY_PDS = 'https://home.us-east.host.bsky.network'
+
+/** The DID document of `p` ({ did, handle }), whose repo is at `pds`. */
+export const didDoc = (p, pds = SOCIAL_PDS) => ({
+  '@context': ['https://www.w3.org/ns/did/v1'],
+  id: p.did,
+  alsoKnownAs: [`at://${p.handle}`],
+  verificationMethod: [],
+  service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: pds }],
+})
 
 // getRecord and listRecords (newest first) over `rows(collection)`, as a PDS
 // answers them. `afterAll`: the cursor comes after every page with a record
@@ -78,7 +89,7 @@ function repoAnswer(method, q, { did, rows, afterAll = false }) {
  * for one it doesn't hold.
  */
 export function ownHostAnswer(url, repoOf) {
-  if (url.origin !== OWN_PDS) return null
+  if (url.origin !== OWN_PDS && url.origin !== OWN_BSKY_PDS) return null
   const did = url.searchParams.get('repo')
   const repo = repoOf(did)
   if (!repo) return answer({ error: 'InvalidRequest', message: `Could not find repo: ${did}` }, 400)
@@ -95,8 +106,9 @@ export function ownHostAnswer(url, repoOf) {
  * `pds`: --pds, `{ mode: 'error' | 'hold', did, method }` (`did` null: every
  * repo on the PDS, an unknown one too, as a host that is down; `method` null:
  * every read, else only that one, 'com.atproto.repo.listRecords'), or null.
+ * `faceOf(did)`: --pictures, everyone's Bluesky picture; without, nobody has one.
  */
-export function makeSocialNet({ directory, repos = null, liveRepo = null, did = null, counts = null, pds: failing = null }) {
+export function makeSocialNet({ directory, repos = null, liveRepo = null, did = null, counts = null, pds: failing = null, faceOf = null }) {
   const people = new Map(directory)
   for (const b of BLOCKED) if (!people.has(b.did)) people.set(b.did, { key: b.did, did: b.did, handle: b.handle, displayName: '', description: '' })
   const byHandle = new Map([...people.values()].map((p) => [lower(p.handle), p]))
@@ -107,6 +119,7 @@ export function makeSocialNet({ directory, repos = null, liveRepo = null, did = 
     handle: p.handle,
     displayName: p.displayName || undefined,
     description: p.description || undefined,
+    avatar: faceOf?.(p.did),
     followersCount: counts ? counts(p.did).followers : 0,
     followsCount: counts ? counts(p.did).follows : 0,
     postsCount: 0,
@@ -197,14 +210,6 @@ export function makeSocialNet({ directory, repos = null, liveRepo = null, did = 
     if (method === 'com.atproto.repo.describeRepo') return answer({ did: p.did, handle: p.handle, didDoc: didDoc(p), collections: collectionsOf(p.did), handleIsCorrect: true })
     return repoAnswer(method, q, { did: p.did, rows: (c) => rowsOf(p.did, c) })
   }
-
-  const didDoc = (p) => ({
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    id: p.did,
-    alsoKnownAs: [`at://${p.handle}`],
-    verificationMethod: [],
-    service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: SOCIAL_PDS }],
-  })
 
   /** A response for `url`, or null to let the default stub answer. */
   function handle(url, resourceType) {

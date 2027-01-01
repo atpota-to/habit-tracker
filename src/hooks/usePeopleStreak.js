@@ -10,7 +10,7 @@
 // Cached per DID for the session; a failed read (offline, an unknown host)
 // is simply no streak, and is asked again on the next visit.
 import { useEffect, useState } from 'react'
-import { getRecordFromPds, listRecordsFromPds, resolvePdsEndpoint } from '../utils/didResolver.js'
+import { fromTheirHost, getRecordFromPds, listRecordsFromPds } from '../utils/didResolver.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { bestStreak } from '../utils/friendsProfile.js'
 
@@ -20,19 +20,19 @@ const cache = new Map() // did → { length, unit } | null
 async function read(did) {
   const pref = await getRecordFromPds(did, TRACKER_COLLECTIONS.preferences, 'self')
   if (pref?.value?.showStreak !== true) return null
-  const [config, { pdsEndpoint }] = await Promise.all([
-    getRecordFromPds(did, TRACKER_COLLECTIONS.checkins, 'self').catch(() => null),
-    resolvePdsEndpoint(did),
-  ])
+  const config = await getRecordFromPds(did, TRACKER_COLLECTIONS.checkins, 'self').catch(() => null)
   if (!config?.value) return null
-  const records = []
-  let cursor
-  for (let i = 0; i < MAX_PAGES; i++) {
-    const page = await listRecordsFromPds(pdsEndpoint, did, TRACKER_COLLECTIONS.checkin, { cursor, limit: 100 })
-    records.push(...(page?.records || []))
-    cursor = page?.cursor
-    if (!cursor || !(page?.records || []).length) break
-  }
+  const records = await fromTheirHost(did, async (pdsEndpoint) => {
+    const out = []
+    let cursor
+    for (let i = 0; i < MAX_PAGES; i++) {
+      const page = await listRecordsFromPds(pdsEndpoint, did, TRACKER_COLLECTIONS.checkin, { cursor, limit: 100 })
+      out.push(...(page?.records || []))
+      cursor = page?.cursor
+      if (!cursor || !(page?.records || []).length) break
+    }
+    return out
+  })
   return bestStreak(true, config.value, records, new Date())
 }
 

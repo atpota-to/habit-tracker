@@ -1,7 +1,7 @@
 // useChallengePeople(challenge): how many people are in a public challenge,
 // from the AppView (AV): an exact count of its participant records
 // (services/challengeService.js#countChallengePeople, which owns the dark
-// state), the figure D14's head prints ("Public challenge · 214 people")
+// state; a challenge's page begins it with its record), the figure D14's head prints ("Public challenge · 214 people")
 // before anyone has logged inside the window, when the board (sql/022 counts
 // only people with entries in it) is still empty.
 //
@@ -17,7 +17,8 @@
 // A challenge in a space never reaches the AppView (it is off the firehose):
 // null, as while the AppView is dark. Never throws.
 import { useCallback, useEffect, useState } from 'react'
-import { challengeReadsConfigured, countChallengePeople } from '../services/challengeService.js'
+import { challengeReadsConfigured, countChallengePeople, peopleKey } from '../services/challengeService.js'
+import { pickUp } from '../utils/headStart.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 import { useOnline } from '../state/syncStore.js'
 import { markAppViewLive } from './useFriendsAppView.js'
@@ -40,7 +41,8 @@ export function useChallengePeople(challenge, { enabled = true } = {}) {
   useEffect(() => {
     if (!on) return undefined
     let alive = true
-    countChallengePeople(uri).then((res) => {
+    const read = () => countChallengePeople(uri)
+    ;(nonce ? read() : pickUp(peopleKey(uri), read)).then((res) => {
       if (res.count > 0) markAppViewLive()
       if (alive) setState({ uri, count: res.count, answered: res.answered, failed: res.failed })
     })

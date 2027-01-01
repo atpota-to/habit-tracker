@@ -1,7 +1,7 @@
 // The photos on a list or dataset entry (data-map §2.9, §3.14): each blob is
 // read from its owner's PDS, through the backend for one in a space
 // (hooks/useJournalPhotos.js#usePhotoUrl, NET). While a photo loads, or
-// offline, its alt text stands in.
+// offline where this device doesn't keep it, its alt text stands in.
 import { imageCid } from '../../utils/images.js'
 import { usePhotoUrl } from '../../hooks/useJournalPhotos.js'
 import s from './Tracker.module.css'

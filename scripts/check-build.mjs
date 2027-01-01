@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Checks what a deploy costs the people who already have the app. They fetch
-// every file whose precache entry changed, one after another, behind the boot
-// screen (utils/updateGate.js), so a build must not change a file it has no
-// reason to.
+// every file whose precache entry changed, behind the boot screen
+// (utils/updateGate.js), so a build must not change a file it has no reason to.
 //
 //   vite.config.js    builds into a temp folder, never into dist/: the same
 //                     code with another commit and time is the same files but
@@ -13,9 +12,18 @@
 //                     has its hash in its name, so a change always reaches
 //                     the people who have the app; and the entry, whose name
 //                     is the same in every build, is listed with its hash
-//                     And the line it writes into index.html: the landing's
-//                     own files, asked for at / with nobody signed in and
-//                     nowhere else
+//                     And the line it writes into index.html: the files of
+//                     the screen a visitor arrives at, the landing's at / with
+//                     nobody signed in, a public page's where the script above
+//                     it names one, and nowhere else
+//   sw.js             the worker that build wrote, run over a pretend browser:
+//                     an update asks for its files six at a time and keeps
+//                     what a first install, one at a time, would have; any
+//                     answer that isn't this build's file fails the whole
+//                     install, and the next one asks only for the rest;
+//                     what it answers, and what it leaves to the network;
+//                     and the pictures it keeps: which, for how long, how
+//                     many, and how they go
 //   versionService.js getVersionInfo reads the commit and the time out of the
 //                     page that build wrote
 //   skip-build.sh     through vercel.json's ignoreCommand as Vercel runs it,
@@ -31,6 +39,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import vm from 'node:vm'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const TMP = mkdtempSync(path.join(os.tmpdir(), 'check-build-'))
@@ -219,38 +228,47 @@ await group('a build', () => {
   ok(asked.includes('app.js') && asked.every((f) => one.precache.has(f)), `what the page asks for is in the precache: ${asked}`)
 })
 
-await group('the landing’s files, asked for by the page', () => {
-  // What the landing needs, read off the built files: the imports at the top
-  // of each, and the styles the entry names beside it.
-  const js = new Set()
-  const visit = (f) => {
-    if (f === 'app.js' || js.has(f)) return
-    js.add(f)
-    for (const m of readFileSync(path.join(one.dir, f), 'utf8').matchAll(/(?:^|;|\})import(?:[^"'();]*from)?["'](\.{1,2}\/[^"']+)["']/g)) visit(path.join(path.dirname(f), m[1]))
+await group('a visitor’s screen, asked for by the page', () => {
+  // What a screen needs, read off the built files: the imports at the top of
+  // each.
+  const needs = (screen) => {
+    const js = new Set()
+    const visit = (f) => {
+      if (f === 'app.js' || js.has(f)) return
+      js.add(f)
+      for (const m of readFileSync(path.join(one.dir, f), 'utf8').matchAll(/(?:^|;|\})import(?:[^"'();]*from)?["'](\.{1,2}\/[^"']+)["']/g)) visit(path.join(path.dirname(f), m[1]))
+    }
+    visit([...one.files.keys()].find((f) => new RegExp(`^assets/${screen}-[\\w-]{8}\\.js$`).test(f)))
+    return js
   }
-  const landing = [...one.files.keys()].find((f) => /^assets\/Landing-[\w-]{8}\.js$/.test(f))
-  visit(landing)
   const scripts = [...one.page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   const line = scripts.find((x) => x.includes('modulepreload'))
-  ok(line && !one.page.includes('landing-ahead-->'), 'the line is there, in its place')
+  ok(line && !one.page.includes('screen-ahead-->'), 'the line is there, in its place')
   ok(one.page.indexOf(line) < one.page.indexOf('rel="stylesheet"') && one.page.indexOf('<meta charset') < 1000, 'above the stylesheet, and under the charset')
-  /** The links it puts in the page, as [rel, as, href]. */
-  const links = (address, stored = {}) => {
+  ok(scripts.indexOf(line) > scripts.findIndex((x) => x.includes('window.__early={')), 'and under the script that says which public page this is')
+  /** The links it puts in the page, as [rel, as, href]. `early`: what that script left. */
+  const links = (address, stored = {}, early) => {
     const added = []
     const { pathname, search } = new URL(address, 'https://app.example')
     const localStorage = { getItem: (k) => (stored === null ? (() => { throw new Error('no storage') })() : (stored[k] ?? null)) }
     const document = { createElement: () => ({}), head: { appendChild: (l) => added.push(l) } }
-    new Function('location', 'localStorage', 'document', line)({ pathname, search }, localStorage, document)
-    return added
+    new Function('window', '__early', 'location', 'localStorage', 'document', line)({ __early: early }, early, { pathname, search }, localStorage, document)
+    return added.filter((l) => l.rel !== 'preconnect')
   }
-  const asked = links('/')
-  const of = (rel) => asked.filter((l) => l.rel === rel).map((l) => l.href.slice(1))
-  ok(js.size > 3 && of('modulepreload').sort().join() === [...js].sort().join(), `each script it needs and no other: ${of('modulepreload').length} of ${js.size}`)
-  const css = of('preload')
-  ok(css.some((f) => /^assets\/Landing-/.test(f)) && css.every((f) => f.endsWith('.css')) && asked.filter((l) => l.rel === 'preload').every((l) => l.as === 'style'), `and its styles: ${css.length}`)
-  ok(asked.length === js.size + css.length && asked.every((l) => l.crossOrigin === '' && one.precache.has(l.href.slice(1))), 'as Vite asks for them itself, and every one is in the build')
-  ok(links('/?ref=mira.example').length === asked.length, 'with a shared link’s ?ref= too')
-  for (const a of ['/sign-in', '/trackers', '/profile/mira.example', '/privacy', '/check-in/evening', '/?signin=n&session=s&did=did:plc:x', '/?session=s']) ok(!links(a).length, `nothing at ${a}`)
+  const PUBLIC = { tracker: 'Tracker', challenge: 'Challenge', activity: 'Activity', profile: 'Profile' }
+  for (const [page, screen] of [[null, 'Landing'], ...Object.entries(PUBLIC)]) {
+    const js = needs(screen)
+    const asked = page ? links('/x/y', {}, { page }) : links('/')
+    const of = (rel) => asked.filter((l) => l.rel === rel).map((l) => l.href.slice(1))
+    ok(js.size > 3 && of('modulepreload').sort().join() === [...js].sort().join(), `${screen}: each script it needs and no other: ${of('modulepreload').length} of ${js.size}`)
+    const css = of('preload')
+    ok(css.length > 1 && css.every((f) => f.endsWith('.css')) && asked.filter((l) => l.rel === 'preload').every((l) => l.as === 'style'), `${screen}: and its styles: ${css.length}`)
+    ok(asked.length === js.size + css.length && asked.every((l) => l.crossOrigin === '' && one.precache.has(l.href.slice(1))), `${screen}: as Vite asks for them itself, and every one is in the build`)
+  }
+  ok(links('/').some((l) => /^\/assets\/Landing-.*css$/.test(l.href)), 'the landing’s own styles')
+  ok(links('/?ref=mira.example').length === links('/').length, 'with a shared link’s ?ref= too')
+  for (const a of ['/sign-in', '/trackers', '/profile/mira.example', '/privacy', '/check-in/evening', '/?signin=n&session=s&did=did:plc:x', '/?session=s']) ok(!links(a).length, `nothing at ${a}, unless the script above it names a page`)
+  ok(!links('/x', {}, { page: 'settings' }).length, 'nor for a page that isn’t one of these')
   const hint = read('src/hooks/useAuth.js').match(/const SESSION_HINT = '([^']+)'/)?.[1]
   ok(!!hint && !links('/', { [hint]: '1' }).length, `nothing on a device that had a session (${hint})`)
   ok(!links('/', null).length, 'nor, and no error, where storage is refused')
@@ -280,6 +298,491 @@ await group('an edit to one screen', () => {
   const rest = diff.filter((f) => !['app.js', 'index.html'].includes(f) && !/^assets\/Achievements-[\w-]{8}\.js$/.test(f))
   ok(three.files.size === one.files.size && diff.length === 3 && !rest.length, `is three files to fetch of ${three.precache.size}, the page, the entry and the screen: ${diff.length}, ${(rest.length ? rest : diff).slice(0, 4)}`)
   ok(!unseen(one, three).length && !unseen(one, two).length, `and the worker is told of each: ${unseen(one, three)}`)
+})
+
+/* -------------------------------------------------------------- the worker */
+
+const SITE = 'https://app.example'
+const PRECACHE = `workbox-precache-v2-${SITE}/`
+const typeOf = (f) => ({ js: 'text/javascript', html: 'text/html; charset=utf-8', css: 'text/css', svg: 'image/svg+xml' })[f.split('.').pop()] || 'application/octet-stream'
+class FetchEvent {}
+/** A browser's takes an address from where the worker is. */
+class SiteRequest extends Request {
+  constructor(input, init) {
+    super(typeof input === 'string' ? new URL(input, SITE) : input, init)
+  }
+}
+const tick = (n = 1) => new Promise((done) => (n > 1 ? setImmediate(() => tick(n - 1).then(done)) : setImmediate(done)))
+
+/** A browser's Cache Storage, as far as the worker goes. Bodies are read whole before anything is kept. */
+function cacheStorage() {
+  const all = new Map() // name -> Map(address -> { status, headers, body })
+  const href = (r) => new URL(typeof r === 'string' ? r : r.url, SITE).href
+  const store = { all, full: null, read: [] } // `read`: every answer handed out
+  const open = async (name) => {
+    if (!all.has(name)) all.set(name, new Map())
+    const at = all.get(name)
+    return {
+      keys: async (only) => [...at.keys()].filter((url) => only === undefined || url === href(only)).map((url) => new Request(url)),
+      match: async (r) => {
+        const held = at.get(href(r))
+        if (held) store.read.push(new Response(held.body, held))
+        return held && store.read.at(-1)
+      },
+      put: async (r, res) => {
+        const body = Buffer.from(await res.arrayBuffer())
+        if (store.full?.(href(r))) throw new DOMException('no room', 'QuotaExceededError')
+        at.set(href(r), { status: res.status, headers: [...res.headers], body })
+      },
+      delete: async (r) => at.delete(href(r)),
+    }
+  }
+  return Object.assign(store, { open, keys: async () => [...all.keys()], has: async (n) => all.has(n), delete: async (n) => all.delete(n), match: async (r) => (await Promise.all([...all.keys()].map((n) => open(n).then((c) => c.match(r))))).find(Boolean) })
+}
+
+/**
+ * The worker of `built`, in a browser whose caches are `caches` and where
+ * another is `active` (an update) or none is (a first install). `over(file)`
+ * answers for the server: undefined for the file as built, or `{ status,
+ * type, body, headers, redirected, error, never, noCors }`.
+ */
+function workerOf(built, { caches = cacheStorage(), active = true, over = () => undefined } = {}) {
+  const heard = {}
+  const out = { caches, asked: [], most: 0, skipped: 0, heard, waits: [], ahead: 0 }
+  // The worker's clock, which a case puts forward (`ahead`, ms).
+  class WorkerDate extends Date {
+    static now() {
+      return Date.now() + out.ahead
+    }
+  }
+  let now = 0
+  const ask = async (request, init) => {
+    const r = typeof request === 'string' ? new Request(new URL(request, SITE), init) : request
+    const url = new URL(r.url)
+    const file = url.pathname.slice(1)
+    out.asked.push({ file, url: r.url, cache: r.cache, credentials: r.credentials, integrity: r.integrity, mode: r.mode })
+    out.most = Math.max(out.most, ++now)
+    try {
+      await tick(8)
+      const said = over(file, r) || {}
+      if (said.never) return await new Promise(() => {})
+      if (said.error || (said.noCors && r.mode === 'cors')) throw new TypeError('Failed to fetch')
+      const body = said.body ?? readFileSync(path.join(built.dir, file))
+      if (r.integrity && r.integrity !== `sha384-${createHash('sha384').update(body).digest('base64')}`) throw new TypeError('Failed to fetch')
+      const res = new Response(body, { status: said.status || 200, headers: { 'content-type': said.type || typeOf(file), ...said.headers } })
+      return Object.defineProperty(res, 'redirected', { value: !!said.redirected })
+    } finally {
+      now--
+    }
+  }
+  const self = vm.createContext({
+    console, Error, Date: WorkerDate, URL, Request: SiteRequest, Response, Headers, FetchEvent, Blob, TextEncoder, TextDecoder, MessageChannel, AbortController, crypto: globalThis.crypto, performance, clearTimeout, queueMicrotask,
+    // A look for a new build, which the pictures take for as long as one may still be coming in, holds nothing up.
+    setTimeout: (fn, ms, ...a) => ((t) => (ms === 250 ? t.unref() : t))(setTimeout(fn, ms, ...a)),
+    location: new URL('/sw.js', SITE),
+    registration: { scope: `${SITE}/`, active: active ? {} : null, showNotification: async (title, o) => void (out.shown = { title, ...o }) },
+    clients: { claim: async () => {}, matchAll: async () => [], openWindow: async (u) => (out.opened = u) },
+    caches,
+    fetch: ask,
+    importScripts: () => (out.imported = true),
+    skipWaiting: async () => void out.skipped++,
+    addEventListener: (type, fn) => (heard[type] ||= []).push(fn),
+  })
+  self.self = self
+  vm.runInContext(readFileSync(path.join(built.dir, 'sw.js'), 'utf8'), self)
+  /** An event, and everything it is made to wait for. Resolves what it was answered with. */
+  const fire = async (type, more = {}) => {
+    const waits = []
+    let answer
+    const event = Object.assign(new FetchEvent(), { type, waitUntil: (p) => void (waits.push(p), out.waits.push(p)), respondWith: (p) => void (answer = Promise.resolve(p)), ...more })
+    for (const fn of heard[type] || []) fn(event)
+    for (let i = 0; i < waits.length; i++) await waits[i]
+    return answer
+  }
+  /** Everything any event was made to wait for, what came after its answer too. */
+  const settle = async () => {
+    for (let i = 0; i < out.waits.length; i++) await out.waits[i]
+  }
+  const installs = () => fire('install').then(() => true, () => false)
+  /** What the cache holds: address -> the hash of its body. */
+  const kept = () => new Map([...(caches.all.get(PRECACHE) || [])].map(([url, v]) => [url, hash(v.body)]))
+  return Object.assign(out, { self, ask, fire, settle, installs, kept })
+}
+const text = (m) => [...m].map((x) => x.join(' ')).sort().join('\n')
+
+await group('the worker, in a first install', async () => {
+  const w = workerOf(one, { active: false })
+  ok(await w.installs(), 'installs')
+  ok(w.most === 1 && w.asked.length === one.precache.size, `asks for one file at a time, each once: ${w.most} at most, ${w.asked.length} of ${one.precache.size}`)
+  ok(w.kept().size === one.precache.size && !w.imported, 'keeps them all, and is one file itself')
+  ok(w.self.fetch === w.ask, 'and the browser’s own fetch is never touched')
+})
+
+// A device that has `one`, and what it is left with when `next` installs over it.
+const device = async () => {
+  const w = workerOf(one, { active: false })
+  await w.installs()
+  await w.fire('activate')
+  return w.caches
+}
+const whole = workerOf(three, { active: false })
+await whole.installs()
+const WHOLE = text(whole.kept())
+
+await group('the worker, in an update', async () => {
+  const caches = await device()
+  let w = workerOf(three, { caches })
+  ok((await w.installs()) && w.asked.map((a) => a.file).sort().join() === fetched(one, three).join(), `asks for what changed and nothing else: ${w.asked.map((a) => a.file)}`)
+  await w.fire('activate')
+  ok(text(w.kept()) === WHOLE, 'and has, once it has taken over, what a first install of it has')
+  ok(w.self.fetch === w.ask, 'the browser’s own fetch put back')
+
+  w = workerOf(three)
+  ok(await w.installs(), 'with everything to fetch it installs')
+  ok(w.most >= 6 && w.most <= 7, `six ahead of the one being kept: ${w.most} at once`)
+  ok(text(w.kept()) === WHOLE, 'the same files under the same names as one at a time')
+  const how = (l) => l.map((a) => [a.url, a.cache, a.credentials, a.integrity].join(' ')).join('\n')
+  ok(how(w.asked) === how(whole.asked), 'asked for in the same order and the same way')
+  ok(w.asked.filter((a) => a.integrity).length === 1, 'the entry with its hash')
+
+  w = workerOf(three, { caches: w.caches })
+  ok((await w.installs()) && !w.asked.length && w.self.fetch === w.ask, 'with nothing to fetch it asks for nothing')
+  ok((await workerOf(one, { caches: await device() }).installs()) && (await workerOf(one, { caches }).installs()), 'the build before, put back, installs over it too')
+})
+
+await group('the worker, when a file of an update isn’t what it should be', async () => {
+  const other = [...three.precache.keys()].find((f) => /^assets\/.*\.js$/.test(f) && fetched(one, three).includes(f))
+  const html = three.page
+  const CASES = {
+    'a missing file': [other, { status: 404, type: 'text/plain', body: 'no' }],
+    'a server’s error': ['index.html', { status: 500 }],
+    'the app’s page in place of a script': [other, { type: 'text/html; charset=utf-8', body: html }],
+    'the app’s page in place of the entry': ['app.js', { type: 'text/html; charset=utf-8', body: html }],
+    'another build’s entry': ['app.js', { body: 'globalThis.other = 1' }],
+    'another build’s page': ['index.html', { body: two.page }],
+    'a page that is no build’s': ['index.html', { body: '<!doctype html><title>Sign in to the Wi-Fi</title>' }],
+    'an answer from another address': [other, { redirected: true }],
+    'an empty answer': [other, { status: 204, body: null }],
+    'no answer': [other, { error: true }],
+  }
+  for (const [what, [file, answer]] of Object.entries(CASES)) {
+    const caches = await device()
+    const before = workerOf(one, { caches }).kept()
+    let w = workerOf(three, { caches, over: (f) => (f === file ? answer : undefined) })
+    ok(!(await w.installs()), `${what} fails the install`)
+    const after = w.kept()
+    ok([...before].every(([url, h]) => after.get(url) === h), `${what}: the build in use is whole`)
+    ok([...after].every(([url, h]) => before.has(url) || whole.kept().get(url) === h) && ![...after.keys()].some((u) => u.startsWith(`${SITE}/${file}`) && !before.has(u)), `${what}: nothing kept that isn’t the new build’s own`)
+    const first = w.asked.length
+    w = workerOf(three, { caches })
+    const again = await w.installs()
+    await w.fire('activate')
+    ok(again && w.asked.length <= first && text(w.kept()) === WHOLE, `${what}: the next one is whole (${w.asked.length} files)`)
+  }
+  // No room for the third file; then a page or a worker gone half way through.
+  const full = cacheStorage()
+  full.full = () => (full.all.get(PRECACHE)?.size || 0) >= 3
+  let w = workerOf(three, { caches: full })
+  const roomless = await w.installs()
+  ok(!roomless && w.kept().size === 3, `no room fails it, with ${w.kept().size} kept`)
+  full.full = null
+  w = workerOf(three, { caches: full })
+  ok((await w.installs()) && w.asked.length === three.precache.size - 3 && text(w.kept()) === WHOLE, `and the next asks for the rest: ${w.asked.length}`)
+  const caches = cacheStorage()
+  let n = 0
+  w = workerOf(three, { caches, over: () => (++n > 40 ? { never: true } : undefined) })
+  let settled = false
+  w.installs().then(() => (settled = true))
+  for (let held = -1; held !== w.kept().size; await new Promise((done) => setTimeout(done, 300))) held = w.kept().size
+  const held = w.kept().size
+  ok(!settled && held > 30 && held <= 40, `one that is stopped has whole files and no more: ${held}`)
+  w = workerOf(three, { caches })
+  ok((await w.installs()) && w.asked.length === three.precache.size - held && text(w.kept()) === WHOLE, `and the next goes on from there: ${w.asked.length}`)
+})
+
+await group('what the worker answers', async () => {
+  const w = workerOf(three, { caches: await device() })
+  await w.installs()
+  await w.fire('activate')
+  w.asked.length = 0
+  /** What a request is answered with: a body, or null where the worker leaves it to the browser. */
+  const get = async (url, more = {}) => {
+    const request = { url: new URL(url, SITE).href, method: 'GET', mode: 'no-cors', destination: '', headers: new Headers(), ...more }
+    const res = await w.fire('fetch', { request })
+    return res ? await (await res).text() : null
+  }
+  const go = (url) => get(url, { mode: 'navigate', destination: 'document' })
+  for (const url of ['/', '/trackers', '/check-in/evening?x=1', '/profile/mira.example', '/signin', '/settings?support=thanks', '/apis']) ok((await go(url)) === three.page, `${url} is the app`)
+  for (const url of ['/s', '/s?title=A&to=%2Ftrackers', '/api/og?path=/', '/api/share']) ok((await go(url)) === null, `${url} goes to the server`)
+  ok((await get('/app.js')) === readFileSync(path.join(three.dir, 'app.js'), 'utf8'), 'the entry comes from the cache')
+  for (const [url, more] of [
+    ['https://backend.example/oauth/session', {}],
+    ['https://index.example/rest/v1/x', {}],
+    ['https://host.example/xrpc/com.atproto.repo.listRecords?repo=did:plc:x', {}],
+    ['/api/og?path=/', { destination: 'image' }],
+    ['/trackers', { method: 'POST' }],
+  ]) ok((await get(url, more)) === null, `${more.method || 'GET'} ${url} is left alone`)
+  ok(!w.asked.length, 'with nothing asked of the network')
+
+  await w.fire('push', { data: { json: () => ({ title: 'Time for your evening check-in', url: '/check-in/evening', tag: 'evening' }) } })
+  ok(w.shown?.title === 'Time for your evening check-in' && w.shown.data.url === '/check-in/evening' && w.shown.tag === 'evening', 'a push is shown')
+  await w.fire('notificationclick', { notification: { close: () => {}, data: w.shown?.data } })
+  ok(w.opened === `${SITE}/check-in/evening`, `and pressed, opens the check-in: ${w.opened}`)
+  ok(w.heard.pushsubscriptionchange?.length === 1, 'a subscription that changes is heard of')
+  const before = w.skipped
+  await w.fire('message', { data: { type: 'SKIP_WAITING' } })
+  ok(before === 1 && w.skipped === 2, `and it takes over when asked: ${before}, ${w.skipped}`)
+})
+
+/* ------------------------------------------------------------ its pictures */
+
+const BLOB = '/xrpc/com.atproto.sync.getBlob'
+const PICTURES = 'tracker-pictures-v1'
+const MIRA = 'did:plc:miramiramiramiramiramira'
+const DAY = 24 * 60 * 60 * 1000
+/** The cid a host gives a blob. */
+function cidOf(body) {
+  let n = 0n
+  for (const byte of [1, 0x55, 0x12, 0x20, ...createHash('sha256').update(body).digest()]) n = (n << 8n) | BigInt(byte)
+  n <<= 2n // 288 bits are 58 letters of five
+  let out = ''
+  for (let i = 0; i < 58; i++, n >>= 5n) out = 'abcdefghijklmnopqrstuvwxyz234567'[Number(n & 31n)] + out
+  return `b${out}`
+}
+
+await group('the pictures the worker keeps', async () => {
+  ok(cidOf('hello world') === 'bafkreifzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n5e', 'a cid is worked out as everyone does')
+  const photo = Buffer.from('a photo of the harbour')
+  const cid = cidOf(photo)
+  const at = (c = cid, { host = 'https://host.example', did = MIRA } = {}) => `${host}${BLOB}?did=${encodeURIComponent(did)}&cid=${c}`
+  const IMG = { mode: 'no-cors', destination: 'image' }
+  /** A worker in use, its server's answer to a picture in `w.says`. */
+  const inUse = (says = { type: 'image/jpeg', body: photo }) => {
+    const w = workerOf(one, { over: (file, r) => (typeof w.says === 'function' ? w.says(r) : w.says) })
+    w.says = says
+    return w
+  }
+  /** What an <img> gets: `{ status, type, text }`, 'left' where the worker leaves it to the browser, 'nothing' when it fails. */
+  const look = async (w, url = at(), more = {}) => {
+    const fire = () => w.fire('fetch', { request: { url, method: 'GET', headers: new Headers(more.with), ...IMG, ...more } }).then((r) => r || 'left', () => 'nothing')
+    let answer = await fire()
+    if (answer.status === 302 && answer.headers.get('location') === url) {
+      // The browser sent there itself: it asks the worker again, which leaves it.
+      answer = await fire()
+      if (answer === 'left') answer = await w.ask(new Request(url, { mode: 'no-cors' })).catch(() => 'nothing')
+    }
+    const out = typeof answer === 'string' ? answer : { status: answer.status, type: answer.headers.get('content-type'), text: Buffer.from(await answer.arrayBuffer()).toString() }
+    await w.settle()
+    return out
+  }
+  const held = (w) => [...(w.caches.all.get(PICTURES)?.keys() || [])]
+  const SHOWN = JSON.stringify({ status: 200, type: 'image/jpeg', text: String(photo) })
+  const isShown = (x) => JSON.stringify(x) === SHOWN
+
+  let w = inUse()
+  ok(isShown(await look(w)) && w.asked.length === 1 && w.asked[0].mode === 'cors' && w.asked[0].credentials === 'omit', `one is fetched, with nothing that signs in: ${JSON.stringify(w.asked)}`)
+  ok(held(w).join() === `${SITE}${BLOB}?did=${encodeURIComponent(MIRA)}&cid=${cid}`, `and kept under whose it is and which: ${held(w)}`)
+  ok([...w.caches.all.get(PICTURES).values()][0].headers.map(([k]) => k).sort().join() === 'content-type,x-fetched,x-size,x-used', 'with none of the host’s other headers')
+  ok(isShown(await look(w)) && isShown(await look(w, at(cid, { host: 'https://moved.example' }))) && isShown(await look(w, `https://host.example${BLOB}?cid=${cid}&did=${MIRA}`)) && w.asked.length === 1, 'looked at again it asks for nothing, whatever host has it and however it is written')
+  w.says = { error: true }
+  ok(isShown(await look(w)) && (await look(w, at(cidOf('another')))) === 'nothing', 'offline it is shown, and one that isn’t here isn’t')
+
+  // What the page is given and what is kept of it.
+  const other = Buffer.from('a photo of something else')
+  const big = Buffer.alloc(2_000_001, 7)
+  for (const [what, says, url, status = 200] of [
+    ['a page in place of a picture', { type: 'text/html', body: photo }],
+    ['a picture taken down', { status: 400, type: 'application/json', body: '{}' }, at(), 400],
+    ['an answer the host says not to store', { type: 'image/jpeg', body: photo, headers: { 'cache-control': 'private, no-store' } }],
+    ['a picture that isn’t the one it is called', { type: 'image/jpeg', body: other }],
+    ['one over 2 MB that says so', { type: 'image/png', body: big, headers: { 'content-length': String(big.length) } }, at(cidOf(big))],
+    ['and one that doesn’t', { type: 'image/png', body: big }, at(cidOf(big))],
+  ]) {
+    w = inUse(says)
+    const got = await look(w, url)
+    ok(got.status === status && got.text === String(says.body) && !held(w).length && w.asked.length === 1, `${what} is handed on as it is, and not kept`)
+  }
+  for (const [what, says] of [
+    ['one behind a redirect to an address good for a minute', { type: 'image/jpeg', body: photo, redirected: true, headers: { 'cache-control': 'private' } }],
+    ['one the host calls private', { type: 'image/jpeg', body: photo, headers: { 'cache-control': 'private, max-age=0' } }],
+  ]) {
+    w = inUse(says)
+    await look(w)
+    ok(held(w).length === 1, `${what} is kept`)
+  }
+  w = inUse({ type: 'image/jpeg', body: photo, noCors: true })
+  ok(isShown(await look(w)) && w.asked.map((a) => a.mode).join() === 'cors,no-cors' && !held(w).length, `a host that won’t have CORS: the browser is sent there, and it is shown and not kept: ${w.asked.map((a) => a.mode)}`)
+  // One that never ends, and says nothing of it.
+  let sent = 0
+  w = inUse((r) => ({
+    type: 'image/jpeg',
+    body: new ReadableStream({ pull: (c) => (r.signal.aborted || sent > 20e6 ? c.close() : (c.enqueue(new Uint8Array(65536)), void (sent += 65536))) }),
+  }))
+  const endless = await w.fire('fetch', { request: { url: at(), method: 'GET', headers: new Headers(), ...IMG } })
+  await w.settle()
+  ok(endless.status === 200 && sent < 2.5e6 && !held(w).length, `one that never ends is read no further than what is kept: ${sent}`)
+  await endless.body.cancel()
+  const gone = new AbortController()
+  w = inUse({ error: true })
+  const left = look(w, at(), { signal: gone.signal })
+  gone.abort()
+  ok((await left) === 'nothing' && w.asked.length === 1, 'one the page has gone on without is nobody’s to ask for again')
+  w.says = { type: 'image/jpeg', body: photo }
+  ok(isShown(await look(w)) && held(w).length === 1, 'and the next look at it keeps it')
+
+  // Everything else goes by.
+  w = inUse()
+  for (const [what, url, more] of [
+    ['the app’s own read of its bytes', at(), { destination: '', mode: 'cors' }],
+    ['a part of one', at(), { with: { range: 'bytes=0-1' } }],
+    ['one that signs in', at(), { with: { authorization: 'DPoP x' } }],
+    ['a video', at(), { destination: 'video' }],
+    ['a write', at(), { method: 'POST' }],
+    ['a picture in a space', `https://host.example/xrpc/com.atproto.space.getBlob?space=x&did=${MIRA}&cid=${cid}`, {}],
+    ['one through the backend', `https://backend.example/groups/blob?did=${MIRA}&cid=${cid}`, {}],
+    ['a picture of another kind', `https://cdn.example/x.jpg?from=${BLOB}&did=${MIRA}&cid=${cid}`, {}],
+    ['no cid', `https://host.example${BLOB}?did=${MIRA}`, {}],
+    ['the app’s own', '/pwa-192.png?x', {}],
+  ]) ok((await look(w, new URL(url, SITE).href, more)) === 'left' && !held(w).length, `${what} is left alone`)
+  ok(!w.asked.length, 'and nothing was asked for them')
+
+  // A new build waits for this worker to have nothing to do.
+  w = inUse({ never: true })
+  const given = w.fire('fetch', { request: { url: at(), method: 'GET', headers: new Headers(), ...IMG } })
+  await new Promise((r) => setTimeout(r, 300))
+  w.self.registration.waiting = {}
+  const back = await Promise.race([given, new Promise((r) => setTimeout(r, 2000))])
+  ok(back?.status === 302 && back.headers.get('location') === at(), `one whose host hasn’t answered is given back to the browser then: ${back?.status}`)
+  const busy = () => Promise.race([w.settle().then(() => 'free'), new Promise((r) => setTimeout(r, 200, 'busy'))])
+  ok((await busy()) === 'busy', 'this worker has something to do until it is asked for that one again')
+  ok((await look(w)) === 'left' && w.asked.length === 1 && (await busy()) === 'free', 'and that goes by, and it has nothing more to do')
+  // One that stops half way keeps it busy just the same. The worker's own 2 s are real here.
+  for (const [what, says] of [['kept', {}], ['not kept', { headers: { 'cache-control': 'no-store' } }]]) {
+    let cut = null
+    w = inUse((r) => ({
+      type: 'image/jpeg',
+      body: new ReadableStream({ start: (c) => (c.enqueue(new Uint8Array(photo)), r.signal.addEventListener('abort', () => ((cut ??= Date.now()), c.error(r.signal.reason)))) }),
+      ...says,
+    }))
+    const half = await w.fire('fetch', { request: { url: at(), method: 'GET', headers: new Headers(), ...IMG } })
+    await new Promise((r) => setTimeout(r, 2600))
+    ok(half.status === 200 && !cut, `one that stops half way, to be ${what}, is waited for while nothing waits for this worker`)
+    w.self.registration.waiting = {}
+    const since = Date.now()
+    const ended = await Promise.race([Promise.all([half.arrayBuffer().catch(() => 'cut'), w.settle()]), new Promise((r) => setTimeout(r, 4000, ['still coming']))])
+    ok(ended[0] === 'cut' && cut - since > 1500 && !held(w).length, `and cut short once a build has waited 2 s: ${ended[0]}, ${cut && cut - since} ms`)
+  }
+
+  // 30 days from when it was fetched, used or not.
+  w = inUse()
+  await look(w)
+  w.ahead = 29 * DAY
+  ok(isShown(await look(w)) && w.asked.length === 1, 'after 29 days it is still shown')
+  w.ahead = 31 * DAY
+  w.says = { status: 400, type: 'application/json', body: '{}' }
+  ok((await look(w)).status === 400 && w.asked.length === 2 && !held(w).length, 'after 31 the host is asked again, and one it has taken down is gone')
+  ok(w.asked.map((a) => a.cache).join() === 'default,no-cache', `the host itself, not what the browser kept of its answer: ${w.asked.map((a) => a.cache)}`)
+  w = inUse()
+  await look(w)
+  w.ahead = -2 * DAY
+  await look(w)
+  ok(w.asked.length === 2, 'and a clock put back doesn’t keep one for longer')
+
+  // How many: the ones not looked at for longest go first.
+  const nth = (i) => Buffer.from(`photo ${i}`)
+  w = inUse((r) => ({ type: 'image/png', body: nth(new URL(r.url).searchParams.get('n')) }))
+  const see = (i) => look(w, `${at(cidOf(nth(i)))}&n=${i}`)
+  const has = (i) => held(w).some((k) => k.endsWith(cidOf(nth(i))))
+  for (let i = 0; i < 150; i++) await see(i)
+  w.ahead = DAY
+  for (let i = 0; i < 10; i++) await see(i)
+  for (let i = 150; i < 400; i++) await see(i)
+  ok(held(w).length >= 190 && held(w).length <= 221, `about two hundred at most: ${held(w).length}`)
+  ok(w.caches.read.length > 200 && w.caches.read.every((r) => r.bodyUsed), 'none of those counted is held on to, which would keep its room once it is deleted')
+  ok(has(399) && has(250) && !has(20) && !has(149), 'the last ones looked at are there, and the first ones not')
+  w = inUse((r) => ({ type: 'image/png', body: nth(new URL(r.url).searchParams.get('n')) }))
+  for (let i = 0; i < 190; i++) await see(i)
+  w.ahead = DAY
+  for (let i = 0; i < 10; i++) await see(i)
+  w.ahead = 2 * DAY
+  for (let i = 190; i < 260; i++) await see(i)
+  ok([...Array(10).keys()].every(has) && !has(10) && !has(30), 'and one looked at since outlives those that weren’t')
+  const heavy = (i) => Buffer.alloc(1_900_000, i + 1)
+  w = inUse((r) => ({ type: 'image/png', body: heavy(+new URL(r.url).searchParams.get('n')) }))
+  for (let i = 0; i < 40; i++) await look(w, `${at(cidOf(heavy(i)))}&n=${i}`)
+  const bytes = [...w.caches.all.get(PICTURES).values()].reduce((n, v) => n + v.body.length, 0)
+  ok(bytes > 40e6 && bytes <= 57e6, `about 50 MB at most: ${Math.round(bytes / 1e6)}`)
+
+  // Another build, and no room.
+  const caches = await device()
+  w = workerOf(one, { caches, over: () => ({ type: 'image/jpeg', body: photo }) })
+  await look(w)
+  w = workerOf(three, { caches })
+  await w.installs()
+  await w.fire('activate')
+  ok(held(w).length === 1, 'another build finds them where they were')
+  w = workerOf(three, { caches: await device().then(async (c) => (await look(workerOf(one, { caches: c, over: () => ({ type: 'image/jpeg', body: photo }) })), c)) })
+  w.ahead = 40 * DAY
+  await w.installs()
+  ok(!held(w).length, 'and lets go of the old ones as it installs')
+  const before = workerOf(one, { caches }).kept().size
+  caches.full = (url) => url.includes('getBlob')
+  w = workerOf(one, { caches, over: () => ({ type: 'image/png', body: other }) })
+  const shown = await look(w, at(cidOf(other)))
+  ok(shown.text === String(other) && !caches.all.has(PICTURES) && w.kept().size === before, 'with no room it is shown, every picture goes, and the app’s own files stay')
+  caches.full = null
+  caches.open = async () => {
+    throw new Error('No cache')
+  }
+  ok((await look(w, at(cidOf(other)))).text === String(other), 'a cache that can’t be opened is nothing to the page')
+
+  // One on its way as they all go (a sign-out).
+  w = inUse()
+  let arrive
+  const waits = new Promise((done) => (arrive = done))
+  const seen = w.fire('fetch', { request: { url: at(), method: 'GET', headers: new Headers(), ...IMG } })
+  await tick(3)
+  await w.caches.delete(PICTURES)
+  arrive()
+  await Promise.all([waits, seen])
+  await w.settle()
+  ok(w.asked.length === 1 && !w.caches.all.has(PICTURES), 'one on its way as they go goes with them')
+
+  // The page's side of it (utils/keptPictures.js).
+  w = inUse()
+  await look(w)
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  Object.defineProperty(globalThis, 'caches', { value: w.caches, configurable: true })
+  const controlled = (controller) => Object.defineProperty(globalThis, 'navigator', { value: { serviceWorker: { controller } }, configurable: true })
+  try {
+    const K = await import(pathToFileURL(path.join(ROOT, 'src/utils/keptPictures.js')).href)
+    controlled({})
+    const url = await K.keptPictureUrl(MIRA, cid)
+    w.says = { error: true }
+    ok(url?.startsWith('/') && isShown(await look(w, new URL(url, SITE).href)), `the page finds one that is here, and the worker shows it: ${url}`)
+    ok((await K.keptPictureUrl(MIRA, cidOf('another'))) === null, 'and not one that isn’t')
+    controlled(null)
+    ok((await K.keptPictureUrl(MIRA, cid)) === null, 'nor any on a page no worker answers')
+    controlled({})
+    ok((await K.makeRoom()) === true && !w.caches.all.has(PICTURES) && (await K.makeRoom()) === false, 'they make room for something else, once')
+    ok((await K.keptPictureUrl(MIRA, cid)) === null && !w.caches.all.has(PICTURES), 'and looking for one makes no cache')
+    w.says = { type: 'image/jpeg', body: photo }
+    await look(w)
+    await K.makeRoomForBuild()
+    ok(held(w).length === 1, 'a build that failed for another reason leaves them, and nothing beside them')
+    w.caches.full = (u) => u.endsWith('/room')
+    await K.makeRoomForBuild()
+    ok(!w.caches.all.has(PICTURES), 'and one there was no room for has them go')
+    w.caches.full = null
+    await look(w)
+    ok((await K.forgetPictures()) === true && !w.caches.all.has(PICTURES), 'an account leaving the device has all of them go')
+    w.caches.delete = async () => false
+    await look(w)
+    ok((await K.forgetPictures()) === false, 'and it is said when they won’t')
+  } finally {
+    delete globalThis.caches
+    Object.defineProperty(globalThis, 'navigator', was)
+  }
 })
 
 await group('getVersionInfo', async () => {

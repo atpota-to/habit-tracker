@@ -983,6 +983,16 @@ await check('/s lands on a path of this site, whatever `to` says', async () => {
   eq(await lands('/x/..//evil.test'), [200, '/evil.test?ref=mira.test'], 'never another site')
 })
 
+await check('/s is its address and nothing else, so the edge may keep it', async () => {
+  const { default: share } = await import('../api/share.js')
+  const at = `https://app.test/s?${new URLSearchParams({ title: 'Run', ref: 'mira.test', to: '/profile/mira.test' })}`
+  const plain = share(new Request(at))
+  const other = share(new Request(at, { headers: { cookie: 'a=b', 'user-agent': 'Slackbot', 'accept-language': 'ja', referer: 'https://x.test/' } }))
+  eq(await other.text(), await plain.text(), 'whoever asks')
+  eq(plain.headers.get('cache-control'), 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800')
+  eq([...plain.headers.keys()].sort(), ['cache-control', 'content-type'], 'and nothing set for one person')
+})
+
 /* ----------------------------------------------------------------- copy */
 
 await check('copy: no em dashes, no "league", in anything a builder writes', () => {

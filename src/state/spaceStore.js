@@ -16,6 +16,7 @@ import { buildSpaceUri, isSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { spaceGrantCovers } from '../utils/privateSettings.js'
 import { runGroupSteps } from '../utils/spacesCreate.js'
 import { generateTid } from '../utils/tid.js'
+import { mayWrite } from './deletionStore.js'
 import { pushToast } from './toastStore.js'
 
 const CACHE_PREFIX = 'tracker-spaces-'
@@ -82,7 +83,9 @@ function readCache(d) {
   }
 }
 function writeCache() {
-  if (!did) return
+  // Not for an account another tab has signed out of or erased: this page is
+  // about to go, and may still hear the end of something it asked.
+  if (!did || !mayWrite(did)) return
   try {
     localStorage.setItem(
       CACHE_PREFIX + did,
@@ -117,7 +120,9 @@ export async function initSpaces(client, didArg) {
       personal: isSpaceUri(cached.personal) ? cached.personal : null,
       groups: (cached.groups || []).filter((x) => isSpaceUri(x?.uri)),
       labelsBySpace: namesIn(cached.labelsBySpace),
-      status: cached.supported ? 'ready' : 'unsupported',
+      // A "no" is asked about again each time, so until then nothing is known:
+      // a page that said one would say it for as long as the answer takes.
+      status: cached.supported ? 'ready' : 'checking',
       reason: null,
     })
   } else {
@@ -175,6 +180,10 @@ export function resetSpaces({ forgetCache = false } = {}) {
 export async function refreshSpaces({ force = false } = {}) {
   if (!agent || !did) return { answered: false, listed: false }
   const g = gen
+  // Whether this server offers spaces is in the session's answer, which a
+  // launch may still be waiting for: what was cached of it isn't a "no".
+  await oauthClient?.settled?.()
+  if (g !== gen) return { answered: false, listed: false }
   const probe = await spaces.probeSupport(oauthClient, did, { force })
   if (g !== gen) return { answered: false, listed: false }
   if (!probe.supported) {

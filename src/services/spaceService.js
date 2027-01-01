@@ -15,6 +15,7 @@ import { buildSpaceUri, buildSpaceRecordUri, parseSpaceUri } from '../utils/spac
 import { generateTid } from '../utils/tid.js'
 import { eachCursor, rowsOf } from '../utils/eachCursor.js'
 import { foreign } from '../utils/foreign.js'
+import { mayWrite } from '../state/deletionStore.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerService.js'
 
 // One account's host may serve spaces and the next one's not, so what a probe
@@ -57,6 +58,7 @@ function readCachedSupport(did) {
 
 function cacheSupport(did, value) {
   _supportCache.set(did, value)
+  if (!mayWrite(did)) return // signed out of here, in another tab, while the host was asked
   try {
     localStorage.setItem(supportKey(did), JSON.stringify({ v: value, at: Date.now() }))
   } catch {}

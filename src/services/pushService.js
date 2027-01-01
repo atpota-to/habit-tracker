@@ -353,6 +353,7 @@ function remember(config) {
 async function call(oauthClient, body) {
   if (preview()) return { success: true, remaining: 0, subscribed: true, checkins: [], nextDueAt: null, preview: true }
   if (!BACKEND_URL) throw new Error('Reminders aren’t set up.')
+  await oauthClient?.settled?.() // a launch may still be asking about the session
   const token = oauthClient?.sessionToken
   if (!token) throw new Error('You need to be signed in.')
   const res = await fetch(`${BACKEND_URL}/push/subscription`, {

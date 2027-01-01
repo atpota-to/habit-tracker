@@ -46,7 +46,7 @@ reminder on is the one place they reach the app's server, and the row says so.
    times to instants in the device's time zone the way `new Date(y, m, d, 0,
    min)` does (a time in a DST gap moves past it, an ambiguous one takes the
    earlier instant). `backend/scripts/check-push.mjs` asserts the two agree.
-6. **The notification.** `public/sw-push.js` (imported into the Workbox
+6. **The notification.** `public/sw-push.js` (built into the Workbox
    worker) shows "Time for your evening check-in" (the name as typed, a
    capitalised first word lowered, the app's rule); the server can't know how
    many cards are left, so it never says. One per check-in (`tag`), and a new

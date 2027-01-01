@@ -294,7 +294,10 @@ whichever account was asked about, **before the token is dropped**: in
 (`oauth-client-backend.js`; the same four in `BFFClient.swift`). An answer
 that doesn't say `authenticated`, true or false (a page of HTML with a 200, a
 wrong turn of a proxy), is no answer: nobody is signed out by it and nothing
-is cleared. On `DATA_DELETED`:
+is cleared. A launch of the web app may have opened on the saved session before
+the answer comes (never with a deletion held on this device); then it is read
+in `revalidate`, as on a running page, and no call carrying the token has gone
+before it. On `DATA_DELETED`:
 
 - if the token kept for that DID is no longer the refused one, nothing: a
   sign-in came between;
@@ -483,6 +486,9 @@ and the intents can ask it). It is false when
 | Asked by | When false |
 |---|---|
 | `trackerStore`: `enqueue`, `enqueueBatch`, `persist`, `flush`, `load` and what follows it (`syncAllConnections`) | nothing is written, queued, sent or read, and any page but the one deleting reloads, since what it shows is no longer so. Every mutation goes through them |
+| `spaceStore`, `spaceService` and `groupStore`, before they keep what they know on the device | nothing is kept: a tab on its way out may still hear the end of something it asked |
+| `oauth-client-backend.js`, of the token itself (`_leftHere`), as an answer about a session lands | the profile, the list's entry and the pointer stay as the other tab left them, and a launch that waited for the answer begins again as whoever the device opens as now |
+| a tab about to reload because its account's token is gone (`deletionStore#takeBack`) | the profile, the spaces, whether they work, the groups, the support answer and the check-in times (a load brings those from the private space, D-49) are removed once more: a browser tells each tab a moment late what another changed, so this one may have written them after that tab had cleared. The profile alone where the list says the session ended by itself (`utils/accounts.js`' `ended`): nobody signed out, and two of the others hold what no host gives back: an invite turned down and a request to join, and which check-ins remind on this device |
 | a tab, on `pageshow` (kept in the back/forward cache) and `visibilitychange` | everything in memory is dropped and the page reloads: such a page hears no `storage` event |
 | **iOS**: also Apple Health copying, `ReminderSync`, the inbox's writer in the widget and the intents | §14 |
 
@@ -511,7 +517,8 @@ iOS already here, so a Stop doesn't bring it back.
 
 **Then it reads back.** `outbox.countStored(did)` must answer 0, the copy's
 rows must be gone (`deviceCopy.js#emptyRows` deletes them and counts what is
-left in one transaction) and every key
+left in one transaction), the cache of pictures too
+(`keptPictures.js#forgetPictures`) and every key
 of the table must be absent. A failure in one doesn't stop the
 others. **The session token goes after all of them, the account's entry in the
 list just before it** (a page closed between the two would otherwise leave an
@@ -536,14 +543,16 @@ again."
 | `tracker-only-here-<did>` | what only this device knows: a clock on a private tracker, what still has to be counted again | removed | removed |
 | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>` | check-in times, Later, Let go | removed | removed |
 | `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | the spaces, and whether they work | removed | removed |
-| `tracker-groups-<did>` | the Atmosphere Groups they are in, with each one's profile (`docs/GROUPS.md`) | removed | removed |
+| `tracker-groups-<did>` | the Atmosphere Groups they are in, with each one's profile and how many members it last had (`docs/GROUPS.md`) | removed | removed |
 | `tracker-bsky-graph-<did>` | who they follow and block on Bluesky, as last read, while that counts here (D-36) | removed | removed |
+| `tracker-counted-<did>` | for each long collection a connected tracker counts, marks of what was last read there: no record and no text of one (`src/state/countedSources.js`) | removed | removed |
 | `tracker-support-<did>` | whether they support the app, and the free limits, as last answered (D-43) | removed | removed |
 | `tracker-push-sent-<did>` | what the server was told of reminders | removed | removed |
 | `tracker-challenge-notes-<did>`, `tracker-challenges-read-<did>` | challenges' notes and what was read | removed | removed |
 | `tracker-notif-seen-<did>`, `tracker-share-<did>` | when notifications were last read; what was shared | **stay** | removed |
 | `tracker-last-clock` | one map for all accounts | **stays** | the account's entry goes |
 | IndexedDB `tracker-outbox-v2` | unsent changes | **stay** (on purpose) | `outbox.deleteAll(did)`: every op of the DID in one transaction, and what `held` and `lastRead` keep in memory |
+| Cache Storage `tracker-pictures-v1` | the public pictures this device showed in the last 30 days (photos, covers, faces, banners), each named for the account whose it is (`public/sw-pictures.js`, `src/utils/keptPictures.js`). One for every account here: nothing says who looked at what, and a switch leaves it | **removed whole**: the accounts still here fetch what they look at again | the same |
 | report drafts (`reportDraftKey`, session storage; `by` names who wrote it) | an unsent report | the tab's life | removed, theirs only |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |

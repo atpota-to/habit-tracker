@@ -53,10 +53,12 @@ import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useActivityItem } from '../../hooks/useActivityItem.js'
 import { useFriendsCounts } from '../../hooks/useFriendsCounts.js'
+import { useHeadStart } from '../../hooks/useHeadStart.js'
 import { useOnline } from '../../state/syncStore.js'
 import { getDefaultEngagement, isFollowing, spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { unblockAccountHere, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
-import { useOwnGraph } from '../../hooks/useOwnRecords.js'
+import { ownBlockRead, useOwnGraph } from '../../hooks/useOwnRecords.js'
+import { beginEngagement } from '../../services/feedService.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../../services/trackerService.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { entryOnProfile, myFeedItems } from '../../utils/feedItem.js'
@@ -89,7 +91,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const rkey = parts?.rkey || params.rkey || null
   const given = location.state?.hint?.item || null
   const givenItems = Array.isArray(location.state?.hint?.items) ? location.state.hint.items : null
-  const { item, loading, failed, busy, retry } = useActivityItem(did, rkey, { given, uri: routeUri || null })
+  const { uri, item, loading, failed, busy, retry } = useActivityItem(did, rkey, { given, uri: routeUri || null })
   const viewer = session?.did || null
   const owner = item?.actorDid || did
   const mine = !!viewer && owner === viewer
@@ -108,6 +110,11 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   // Until the block read can say, nothing of theirs is shown.
   const blockHeld = !mine && !blockedByMe && !by.known && !by.failed
   const blockFailed = !mine && !blockedByMe && !by.known && !!by.failed
+
+  // Read cold, its replies are asked for beside it, for the thread to take
+  // once the card is drawn (FeedThread, hooks/useThread).
+  const cold = loading && online !== false && !blockedByMe && !blockedByThem && !!uri && !!did?.startsWith('did:')
+  useHeadStart(cold ? `${uri} ${viewer || ''}` : null, () => beginEngagement(uri, viewer, ownBlockRead()))
 
   // Your name on your own entries, as the feed prints it.
   const myName = effectiveProfile(profile?.value || null, session).displayName || session?.handle || ''

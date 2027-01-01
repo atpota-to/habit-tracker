@@ -49,7 +49,19 @@
  *     says. A load asks beside that whether the session
  *     still stands; the same answer again draws nothing
  *   utils/images.js   no picked file goes up as it is: every one is drawn
- *     again, in the format that keeps it, under the cap
+ *     again, in the format that keeps it, under the cap; a face is made small
+ *   screens/library/Cover.jsx, utils/bskyPictures.js   a cover in a list is the
+ *     small copy Bluesky's picture host has of it, for a picture on one of
+ *     Bluesky's own hosts alone, then the whole file, then the glyph; in a
+ *     sheet, the whole file first
+ *   screens/library/BookSheet.jsx, FilmSheet.jsx   a save names the version its
+ *     form was made from, so what the other app changed since is refused, never
+ *     written over
+ *   ui/Avatar.jsx   a small face is the small copy Bluesky has of an avatar, and
+ *     so is a larger one whose whole picture doesn't draw
+ *   hooks/useAvatarUrl.js, utils/images.js   a picture imported from Bluesky is
+ *     shown from Bluesky's address, or from your host where that doesn't draw,
+ *     and a failed lookup of a host isn't kept
  *
  *   node scripts/check-services.mjs     → exits 0, prints a line per check
  */
@@ -113,6 +125,7 @@ async function load(rel, stubs = {}) {
     write: false,
     format: 'esm',
     platform: 'node',
+    jsx: 'automatic',
     logLevel: 'silent',
     define: { 'import.meta.env': '{"VITE_OAUTH_BACKEND_URL":"https://backend.test"}', 'process.env.NODE_ENV': '"production"' },
     plugins: [
@@ -832,14 +845,24 @@ await check('Bluesky follows stop with what came', async () => {
   }
 })
 
+/** What a component or a hook is drawn with: a small React, no stylesheet, no primitives. */
+const DRAWN = {
+  react: `${MINI_REACT}\nexport const createContext = () => ({})\nexport const useContext = () => null\n`,
+  'react/jsx-runtime': 'export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx',
+  ui: "export const Icons = { film: 'a film', book: 'a book' }",
+  'Library.module.css': 'export default {}',
+  'Avatar.module.css': 'export default {}',
+}
+
 /* --------------------------------------------- a picture, before it goes up */
 
 /**
  * A page that can draw: `pictures` names what each file decodes to (its size,
  * and whether it can be seen through), `bytes(type, canvas, quality)` how big
- * an encoding comes out. Nothing here can carry a file's own bytes along.
+ * an encoding comes out; `describe`: what goes up says its type and long edge.
+ * Nothing here can carry a file's own bytes along.
  */
-async function withCanvas({ pictures, bytes = () => 1000, writes = ['image/png', 'image/webp', 'image/jpeg'] }, fn) {
+async function withCanvas({ pictures, bytes = () => 1000, writes = ['image/png', 'image/webp', 'image/jpeg'], describe = false }, fn) {
   const saved = { createImageBitmap: globalThis.createImageBitmap, document: globalThis.document, Image: globalThis.Image }
   const seen = []
   globalThis.createImageBitmap = async (file, options) => {
@@ -866,7 +889,7 @@ async function withCanvas({ pictures, bytes = () => 1000, writes = ['image/png',
     toBlob(done, type, quality) {
       const as = writes.includes(type) ? type : 'image/png'
       const size = bytes(as, this, quality)
-      done({ type: as, size, drawn: this.drawn, white: !!this.filled, edge: Math.max(this.width, this.height), quality, arrayBuffer: async () => new TextEncoder().encode(`drawn again as ${as}`).buffer })
+      done({ type: as, size, drawn: this.drawn, white: !!this.filled, edge: Math.max(this.width, this.height), quality, arrayBuffer: async () => new TextEncoder().encode(describe ? `${as} ${Math.max(this.width, this.height)}` : `drawn again as ${as}`).buffer })
     },
   })
   globalThis.document = { createElement: canvas }
@@ -919,6 +942,35 @@ await check('one you can see through stays see-through, and every one under the 
   })
   await withCanvas({ pictures: {} }, async () => {
     eq((await thrown(() => I.prepareImage(picked('notes.jpg', 'image/jpeg'))))?.message, 'That image couldn’t be read. Try another.', 'never sent as it is')
+  })
+})
+
+await check('a face goes up at 512 px and about 150 KB, yours and a group’s: one you can see through as it is, a banner as large as ever', async () => {
+  const pictures = { 'me.jpg': { width: 4032, height: 3024 }, 'me.png': { width: 3000, height: 3000 }, 'logo.png': { width: 400, height: 400 }, 'cut.png': { width: 2000, height: 2000, seeThrough: true }, 'noise.jpg': { width: 4000, height: 4000 } }
+  const sent = []
+  const client = {
+    agent: { uploadBlob: async (body) => (sent.push(new TextDecoder().decode(body)), { data: { blob: { $type: 'blob' } } }) },
+    uploadGroupBlob: async (did, body) => (sent.push(new TextDecoder().decode(body)), { blob: { $type: 'blob' } }),
+  }
+  // What each comes to, as measured on a real page: a PNG by its area, a JPEG by its quality too.
+  const bytes = (type, c, q) => c.width * c.height * (type === 'image/png' ? (c.drawn.width === 400 ? 0.3 : c.drawn.seeThrough ? 1.5 : 2) : c.drawn.width === 4000 ? 0.7 : 0.45 * q)
+  const of = (b) => [b.type, b.edge, b.quality]
+  await withCanvas({ pictures, bytes }, async () => {
+    const I = await load('src/utils/images.js')
+    const face = async (name, type) => of(await I.prepareImage(picked(name, type), I.AVATAR))
+    eq(await face('me.jpg', 'image/jpeg'), ['image/jpeg', 512, 0.85])
+    eq(await face('me.png', 'image/png'), ['image/jpeg', 512, 0.85], 'a photo kept as a PNG')
+    eq(await face('logo.png', 'image/png'), ['image/png', 400, undefined], 'a small drawing stays exact')
+    eq(await face('cut.png', 'image/png'), ['image/png', 512, undefined], 'see-through')
+    eq(await face('noise.jpg', 'image/jpeg'), ['image/jpeg', 512, 0.85], 'one that comes to more still goes up')
+  })
+  await withCanvas({ pictures, describe: true }, async () => {
+    const { Draft, Group } = await load({ Draft: 'src/hooks/useProfileDraft.js', Group: 'src/services/groupService.js' }, { ...DRAWN, 'state/trackerStore.js': 'export const saveProfile = async () => ({ ok: true }); export const getTrackerState = () => ({}); export const useTrackers = () => ({}); export const networkAccount = () => null; export const importBskyProfile = async () => null; export const getBskyProfileRecord = async () => null', 'useAuth.js': 'export const useAuth = () => ({})' })
+    const jpg = () => picked('me.jpg', 'image/jpeg')
+    await Draft.commitOnboardingProfile({ mode: 'fresh', avatarDraft: jpg(), oauthClient: client })
+    await Group.uploadGroupAvatar(client, 'did:plc:crew', jpg())
+    await Draft.blobForDraft(client, jpg())
+    eq(sent, ['image/jpeg 512', 'image/jpeg 512', 'image/jpeg 2048'])
   })
 })
 
@@ -1053,6 +1105,130 @@ await check('one account’s host serving spaces says nothing of the next one’
     eq([...all.keys()].filter((k) => k.startsWith('tracker-spaces') && !k.includes(MIRA)), [], 'nothing of the one signed out')
     S.forgetSpacesCacheOf(MIRA)
     eq([...all.keys()].filter((k) => k.startsWith('tracker-spaces')), [], 'nor of one taken off the device')
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+await check('a tab that hears its session’s answer after another signed the account out keeps nothing of its spaces or groups', async () => {
+  const all = device({ [`tracker-backend-session-${ME}`]: 'T' })
+  const known = {
+    [`tracker-spaces-${ME}`]: { supported: true, personal: null, groups: [{ uri: GROUP }], labelsBySpace: { [GROUP]: 'Crew km' } },
+    [`tracker-groups-${ME}`]: { mine: [MIRA], groups: { [MIRA]: { did: MIRA, handle: 'walkers.test', profile: { about: { name: 'Walkers' } } } } },
+  }
+  let out // what every call waits for (oauth-client-backend.js#_afterCheck)
+  const gone = async () => {
+    await out
+    throw new TypeError('Failed to fetch')
+  }
+  try {
+    for (const capabilities of [{ spaces: false }, { spaces: true, groups: true }]) {
+      for (const [k, v] of Object.entries(known)) all.set(k, JSON.stringify(v))
+      all.set(`tracker-backend-session-${ME}`, 'T')
+      const { S, G, D } = await load({ S: 'src/state/spaceStore.js', G: 'src/state/groupStore.js', D: 'src/state/deletionStore.js' })
+      D.pageStartsWith(ME)
+      let answer
+      out = new Promise((r) => (answer = r))
+      const client = { ...spacesClient(gone, gone), capabilities, settled: () => out }
+      const waiting = [S.initSpaces(client, ME), G.initGroups(client, ME)]
+      await tick()
+      eq(S.getSpaceState().labelsBySpace, { [GROUP]: 'Crew km' }, 'drawn meanwhile')
+      for (const k of [...all.keys()]) if (k.includes(ME)) all.delete(k) // the other tab's sign-out
+      out = null
+      answer(true) // the page is leaving, which reads as no answer
+      await Promise.all(waiting)
+      await tick()
+      eq([...all.keys()].filter((k) => k.includes(ME)), [], JSON.stringify(capabilities))
+    }
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+await check('a host’s answer about spaces that lands after another tab signed the account out isn’t kept', async () => {
+  const all = device()
+  try {
+    for (const says of [LISTED.listSpaces, () => json({ error: 'MethodNotImplemented' }, 501)]) {
+      all.clear()
+      all.set(`tracker-backend-session-${ME}`, 'T')
+      const { S, D } = await load({ S: 'src/state/spaceStore.js', D: 'src/state/deletionStore.js' })
+      D.pageStartsWith(ME)
+      const asked = []
+      const waiting = S.initSpaces(spacesClient(() => new Promise((r) => asked.push(() => r(says())))), ME)
+      for (let i = 0; i < 50 && !asked.length; i++) await tick()
+      all.clear() // the other tab's sign-out
+      let over = false
+      waiting.then(() => (over = true))
+      while (!over) {
+        asked.splice(0).forEach((answer) => answer())
+        await tick()
+      }
+      eq([...all.keys()], [], String(says))
+    }
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+await check('a device that last heard spaces don’t work says so again only once it has asked, and groups wait for that', async () => {
+  const all = device()
+  try {
+    for (const now of [true, false]) {
+      all.clear()
+      all.set(`tracker-spaces-${ME}`, JSON.stringify({ supported: false, personal: null, groups: [], labelsBySpace: {} }))
+      const { S, G, V } = await load({ S: 'src/state/spaceStore.js', G: 'src/state/groupStore.js', V: 'src/utils/spacesView.js' })
+      let answer
+      let out = new Promise((r) => (answer = r)) // the launch's session check, still out
+      const client = { ...spacesClient(LISTED.listSpaces), capabilities: { spaces: false, groups: false }, settled: () => out }
+      const waiting = [S.initSpaces(client, ME), G.initGroups(client, ME)]
+      await tick()
+      eq(V.spaceGate(S.getSpaceState()).state, 'checking', 'still out')
+      out = null
+      client.capabilities = { spaces: now, groups: now }
+      answer(true)
+      await Promise.all(waiting)
+      await tick(20)
+      const gate = V.spaceGate(S.getSpaceState())
+      eq([gate.state, gate.reason ?? null, G.getGroupState().status === 'off'], now ? ['ready', null, false] : ['off', 'backend', true], `spaces ${now ? 'on' : 'off'} now`)
+    }
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+await check('a launch’s groups are read once its answer is here, and once, whatever the saved one allowed', async () => {
+  device()
+  const all = { spaces: true, groups: true, groupGrant: true }
+  const noGrant = { ...all, groupGrant: false }
+  const none = { spaces: true, groups: false }
+  try {
+    // The first on a device that knows nothing of spaces yet, the rest on what it kept.
+    for (const [saved, now] of [[noGrant, all], [noGrant, all], [none, all], [all, all], [all, none]]) {
+      const { S, G } = await load({ S: 'src/state/spaceStore.js', G: 'src/state/groupStore.js' })
+      let answer
+      let out = new Promise((r) => (answer = r)) // the launch's session check, still out
+      const asked = []
+      const ask = async (what, then) => {
+        await out
+        if (what.includes('org.atgrp.')) asked.push(what)
+        return then()
+      }
+      const client = { ...spacesClient(LISTED.listSpaces, (space) => ask(space, () => ({ records: [], members: [], partial: false }))), capabilities: saved, settled: () => out }
+      const { space } = client.agent.com.atproto
+      const list = space.listSpaces
+      space.listSpaces = (params) => ask(params.spaceType, () => list(params))
+      space.createSpace = (params) => ask(`make ${params.spaceType}`, () => ({ data: {} }))
+      const waiting = [S.initSpaces(client, ME), G.initGroups(client, ME)]
+      await tick()
+      out = null
+      client.capabilities = now
+      answer(true)
+      await Promise.all(waiting)
+      await tick(20)
+      const how = `${JSON.stringify(saved)} → ${JSON.stringify(now)}`
+      eq(asked.filter((w, i) => asked.indexOf(w) !== i), [], `${how}: nothing twice`)
+      eq([asked.includes('org.atgrp.members'), G.getGroupState().status !== 'off', G.getGroupState().grant], now.groups ? [true, true, true] : [false, false, true], how)
+    }
   } finally {
     delete globalThis.localStorage
   }
@@ -1259,12 +1435,261 @@ await check('a profile whose handle got no answer says so and asks again; an acc
     nobody.render()
     await tick()
     eq(nobody.result.status, 'missing')
+    // A record's page and the route that draws it look the handle up each for
+    // itself. Where the route's failed, the page's Try again is for both, or
+    // the page would wait for the route's address for ever.
+    status = 503
+    const route = M.React.renderHook(() => M.Who.useResolvedActor('sam.test'))
+    route.render()
+    await tick()
+    eq(route.result.status, 'failed')
+    status = 200
+    const screen = M.React.renderHook(() => M.Who.useResolvedActor('@Sam.test'))
+    screen.render()
+    await tick()
+    eq([screen.result.did, route.result.did, route.result.status], [MIRA, MIRA, 'ready'], 'the one that failed has it too')
     // The profile page has no lookup of its own, which took every failure as gone.
     const page = fs.readFileSync(path.join(ROOT, 'src/screens/profile/Profile.jsx'), 'utf8')
     if (!/useResolvedActor\(/.test(page) || !/status === 'failed' \? \(\s*<MissingRecord/.test(page)) throw new Error('the profile page doesn’t say a lookup failed')
   } finally {
     globalThis.fetch = saved
   }
+})
+
+/* ------------------------------------------------------ where pictures are read */
+
+const CID = 'bafkreibl4bjx7trp7lhtj7qm2gztcpqueuwvgnws3ddrsf47l3pebdead4'
+const blobRef = (cid = CID) => ({ $type: 'blob', ref: { $link: cid }, mimeType: 'image/jpeg', size: 182000 })
+const HOSTS = { [ME]: 'https://morel.us-east.host.bsky.network', [MIRA]: 'https://pds.test' }
+const getBlobOf = (did, cid = CID) => `${HOSTS[did]}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${cid}`
+
+/** Run `fn` with the directory answering `status`, or failing where it is 0; counts what was asked of it. */
+async function withDirectory(fn) {
+  const saved = globalThis.fetch
+  const dir = { status: 200, asked: 0 }
+  globalThis.fetch = async (url) => {
+    const did = decodeURIComponent(String(url).split('https://plc.directory/')[1] || '')
+    if (!HOSTS[did]) throw new Error(`asked ${url}`)
+    dir.asked++
+    if (!dir.status) throw new TypeError('Failed to fetch')
+    return json({ id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: HOSTS[did] }] }, dir.status)
+  }
+  try {
+    return await fn(dir)
+  } finally {
+    globalThis.fetch = saved
+  }
+}
+
+await check('a cover in a list: the small copy Bluesky’s picture host has, then the whole file, then the glyph', async () => {
+  await withDirectory(async () => {
+    const M = await load({ Cover: 'src/screens/library/Cover.jsx', React: 'react' }, DRAWN)
+    const draw = async (props) => {
+      const h = M.React.renderHook(() => M.Cover.default(props).props.children)
+      h.render()
+      await tick()
+      return h
+    }
+    /** Every address it asks for when none of them draws, and what is there at the end. */
+    const asks = async (props) => {
+      const h = await draw(props)
+      const srcs = []
+      while (h.result.type === 'img' && srcs.length < 9) {
+        srcs.push(h.result.props.src)
+        h.result.props.onError()
+      }
+      return [...srcs, h.result.type]
+    }
+    const small = `https://cdn.bsky.app/img/feed_thumbnail/plain/${ME}/${CID}`
+    eq(await asks({ did: ME, blob: blobRef(), thumbnail: true }), [small, getBlobOf(ME), 'a book'], 'on a host of Bluesky’s')
+    eq(await asks({ did: MIRA, blob: blobRef(), thumbnail: true }), [getBlobOf(MIRA), 'a book'], 'on any other, its host alone is asked')
+    eq(await asks({ did: ME, blob: blobRef() }), [getBlobOf(ME), small, 'a book'], 'its own sheet has the whole file, or what the list drew')
+    eq(await asks({ did: MIRA, blob: blobRef() }), [getBlobOf(MIRA), 'a book'])
+    eq(await asks({ url: 'https://images.test/1.jpg', kind: 'film', thumbnail: true }), ['https://images.test/1.jpg', 'a film'], 'an address the record gave is as it is')
+    eq(await asks({ thumbnail: true }), ['a book'])
+    eq(await asks({ did: ME, blob: blobRef('../../x?y'), thumbnail: true }), [getBlobOf(ME, encodeURIComponent('../../x?y')), 'a book'], 'a name that isn’t a blob’s goes in no address of ours')
+    // A cover changed meanwhile is a new address, tried from the start.
+    const props = { did: ME, blob: blobRef(), thumbnail: true }
+    const h = await draw(props)
+    h.result.props.onError()
+    props.blob = blobRef('bafkreinew')
+    h.render()
+    await tick()
+    eq(h.result.props.src, small.replace(CID, 'bafkreinew'))
+  })
+})
+
+await check('a book’s or a film’s form replaces the version it was made from, whatever is read behind it', async () => {
+  const G = (globalThis.__sheet = { ran: [] })
+  const M = await load(
+    { Book: 'src/screens/library/BookSheet.jsx', Film: 'src/screens/library/FilmSheet.jsx', React: 'react' },
+    {
+      ...DRAWN,
+      react: `${DRAWN.react}\nexport const useId = () => 'id'\n`,
+      'react/jsx-runtime': `${DRAWN['react/jsx-runtime']}; export const Fragment = 'fragment'`,
+      ui: ['Button', 'Checkbox', 'ChipRadioGroup', 'DayPicker', 'Field', 'FieldLabel', 'PrivacyNote', 'ResponsiveSheet', 'StarRating', 'TextArea'].map((c) => `export const ${c} = '${c}'`).join('\n'),
+      'Cover.jsx': "export default 'Cover'; export const didOfUri = () => ''",
+      'LibrarySheet.jsx': "export const AccessButton = 'AccessButton', AccessLine = 'AccessLine', CatalogSearch = 'CatalogSearch'",
+      'useCatalogSearch.js': 'export const useCatalogSearch = () => ({ results: [] })',
+      'useMinute.js': 'const now = new Date(2026, 11, 17, 18, 30); export const useMinute = () => now',
+      'useLibrarySheet.js': 'export const useLibrarySheet = () => globalThis.__sheet.sheet',
+      'libraryStore.js': 'export const loadLibrary = () => {}',
+      'libraryService.js': 'export const uploadCover = async () => null',
+      'trackerStore.js': `export const networkAccount = () => ({ did: '${ME}' })`,
+    },
+  )
+  /** The element under `x` that `is` the one. */
+  const find = (x, is) => {
+    if (!x || typeof x !== 'object') return null
+    if (Array.isArray(x)) return x.reduce((hit, c) => hit || find(c, is), null)
+    return is(x) ? x : find(x.props?.footer, is) || find(x.props?.children, is)
+  }
+  const row = (nsid, rkey, cid, value) => ({ uri: `at://${ME}/${nsid}/${rkey}`, cid, value })
+  /** Opens a sheet on the first of `held`, reads `newer` behind it, types a review and presses Save; the ops of each press, the first one refused. */
+  const saves = async (Sheet, held, newer) => {
+    const uri = Object.values(held)[0][0].uri
+    const showing = (records) => (G.sheet = { entry: { status: 'ready', records }, online: true, access: {}, needsAccess: false, saving: false, error: '', tracker: null, run: async (ops) => (G.ran.push(ops), G.ran.length > 1) })
+    G.ran = []
+    showing(held)
+    const h = M.React.renderHook(() => Sheet({ open: true, onClose() {}, trackerUri: 'at://t', uri }))
+    h.render()
+    showing(newer)
+    h.render()
+    find(h.result, (x) => x.type === 'TextArea').props.onChange({ target: { value: 'Mine' } })
+    for (let i = 0; i < 2; i++) {
+      find(h.result, (x) => x.type === 'Button' && x.props.children === 'Save').props.onClick()
+      await tick()
+    }
+    return G.ran.map((ops) => ops.map((o) => [o.op, o.swap, o.record.review ?? o.record.text ?? null, o.record.kept]))
+  }
+  const BOOK = 'buzz.bookhive.book'
+  const LOG = 'social.popfeed.feed.log'
+  const REVIEW = 'social.popfeed.feed.review'
+  const book = (cid, more) => ({ [BOOK]: [row(BOOK, 'a', cid, { title: 'Emma', hiveId: 'bk_a', status: 'buzz.bookhive.defs#finished', ...more })] })
+  try {
+    eq(
+      await saves(M.Book.default, book('b1', { kept: 'old' }), book('b2', { kept: 'new', stars: 9, review: 'Theirs' })),
+      [[['put', 'b1', 'Mine', 'old']], [['put', 'b2', 'Mine', 'new']]],
+      'the one it was made from, so the host refuses it; then the one read again',
+    )
+    const film = (log, review, more) => ({
+      [LOG]: [row(LOG, 'l', log, { creativeWorkType: 'movie', title: 'Arrival', identifiers: { tmdbId: '329865' }, experiencedOn: '2026-12-10', rating: 8, reviewUri: `at://${ME}/${REVIEW}/r`, kept: log })],
+      [REVIEW]: [row(REVIEW, 'r', review, { creativeWorkType: 'movie', title: 'Arrival', rating: 8, logUri: `at://${ME}/${LOG}/l`, kept: review, ...more })],
+    })
+    eq(
+      await saves(M.Film.default, film('l1', 'r1'), film('l2', 'r2', { text: 'Theirs' })),
+      [[['put', 'r1', 'Mine', 'r1'], ['put', 'l1', null, 'l1']], [['put', 'r2', 'Mine', 'r2'], ['put', 'l2', null, 'l2']]],
+      'a film’s review and its log both',
+    )
+  } finally {
+    delete globalThis.__sheet
+  }
+})
+
+await check('a face: Bluesky’s 128 px copy up to 44 px, then the one it was given, the other way round above, then the initials', async () => {
+  const M = await load({ A: 'src/ui/Avatar.jsx', React: 'react' }, DRAWN)
+  const at = (preset, end = '') => `https://cdn.bsky.app/img/${preset}/plain/${ME}/${CID}${end}`
+  /** What a face asks for, each address failing in its turn. */
+  const faces = (props) => {
+    const h = M.React.renderHook(() => M.A.default({ name: 'Mira Okafor', ...props }).props.children)
+    const seen = []
+    h.render()
+    while (h.result[1] && seen.length < 9) {
+      seen.push(h.result[1].props.src)
+      h.result[1].props.onError()
+      h.render()
+    }
+    eq(h.result[0].props.children, 'MO')
+    return seen
+  }
+  for (const size of [32, 36, 40, 44]) eq(faces({ size, src: at('avatar') }), [at('avatar_thumbnail'), at('avatar')], `${size}`)
+  eq(faces({ src: at('avatar', '@jpeg') }), [at('avatar_thumbnail', '@jpeg'), at('avatar', '@jpeg')], 'the size it takes unsaid')
+  for (const size of [60, 76]) eq(faces({ size, src: at('avatar') }), [at('avatar'), at('avatar_thumbnail')], `${size}: whole, or what a small face drew`)
+  // Your own picture on your host, another AppView's, a file just picked, none.
+  for (const src of [getBlobOf(ME), `https://cdn.elsewhere.test/img/avatar/plain/${ME}/${CID}`, 'https://cdn.bsky.app.elsewhere.test/img/avatar/x', 'blob:face']) eq(faces({ size: 32, src }), [src])
+  eq(faces({ size: 32, src: null }), [])
+})
+
+await check('a picture of your own here: Bluesky’s address where it is the same blob, else your host’s', async () => {
+  await withDirectory(async (dir) => {
+    const M = await load({ Avatar: 'src/hooks/useAvatarUrl.js', React: 'react' }, DRAWN)
+    /** Every address it gave, in order. */
+    const gives = async (...args) => {
+      const seen = []
+      const h = M.React.renderHook(() => {
+        const url = M.Avatar.useAvatarUrl(...args)
+        if (seen.at(-1) !== url) seen.push(url)
+      })
+      h.render()
+      await tick()
+      return seen
+    }
+    const bluesky = (cid, end = '') => `https://cdn.bsky.app/img/avatar/plain/${ME}/${cid}${end}`
+    eq(await gives(ME, blobRef(), bluesky(CID)), [bluesky(CID)], 'imported from there')
+    eq(await gives(ME, blobRef(), bluesky(CID, '@jpeg')), [bluesky(CID, '@jpeg')], 'with the format in its address')
+    eq(dir.asked, 0, 'and nothing is looked up for it')
+    eq(await gives(ME, blobRef(), bluesky('bafkreiolder')), [bluesky('bafkreiolder'), getBlobOf(ME)], 'another picture is the one you chose here')
+    eq(await gives(ME, blobRef(), null), [null, getBlobOf(ME)])
+    eq(await gives(ME, null, bluesky(CID)), [bluesky(CID)])
+  })
+})
+
+await check('a picture imported from Bluesky whose address there doesn’t draw: the same one on your host', async () => {
+  await withDirectory(async (dir) => {
+    const M = await load({ Avatar: 'src/hooks/useAvatarUrl.js', Face: 'src/ui/Avatar.jsx', React: 'react' }, DRAWN)
+    const at = (preset) => `https://cdn.bsky.app/img/${preset}/plain/${ME}/${CID}`
+    /** Every picture a face of this size asks for, those on Bluesky's picture host failing. */
+    const asked = async (size) => {
+      const seen = []
+      const you = M.React.renderHook(() => M.Avatar.useAvatarUrl(ME, blobRef(), at('avatar')))
+      const face = M.React.renderHook((src) => M.Face.default({ name: 'Mira Okafor', size, src }).props.children[1]?.props)
+      you.render()
+      for (let i = 0; i < 9; i++) {
+        await tick()
+        face.rerender(you.result)
+        const img = face.result
+        if (!img || seen.at(-1) === img.src) break
+        seen.push(img.src)
+        if (img.src.startsWith('https://cdn.bsky.app/')) img.onError()
+      }
+      return seen
+    }
+    eq(await asked(40), [at('avatar_thumbnail'), at('avatar'), getBlobOf(ME)], 'small, whole, then your host’s')
+    eq(await asked(76), [getBlobOf(ME)], 'the next face doesn’t try it again')
+    eq(dir.asked, 1)
+  })
+})
+
+await check('…but not while a small copy of it draws: no face on the page loses its picture', async () => {
+  await withDirectory(async (dir) => {
+    const M = await load({ Avatar: 'src/hooks/useAvatarUrl.js', Face: 'src/ui/Avatar.jsx', React: 'react' }, DRAWN)
+    const at = (preset) => `https://cdn.bsky.app/img/${preset}/plain/${ME}/${CID}`
+    // The sidebar's, drawn; then the connection is lost and You is opened, its whole picture never held.
+    const sidebar = M.React.renderHook(() => M.Avatar.useAvatarUrl(ME, blobRef(), at('avatar')))
+    sidebar.render()
+    const you = M.React.renderHook(() => M.Face.default({ name: 'Mira Okafor', size: 60, src: at('avatar') }).props.children[1]?.props)
+    you.render()
+    you.result.onError()
+    await tick()
+    eq(you.result.src, at('avatar_thumbnail'))
+    eq(sidebar.result, at('avatar'))
+    eq(dir.asked, 0, 'and its host isn’t looked for')
+  })
+})
+
+await check('where someone’s pictures are: kept once known, asked again after a lookup that failed', async () => {
+  await withDirectory(async (dir) => {
+    const I = await load('src/utils/images.js')
+    const of = () => I.resolveImageUrl(MIRA, { image: blobRef() })
+    dir.status = 0
+    eq(await Promise.all([of(), of()]), [null, null])
+    eq(dir.asked, 1, 'two at once ask once')
+    dir.status = 503
+    eq(await of(), null)
+    dir.status = 200
+    eq([await of(), await of()], [getBlobOf(MIRA), getBlobOf(MIRA)])
+    eq(dir.asked, 3)
+  })
 })
 
 await check('signing in: only an answer that says no account has the handle reads so', async () => {

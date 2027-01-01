@@ -10,7 +10,10 @@
  *                 Disconnect, or after another source was connected; an
  *                 archived tracker; one suggested from another app in first
  *                 run starting with its last 30 days, or everything (D-45),
- *                 and what the account's other apps hold read a few pages deep
+ *                 and what the account's other apps hold read a few pages
+ *                 deep; one read for every tracker on a source, and none of a
+ *                 long one in which nothing has changed, told by the repo's
+ *                 tree, with everything that makes it be read again
  *   the outbox    a write the browser won't store goes on in memory, is sent,
  *                 and holds an app update's reload; a long queue is read a
  *                 few times, not once an op; what the host couldn't take is
@@ -23,7 +26,9 @@
  *                 refused (whose row has the host's cid), is taken
  *   your host     the repo read straight from it, the backend taking over when
  *                 it says anything odd; a load after the launch's asks whether
- *                 the session stands, and applies nothing when it doesn't
+ *                 the session stands, and applies nothing when it doesn't;
+ *                 a launch drawn before its session check was answered reads
+ *                 and sends nothing until it is
  *   spaces        a space whose entries won't read keeps the ones held; a
  *                 launch reads the account once, its spaces with it, and a
  *                 set of spaces that changes after that is read too; each
@@ -81,6 +86,7 @@ const { TRACKER_COLLECTIONS: TC } = await import('../src/services/trackerService
 const { reachedDay } = await import('../src/utils/connection.js')
 const { deterministicEntryRkey } = await import('../src/utils/tid.js')
 const { ownRepoReader } = await import('../src/services/ownRepo.js')
+const { repoTree } = await import('./repo-tree.mjs')
 
 let esbuild
 try {
@@ -242,6 +248,7 @@ class Host {
     this.repo = new Map() // `${collection}/${rkey}` -> value
     this.cids = new Map() // the same -> its version's cid
     this.version = 0
+    this.rev = 0 // the repo's revision: every write moves it, a space's doesn't
     this.spaces = new Map() // `${space}|${collection}/${rkey}` -> value
     this.writes = [] // [kind, collection, rkey, record?]
     this.before = null // async (kind, collection, rkey, record) => {}: may throw, nothing applied
@@ -258,6 +265,12 @@ class Host {
   put(collection, rkey, value) {
     this.repo.set(`${collection}/${rkey}`, structuredClone(value))
     this.cids.set(`${collection}/${rkey}`, `c${++this.version}`)
+    this.rev++
+  }
+  /** Taken out by another app. */
+  remove(collection, rkey) {
+    this.repo.delete(`${collection}/${rkey}`)
+    this.rev++
   }
   get(collection, rkey) {
     return this.repo.get(`${collection}/${rkey}`)
@@ -274,6 +287,13 @@ class Host {
   async answer(url) {
     const q = Object.fromEntries(url.searchParams)
     const method = url.pathname.split('.').pop()
+    if (url.pathname.endsWith('sync.getRecord')) {
+      this.asked.push(`proof ${q.collection.split('.').pop()}`)
+      if (this.proofless) return json({ error: 'MethodNotImplemented' }, 501)
+      await this.proving?.()
+      const tree = repoTree(this.did, `r${this.rev}`, [...this.repo.keys()].map((k) => [k, this.cids.get(k)]))
+      return new Response(tree.proof(`${q.collection}/${q.rkey}`), { headers: { 'content-type': 'application/vnd.ipld.car' } })
+    }
     const odd = await this.odd?.(method, q)
     if (odd) {
       this.asked.push(`straight ${method} ${q.collection.split('.').pop()}`)
@@ -329,6 +349,7 @@ class Host {
       if (kind === 'put') map.set(key, structuredClone(a.record))
       else map.delete(key)
       if (kind === 'put') this.cids.set(key, `c${++this.version}`)
+      if (!a.space) this.rev++
       this.writes.push([kind, a.collection, a.rkey, a.record ? structuredClone(a.record) : undefined])
       await this.after?.(kind, a.collection, a.rkey, a.record)
       return { data: { uri: `at://${this.did}/${id}`, cid: this.cids.get(key) || 'c' } }
@@ -349,6 +370,7 @@ class Host {
               },
             })
           : agent,
+      settled: () => device.checkOut,
       uploadBlob: async () => ({ data: { blob: null } }),
       com: {
         atproto: {
@@ -452,7 +474,7 @@ const CODE = bundled.outputFiles[0].text
 const PAGES = (globalThis.__pages = [])
 const newPage = (globals) => {
   const n = PAGES.push(globals) - 1
-  const own = `const { navigator, localStorage, indexedDB, window, document, setTimeout, clearTimeout } = globalThis.__pages[${n}]\n`
+  const own = `const { navigator, localStorage, indexedDB, caches, window, document, setTimeout, clearTimeout } = globalThis.__pages[${n}]\n`
   return import(`data:text/javascript;base64,${Buffer.from(own + CODE).toString('base64')}`)
 }
 globalThis.location = { origin: 'https://app.example', hostname: 'app.example', href: 'https://app.example/' }
@@ -473,8 +495,10 @@ class Device {
     this.store = null
     this.room = Infinity // the longest value localStorage takes
     this.noDatabase = false // no IndexedDB at all
+    this.pictures = false // the worker keeps some (utils/keptPictures.js), and there is room once they go
     this.beside = false // another tab is open on it, which saves what it has
     this.watched = false // the page has a `document`, and is on screen or not
+    this.checkOut = null // the launch's session check, still out (oauth-client-backend.js#settled): a promise of whether it stands
     this.clock = 0
     this.timers = [] // a page's timers of half a second and over: they run in pass()
   }
@@ -507,6 +531,17 @@ class Device {
         },
       },
       indexedDB: this.noDatabase ? undefined : this.idb.for(page),
+      caches: {
+        has: async () => device.pictures,
+        open: async () => ({ keys: async () => [] }),
+        delete: async () => {
+          if (!device.pictures) return false
+          device.pictures = false
+          device.idb.full = false
+          device.idb.bad = {}
+          return true
+        },
+      },
       window: this.events,
       document: this.watched ? (this.document = { visibilityState: 'visible', ...this.events }) : undefined,
       setTimeout: (fn, ms, ...rest) => {
@@ -879,6 +914,292 @@ check('…and not of one disconnected since, nor by a device whose note of it is
   d.close()
 })
 
+/**
+ * A long source on a host that is read straight: Listens counts its plays and
+ * Artists the new ones among them, 30 a day for nine days, three pages in all.
+ * `reads()` is how many pages of it were asked for, and `proofs()` how many
+ * times the host was asked about it, since the last time each was.
+ */
+async function longSource({ proofless = false, atHome = true } = {}) {
+  const from = { connectedAt: '2026-10-10T08:00:00.000Z' }
+  const w = world({ records: { [TC.number]: { listens: connected(from), artists: connected({ ...from, metric: 'distinct', field: 'artist' }), water: WATER } } })
+  if (atHome) w.host.atHome()
+  w.host.proofless = proofless
+  plays(w.host, range('2026-10-10', '2026-10-18'), 30, (d, i) => (i < 5 ? `${d} ${i}` : 'A'))
+  const since = (what) => {
+    let seen = 0
+    return () => {
+      const n = w.host.asked.filter((a) => a.endsWith(what)).length
+      const more = n - seen
+      seen = n
+      return more
+    }
+  }
+  const [reads, proofs] = [since('listRecords play'), since('proof play')]
+  const uri = w.uri('number', 'listens')
+  const d = w.device()
+  // Nothing asked for a while, and nothing waiting that could be sent.
+  const settled = async () => {
+    await d.settle()
+    for (let n = 0, last = -1; n < 6; last = w.host.asked.length) {
+      await wait(10)
+      n = w.host.asked.length === last && (w.host.before || !d.idb.rows.size) ? n + 1 : 0
+    }
+  }
+  const load = async () => {
+    await d.store.load()
+    await settled()
+  }
+  const launch = async () => {
+    await d.open()
+    await settled()
+  }
+  // Read until it needn't be, however the loads and the writes fell.
+  const calm = async (what) => {
+    for (let n = 0; n < 3; n++) await load()
+    reads()
+    await load()
+    eq(reads(), 0, `${what}: calm again`)
+  }
+  return { w, d, uri, artists: w.uri('number', 'artists'), water: w.uri('number', 'water'), reads, proofs, load, launch, calm }
+}
+const full = Object.fromEntries(range('2026-10-10', '2026-10-18').map((d) => [d, 30]))
+
+check('a source two trackers count is read once, and a long one not again until something in it changes', async () => {
+  const { w, d, uri, artists, water, reads, proofs, load, launch, calm } = await longSource()
+  await launch()
+  eq([d.days(uri), Object.values(d.days(artists))], [full, [6, 5, 5, 5, 5, 5, 5, 5, 5]])
+  eq(reads(), 3, 'pages the first time, for both')
+  await load()
+  eq([reads(), proofs()], [3, 6], 'pages once more: the repo stood still this time')
+  await load()
+  eq([reads(), proofs()], [0, 2], 'nothing written to')
+  await d.store.logNumber(d.tracker(water), 3)
+  await d.settle()
+  await load()
+  eq([reads(), proofs()], [0, 2], 'a log of another tracker’s')
+  await launch()
+  eq([reads(), d.days(uri), hostDays(w.host, uri)], [0, full, full], 'the next launch')
+
+  // Whatever happens to a record of it, however old, is seen.
+  const now = { ...full }
+  for (const [what, change, then] of [
+    ['one added', () => plays(w.host, ['2026-10-18'], 1), { '2026-10-18': 31 }],
+    ['an old one taken out', () => w.host.remove(PLAY, `p${pad(3)}`), { '2026-10-10': 29 }],
+    ['an old one moved to another day', () => w.host.put(PLAY, `p${pad(40)}`, { $type: PLAY, playedTime: '2026-10-17T12:00:00.000Z', artist: 'A' }), { '2026-10-11': 29, '2026-10-17': 31 }],
+  ]) {
+    change()
+    await launch()
+    eq([d.days(uri), hostDays(w.host, uri)], [Object.assign(now, then), now], what)
+    eq(reads(), 3, `${what}: pages`)
+    await calm(what)
+  }
+  d.close()
+})
+
+check('…and read again wherever there is a doubt', async () => {
+  const { w, d, uri, water, reads, load, launch, calm } = await longSource()
+  await launch()
+  await calm('to begin with')
+  const rkey = await deterministicEntryRkey(uri, '2026-10-12')
+
+  w.host.remove(TC.entry, rkey) // another device, or another app
+  await load()
+  eq([reads(), hostDays(w.host, uri)], [3, full], 'a counted day taken away elsewhere')
+  await calm('a day put back')
+
+  await d.store.connectTracker(d.tracker(uri), { ...d.tracker(uri).value.connection, filters: [{ path: 'artist', op: 'neq', equals: 'A' }] })
+  await d.settle()
+  reads()
+  await load()
+  eq([reads(), d.days(uri)['2026-10-12']], [3, 5], 'told to count another way')
+  await calm('the other way')
+
+  // Another device had it count something else, and hasn't counted it yet.
+  const tracker = structuredClone(w.host.get(TC.number, 'listens'))
+  tracker.connection.filters[0].op = 'eq'
+  w.host.put(TC.number, 'listens', tracker)
+  await load()
+  eq([reads(), d.days(uri)['2026-10-12']], [3, 25], 'told so on another device')
+  await calm('told so elsewhere')
+
+  // A day of its own still on its way to the host.
+  w.host.before = async (kind, collection) => {
+    if (collection === TC.entry) throw xrpc(503, 'down')
+  }
+  plays(w.host, ['2026-10-18'], 1, () => 'New')
+  await load()
+  eq(reads(), 3, 'one added')
+  await load()
+  eq(reads(), 3, 'and its day waiting to be sent')
+  w.host.before = null
+  await d.refresh()
+  await calm('sent')
+
+  pass(25 * HOUR)
+  await load()
+  eq(reads(), 3, 'a day later')
+  await calm('the next day')
+
+  process.env.TZ = 'Asia/Tokyo'
+  try {
+    await load()
+    eq(reads(), 3, 'in another time zone')
+  } finally {
+    process.env.TZ = 'Europe/London'
+  }
+  await calm('home again')
+
+  const key = `tracker-counted-${w.did}`
+  const kept = JSON.parse(d.local.get(key))
+  eq(Object.keys(kept), [PLAY])
+  ok(!/Listens|2026-10|playedTime|p0000/.test(JSON.stringify(kept)), 'it holds nothing that was read')
+  for (const bad of ['{', 'null', '[]', '7', JSON.stringify({ [PLAY]: 3 }), JSON.stringify({ [PLAY]: { ...kept[PLAY], days: {} } }), JSON.stringify({ [PLAY]: { ...kept[PLAY], sure: false } })]) {
+    d.local.set(key, bad)
+    await load()
+    eq(reads(), 3, `a damaged note: ${bad.slice(0, 20)}`)
+  }
+  await calm('mended')
+  await d.store.disconnectTracker(d.tracker(uri))
+  await d.store.disconnectTracker(d.tracker(w.uri('number', 'artists')))
+  await load()
+  eq([reads(), d.local.has(key)], [0, false], 'nothing connected, nothing kept')
+  await d.store.logNumber(d.tracker(water), 2)
+  await d.settle()
+  d.close()
+})
+
+check('…and one that can’t be counted keeps none of the others from it', async () => {
+  const over = [{}, { filters: [{ path: 'artist', op: 'contains', equals: 'A' }] }, {}]
+  const w = world({ records: { [TC.number]: Object.fromEntries(over.map((o, i) => [`t${i}`, connected(o)])) } })
+  plays(w.host, ['2026-10-17'], 3)
+  // No words to look in: the app that wrote it put an object there, and not one that reads as text.
+  w.host.put(PLAY, 'p90000000', { $type: PLAY, playedTime: '2026-10-17T09:00:00.000Z', artist: { toString: 1, valueOf: 1 } })
+  const d = await w.device().open()
+  eq([0, 1, 2].map((i) => d.days(w.uri('number', `t${i}`))['2026-10-17'] ?? null), [4, null, 4])
+  d.close()
+})
+
+check('…nor is a record that came and went while it was read counted for good', async () => {
+  const { w, d, uri, reads, load, launch, calm } = await longSource()
+  await launch()
+  // Posted as the page is asked for, and taken back before the last one is.
+  const passing = (on) => {
+    let page = 0
+    w.host.reads = async (c) => {
+      if (c === PLAY && on && !page++) w.host.put(PLAY, 'p9passing', { $type: PLAY, playedTime: '2026-10-18T09:30:00.000Z', artist: 'A' })
+    }
+    let listed = 0
+    w.host.listed = async (c) => {
+      if (c === PLAY && on && ++listed === 3) w.host.remove(PLAY, 'p9passing')
+    }
+  }
+  passing(true)
+  await load()
+  eq(d.days(uri)['2026-10-18'], 31, 'as it was read')
+  passing(false)
+  reads()
+  await load()
+  eq([reads(), d.days(uri)['2026-10-18']], [3, 30], 'read again, and right')
+  await calm('as it is')
+  d.close()
+})
+
+check('…and somebody who logs while it is read has it read twice, not every time', async () => {
+  const { w, d, water, reads, load, launch } = await longSource()
+  let n = 0
+  w.host.listed = async (c) => {
+    if (c === PLAY && d.store) w.host.put(TC.entry, `water${++n}`, { $type: TC.entry, tracker: water, trackerKind: 'number', date: '2026-10-01', value: n })
+  }
+  await launch()
+  eq(reads(), 3)
+  await load()
+  eq(reads(), 3)
+  await load()
+  eq(reads(), 0, 'the same records twice under the same mark')
+  await launch()
+  eq(reads(), 0)
+  d.close()
+})
+
+check('…nor are days counted in the time zone a device has just left noted as those of the one it is in', async () => {
+  const { w, d, uri, reads, load, launch, calm } = await longSource()
+  await launch()
+  await calm('to begin with')
+  plays(w.host, ['2026-10-18'], 1)
+  // It is there by the time what that wants is queued: a third of each day's plays are on the next.
+  const there = { ...full, '2026-10-10': 20, '2026-10-18': 31, '2026-10-19': 10 }
+  d.idb.done = (name, keys) => {
+    if (name !== COPY && keys.length) process.env.TZ = 'Asia/Tokyo'
+  }
+  try {
+    await load()
+    eq(process.env.TZ, 'Asia/Tokyo')
+    d.idb.done = null
+    reads()
+    await load()
+    eq([reads(), d.days(uri)], [3, there])
+  } finally {
+    process.env.TZ = 'Europe/London'
+  }
+  d.close()
+})
+
+check('…and a host slow to say where a source stands holds up no import, and the days it brought in are seen', async () => {
+  const { w, d, uri, reads, launch, load, calm } = await longSource()
+  plays(w.host, ['2026-10-09'], 4)
+  let answer
+  const answered = new Promise((r) => (answer = r))
+  w.host.proving = () => answered // asked after the read, the first time
+  await launch()
+  eq(reads(), 3)
+  const res = await Promise.race([d.store.backfillConnectedTracker(d.tracker(uri)), wait(2000).then(() => 'still waiting')])
+  eq([res.ok, d.days(uri)['2026-10-09']], [true, 4])
+  w.host.proving = null
+  answer()
+  await d.settle()
+  reads()
+  await load()
+  eq([reads(), d.days(uri)], [3, { '2026-10-09': 4, ...full }], 'read again after it')
+  await calm('the days brought in')
+  eq(hostDays(w.host, uri), { '2026-10-09': 4, ...full })
+  d.close()
+})
+
+check('…and a host that can’t say is read each time, as is one reached through the backend', async () => {
+  for (const how of [{ proofless: true }, { atHome: false }]) {
+    const { d, uri, reads, load, launch } = await longSource(how)
+    await launch()
+    eq(reads(), 3)
+    for (let n = 0; n < 2; n++) {
+      await load()
+      eq([reads(), d.days(uri)], [3, full], show(how))
+    }
+    eq([...d.local.keys()].filter((k) => k.startsWith('tracker-counted-')), [])
+    d.close()
+  }
+})
+
+check('a short source is only read, and its note goes with the account', async () => {
+  const { w, d, uri, reads, proofs, load, launch } = await longSource()
+  await launch()
+  await load()
+  ok(d.local.has(`tracker-counted-${w.did}`), 'a long one’s is kept')
+  for (const { rkey } of w.host.all(PLAY).slice(0, 150)) w.host.remove(PLAY, rkey)
+  await load()
+  await load()
+  eq([reads(), d.local.has(`tracker-counted-${w.did}`), Object.keys(hostDays(w.host, uri)).length], [3 + 3 + 2 + 2, false, 4])
+  proofs()
+  await load()
+  eq([reads(), proofs()], [2, 0], 'two pages, and nothing asked')
+  plays(w.host, ['2026-10-18'], 300)
+  await load()
+  ok(d.local.has(`tracker-counted-${w.did}`), 'long again')
+  d.store.resetTrackers({ forgetSnapshot: true })
+  eq(d.local.has(`tracker-counted-${w.did}`), false, 'signed out')
+  d.close()
+})
+
 check('the day a capped read stopped in', () => {
   const rec = (d) => ({ playedTime: `${d}T10:00:00.000Z` })
   const conn = { dateField: 'playedTime' }
@@ -889,13 +1210,13 @@ check('the day a capped read stopped in', () => {
   eq(reachedDay([{ createdAt: '2026-10-18T10:00:00.000Z' }], {}), '2026-10-18')
 })
 
-/** Holds the source's reads until `release()`. */
-function hold(host, collection) {
+/** Holds the source's reads until `release()`; its answers, with 'listed'. */
+function hold(host, collection, when = 'reads') {
   let release
   const gate = new Promise((r) => (release = r))
   let asked
   const reached = new Promise((r) => (asked = r))
-  host.reads = async (c) => {
+  host[when] = async (c) => {
     if (c !== collection) return
     asked()
     await gate
@@ -903,7 +1224,7 @@ function hold(host, collection) {
   return {
     reached,
     release() {
-      host.reads = null
+      host[when] = null
       release()
     },
   }
@@ -991,6 +1312,366 @@ check('…nor leave days behind of a tracker deleted meanwhile', async () => {
   await land()
   eq([w.host.all(TC.number), hostDays(w.host, uri), d.days(uri)], [[], {}, {}])
   d.close()
+})
+
+// A book saved as a launch's own sync is reading the shelf: that read may have
+// begun before it, so what the save counts waits for it, and isn't dropped.
+check('a count asked for while the tracker is being read is made after it', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected() } } })
+  const uri = w.uri('number', 'listens')
+  plays(w.host, ['2026-10-16'], 1)
+  const d = await w.device().open()
+  const rows = () => w.host.all(PLAY).map(({ rkey, value }) => ({ uri: `at://${w.did}/${PLAY}/${rkey}`, value }))
+  // Held once it is made up, so what it answers is from before they were written.
+  const h = hold(w.host, PLAY, 'listed')
+  const sync = d.store.refreshConnection(d.tracker(uri))
+  await h.reached
+  plays(w.host, ['2026-10-17'], 1)
+  const older = rows()
+  plays(w.host, ['2026-10-18'], 2)
+  d.store.syncLibraryCount(d.tracker(uri), older)
+  d.store.syncLibraryCount(d.tracker(uri), rows())
+  eq(d.days(uri), { '2026-10-16': 1 }, 'nothing while it reads')
+  h.release()
+  await sync
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-16': 1, '2026-10-17': 1, '2026-10-18': 2 }, 'the newest asked for, on the host')
+  eq(d.days(uri), hostDays(w.host, uri), 'on screen')
+  d.close()
+})
+
+// The page's records are kept for the session, so a save is laid over ones that
+// may be hours old: what a load counted since isn't in them.
+check('a save counts the days it changed, never undoing what a load counted since the shelf was read', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected() } } })
+  const uri = w.uri('number', 'listens')
+  plays(w.host, ['2026-10-14', '2026-10-15'], 1)
+  const d = await w.device().open()
+  await d.store.refreshConnection(d.tracker(uri))
+  const rows = () => w.host.all(PLAY).map(({ rkey, value }) => ({ uri: `at://${w.did}/${PLAY}/${rkey}`, value }))
+  const save = async (next, was) => {
+    await d.store.syncLibraryCount(d.tracker(uri), next, { was })
+    await d.settle()
+    eq(d.days(uri), hostDays(w.host, uri), 'on screen as on the host')
+    return hostDays(w.host, uri)
+  }
+  const held = rows()
+  // The other app adds one on the 16th and one on the 18th, and a load counts them.
+  plays(w.host, ['2026-10-16', '2026-10-18'], 1)
+  await d.store.refreshConnection(d.tracker(uri))
+  const all = { '2026-10-14': 1, '2026-10-15': 1, '2026-10-16': 1, '2026-10-17': 1, '2026-10-18': 1 }
+  eq(await save(held, held), { '2026-10-14': 1, '2026-10-15': 1, '2026-10-16': 1, '2026-10-18': 1 }, 'nothing changed')
+  const at17 = [{ uri: 'new', value: { playedTime: '2026-10-17T09:00:00.000Z' } }, ...held]
+  eq(await save(at17, held), all, 'one added, the rest as it was counted')
+  eq(await save(at17, held), all, 'and once')
+  eq(await save(at17.filter((r) => !/10-14T/.test(r.value.playedTime)), at17), { '2026-10-15': 1, '2026-10-16': 1, '2026-10-17': 1, '2026-10-18': 1 }, 'one taken away, and only that')
+  const at18 = [{ uri: 'newer', value: { playedTime: '2026-10-18T10:00:00.000Z' } }, ...held]
+  eq((await save(at18, held))['2026-10-18'], 1, 'a day that holds one it doesn’t know of waits for the read that follows')
+  // Two saves as the tracker is being read: both are counted after it.
+  const h = hold(w.host, PLAY, 'listed')
+  const sync = d.store.refreshConnection(d.tracker(uri))
+  await h.reached
+  const one = [{ uri: 'x', value: { playedTime: '2026-10-12T09:00:00.000Z' } }, ...held]
+  const two = [{ uri: 'y', value: { playedTime: '2026-10-13T09:00:00.000Z' } }, ...one]
+  d.store.syncLibraryCount(d.tracker(uri), one, { was: held })
+  d.store.syncLibraryCount(d.tracker(uri), two, { was: one })
+  h.release()
+  await sync
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-12': 1, '2026-10-13': 1, '2026-10-14': 1, '2026-10-15': 1, '2026-10-16': 1, '2026-10-18': 1 }, 'both of two saves made meanwhile')
+  d.close()
+})
+
+check('a page’s read from before the sync that is running doesn’t count over it', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected() } } })
+  const uri = w.uri('number', 'listens')
+  plays(w.host, ['2026-10-16'], 1)
+  const d = await w.device().open()
+  const began = Date.now()
+  const older = w.host.all(PLAY).map(({ value }) => value)
+  await new Promise((r) => setTimeout(r, 5))
+  plays(w.host, ['2026-10-17'], 1)
+  const h = hold(w.host, PLAY)
+  const sync = d.store.refreshConnection(d.tracker(uri))
+  await h.reached
+  d.store.syncLibraryCount(d.tracker(uri), older, { began })
+  h.release()
+  await sync
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-16': 1, '2026-10-17': 1 })
+  d.close()
+})
+
+check('…unless it counts something else by then', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected() } } })
+  const uri = w.uri('number', 'listens')
+  plays(w.host, ['2026-10-16'], 1)
+  const d = await w.device().open()
+  const h = hold(w.host, PLAY)
+  const sync = d.store.refreshConnection(d.tracker(uri))
+  await h.reached
+  d.store.syncLibraryCount(d.tracker(uri), [{ uri: 'x', value: { playedTime: '2026-10-17T10:00:00.000Z' } }])
+  await d.store.disconnectTracker(d.tracker(uri))
+  h.release()
+  await sync
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-16': 1 })
+  d.close()
+})
+
+// A long source's own read is asked for after the host has said whether it
+// stands (its proofs): what a page gives while those are out is older than that
+// read, and not what it is counted from in the end.
+async function whileProving(fn) {
+  const src = await longSource()
+  const { w, d, calm, launch } = src
+  await launch()
+  await calm('to begin with')
+  const rows = () => w.host.all(PLAY).map(({ rkey, value }) => ({ uri: `at://${w.did}/${PLAY}/${rkey}`, value }))
+  const on = (day, k = 'x') => ({ uri: `at://${w.did}/${PLAY}/${k}`, value: { $type: PLAY, playedTime: `${day}T09:00:00.000Z`, artist: 'New' } })
+  let answer
+  const answered = new Promise((r) => (answer = r))
+  let ask
+  const asked = new Promise((r) => (ask = r))
+  w.host.proving = () => {
+    ask()
+    return answered
+  }
+  const load = d.store.load()
+  await asked
+  await fn({
+    ...src,
+    rows,
+    on,
+    give: (records, opts = {}) => d.store.syncLibraryCount(d.tracker(src.uri), records, opts),
+    answer: () => {
+      w.host.proving = null
+      answer()
+    },
+    done: async () => {
+      await load
+      await d.settle()
+      await wait(20)
+      await d.settle()
+    },
+  })
+  d.close()
+}
+
+check('a page’s read given while its source is asked whether it stands doesn’t count over the source’s own', async () => {
+  await whileProving(async ({ w, d, uri, rows, give, answer, done }) => {
+    give(rows(), { began: Date.now() })
+    await wait(5)
+    plays(w.host, ['2026-10-18'], 1)
+    answer()
+    await done()
+    eq([d.days(uri), hostDays(w.host, uri)], [{ ...full, '2026-10-18': 31 }, { ...full, '2026-10-18': 31 }])
+  })
+})
+
+check('…nor with a save made as that one is read: only the save’s days are counted from it', async () => {
+  await whileProving(async ({ w, d, uri, rows, on, give, answer, done }) => {
+    const held = rows()
+    give(held, { began: Date.now() })
+    await wait(5)
+    plays(w.host, ['2026-10-18'], 1)
+    const h = hold(w.host, PLAY, 'listed')
+    answer()
+    await h.reached
+    give([on('2026-10-17'), ...held], { was: held })
+    h.release()
+    await done()
+    const then = { ...full, '2026-10-17': 31, '2026-10-18': 31 }
+    eq([d.days(uri), hostDays(w.host, uri)], [then, then])
+  })
+})
+
+check('…but counts where the source’s own didn’t come back, a save before it with it', async () => {
+  await whileProving(async ({ w, d, uri, rows, on, give, answer, done }) => {
+    const held = rows()
+    give([on('2026-10-17', 'saved'), ...held], { was: held })
+    plays(w.host, ['2026-10-17', '2026-10-18'], 1) // the save, and one the other app made
+    give(rows(), { began: Date.now() })
+    await wait(5)
+    w.host.reads = async (c) => {
+      if (c === PLAY) throw xrpc(502, 'down')
+    }
+    answer()
+    await done()
+    w.host.reads = null
+    const then = { ...full, '2026-10-17': 31, '2026-10-18': 31 }
+    eq([d.days(uri), hostDays(w.host, uri)], [then, then])
+  })
+})
+
+check('a save made while its source is asked or read is counted, whether the source is read again or left', async () => {
+  for (const [when, changed] of [['asked', false], ['asked', true], ['read', true]]) {
+    await whileProving(async ({ w, d, uri, artists, rows, on, give, answer, reads, done, load }) => {
+      const held = rows()
+      if (changed) plays(w.host, ['2026-10-18'], 1)
+      const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
+      if (h) {
+        answer()
+        await h.reached
+      }
+      reads()
+      // On the host before the source is read, else only after what it answered.
+      const saved = on('2026-10-14', 'p90000000')
+      const lands = () => w.host.put(PLAY, 'p90000000', saved.value)
+      const before = changed && !h
+      if (before) lands()
+      give([saved, ...held], { was: held })
+      if (h) h.release()
+      else answer()
+      await done()
+      eq(reads(), { asked: changed ? 3 : 0, read: 2 }[when], `${when}, ${changed}: pages`)
+      if (!before) lands()
+      const what = `${when}, ${changed ? 'changed' : 'as it was'}`
+      const then = { ...full, '2026-10-14': 31, ...(changed ? { '2026-10-18': 31 } : {}) }
+      eq([d.days(uri), hostDays(w.host, uri)], [then, then], what)
+      // The one beside it, whose page wasn't open, has the save's by the next load.
+      await load()
+      eq([d.days(uri), hostDays(w.host, uri), d.days(artists)['2026-10-14'], hostDays(w.host, artists)['2026-10-14']], [then, then, 6, 6], `${what}: both, at the next load`)
+    })
+  }
+})
+
+check('…and not over a read that has it already, though the other app changed the same day', async () => {
+  for (const page of [false, true])
+    await whileProving(async ({ w, d, uri, rows, give, answer, done }) => {
+      // The other app added one on the 17th that the shelf doesn't know of, and
+      // one of that day is taken out here: 30 before both, and after both.
+      const held = rows()
+      if (page) give(held, { began: Date.now() })
+      plays(w.host, ['2026-10-17'], 1)
+      const gone = held.find((r) => r.value.playedTime.startsWith('2026-10-17'))
+      w.host.remove(PLAY, gone.uri.split('/').pop())
+      give(held.filter((r) => r !== gone), { was: held })
+      await wait(5)
+      answer()
+      await done()
+      eq([d.days(uri), hostDays(w.host, uri)], [full, full], `a page’s read first: ${page}`)
+    })
+})
+
+check('what the owner does to a tracker while its source is asked or read stands, and the one beside it is counted', async () => {
+  const conn = (d, uri) => d.tracker(uri).value.connection
+  const neqA = { filters: [{ path: 'artist', op: 'neq', equals: 'A' }] }
+  const fives = { ...Object.fromEntries(range('2026-10-10', '2026-10-17').map((x) => [x, 5])), '2026-10-18': 6 }
+  const news = Object.fromEntries(range('2026-10-10', '2026-10-18').map((x, i) => [x, i % 8 ? 5 : 6]))
+  const changes = {
+    'told to count another way': { act: (d, uri) => d.store.connectTracker(d.tracker(uri), { ...conn(d, uri), ...neqA }), want: fives },
+    disconnected: { act: (d, uri) => d.store.disconnectTracker(d.tracker(uri)), want: full },
+    archived: { act: (d, uri) => d.store.toggleArchive(d.tracker(uri)), want: full },
+    deleted: { act: (d, uri) => d.store.deleteTracker(d.tracker(uri)), want: {} },
+    'logged by hand, disconnected': {
+      act: async (d, uri) => {
+        await d.store.disconnectTracker(d.tracker(uri))
+        await d.store.logNumber(d.tracker(uri), 7, { date: '2026-10-18' })
+      },
+      want: { ...full, '2026-10-18': 7 },
+    },
+  }
+  for (const when of ['asked', 'read'])
+    for (const [what, { act, want }] of Object.entries(changes)) {
+      await whileProving(async ({ w, d, uri, artists, answer, done }) => {
+        plays(w.host, ['2026-10-18'], 1, () => 'Later')
+        const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
+        if (h) {
+          answer()
+          await h.reached
+        }
+        await act(d, uri)
+        if (h) h.release()
+        else answer()
+        await done()
+        const got = d.days(uri)
+        eq(hostDays(w.host, uri), got, `${what}, ${when}: on the host as on screen`)
+        eq(got, want, `${what}, ${when}`)
+        eq([d.days(artists), hostDays(w.host, artists)], [news, news], `${what}, ${when}: the one beside it`)
+      })
+    }
+})
+
+check('…and one disconnected by then gets nothing more, nor a day cleared since back', async () => {
+  for (const when of ['asked', 'read', 'queued'])
+    for (const which of ['listens', 'artists']) {
+      await whileProving(async ({ w, d, uri, artists, answer, done }) => {
+        const [one, other] = which === 'listens' ? [uri, artists] : [artists, uri]
+        plays(w.host, ['2026-10-18'], 1, () => 'Later')
+        const was = d.days(one)
+        const disconnect = () => d.store.disconnectTracker(d.tracker(one))
+        const clear = () => d.store.clearDay(d.tracker(one), '2026-10-17')
+        const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
+        if (h) {
+          answer()
+          await h.reached
+        }
+        // Its own count just kept in the queue, and the source's note to come.
+        let off = null
+        if (when === 'queued')
+          d.idb.done = (name) => {
+            if (name !== COPY && !off && show(d.days(one)) !== show(was)) off = disconnect()
+          }
+        else await disconnect().then(clear)
+        if (h) h.release()
+        else answer()
+        await done()
+        if (when === 'queued') {
+          d.idb.done = null
+          await off.then(clear)
+          await d.settle()
+        }
+        const { '2026-10-17': _gone, ...left } = was
+        if (when === 'queued') left['2026-10-18']++
+        eq([d.days(one), hostDays(w.host, one)], [left, left], `${which}, ${when}`)
+        const then = other === uri ? 31 : 6
+        eq([d.days(other)['2026-10-18'], hostDays(w.host, other)['2026-10-18']], [then, then], `${which}, ${when}: the one beside it`)
+      })
+    }
+})
+
+check('a sign-out while a source is asked or read writes nothing after it, and keeps no note', async () => {
+  for (const when of ['asked', 'read']) {
+    await whileProving(async ({ w, d, rows, give, answer, done }) => {
+      plays(w.host, ['2026-10-18'], 1)
+      const held = rows()
+      const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
+      if (h) {
+        answer()
+        await h.reached
+      }
+      give(held.slice(40), { was: held })
+      d.store.resetTrackers({ forgetSnapshot: true })
+      w.host.writes = []
+      if (h) h.release()
+      else answer()
+      await done()
+      eq([w.host.writes, d.state.trackers.length, d.local.has(`tracker-counted-${w.did}`)], [[], 0, false], when)
+    })
+  }
+})
+
+check('a source read as the device moves to another time zone is counted in the days there, and read again at home', async () => {
+  await whileProving(async ({ w, d, uri, answer, done, reads, load }) => {
+    // Late in the evening here, and the next day there.
+    w.host.put(PLAY, 'p90000000', { $type: PLAY, playedTime: '2026-10-16T21:30:00.000Z', artist: 'A' })
+    const h = hold(w.host, PLAY, 'listed')
+    answer()
+    await h.reached
+    process.env.TZ = 'Pacific/Auckland'
+    try {
+      h.release()
+      await done()
+      eq([d.days(uri)['2026-10-17'] > 30, hostDays(w.host, uri)], [true, d.days(uri)], 'there')
+    } finally {
+      process.env.TZ = 'Europe/London'
+    }
+    reads()
+    await load()
+    const then = { ...full, '2026-10-16': 31 }
+    eq([reads(), d.days(uri), hostDays(w.host, uri)], [3, then, then], 'home again')
+  })
 })
 
 check('an archived tracker isn’t synced, and catches up once it is back', async () => {
@@ -1196,10 +1877,12 @@ check('…with IndexedDB missing, or its connection lost, too', async () => {
     const uri = w.uri('number', 'water')
     const d = w.device()
     d.idb[how] = true
+    d.pictures = how === 'shut'
     await d.open()
     await d.store.logNumber(d.tracker(uri), 3)
     await d.settle()
     eq(hostDays(w.host, uri), { '2026-10-18': 3 }, how)
+    eq(d.pictures, how === 'shut', 'the pictures are no part of that')
     d.close()
   }
 })
@@ -1218,6 +1901,29 @@ check('…offline it says so, stays on screen, and goes once back online', async
   eq(hostDays(w.host, uri), { '2026-10-18': 3 })
   eq(d.days(uri), { '2026-10-18': 3 }, 'on screen')
   eq(d.queued(), [])
+  d.close()
+})
+
+check('…unless it is the kept pictures that take the room: they go, and it is stored', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  await d.go(false)
+  d.idb.full = true
+  d.pictures = true
+  await d.store.logNumber(d.tracker(uri), 3)
+  await d.settle()
+  eq([d.said(), d.queued().length, d.pictures], [[], 1, false])
+  d.kill()
+  await d.open()
+  eq(d.days(uri), { '2026-10-18': 3 }, 'after a reload, still offline')
+  // The copy has nowhere else to go either.
+  await d.go(true)
+  d.idb.bad.full = true
+  d.pictures = true
+  await d.store.logNumber(d.tracker(uri), 4)
+  await d.settle()
+  eq([hostDays(w.host, uri), d.queued(), d.pictures, d.copy().entriesByTracker[uri].map((e) => e.value.value)], [{ '2026-10-18': 4 }, [], false, [4]], 'and the copy')
   d.close()
 })
 
@@ -3580,6 +4286,145 @@ check('…and one that can’t be read waits', async () => {
   await p.refresh(p.phone)
   eq([p.phone.queued(), p.w.host.get(TIMER, 'self').category], [[], 'Writing'])
   p.close()
+})
+
+// ==== a launch whose session check is still out =================================
+async function gap() {
+  const w = world({ records: { [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' }, old: { ...WATER, name: 'Old' } }, [TC.time]: { focus: { name: 'Focus', inputMethod: 'clock', visibility: 'public' } } } })
+  w.host.atHome()
+  const d = await w.device().open()
+  await d.store.logNumber(d.tracker(w.uri('number', 'water')), 2)
+  await d.settle()
+  d.close()
+  let answer
+  d.checkOut = new Promise((yes) => (answer = (stands) => ((d.checkOut = null), yes(stands))))
+  d.watched = true
+  await d.open({ settle: false })
+  for (let n = 0; d.state.status !== 'ready' && n < 400; n++) await wait(5)
+  Object.assign(w.host, { asked: [], writes: [] })
+  const taps = async () => {
+    const water = () => d.tracker(w.uri('number', 'water'))
+    for (let i = 0; i < 3; i++) await d.store.stepCounter(water(), 1)
+    await d.store.logNumber(d.tracker(w.uri('number', 'tea')), 4)
+    await d.store.clearDay(d.tracker(w.uri('number', 'tea')))
+    await d.store.deleteTracker(d.tracker(w.uri('number', 'old')))
+    await d.store.startClock(d.tracker(w.uri('time', 'focus')))
+    await d.store.startOccurrence?.('evening', '2026-10-18', 1)
+  }
+  return { w, d, answer, taps, water: w.uri('number', 'water') }
+}
+
+check('a launch whose session check is still out paints, reads nothing and sends nothing', async () => {
+  const g = await gap()
+  const { d, w } = g
+  eq(d.days(g.water), { '2026-10-18': 2 }, 'painted from the copy')
+  await g.taps()
+  eq(d.days(g.water), { '2026-10-18': 5 })
+  await d.look(false)
+  await d.look(true) // and whatever else asks for a pass or a load
+  d.events.fire('online')
+  d.store.refresh()
+  d.store.flush({ asks: true })
+  await d.pass(5000)
+  await wait(300)
+  eq([w.host.asked, w.host.writes], [[], []], 'nothing reached the host')
+  eq([d.state.loadedAt ?? null, d.state.settledAt ?? null, d.state.retrying ?? false], [null, null, false], 'and no load is said to have come back')
+  const queue = d.queued()
+  ok(queue.length > 3, `queued: ${queue}`)
+  g.answer(true)
+  await wait(100)
+  await d.settle()
+  eq(d.queued(), [])
+  const sent = w.host.writes.map(([kind, c, rkey]) => `${kind} ${c.split('.').pop()}/${rkey}`)
+  eq([...sent].sort(), queue, 'each went once, as it then stood')
+  eq([hostDays(w.host, g.water), d.days(g.water)], [{ '2026-10-18': 5 }, { '2026-10-18': 5 }])
+  ok(d.state.loadedAt && w.host.asked.includes('straight listRecords number') && !w.host.asked.some((x) => x.startsWith('proxied listRecords')), `then it is read, straight from its host: ${w.host.asked}`)
+  d.close()
+})
+
+check('…and when the session turns out to be over, still nothing, with the queue and the page kept', async () => {
+  const g = await gap()
+  const { d, w } = g
+  await g.taps()
+  const queue = d.queued()
+  const was = painted(d)
+  await wait(300)
+  g.answer(false)
+  await wait(300)
+  await d.pass(600_000)
+  eq([w.host.asked, w.host.writes], [[], []], 'nothing reached the host')
+  eq([d.queued(), painted(d)], [queue, was], 'the queue and what is drawn as they were')
+  eq([d.state.status, d.state.loadedAt ?? null, !!d.state.settledAt], ['ready', null, true], 'a load that didn’t come back')
+  d.close()
+  await d.open() // signed in again
+  await d.settle()
+  eq([d.queued(), hostDays(w.host, g.water)], [[], { '2026-10-18': 5 }], 'and all of it goes once signed in again')
+  d.close()
+})
+
+check('…nor a post, which says what is logged once it can go', async () => {
+  for (const stands of [true, false]) {
+    const { w, d, t } = await poster({ name: 'Read', inputMethod: 'note', visibility: 'public', share: share({ trigger: 'cadence' }) }, 'list')
+    await d.settle()
+    d.close()
+    let answer
+    d.checkOut = new Promise((yes) => (answer = (v) => ((d.checkOut = null), yes(v))))
+    await d.open({ settle: false })
+    for (let n = 0; d.state.status !== 'ready' && n < 400; n++) await wait(5)
+    for (const text of ['One', 'Two']) await d.store.addListEntry(t(), { text })
+    await d.store.deleteListEntry(t(), d.rows(t().uri).find((e) => e.value.note === 'Two'))
+    await wait(300)
+    eq(postsOf(w.host), [], 'none before the answer')
+    answer(stands)
+    await wait(100)
+    await d.settle()
+    eq(postsOf(w.host), stands ? ['New entry in Read: “One”'] : [], String(stands))
+    d.close()
+  }
+})
+
+check('…nor for an account the page has left by then', async () => {
+  for (const stands of [true, false]) {
+    const g = await gap()
+    await g.taps()
+    const queue = g.d.queued()
+    const { store } = g.d
+    g.d.close()
+    g.answer(stands)
+    await wait(300)
+    eq([g.w.host.asked, g.w.host.writes, g.d.queued()], [[], [], queue])
+    eq([store.getTrackerState().trackers.length, store.getTrackerState().settledAt ?? null], [0, null], 'nothing is put back')
+  }
+})
+
+check('…nor is a source another app writes asked about until it is answered, and one left alone isn’t read then', async () => {
+  for (const [stands, changed] of [[true, false], [true, true], [false, true]]) {
+    const { w, d, uri, artists, launch, calm, reads, proofs } = await longSource()
+    await launch()
+    await calm('to begin with')
+    d.close()
+    if (changed) plays(w.host, ['2026-10-18'], 1, () => 'New')
+    let answer
+    d.checkOut = new Promise((yes) => (answer = (v) => ((d.checkOut = null), yes(v))))
+    Object.assign(w.host, { asked: [], writes: [] })
+    await d.open({ settle: false })
+    for (let n = 0; d.state.status !== 'ready' && n < 400; n++) await wait(5)
+    await d.store.logNumber(d.tracker(w.uri('number', 'water')), 3)
+    d.store.load()
+    await wait(300)
+    const what = `${stands}, ${changed}`
+    eq([w.host.asked, w.host.writes, d.days(uri)], [[], [], full], what)
+    reads()
+    proofs()
+    answer(stands)
+    await wait(100)
+    await d.settle()
+    await wait(100)
+    await d.settle()
+    const then = stands && changed ? { ...full, '2026-10-18': 31 } : full
+    eq([d.days(uri), hostDays(w.host, uri), d.days(artists)['2026-10-18'], reads() > 0, proofs() > 0], [then, then, stands && changed ? 6 : 5, stands && changed, stands], what)
+    d.close()
+  }
 })
 
 check('a stop queued before clocks were noted is sent as it was', async () => {

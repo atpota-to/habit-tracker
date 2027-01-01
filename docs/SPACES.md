@@ -182,10 +182,21 @@ failures }`: one credential and one writer list for every collection asked
 for, `dids` naming the repos to read instead (just the authority's, for a
 group's profile). The writer set's removals are dropped, the authority is
 always read (it is implicitly a writer), and an empty or missing repo is no
-failure. `partial` is true when a writer's host didn't answer (each has 8
-seconds for a collection, and the whole read 25, so one that hangs holds nobody
-else up), and callers must surface that rather than present a short list as the
-whole group.
+failure. `partial` is true when a writer's host didn't answer, and callers must
+surface that rather than present a short list as the whole group; `failures`
+names whose, for each collection.
+
+It asks at most 28 things at once and 6 of any one host, the DID directory
+among them, in pages of 1,000 rows (100 where a host gives no more), and keeps
+which host a DID names for ten minutes, never that it couldn't be looked up. A
+host has 8 seconds for a collection and the whole read 25, of the 30 the
+function has, and one host holds nobody else up. One that leaves all it was sent
+unanswered for those 8 seconds isn't asked for the rest of its writers, or only
+once more when it had answered before. One that says it is asked too often (429)
+is left alone as long as it says and a second at least, then asked by fewer at
+once, for 8 seconds at most; after that its writers are unread like any other's.
+A `did:web` names its own domain, and one not known yet is asked after the reads
+of everybody already found.
 
 A writer's host is whatever their DID document says, so the backend asks only
 `https` hosts at public addresses, at the usual port, and follows no redirect

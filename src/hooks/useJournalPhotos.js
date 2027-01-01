@@ -10,8 +10,8 @@
 //     from its owner's PDS (utils/images.js#resolveImageUrl, cached per DID;
 //     NET); one on an entry in a space comes through the backend
 //     (services/privatePhotos.js, D-49).
-//     `{ src, failed, fail }`: `src` is null while it resolves or offline, and
-//     `fail()` is the <img>'s onError.
+//     `{ src, failed, fail }`: `src` is null while it resolves, or offline
+//     where this device doesn't keep it, and `fail()` is the <img>'s onError.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useImageDrafts } from './useImageDrafts.js'
