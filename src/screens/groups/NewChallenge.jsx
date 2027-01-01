@@ -664,6 +664,7 @@ export default function NewChallenge() {
       }
       const fields = challengeFields(draft, { trackers, myDid: session?.did || null, locale: viewerLocale() })
       const challenge = await createChallenge(fields, { space })
+      if (!challenge) return
       if (draft.takePart && counting.value) {
         if (counted) {
           await joinChallenge({ challengeUri: challenge.uri, trackerUri: counted.uri, substrate: fields.substrate, joinedVia: 'bind', displayName })

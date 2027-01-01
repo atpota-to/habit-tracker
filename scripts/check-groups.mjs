@@ -1268,6 +1268,17 @@ check('a kind with its own setup: what it still needs, and what it makes (D-55)'
     ok(!tpl.fields.some((f) => /^hr/.test(f.key)), 'heart rate is never on for everyone by itself (D-35)')
     const withHeart = made('workout', (d) => { const r = pick('run')(d); return M.editedMake(r, F.setWorkoutColumn(r, 'hr', true, { create: true })) })
     ok(G.challengeFields({ ...withHeart, win: 'most' }).template.fields.some((f) => f.key === 'hr'), 'ticked, it is')
+    // How a column is read is each person's own (D-25, D-54): a pin and a
+    // precision, from a template or another way in, stay out of the challenge.
+    const lifts = made('form', (d) => {
+      const row = (d.config?.fields || [])[0]
+      const named = { ...d, config: { ...d.config, fields: [{ ...row, label: 'Distance', type: 'number' }] } }
+      return F.setColumnPlaces(F.setColumnMeasure(named, row.id, 'distance', 'mi', { system: 'metric' }), row.id, 0, { system: 'metric' })
+    })
+    const column = lifts.built.value.fields[0]
+    eq([column.unitOverride, column.precision], ['mi', { unit: 'mi', places: 0 }], 'a tracker of your own would keep both')
+    const shared = G.challengeFields({ ...lifts, win: 'most' }).template.fields[0]
+    eq([shared.dimension, shared.unitOverride, shared.precision], ['distance', undefined, undefined])
     const steps = made('project', (d) => ({ ...d, config: { ...d.config, milestones: [{ id: 'a', title: 'Plan it' }, { id: 'b', title: 'Do it' }] } }))
     eq(G.winOptions(G.metricOf(steps)), [])
     eq(G.challengeFields(steps).template.milestones.map((m) => m.title), ['Plan it', 'Do it'])

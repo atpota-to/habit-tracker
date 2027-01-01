@@ -189,7 +189,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 321 rulings (§7, C-1 to C-321). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-322, and a new question I-155.
+   free number, C-322, and a new question I-156.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2189,7 +2189,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 154 (I-1 to I-154), each with its options, the
+`00-conventions.md` §8 lists 155 (I-1 to I-155), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2222,6 +2222,11 @@ stands on its default until you answer. These matter most:
   your profile, not a deleted entry's, so its card should stand until the
   feed is read again (not run). Left so until the rule and the motion can
   be built and seen together on a Mac.
+- **I-155 How precise, on a tracker that measures** (web D-54, plan P8.8,
+  2027-01-01): on the web a measured tracker has How precise beside its Unit,
+  so water can be kept in whole fl oz. Not carried: the app reads such a
+  tracker at its unit's own places ("13.0 fl oz"), and editing a form's
+  columns in the app should lose a column's choice (by reading, not run).
 - **I-151 This year in a goal's Counts** (web plan P9.4, D-30's 14,
   2027-01-01): on the web a goal's Counts reads `Everything` · `This year` ·
   `From a date`, and This year is a yearly goal with no date to pick, from
@@ -3871,6 +3876,16 @@ What the research could not confirm without Xcode, and what the build found:
     on a Mac: the gallery's Data and Tiles sections, and `/trackers/board` with a yes or no whose name takes two
     lines, in both themes.
   - The next free numbers are still C-322 and I-155.
+- 2027-01-01 (Linux cloud session, no Xcode), how precise a measured tracker is, and whole numbers, on the web (web D-54,
+  web plan P8.8 and P7.15):
+  - The owner, from a phone shot of the web's New tracker (Water, fl oz, "0.0"): a way to keep it in whole fl oz. On the
+    web a measured amount or column has How precise beside its Unit, in the record as `precision: { unit, places }`.
+    And the web's store and queue refuse a number atproto can't hold.
+  - Not carried: `00-conventions.md`'s front matter says what changed and what the app should do with such a record (by
+    reading its code, not run), and I-155 is the owner's question (default: left so until a session takes it up; the
+    part that keeps a column's choice through a save can be built on Linux).
+  - `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed, and nothing was compiled or run.
+  - The next free numbers, with what `main` had taken meanwhile (I-152 to I-154, C-320 and C-321): C-322 and I-156.
 - 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-55, web plan Phase 29):
   - Not carried (I-156): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
     `00-conventions.md`'s front matter says what a challenge made that way on the web does in the app.

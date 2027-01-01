@@ -115,3 +115,27 @@ export function fromStored(stored, scale = 0) {
   const s = clampScale(scale)
   return Number(stored) / 10 ** s
 }
+
+/**
+ * The first number in a record that atproto can't hold, `{ path, value }`
+ * ("goal.targetValue"), or null. It has integers alone, and a host takes only
+ * the safe ones: a fraction, or a figure past 2^53, it refuses; NaN and
+ * Infinity are null in JSON, which it takes, so nothing but this stops them.
+ */
+export function numberFault(record, path = '', depth = 0) {
+  if (typeof record === 'number') return Number.isSafeInteger(record) ? null : { path, value: record }
+  if (!record || typeof record !== 'object' || ArrayBuffer.isView(record) || depth > 16) return null
+  for (const [key, v] of Object.entries(record)) {
+    const found = numberFault(v, path ? `${path}.${key}` : key, depth + 1)
+    if (found) return found
+  }
+  return null
+}
+
+/**
+ * What a write refused for a `numberFault` says. Only a figure too large can
+ * be typed (each field rounds to its own places); the other is a fault of ours.
+ */
+export function numberFaultWords(fault) {
+  return Math.abs(fault?.value) > Number.MAX_SAFE_INTEGER ? 'That number is too large to save.' : 'That wasn’t saved: one of its numbers can’t be kept.'
+}
