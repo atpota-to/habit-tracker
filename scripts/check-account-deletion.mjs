@@ -100,6 +100,7 @@ function setting(app, { records = null, spaces = true, storage = true, locks = t
   keys.set('ui-theme', 'dark')
   if (known) keys.set(`tracker-spaces-${A}`, JSON.stringify(known))
   d.database.rows.set(op(B, 'waiting').key, op(B, 'waiting'))
+  d.caches.kept.set(PICTURES, [A, B])
   for (const did of [A, B]) for (const [k, text] of COPY_ROWS) d.database.copy.set(`${did}|${k}`, { key: `${did}|${k}`, text })
   const s = { w, d, a, b, S, tokens, laws: [] }
   s.before = { b: repoOf(b), foreign: foreign(a) }
@@ -108,6 +109,8 @@ function setting(app, { records = null, spaces = true, storage = true, locks = t
 }
 // A copy in rows beside the old value, as a page closed between writing the one and letting go of the other leaves them.
 const COPY_ROWS = [['', '{"v":1,"at":"0","order":[]}'], ['e|x', '[]'], ['s|trackers', '{"trackers":[]}'], ['s|self', '{}']]
+// The pictures looked at here, whoever was in (public/sw-pictures.js).
+const PICTURES = 'tracker-pictures-v1'
 const repoOf = (acct) => JSON.stringify([...acct.repo].map(([c, r]) => [c, [...r.keys()]]))
 const foreign = (acct) => JSON.stringify([...acct.repo].filter(([c]) => !c.startsWith(NS)).map(([c, r]) => [c, [...r.keys()]]))
 const op = (did, rkey, more = {}) => ({ key: `${did}::${NS}entry::${rkey}`, did, type: 'put', collection: `${NS}entry`, rkey, space: null, record: { $type: `${NS}entry` }, ts: 1, ...more })
@@ -182,6 +185,7 @@ function remains(s) {
   if (ops) out.push(`${ops} queued`)
   const rows = s.d.database.of(A).length - ops
   if (rows) out.push(`${rows} rows of its copy`)
+  if (s.d.caches.kept.size) out.push('the pictures')
   return out
 }
 /** What the host still keeps of A's that is this app's. */
@@ -751,7 +755,7 @@ async function lists(app) {
   }
   const table = new Map(M.DEVICE_KEYS.map((k) => [k.key, k]))
   const known = (k) => M.DEVICE_KEYS.some((d) => (/[-:]$/.test(d.key) ? k.startsWith(d.key) : k === d.key))
-  const source = [...files('src', /\.jsx?$/), 'oauth-client-backend.js', 'public/sw-push.js'].filter((p) => p !== 'src/utils/accountDeletion.js')
+  const source = [...files('src', /\.jsx?$/), 'oauth-client-backend.js', ...files('public', /^sw-.*\.js$/)].filter((p) => p !== 'src/utils/accountDeletion.js')
   const texts = new Map(source.map((p) => [p, read(p)]))
   // What a name is given: the text of its `const`, with the names in it filled in.
   const given = (p, name) => {
@@ -763,7 +767,7 @@ async function lists(app) {
   await check('every key the app hands to storage is in the device’s table', () => {
     const lost = []
     for (const [p, t] of texts) {
-      const calls = [...t.matchAll(/\??\.(?:getItem|setItem|removeItem)\(\s*(`[^`]*`|'[^']*'|"[^"]*"|\$\{(?:JSON\.stringify\(\s*[\w$]+)?|[\w$.]+)/g), ...t.matchAll(/indexedDB\.open\(\s*([\w$.]+|'[^']*')/g)]
+      const calls = [...t.matchAll(/\??\.(?:getItem|setItem|removeItem)\(\s*(`[^`]*`|'[^']*'|"[^"]*"|\$\{(?:JSON\.stringify\(\s*[\w$]+)?|[\w$.]+)/g), ...t.matchAll(/indexedDB\.open\(\s*([\w$.]+|'[^']*')/g), ...t.matchAll(/caches\.(?:open|has|delete)\(\s*(`[^`]*`|'[^']*'|[\w$.]+)/g)]
       for (const [, arg] of calls) {
         if (/^['"`]/.test(arg)) {
           literals(`${arg}`).forEach((k) => used.add(k))
@@ -782,6 +786,7 @@ async function lists(app) {
       }
     }
     same(sorted(lost), [], 'names this check can’t follow (say where their keys are in HANDED_ON)')
+    used.delete('workbox-precache-v2-') // the app's own files
     same(sorted([...used].filter((k) => !known(k))), [], 'keys that aren’t in DEVICE_KEYS')
     ok(used.size > 25, `only ${used.size} were found`)
   })
@@ -1144,7 +1149,7 @@ async function device(app) {
   })
 
   /* DATA_DELETED, at each of the four places it is heard */
-  const cleared = (s, did) => [...s.d.local.map.keys()].filter((k) => k.includes(did) && !k.startsWith('tracker-deleting-')).concat(s.d.database.of(did).map((o) => o.key))
+  const cleared = (s, did) => [...s.d.local.map.keys()].filter((k) => k.includes(did) && !k.startsWith('tracker-deleting-')).concat(s.d.database.of(did).map((o) => o.key), [...s.d.caches.kept.keys()])
   // (The copy is in its rows once the app has been open as that account.)
   const untouched = (s, did) =>
     [`tracker-cache-v2-${did}`, `tracker-backend-session-${did}`, `tracker-share-${did}`].filter((k) => !s.d.local.map.has(k) && !(k.includes('cache') && s.d.database.copy.has(`${did}|`)))
@@ -1301,6 +1306,23 @@ async function device(app) {
       await s.w.pass(60000)
       same([s.a.repo.get(at('entry')).has('one'), rows(s, A).length], [true, 0], `${kind}: and goes`)
     }
+  })
+
+  /* Signing out */
+  await check('a sign-out, of the account in use or of another here, lets go of the pictures: they are nobody’s alone', async () => {
+    const s = setting(app)
+    s.w.rule = null
+    const p = await open(s)
+    await loaded(s, p)
+    same([(await s.w.of(p, p.app.auth.signOutAccount(B))).ok, s.d.caches.kept.size, p.dead], [true, 0, null], 'the other one')
+    s.d.caches.kept.set(PICTURES, [A])
+    same([(await s.w.of(p, p.app.auth.signOutEverywhere())).ok, s.d.caches.kept.size], [true, 0], 'the one in use')
+    const t = setting(app)
+    t.w.rule = null
+    t.d.caches.mute = true
+    const q = await open(t)
+    await loaded(t, q)
+    same((await t.w.of(q, q.app.auth.signOutEverywhere())).ok, true, 'and a cache that doesn’t answer holds nobody in')
   })
 
   /* Forget */
@@ -1708,6 +1730,8 @@ async function scenes(app) {
   await stuck('its queue', (s) => (s.d.database.stuck = 'tracker-outbox-v2'), (s) => (s.d.database.stuck = false))
   await stuck('its copy', (s) => (s.d.database.stuck = 'tracker-snapshot-v1'), (s) => (s.d.database.stuck = false))
   await stuck('a copy that never answers', (s) => (s.w.fault = (i, c) => (c.path === '/account/delete' && (s.d.database.mute = 'tracker-snapshot-v1'), null)), (s) => (s.d.database.mute = false))
+  await stuck('the pictures', (s) => (s.d.caches.stuck = true), (s) => (s.d.caches.stuck = false))
+  await stuck('pictures in a cache that never answers', (s) => (s.w.fault = (i, c) => (c.path === '/account/delete' && (s.d.caches.mute = true), null)), (s) => (s.d.caches.mute = false))
   await stuck('its database', (s) => (s.w.fault = (i, c) => (c.path === '/account/delete' && (s.d.database.shut = true), null)), (s) => (s.d.database.shut = false))
   await stuck('a database that never answers', (s) => (s.w.fault = (i, c) => (c.path === '/account/delete' && (s.d.database.mute = true), null)), (s) => (s.d.database.mute = false))
   for (const key of [`tracker-cache-v2-${A}`, `tracker-share-${A}`, `tracker-backend-session-${A}`, `tracker-backend-profile-${A}`]) await stuck(key.replace(A, '…'), (s) => (s.d.local.stuck = (k) => k === key), (s) => (s.d.local.stuck = null))

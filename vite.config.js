@@ -126,7 +126,7 @@ function entryAsBuilt(entries) {
 // (utils/updateGate.js): one file is one round trip. `thisBuild` is for
 // sw-install.js: the page's stamp, and the list of files, which is the one
 // Workbox is given and not a copy of it.
-const WORKER_PARTS = ['sw-push.js', 'sw-install.js']
+const WORKER_PARTS = ['sw-push.js', 'sw-install.js', 'sw-pictures.js']
 function oneWorker() {
   return {
     name: 'one-worker',

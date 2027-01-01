@@ -90,7 +90,7 @@ export async function bundleApp() {
       },
     ],
   })
-  const names = ['window', 'document', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage', 'indexedDB', 'fetch', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date', 'console', '__env']
+  const names = ['window', 'document', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage', 'indexedDB', 'caches', 'fetch', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date', 'console', '__env']
   const run = new Function(...names, `${built.outputFiles[0].text}\nreturn __app`)
   return (globals) => run(...names.map((n) => globals[n]))
 }
@@ -596,12 +596,48 @@ class FakeDatabase {
   }
 }
 
+/** Cache Storage, by the cache's name: what the worker keeps here for every account (public/sw-pictures.js). */
+class FakeCaches {
+  constructor() {
+    this.kept = new Map()
+    this.stuck = false // one that is there won't go
+    this.mute = false // nothing answers
+  }
+  for(page) {
+    const { world } = page.device
+    const answer = (fn) =>
+      new Promise((resolve, reject) => {
+        if (this.mute) return
+        world.after(1, () => {
+          try {
+            resolve(fn())
+          } catch (e) {
+            reject(e)
+          }
+        }, page) // prettier-ignore
+      })
+    return {
+      has: (name) => answer(() => this.kept.has(name)),
+      open: (name) => answer(() => (this.kept.has(name) || this.kept.set(name, []), { keys: () => answer(() => [...(this.kept.get(name) || [])]), delete: async () => false })),
+      delete: (name) =>
+        answer(() => {
+          if (!this.kept.has(name)) return false
+          if (this.stuck) throw new Error('It won’t')
+          this.kept.delete(name)
+          world.effect(page, { cache: name })
+          return true
+        }),
+    }
+  }
+}
+
 class Device {
   constructor(world, { online = true, storage = true, locks = true } = {}) {
     this.world = world
     this.online = online
     this.local = new FakeStorage()
     this.database = new FakeDatabase()
+    this.caches = new FakeCaches()
     this.pages = []
     this.shift = 0 // how far this device's clock is out, in ms
     this.hasLocks = locks
@@ -756,6 +792,7 @@ class Page {
       localStorage: local,
       sessionStorage: session,
       indexedDB: device.database.for(this),
+      caches: device.caches.for(this),
       fetch: (to, init) => world.fetch(page, to, init),
       setTimeout,
       clearTimeout,
