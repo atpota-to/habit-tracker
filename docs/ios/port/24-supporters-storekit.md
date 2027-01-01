@@ -3715,8 +3715,9 @@ a state with nothing to press, as the web).
 Since 2027-01-01 the web's sheet no longer prints the pitch or the `Without
 it` sentence: it opens on `Ethogram is paid for by the people who use it,
 not by ads or by selling your data.`, shows what is free and what support
-gives as a card, and puts Stripe's price on each plan and on its one button
-(web D-47, `src/utils/supportPitch.js`). `limits.js#supportWords` and
+gives as a card, and puts Stripe's price on a button for each plan in the
+sheet's foot (two buttons since the web's P18.9, the same day; web D-47,
+`src/utils/supportPitch.js`). `limits.js#supportWords` and
 `withoutSupportWords` still answer the sentences quoted above, so the
 fixture holds and the app's sheet says what it said (00's I-146).
 

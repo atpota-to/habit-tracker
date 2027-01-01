@@ -991,9 +991,10 @@ person, with their own session (`backend/lib/push.js#readPrivateRecord`). One th
 public setup doesn't list and the private one can't say isn't reminded about that
 time, and its schedule stays.
 
-**Deploy.** Publish the lexicons (`docs/SETUP.md`): the `app.ethogram.personal`
-declaration, `app.ethogram.privateSettings`, and the changed `preferences` and
-`checkins`. Nothing in Supabase, and the consumer sees none of it.
+**Deploy.** Done on 2027-01-01: the lexicons are published (`docs/SETUP.md`), the
+`app.ethogram.personal` declaration, `app.ethogram.privateSettings`, and the
+changed `preferences` and `checkins`. Nothing in Supabase, and the consumer sees
+none of it.
 
 **Not met yet.** No real host: everything above was checked against fakes.
 

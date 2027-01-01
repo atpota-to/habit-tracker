@@ -380,9 +380,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-limits` (`utils/limits.js`: what counts, what stays in use, the 30
   days, unknown answers, the words; and the store over a fake host: what it
   refuses, what it never does); Support the app `check-support`
-  (`utils/supportPitch.js`, D-47: which plans are offered and which is
-  chosen, an amount in words, "$5" in every locale, the yearly saving, the
-  button and the line under it, the trackers and boards in use, the card's
+  (`utils/supportPitch.js`, D-47: which plans are offered, a button for
+  each and which is the primary, an amount in words, "$5" in every locale,
+  the yearly saving, the line under the buttons, the plans never a list in
+  the part of the sheet that scrolls, the trackers and boards in use, the card's
   line, who is shown the card and who the row, the words of a supporter
   badge's sheet, "no ads" never up front or among what support gives, the
   privacy policy still making the promise; the service and the hook keeping
@@ -1073,8 +1074,8 @@ previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
 and what is left, in order; read it before any work on speed. Phase 24 is
 Search and commands and a fuller set of keys (P24.1 to P24.4, D-49), on the
 web only: "Search and commands", below.
-Phase 25 is what else the private space keeps (P25.1 to P25.6, D-50): built on
-the web and the server, waiting for the lexicons to be published;
+Phase 25 is what else the private space keeps (P25.1 to P25.7, D-50): built on
+the web and the server, its lexicons published on 2027-01-01, no real host met yet;
 `docs/SPACES.md`, "Check-ins, boards, the clock and settings".
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
 "Trends and Insights", below.
@@ -2501,9 +2502,10 @@ much of what is free is in use, a slot per tracker,
 over the sidebar's account (`ui/shell/Sidebar`'s `support`); a supporter has
 neither, only Settings' Support the app row. Each opens the Support sheet
 (`screens/settings/SupportSheet.jsx`): how the app is paid for, what is free,
-what support gives with a preview of your name wearing the badge, the plans
-as a radio group with Stripe's prices, one priced button, Patreon as a quiet
-link; once you are one, Manage your support while a Stripe plan counts and
+what support gives with a preview of your name wearing the badge, and in the
+sheet's foot, always in view, a button for each plan with Stripe's price
+(the monthly one the primary; never a list of plans to pick from, which a
+phone hid under the fold, P18.9), Patreon as a quiet link; once you are one, Manage your support while a Stripe plan counts and
 Stripe is offered, or Manage on Patreon for a Patreon supporter
 (`useSupportInfo.js#supportSheetChoice`; one who supports only through the
 App Store is told to change it in their Apple Account's settings). Nothing is
@@ -2862,8 +2864,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/035` is applied, 034 and 035 on 2026-12-31; the lexicons are still to
-be published with the trackers' `reached` and the private space's new collections, `docs/SETUP.md`'s status; `ENABLE_EMAIL` is on in
+through `sql/035` is applied, 034 and 035 on 2026-12-31; the lexicons are published
+from `main` since 2027-01-01, `docs/SETUP.md` §7; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,

@@ -3675,6 +3675,12 @@ What the research could not confirm without Xcode, and what the build found:
   - Checked on Linux: `swift test --filter 'AtGroup|PreviewGroup'`, 350 tests in 29 suites, all passing. No file of
     the app itself changed. Nothing was built with Xcode, run or seen.
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-147.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's Support sheet has a button for each plan (web plan P18.9, D-47's 7 and 8):
+  - On the owner's phone the yearly plan sat under the fold of the web's sheet, so its plans are now two buttons in
+    the sheet's foot, each saying its price, where there was a radio group over one button. Not carried, and no new
+    question: the app's sheet is StoreKit's, and I-146 stands as it was. `00-conventions.md`'s front matter and 24
+    §8.3's note say it where they quote the web.
+  - No exporter reads `utils/supportPitch.js`, so none was run. No Swift changed, and nothing was compiled or run.
 - 2027-01-01 (Linux cloud session, no Xcode), what the web had and this app didn't, the Apple Intelligence extras, and
   the faults noted and left (PR #223; 00 C-311 to C-317). The owner asked for all of it.
   - **The terms and the account's email** (C-311; 11 §2.19, 13 §11.2): the step before first run, the newsletter's

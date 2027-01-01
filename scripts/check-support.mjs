@@ -174,23 +174,34 @@ await group('a period, a price, and what a year saves', () => {
   eq(P.yearlySaving(null), null, 'no prices')
 })
 
-await group('the plans, the button and the line under them', () => {
+await group('the plans: a button each, and the line under them', () => {
   eq(P.plansOffered(null), ['monthly', 'yearly'], 'no prices: both, as before there were any')
   eq(P.plansOffered(USD), ['monthly', 'yearly'], 'both')
   eq(P.plansOffered({ yearly: USD.yearly }), ['yearly'], 'only the plan that is set up')
-  eq(P.firstPlan(USD), 'monthly', 'monthly is picked first')
-  eq(P.firstPlan({ yearly: USD.yearly }), 'yearly', 'or the only one')
-  eq(P.planChoices(USD, 'en-US'), [{ value: 'monthly', title: '$5 a month', badge: '' }, { value: 'yearly', title: '$50 a year', badge: '2 months free' }], 'each plan reads its price')
-  eq(P.planChoices(null, 'en-US'), [{ value: 'monthly', title: 'Monthly', badge: '' }, { value: 'yearly', title: 'Yearly', badge: '' }], 'no prices: the names')
-  eq(P.planChoices({ monthly: null, yearly: USD.yearly }, 'en-US').map((c) => c.title), ['Monthly', '$50 a year'], 'one price unreadable: its name, and no saving claimed')
-  eq(P.planChoices({ monthly: null, yearly: USD.yearly }, 'en-US')[1].badge, '', 'no saving without both')
-  eq(P.supportButtonWords('monthly', USD, 'en-US'), 'Support for $5 a month', 'the button says what it costs')
-  eq(P.supportButtonWords('yearly', USD, 'en-US'), 'Support for $50 a year', 'for the plan picked')
+  eq(
+    P.planButtons(USD, 'en-US'),
+    [
+      { plan: 'monthly', words: 'Support for $5 a month', sub: '', primary: true },
+      { plan: 'yearly', words: 'Support for $50 a year', sub: '2 months free', primary: false },
+    ],
+    'a button for each plan says what pressing it costs, the monthly one the primary, the yearly one with what it saves',
+  )
+  eq(P.planButtons(null, 'en-US').map((b) => [b.words, b.sub, b.primary]), [['Support monthly', '', true], ['Support yearly', '', false]], 'no prices: each plan by name')
+  eq(P.planButtons({ yearly: USD.yearly }, 'en-US'), [{ plan: 'yearly', words: 'Support for $50 a year', sub: '', primary: true }], 'one plan set up: one button, the primary, and no saving claimed')
+  eq(P.planButtons({ monthly: null, yearly: USD.yearly }, 'en-US').map((b) => [b.words, b.sub]), [['Support monthly', ''], ['Support for $50 a year', '']], 'one price unreadable: its plan by name, and no saving claimed')
+  for (const prices of [USD, null, { yearly: USD.yearly }, { monthly: USD.monthly }, { monthly: null, yearly: null }])
+    eq(P.planButtons(prices).filter((b) => b.primary).length, 1, `one primary whatever is offered: ${JSON.stringify(prices)}`)
+  // A plan in a list under the fold of a phone's sheet was never seen (the owner, 2027-01-01).
+  ok(!('planChoices' in P) && !('firstPlan' in P), 'there is no plan to pick before a button')
+  eq(P.supportButtonWords('monthly', USD, 'en-US'), 'Support for $5 a month', 'a button says what it costs')
+  eq(P.supportButtonWords('yearly', USD, 'en-US'), 'Support for $50 a year', 'each plan its own')
   eq(P.supportButtonWords('monthly', null), 'Support monthly', 'no price: the plan')
   eq(P.supportButtonWords('yearly', { monthly: USD.monthly, yearly: null }), 'Support yearly', 'no price for this plan')
-  eq(P.checkoutNote('monthly', USD), 'Stop any time in Settings. Tax may be added at checkout.', 'a price before tax says so')
-  eq(P.checkoutNote('monthly', { monthly: price(600, 'jpy', 'month', { taxIncluded: true }) }), 'Stop any time in Settings.', 'a price with tax in it')
-  eq(P.checkoutNote('monthly', null), 'Checkout shows the price before you pay, and you can stop any time.', 'no price: Checkout shows it')
+  eq(P.checkoutNote(USD), 'Stop any time in Settings. Tax may be added at checkout.', 'prices before tax say so')
+  eq(P.checkoutNote({ monthly: price(600, 'jpy', 'month', { taxIncluded: true }) }), 'Stop any time in Settings.', 'a price with tax in it')
+  eq(P.checkoutNote({ monthly: price(600, 'jpy', 'month', { taxIncluded: true }), yearly: USD.yearly }), 'Stop any time in Settings. Tax may be added at checkout.', 'tax left out of either price says so')
+  eq(P.checkoutNote(null), 'Checkout shows the price before you pay, and you can stop any time.', 'no price: Checkout shows it')
+  eq(P.checkoutNote({ monthly: null, yearly: USD.yearly }), 'Checkout shows the price before you pay, and you can stop any time. Tax may be added at checkout.', 'a button with no price: Checkout shows it, and the price that is said is before tax')
   eq(P.cardPriceWords(USD, 'en-US'), '$5 a month', 'the card: the least to pay at once')
   eq(P.cardPriceWords({ monthly: null, yearly: USD.yearly }, 'en-US'), '$50 a year', 'or the plan there is')
   eq(P.cardPriceWords(null), '', 'or nothing')
@@ -254,7 +265,7 @@ await group('what support gives, and the promise behind the first words', () => 
   // "No ads" up front reads as what support buys; nobody is shown one, supporter or not.
   for (const words of [P.SUPPORT_LEDE, P.SUPPORT_CARD_LINE]) ok(!/^no ads/i.test(words) && !/ad[- ]free|without ads|remove/i.test(words), `never a perk: ${words}`)
   ok(!P.supportPoints(LIMITS).some((p) => /\bads?\b/i.test(p.words)), 'and no ads is never among what support gives')
-  for (const words of [P.SUPPORT_LEDE, P.SUPPORT_CARD_LINE, P.graceCardWords('30 January'), ...P.supportPoints(LIMITS).map((p) => p.words), P.checkoutNote('monthly', USD), P.checkoutNote('monthly', null)])
+  for (const words of [P.SUPPORT_LEDE, P.SUPPORT_CARD_LINE, P.graceCardWords('30 January'), ...P.supportPoints(LIMITS).map((p) => p.words), P.checkoutNote(USD), P.checkoutNote(null), P.checkoutNote({ monthly: null, yearly: USD.yearly })])
     ok(!/[—!]/.test(words), `no dash or exclamation mark: ${words}`)
 })
 
@@ -311,9 +322,17 @@ await group('the sheet behind a supporter badge', () => {
 
 await group('the screens read the model', () => {
   const sheet = code('src/screens/settings/SupportSheet.jsx')
-  for (const name of ['SUPPORT_LEDE', 'checkoutNote', 'planChoices', 'supportButtonWords', 'supportPoints', 'usageWords'])
+  for (const name of ['SUPPORT_LEDE', 'checkoutNote', 'planButtons', 'supportPoints', 'usageWords'])
     ok(new RegExp(`\\b${name}\\b`).test(sheet), `the sheet uses ${name}`)
-  ok(/support\.support\(plan\)/.test(sheet) && /busyLabel="Opening checkout"/.test(sheet), 'one button starts checkout for the plan picked')
+  ok(/planButtons\(prices\)\.map/.test(sheet) && /onClick=\{\(\) => start\(b\.plan\)\}/.test(sheet) && /support\.support\(plan\)/.test(sheet), 'each plan’s button starts checkout for its own plan')
+  ok(/variant=\{b\.primary \? 'primary' : 'secondary'\}/.test(sheet) && /sub=\{b\.sub \|\| undefined\}/.test(sheet), 'one of them the ink primary, the yearly one saying what it saves')
+  ok(/busy=\{busy\}/.test(sheet) && /busyLabel="Opening checkout"/.test(sheet) && /disabled=\{!online \|\| \(support\.starting && !busy\)\}/.test(sheet), 'the one pressed is busy and the other waits; offline neither can be pressed')
+  ok(!/ChoiceGroup|ChoiceCard|type="radio"|role="radio/.test(sheet), 'the plans are never a list to pick from')
+  // The foot is always in view; the body scrolls, and on a phone a plan in it sat under the fold.
+  const foot = sheet.slice(sheet.indexOf('const footer ='), sheet.indexOf('<ResponsiveSheet'))
+  const body = sheet.slice(sheet.indexOf('<ResponsiveSheet'))
+  ok(/planButtons\(prices\)/.test(foot) && /checkoutNote\(prices\)/.test(foot), 'the buttons and the line about stopping are the sheet’s foot')
+  ok(!/planButtons|checkoutNote/.test(body), 'and never in the part that scrolls')
   ok((sheet.match(/<Button\b(?![^>]*variant=)/g) || []).length <= 2, 'at most one ink primary is written per branch of the foot')
   ok(!/\$\d|US\$|€|£/.test(sheet), 'no price is written into the sheet')
   const preview = sheet.slice(sheet.indexOf('function BadgePreview'), sheet.indexOf('function Pitch'))
