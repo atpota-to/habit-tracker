@@ -8,7 +8,7 @@
 // still to start that you could join, from the AppView
 // (hooks/useChallengeDiscovery: not yours, not one you're in, not invite only
 // without you, nobody you blocked or who blocked you), carrying how many are
-// in and the first person you follow among them
+// in and the first person you follow among them who hasn't blocked you
 // (services/challengeService.js#firstFollowedIn), so the card reads "214
 // people in, including Jonas". `entries` are useFriendsGroups' (every
 // challenge you can see). Until the AppView answers, and while it is dark,
@@ -37,7 +37,7 @@ export function useFeaturedChallenge(entries = [], now = new Date(), { active = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [own, discovery.items, dayKey],
   )
-  const followKey = [...graph.follows].sort().join(' ')
+  const followKey = graph.follows.filter((d) => !discovery.blocked.has(d)).sort().join(' ')
   const [including, setIncluding] = useState({ uri: null, name: '' })
 
   const uri = found?.uri || null

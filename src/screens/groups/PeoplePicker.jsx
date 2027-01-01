@@ -35,7 +35,7 @@ export default function PeoplePicker({ value = [], onChange, label = 'Invite peo
   const [query, setQuery] = useState('')
   const online = useOnline()
   const { session } = useAuth()
-  const blocked = useChallengeBlocks(session?.did || null)
+  const { blocked } = useChallengeBlocks(session?.did || null)
   const searchRef = useRef(null)
   const setSearch = (el) => {
     searchRef.current = el

@@ -847,28 +847,28 @@ function PeopleList({ did, actor, tab, hint }) {
   const { graph } = useTrackers()
   const viewer = session?.did || null
   const mine = !!viewer && did === viewer
-  // Either side of a block, their lists aren't shown (their profile says why),
-  // and they wait for the block read, as their profile does: still out, the
-  // list stays loading; failed, it says so (Try again reads it again).
-  const by = useBlockedBy(mine ? null : viewer, did)
-  const iBlocked = by.iBlocked
-  const theyBlocked = !iBlocked && by.blocked
-  const blockHeld = !iBlocked && !by.known && !by.failed
-  const blockFailed = !iBlocked && !by.known && !!by.failed
-  const p = useUserProfile(did, { actor: hint, open: by.known && !iBlocked && !theyBlocked, show: tab })
-  const known = p.effective.displayName || (p.handle ? `@${p.handle}` : '')
-  // A sentence names them, else says "this account" (personWords' words).
-  const sayName = known || 'this account'
-  const back = useBack(mine ? YOU_PATH : profilePath(actor), mine ? 'You' : known || 'Profile')
-  // Everyone a blocked pair shouldn't see of each other: your blocks, and
-  // (once the AppView answers) theirs, and yours by the AppView until the
-  // store has loaded its own.
-  const exclude = useChallengeBlocks(viewer)
   // Your own following list is your follow records: it reads offline and at
   // once. It keeps everyone it showed for the visit, so unfollowing someone
   // flips their button to Follow instead of pulling the row (and the focus)
   // out from under you.
   const ownFollowing = tab === 'following' && mine
+  // Either side of a block, their lists aren't shown (their profile says why).
+  const by = useBlockedBy(mine ? null : viewer, did)
+  const iBlocked = by.iBlocked
+  const theyBlocked = !iBlocked && by.blocked
+  // Everyone a blocked pair shouldn't see of each other: your blocks, and
+  // theirs, and yours by the AppView until the store has loaded its own. Any
+  // list but that one waits for the block read: still out, the list stays
+  // loading; failed, it says so (Try again reads it again).
+  const { blocked: exclude, ...blockRead } = useChallengeBlocks(viewer)
+  const blockWaits = !iBlocked && !ownFollowing && !(by.known && blockRead.known)
+  const blockFailed = blockWaits && blockRead.failed
+  const blockHeld = blockWaits && !blockFailed
+  const p = useUserProfile(did, { actor: hint, open: by.known && !iBlocked && !theyBlocked, show: tab })
+  const known = p.effective.displayName || (p.handle ? `@${p.handle}` : '')
+  // A sentence names them, else says "this account" (personWords' words).
+  const sayName = known || 'this account'
+  const back = useBack(mine ? YOU_PATH : profilePath(actor), mine ? 'You' : known || 'Profile')
   const live = ownFollowing ? graph.follows : tab === 'following' ? p.followingDids : p.followerDids
   const shown = useRef([])
   for (const d of live) if (!shown.current.includes(d)) shown.current.push(d)
@@ -904,7 +904,7 @@ function PeopleList({ did, actor, tab, hint }) {
         avState={avState}
         failed={
           blockFailed
-            ? { title: failedTitle, retry: by.retry, busy: !!by.busy }
+            ? { title: failedTitle, retry: blockRead.retry, busy: blockRead.busy }
             : p.failed.people
               ? { title: failedTitle, retry: p.retry, busy: p.waiting.people }
               : null

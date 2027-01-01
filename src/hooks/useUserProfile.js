@@ -119,7 +119,7 @@ export function useUserProfile(did, { actor = null, open = true, show = 'tracker
   const viewerDid = session?.did || null
   const isMe = !!did && did === viewerDid
   const blocked = !!did && !isMe && graph.allBlocks.has(did)
-  const exclude = useChallengeBlocks(viewerDid)
+  const { blocked: exclude } = useChallengeBlocks(viewerDid)
   const people = show === 'followers' || show === 'following' ? show : null
 
   const [olderFailed, setOlderFailed] = useState(false)

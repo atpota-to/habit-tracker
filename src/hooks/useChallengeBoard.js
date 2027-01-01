@@ -8,7 +8,8 @@
 //     where it measures what this app scores you by, with your row's figure
 //     fresh from this device and measured the same way
 //     (utils/groups.js#boardSelfValue: the window's total, or the days
-//     logged); the accounts you blocked, or who blocked you, left out. You
+//     logged); the accounts you blocked, or who blocked you, left out, and
+//     nobody on it until that is known (useChallengeBlocks). You
 //     are added when the view hasn't caught up with your joining yet, unless
 //     the challenge is invite only without you (its board never counts you);
 //   - otherwise none: the screen shows your own figure.
@@ -19,7 +20,7 @@
 //   of: how many a public board ranks, its top alone being read (none otherwise)
 //   status: your own goal status (challengeSelfProgress) when you are in it
 //   error: a group board's read error, or 'failed' when a public board's
-//     AppView read didn't come back (services/challengeService.js)
+//     AppView read, or who blocked you, didn't come back
 //   answered: a public board's AppView answered (an empty board is then true)
 //   retry: read the board again (a Try again after an error)
 //
@@ -35,9 +36,9 @@ export function useChallengeBoard(challenge, { myDid = null, joined = false, tra
   const store = useTrackers()
   const v = challenge?.value || null
   const space = challenge ? spaceOf(challenge) : null
-  const blocked = useChallengeBlocks(active && !space ? myDid : null)
+  const blocks = useChallengeBlocks(active && !space ? myDid : null)
   const group = useGroupBoard(active && space ? challenge : null, myDid)
-  const pub = useChallengeStandings(challenge, { enabled: active && !space, blocked, myDid })
+  const pub = useChallengeStandings(challenge, { enabled: active && !space, blocks, myDid })
   const status = joined && challenge ? challengeSelfProgress(challenge) : null
   const entries = tracker ? store.entriesByTracker?.[tracker.uri] || entriesFor(tracker.uri) : null
   const day = now.toDateString()

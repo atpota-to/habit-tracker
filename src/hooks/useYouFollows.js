@@ -35,7 +35,7 @@ export function useYouFollows() {
   const online = useOnline()
   const av = useFriendsAppView()
   const did = session?.did || null
-  const exclude = useChallengeBlocks(did)
+  const { blocked: exclude } = useChallengeBlocks(did)
   // The AppView's answer: `{ count, dids }` (who follows you), or null.
   const [read, setRead] = useState(null)
 

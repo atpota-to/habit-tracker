@@ -19,7 +19,8 @@
 //   limit grows a page at a time); `hasMore` while the last answer was full.
 // - `items` leave out your own trackers, anyone you blocked and anyone who
 //   blocked you (hooks/useChallengeBlocks: a blocked pair never sees each
-//   other, CLAUDE.md Moderation).
+//   other, CLAUDE.md Moderation). Until that is known it is loading, and an
+//   error when it couldn't be read.
 // - `savedCopy(uri)` is your tracker copied from that one, or null: read from
 //   the store (each copy names its `source`), so a remount can never offer
 //   the same save twice (data-map §3.4).
@@ -86,11 +87,12 @@ export function useFriendsDiscover(active = true, { search = '', kind = 'all', s
     }
   }, [active, configured, offline, tick, key, query, substrate, order, limit])
 
-  // Yours (fresh from a tap) and, once the AppView answers, who blocked you.
-  const blocked = useChallengeBlocks(me)
+  // Yours (fresh from a tap) and who blocked you.
+  const { blocked, known, failed: blocksFailed, busy, retry: askBlocks } = useChallengeBlocks(me)
+  const status = state.status === 'ready' && !known ? (blocksFailed && !busy ? 'error' : 'loading') : state.status
   const items = useMemo(
-    () => state.items.filter((r) => r && r.uri && r.did !== me && !blocked.has(r.did) && matchesKind(r, kind)),
-    [state.items, me, blocked, kind],
+    () => (known ? state.items.filter((r) => r && r.uri && r.did !== me && !blocked.has(r.did) && matchesKind(r, kind)) : []),
+    [state.items, me, known, blocked, kind],
   )
   const copies = useMemo(() => {
     const m = new Map()
@@ -101,16 +103,19 @@ export function useFriendsDiscover(active = true, { search = '', kind = 'all', s
     return m
   }, [trackers])
   const savedCopy = useCallback((uri) => copies.get(uri) || null, [copies])
-  const retry = useCallback(() => setTick((n) => n + 1), [])
-  const hasMore = state.status === 'ready' && state.key === key && state.items.length >= state.limit
+  const retry = useCallback(() => {
+    askBlocks()
+    setTick((n) => n + 1)
+  }, [askBlocks])
+  const hasMore = status === 'ready' && state.key === key && state.items.length >= state.limit
   // Asked for a longer list that hasn't landed yet.
-  const loadingMore = state.key === key && limit > state.limit && state.status !== 'error'
+  const loadingMore = state.key === key && limit > state.limit && status !== 'error'
   const loadMore = useCallback(() => {
     if (!hasMore || loadingMore) return
     setMore({ key, limit: limit + DISCOVER_PAGE })
   }, [hasMore, loadingMore, key, limit])
 
-  return { status: state.status, items, hasMore, loadingMore, loadMore, retry, savedCopy, searching: term !== query }
+  return { status, items, hasMore, loadingMore, loadMore, retry, savedCopy, searching: term !== query }
 }
 
 export default useFriendsDiscover

@@ -12,7 +12,8 @@
 // stays hidden (never a guess), as it does until the store has read your
 // own follows (hooks/useOwnRecords). Someone you follow from the card stays on
 // it for the visit, their button turned to Following, so focus never falls
-// out from under you; blocks either way leave them out.
+// out from under you; blocks either way leave them out, and nobody is on it
+// until who blocked you is known.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useChallengeBlocks } from './useChallengeBlocks.js'
@@ -53,7 +54,7 @@ export function useFriendsBluesky({ enabled = true } = {}) {
   const { session } = useAuth()
   const viewer = session?.did || null
   const { graph, preferences } = useTrackers()
-  const blocked = useChallengeBlocks(enabled ? viewer : null)
+  const { blocked, known } = useChallengeBlocks(enabled ? viewer : null)
   const followingKey = [...graph.follows].sort().join(' ')
   // "Whom you don't follow here yet" holds only once the store has read your follows.
   const own = useOwnRecords()
@@ -82,10 +83,11 @@ export function useFriendsBluesky({ enabled = true } = {}) {
   const people = useMemo(() => {
     const following = new Set(followingKey ? followingKey.split(' ') : [])
     for (const d of shown.current) following.delete(d)
+    if (!known) return []
     const list = blueskySuggestions({ follows: state.follows, trackersByDid: state.byDid, viewerDid: viewer, following, blocked })
     for (const p of list) shown.current.add(p.did)
     return list
-  }, [state, viewer, followingKey, blocked])
+  }, [state, viewer, followingKey, known, blocked])
 
   return { people, ready: state.ready }
 }

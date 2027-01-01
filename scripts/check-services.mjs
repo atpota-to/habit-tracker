@@ -32,7 +32,9 @@
  *   services/feedService.js   a follow that couldn't be looked up is not
  *     known, never no
  *   hooks/useHomeFriends.js, useChallengeBlocks.js   someone you blocked is
- *     left out and named as blocked, whoever said so, until you unblock them
+ *     left out and named as blocked, whoever said so, until you unblock them,
+ *     and a list of people from the index (a board, the leaderboard, Discover)
+ *     names nobody until it is known who blocked you
  *   hooks/useResolvedDid.js, services/identityService.js   a handle whose
  *     lookup got no answer is not an account that is gone
  *   oauth-client-backend.js   asking for access given elsewhere learns of it
@@ -1591,14 +1593,83 @@ await check('a page about one person never goes by a block read from before the 
     slow.go()
     await tick()
     eq([late.result.known, late.result.failed], [true, false])
-    // A board is drawn by the last answer, and asks again behind it.
+    // A list that only leaves people out goes by the last answer, which is asked again behind it.
     at += 3600_000
-    const board = M.React.renderHook(() => [...M.Blocks.useChallengeBlocks(ME)])
+    const board = M.React.renderHook(() => M.Blocks.useChallengeBlocks(ME))
     board.render()
-    eq(board.result, [SAM])
+    eq([[...board.result.blocked], board.result.known], [[SAM], false])
     await tick()
+    eq(board.result.known, true)
   } finally {
     Date.now = saved
+  }
+})
+
+// The lists that come from the index and name people: what each asks for, and
+// whom it has drawn.
+const CHALLENGE = { uri: `at://${ME}/app.ethogram.challenge/c`, value: { name: 'Autumn', substrate: 'number', goal: { type: 'reach', aggregation: 'sum', target: 100 }, startDate: '2026-10-01T12:00:00Z', endDate: '2026-12-31T12:00:00Z', template: {} } }
+const theirChallenge = (did) => ({ uri: `at://${did}/app.ethogram.challenge/x`, did, handle: '', name: 'Theirs', record: { name: 'Theirs', substrate: 'number' } })
+const PEOPLE_LISTS = {
+  'a public challenge’s board': {
+    hook: (M) => M.Board.useChallengeBoard(CHALLENGE, { myDid: ME }),
+    drawn: (r) => r.ranked.map((x) => x.did),
+    failed: (r) => r.error === 'failed',
+    again: (r) => r.retry(),
+  },
+  'the leaderboard': { hook: (M) => M.Leaders.useLeaderboard(), drawn: (r) => r.rows.map((x) => x.did), loading: (r) => !r.settled, failed: (r) => r.failed, again: (r) => r.refresh() },
+  Discover: { hook: (M) => M.Discover.useFriendsDiscover(true), drawn: (r) => r.items.map((x) => x.did), loading: (r) => r.status === 'loading', failed: (r) => r.status === 'error', again: (r) => r.retry() },
+  'Starting soon': { hook: (M) => M.Soon.useChallengeDiscovery({ viewerDid: ME }), drawn: (r) => r.items.map((x) => x.did), failed: (r) => r.failed },
+  'You follow them on Bluesky': { hook: (M) => M.Sky.useFriendsBluesky(), drawn: (r) => r.people.map((x) => x.did), loading: () => true, failed: () => true },
+}
+
+await check('a list of people from the index names nobody until it is known who blocked you, and nobody when that couldn’t be read', async () => {
+  const at = new Date().toISOString()
+  const tables = {
+    trackerapp_challenge_leaderboard: [MIRA, SAM].map((did, i) => ({ participant_did: did, participant_handle: '', total: 20 - i, days_logged: 1, rank_by: 'total' })),
+    trackerapp_levels: [MIRA, SAM].map((did) => ({ did, xp: 500 })),
+    trackerapp_tracker_discovery: [MIRA, SAM].map((did) => ({ uri: `at://${did}/app.ethogram.number/t`, did, kind: 'number', name: 'Run', created_at: at, record: { name: 'Run' } })),
+    trackerapp_tracker_records: [MIRA, SAM].map((did) => ({ did, name: 'Run', uri: `at://${did}/app.ethogram.number/t` })),
+    trackerapp_challenge_records: [theirChallenge(MIRA), theirChallenge(SAM)],
+  }
+  let edges = null // the answer about who blocked you
+  const answer = (table) => (table === 'trackerapp_block_edges' ? edges : { data: tables[table] || [], count: (tables[table] || []).length, error: null })
+  const AWAY = { data: null, error: { message: '503' } }
+  for (const [name, list] of Object.entries(PEOPLE_LISTS)) {
+    let go
+    edges = new Promise((yes) => (go = yes))
+    globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, follows: [], blocks: [], trackers: [], entriesByTracker: {} }), supabase: appView(answer) }
+    const M = await load(
+      { Board: 'src/hooks/useChallengeBoard.js', Leaders: 'src/hooks/useLeaderboard.js', Discover: 'src/hooks/useFriendsDiscover.js', Soon: 'src/hooks/useChallengeDiscovery.js', Sky: 'src/hooks/useFriendsBluesky.js', React: 'react' },
+      {
+        ...HOOKED,
+        'state/trackerStore.js': `${HOOKED['state/trackerStore.js']}\nexport const spaceOf = () => null\nexport const entriesFor = () => []\nexport const challengeSelfProgress = () => null`,
+        './useGroups.js': 'export const useGroupBoard = () => ({ ranked: [] })',
+        'bskyService.js': 'export const getProfiles = async () => new Map()',
+        'friendsService.js': `export const loadBskyFollows = async () => ({ follows: [{ did: '${MIRA}', handle: 'mira.test' }, { did: '${SAM}', handle: 'sam.test' }], answered: true })
+          export const loadPublicTrackerNames = async () => ({ byDid: new Map([['${MIRA}', ['Run']], ['${SAM}', ['Run']]]), answered: true })`,
+      },
+    )
+    const open = () => {
+      const h = M.React.renderHook(() => list.hook(M))
+      h.render()
+      return h
+    }
+    const loading = list.loading || ((r) => r.loading)
+    const h = open()
+    await tick()
+    await tick()
+    eq([list.drawn(h.result), loading(h.result)], [[], true], `${name}: while that is being asked`)
+    go(AWAY)
+    await tick()
+    await tick()
+    eq([list.drawn(h.result), list.failed(h.result)], [[], true], `${name}: after it failed`)
+    edges = { data: [{ did: SAM }], error: null }
+    const now = list.again ? h : open()
+    list.again?.(h.result)
+    await tick()
+    await tick()
+    await tick()
+    eq(list.drawn(now.result), [MIRA], `${name}: once it has answered`)
   }
 })
 
