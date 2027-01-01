@@ -14,7 +14,7 @@
 //      the dates.
 //   3. Who it is for: a public challenge, or a private group (a space, only
 //      where spaces work: an existing group of yours or a new one), the
-//      people to invite (Bluesky's typeahead: a public challenge's
+//      people to invite (PeoplePicker: a public challenge's
 //      allowlist, a group's members) and whether you take part.
 //   Done: invite them on Bluesky (the composer, P6.14) or open it.
 //

@@ -46,6 +46,9 @@
  *                 every case it is what the store holds
  *   the clock     a tracker that didn't read is not one that is gone; a start
  *                 or a stop sent late meets another device's clock
+ *   clearing      a number's day takes every record of it, whichever app wrote
+ *                 it, and an Undo puts each back; taking back this app's own
+ *                 leaves another's
  *   posting       a post with no connection waits out its day and goes once;
  *                 a refusal says so; a goal reading a private column is met
  *                 in silence; an unreadable ledger is an empty one
@@ -4535,6 +4538,81 @@ check('…and one that can’t be read waits', async () => {
   await p.refresh(p.phone)
   eq([p.phone.queued(), p.w.host.get(TIMER, 'self').category], [[], 'Writing'])
   p.close()
+})
+
+// ==== a day another app wrote too (D-59) ========================================
+const READING = { name: 'Reading', inputMethod: 'toggle', visibility: 'public' }
+const onDay = (d, uri, date = '2026-10-18') => d.rows(uri).filter((e) => e.value.date === date)
+async function twiceLogged(rec = READING) {
+  const w = world({ records: { [TC.number]: { reading: rec, other: rec } } })
+  const d = await w.device().open()
+  const uri = w.uri('number', 'reading')
+  await d.store.logNumber(d.tracker(uri), 1, { note: 'Light Bringer' })
+  await d.store.logNumber(d.tracker(uri), 1, { date: '2026-10-17' })
+  await d.store.logNumber(d.tracker(w.uri('number', 'other')), 1)
+  await d.settle()
+  // Another app, which names its record as any other.
+  const theirs = { $type: TC.entry, tracker: uri, trackerKind: 'number', date: '2026-10-18', value: 1, note: 'Light Bringer', visibility: 'public', createdAt: '2026-10-18T10:18:00.000Z' }
+  w.host.put(TC.entry, '3ktheirs', theirs)
+  const again = async () => {
+    await d.store.refresh()
+    await d.settle()
+  }
+  await again()
+  const own = await deterministicEntryRkey(uri, '2026-10-18')
+  const left = () => w.host.all(TC.entry).filter((r) => r.value.tracker === uri).map((r) => [r.rkey, r.value.date]).sort()
+  return { w, d, uri, own, theirs, again, left, day: () => onDay(d, uri).map((e) => e.rkey).sort() }
+}
+
+check('a day cleared takes every record of it, whichever app wrote it, and nothing else', async () => {
+  for (const [what, clear] of Object.entries({
+    'cleared': (t) => t.d.store.clearDay(t.d.tracker(t.uri)),
+    'un-ticked': (t) => t.d.store.tapToggle(t.d.tracker(t.uri), t.d.rows(t.uri)),
+  })) {
+    const t = await twiceLogged()
+    eq(t.day(), [t.own, '3ktheirs'].sort(), `${what}: two to begin with`)
+    await clear(t)
+    eq(t.day(), [], `${what}: off the screen`)
+    await t.d.settle()
+    await t.again()
+    eq([t.day(), t.left().map(([, date]) => date)], [[], ['2026-10-17']], `${what}: and not back with the next load`)
+    eq(onDay(t.d, t.w.uri('number', 'other')).length, 1, `${what}: another tracker’s day stands`)
+    t.d.close()
+  }
+})
+
+check('…one this app has logged over since, too, which a load would have brought back', async () => {
+  const t = await twiceLogged({ name: 'Water', inputMethod: 'counter', visibility: 'public' })
+  await t.d.store.stepCounter(t.d.tracker(t.uri), 1)
+  eq(t.day(), [t.own], 'one on the screen')
+  eq(t.left().length, 3, 'a log deletes nothing')
+  const gone = await t.d.store.clearDay(t.d.tracker(t.uri))
+  eq(gone.map((e) => e.rkey).sort(), [t.own, '3ktheirs'].sort(), 'and it says what went')
+  await t.d.settle()
+  await t.again()
+  eq([t.day(), t.left().length], [[], 1])
+  // Each goes back as it was.
+  for (const e of gone) await t.d.store.restoreEntry(t.d.tracker(t.uri), e)
+  await t.d.settle()
+  eq(t.w.host.get(TC.entry, '3ktheirs'), t.theirs)
+  eq(t.w.host.get(TC.entry, t.own).value, 2)
+  await t.again()
+  eq(t.day(), [t.own, '3ktheirs'].sort())
+  t.d.close()
+})
+
+check('…and taking back what this app wrote leaves the other app’s, in view again', async () => {
+  const t = await twiceLogged({ name: 'Mood', inputMethod: 'rating', visibility: 'public' })
+  await t.d.store.editDay(t.d.tracker(t.uri), '2026-10-18', 4)
+  eq(t.day(), [t.own])
+  const sent = t.w.host.writes.length
+  await t.d.store.clearDay(t.d.tracker(t.uri), '2026-10-18', { own: true })
+  eq(t.day(), ['3ktheirs'])
+  await t.d.settle()
+  eq(t.w.host.writes.slice(sent).length, 1, 'one delete, and nothing written of the other’s')
+  await t.again()
+  eq([t.day(), t.w.host.get(TC.entry, '3ktheirs')], [['3ktheirs'], t.theirs])
+  t.d.close()
 })
 
 // ==== a launch whose session check is still out =================================

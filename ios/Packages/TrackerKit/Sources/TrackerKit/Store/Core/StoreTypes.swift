@@ -144,11 +144,14 @@ public struct OkResult: Sendable, Equatable {
     /// The entry written, for an action that writes one.
     public var rkey: String?
     public var refusal: StoreRefusal?
+    /// The entries deleted, for a day cleared (`clearDay`).
+    public var removed: [RepoRecord]
 
-    public init(ok: Bool, rkey: String? = nil, refusal: StoreRefusal? = nil) {
+    public init(ok: Bool, rkey: String? = nil, refusal: StoreRefusal? = nil, removed: [RepoRecord] = []) {
         self.ok = ok
         self.rkey = rkey
         self.refusal = refusal
+        self.removed = removed
     }
 }
 

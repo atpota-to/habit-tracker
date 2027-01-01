@@ -191,6 +191,9 @@ import Observation
     /// The spaces whose entries it read whole.
     @ObservationIgnored var spaceEntryReads: Set<String> = []
     @ObservationIgnored var spaceStreaks = SpaceMerge.Streaks()
+    /// The records of a number's day this app's own stands in front of since
+    /// the last load, which brings them back into the list (`putDay`).
+    @ObservationIgnored var dayRest: [TrackerDay: [RepoRecord]] = [:]
 
     // The drain.
     @ObservationIgnored var ledger = WriteLedger()

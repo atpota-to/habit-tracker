@@ -198,7 +198,7 @@ import Testing
 
     // MARK: Other people's cards
 
-    /// A person within the hour is one card, led by its earliest entry.
+    /// A person's sitting is one card, led by its earliest entry.
     @Test func session() throws {
         #expect(Self.cards.count == 3)
         let card = Self.cards[0], w = Self.words(card)
@@ -235,24 +235,111 @@ import Testing
         #expect(try Self.words([songs("2026-10-18", "2026-10-18T12:00:00+00:00")]).meta == "Songs · Today", "as the AppView writes the stamp")
         #expect(try Self.words([songs("2026-10-18", startedAt: "2026-10-18T12:00:00.000Z")]).meta == "Songs · 13:00", "what started then did")
         // Beside something logged: the time that was, in the place it says.
-        let water = B.row(41, B.mira, "Water", "slate", inputMethod: "counter", value: 8, at: "2026-10-18T11:40:00.000Z")
+        let water = B.row(41, B.mira, "Water", "slate", inputMethod: "counter", value: 8, at: "2026-10-18T11:50:00.000Z")
         let both = Self.cluster([songs("2026-10-18"), water])
-        #expect(both.count == 1 && Self.words(both[0]).meta == "12:40")
-        #expect(both[0].at == B.ms("2026-10-18T11:40:00.000Z"))
+        #expect(both.count == 1 && Self.words(both[0]).meta == "12:50")
+        #expect(both[0].at == B.ms("2026-10-18T11:50:00.000Z"))
     }
 
     @Test func splits() throws {
         let late = [B.row(31, B.jonas, "Reading", substrate: "time", inputMethod: "clock", value: 600, at: "2026-10-17T23:50:00"),
                     B.row(32, B.jonas, "Water", inputMethod: "counter", value: 2, at: "2026-10-18T00:10:00")]
         #expect(Self.cluster(late).count == 2)
-        // Two sessions of one timer add up.
-        let guitar = [(33, 1200.0, "18:00"), (34, 1500, "18:40")].map { n, value, at in
-            B.row(n, B.jonas, "Guitar", "plum", substrate: "time", inputMethod: "clock", value: value, at: "2026-10-18T\(at):00",
-                  trackerUri: "at://j/time/g")
-        }
-        #expect(Self.cluster(guitar).count == 1)
-        #expect(try Self.words(guitar).chips.map(\.text) == ["Guitar 45m"])
         #expect(Self.cluster([]).isEmpty)
+    }
+
+    // MARK: A sitting, and what is on it (D-59; check-friends.mjs)
+
+    static func guitar(_ n: Int, _ time: String, _ minutes: Double, note: String = "") -> FeedItem {
+        B.row(n, B.jonas, "Guitar", "plum", substrate: "time", inputMethod: "clock", value: minutes * 60, note: note,
+              at: "2026-10-18T\(time):00", trackerUri: "at://j/time/g")
+    }
+
+    static func reads(_ n: Int, _ time: String, value: Double = 1, note: String = "Light Bringer", who: FriendsBench.Person = B.jonas,
+                      tracker: String = "at://j/number/r") -> FeedItem {
+        B.row(n, who, "Reading", "mustard", inputMethod: "toggle", value: value, note: note, at: "2026-10-18T\(time):00", trackerUri: tracker)
+    }
+
+    static func lines(_ items: [FeedItem]) throws -> [String] {
+        try words(items).notes.map { "On \($0.tracker) \($0.text)" }
+    }
+
+    @Test func aSittingEndsAfterAQuietQuarterHour() {
+        func water(_ n: Int, _ time: String) -> FeedItem {
+            B.row(n, B.jonas, "Water", "slate", inputMethod: "counter", value: 2, at: "2026-10-18T\(time):00", trackerUri: "at://j/number/w\(n)")
+        }
+        func times(_ items: [FeedItem]) -> [[String]] { Self.cluster(items).map { $0.items.map { String($0.createdAt!.dropFirst(11).prefix(5)) } } }
+        #expect(times([water(50, "10:00"), water(51, "10:15")]) == [["10:00", "10:15"]])
+        #expect(times([water(50, "10:00"), water(51, "10:16")]) == [["10:16"], ["10:00"]])
+        #expect(times([water(50, "10:00"), water(51, "10:12"), water(52, "10:24"), water(53, "10:36")]) == [["10:00", "10:12", "10:24", "10:36"]])
+        // Something newer never takes an older card apart.
+        let two = [water(50, "10:00"), water(51, "10:14")], before = Self.cluster(two), after = Self.cluster(two + [water(52, "10:40")])
+        #expect(after.count == 2 && after[1].id == before[0].id && after[1].items.count == 2)
+        // A card's own entries, handed to its page, whenever they were logged.
+        #expect(F.clusterItems([water(50, "10:00"), water(51, "23:00"), B.miraEvening[0]], gapMin: .infinity, cal: B.cal).count == 2)
+    }
+
+    @Test func aLineForEachLog() throws {
+        let two = [Self.guitar(33, "18:00", 20, note: "Scales"), Self.guitar(34, "18:12", 25)]
+        #expect(try Self.words(two).chips.map(\.text) == ["Guitar 45m"])
+        #expect(try Self.lines(two) == ["On Guitar 18:00 · 20m · Scales", "On Guitar 18:12 · 25m"])
+        // Beside something logged once, which keeps the line it had.
+        let walk = B.row(35, B.jonas, "Walk", "moss", inputMethod: "toggle", value: 1, note: "Round the park", at: "2026-10-18T18:05:00")
+        let both = [Self.guitar(33, "18:00", 20), Self.guitar(34, "18:12", 25), walk]
+        #expect(try Self.words(both).chips.map(\.text) == ["Guitar 45m", "Walk"])
+        #expect(try Self.lines(both) == ["On Guitar 18:00 · 20m", "On Walk Round the park", "On Guitar 18:12 · 25m"])
+        #expect(try Self.lines([Self.guitar(33, "18:00", 20)]).isEmpty)
+        // Nothing to add up: the chip is the name, and each line its own reading.
+        func bed(_ n: Int, _ time: String, _ choice: String, _ note: String = "") -> FeedItem {
+            B.row(n, B.jonas, "Garden", "moss", substrate: "list", value: 1, note: note, at: "2026-10-18T\(time):00", choice: choice,
+                  trackerUri: "at://j/list/b")
+        }
+        let garden = [bed(36, "09:00", "Weeded"), bed(37, "09:10", "Watered", "Beans")]
+        #expect(try Self.words(garden).chips.map(\.text) == ["Garden"])
+        #expect(try Self.lines(garden) == ["On Garden 09:00 · Weeded", "On Garden 09:10 · Watered · Beans"])
+        #expect(try Self.words([garden[0]]).chips.map(\.text) == ["Garden Weeded"])
+        // Rows answered together: the same minute on every line would say nothing.
+        func lift(_ n: Int, _ time: String, _ exercise: String) -> FeedItem {
+            B.row(n, B.jonas, "Strength", "plum", substrate: "dataset", at: "2026-10-18T\(time)",
+                  fields: [["key": "exercise", "text": .string(exercise)], ["key": "sets", "value": 5]],
+                  schema: [["key": "exercise", "label": "Exercise", "type": "text"], ["key": "sets", "label": "Sets", "type": "number"]])
+        }
+        #expect(try Self.lines([lift(38, "19:00:01", "Squat"), lift(39, "19:00:02", "Bench")]) == ["On Strength Squat · 5", "On Strength Bench · 5"])
+        #expect(try Self.lines([lift(38, "19:00:01", "Squat"), lift(39, "19:08:00", "Bench")])
+            == ["On Strength 19:00 · Squat · 5", "On Strength 19:08 · Bench · 5"])
+    }
+
+    /// The case it came from: ticked in the app, then again by another one 18
+    /// minutes later.
+    @Test func aYesSaidTwiceShowsOnce() throws {
+        let first = Self.reads(60, "13:43")
+        let cards = Self.cluster([Self.reads(61, "14:01"), first])
+        #expect(cards.count == 1 && cards[0].items.map(\.uri) == [first.uri])
+        let words = Self.words(cards[0])
+        #expect(words.meta == "Reading · 13:43" && words.chips.map(\.text) == ["Reading"] && words.notes.map(\.text) == ["Light Bringer"])
+        // Anything that says more stands: other words, another day, another tracker, another person.
+        #expect(try Self.lines([first, Self.reads(61, "13:50", note: "Dark Age")])
+            == ["On Reading 13:43 · Light Bringer", "On Reading 13:50 · Dark Age"])
+        var yesterday = Self.reads(61, "00:10")
+        yesterday.date = "2026-10-17"
+        #expect(Self.cluster([first, yesterday]).count == 2)
+        #expect(Self.cluster([first, Self.reads(61, "13:44", tracker: "at://j/number/other")])[0].items.count == 2)
+        #expect(Self.cluster([first, Self.reads(61, "13:44", who: B.mira)]).count == 2)
+        // Only a yes: a count or a session may be two.
+        #expect(try Self.words([Self.reads(61, "13:40", value: 0), first]).meta == "Reading · 13:43")
+        #expect(Self.cluster([Self.guitar(33, "18:00", 20), Self.guitar(34, "18:10", 20)])[0].items.count == 2)
+    }
+
+    /// Of a yes said twice, the one a check-in asked for stands, then the one
+    /// already shown.
+    @Test func whichYesStands() throws {
+        let script = Self.reads(60, "07:00"), answer = Self.reads(61, "07:40")
+        let morning = FeedOccurrence(key: "morning-2026-10-18-1", name: "Morning check-in", at: "2026-10-18T07:42:00", date: "2026-10-18", checkin: "morning")
+        let cards = Self.cluster([script, answer], occurrenceOf: { $0.uri == answer.uri ? morning : nil })
+        #expect(cards.count == 1 && cards[0].lead.uri == answer.uri && Self.words(cards[0]).meta == "Morning check-in · 07:42")
+        // Show older brings the first one under a card already up: it stays as it was.
+        let up = Self.cluster([answer])[0], still = Self.cluster([answer, script], leads: [answer.uri!])
+        #expect(still.count == 1 && still[0].id == up.id && still[0].at == up.at)
     }
 
     /// Show older pulling an earlier entry into a card keeps its id and lead.
@@ -738,11 +825,11 @@ import Testing
         }
         // The lead's route first; with none there, the newest that has one.
         let lead = try Self.routed("3kwrr00000030", "2026-10-18T07:00:00")
-        let later = try Self.routed("3kwrr00000031", "2026-10-18T07:20:00", tracker: "run2", color: "moss")
+        let later = try Self.routed("3kwrr00000031", "2026-10-18T07:12:00", tracker: "run2", color: "moss")
         #expect(try Self.words([lead, later]).route?.color == "brick")
         let plain = try Self.routed("3kwrr00000032", "2026-10-18T07:00:00", route: nil)
         let mid = try Self.routed("3kwrr00000033", "2026-10-18T07:10:00", tracker: "run2", color: "moss")
-        var newest = try Self.routed("3kwrr00000034", "2026-10-18T07:30:00")
+        var newest = try Self.routed("3kwrr00000034", "2026-10-18T07:20:00")
         newest.color = "plum"
         #expect(try Self.words([plain, mid, newest]).route?.color == "plum")
         #expect(try Self.words([plain]).route == nil)

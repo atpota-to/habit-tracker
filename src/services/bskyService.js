@@ -1,36 +1,71 @@
-// Public Bluesky actor lookups, used to allowlist challenge invitees. These are
-// unauthenticated reads against the configured public AppView (no BFF needed),
-// mirroring how didResolver.js resolves profiles.
+// Public account lookups: finding people by name or handle, and their Bluesky
+// profiles. These are unauthenticated reads (no BFF needed) against the hosts
+// utils/appViewService.js names, mirroring how didResolver.js resolves profiles.
 
-import { buildXrpcUrl, getAppViewUrl } from '../utils/appViewService.js'
+import { buildXrpcUrl, getAppViewUrl, peopleSearchHosts } from '../utils/appViewService.js'
 import { briefMemory, onTheWay } from '../utils/briefMemory.js'
 import { earlyFetch } from '../utils/earlyFetch.js'
 import { foreign } from '../utils/foreign.js'
 
+// How long the first host has to answer before the next is asked, and how long
+// it is left alone once it hasn't: someone is typing, and the next letter must
+// not wait as long again.
+const SEARCH_WAIT_MS = 2000
+const SEARCH_REST_MS = 60_000
+const resting = briefMemory({ life: SEARCH_REST_MS }) // host → true while it is left alone
+
+async function searchAt(base, q, limit, signal) {
+  const res = await fetch(buildXrpcUrl('app.bsky.actor.searchActorsTypeahead', { q, limit }, base), signal ? { signal } : undefined)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const data = foreign(await res.json())
+  return (data?.actors || []).map((a) => ({
+    did: a.did,
+    handle: a.handle,
+    displayName: a.displayName || '',
+    avatar: a.avatar || '',
+  }))
+}
+
+/** `searchAt` for a host with another behind it: in time, or a failure that rests it. */
+async function searchInTime(base, q, limit) {
+  const late = new AbortController()
+  const timer = setTimeout(() => late.abort(), SEARCH_WAIT_MS)
+  try {
+    return await searchAt(base, q, limit, late.signal)
+  } catch (e) {
+    resting.set(base, true)
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 // Typeahead search as the user types a handle/name. Returns a small list of
-// { did, handle, displayName, avatar }. Never throws — returns [] on any error;
-// `onError` (optional) hears it, so a picker can tell "nobody matches" from
-// "the search didn't answer".
+// { did, handle, displayName, avatar }. The hosts are asked in turn
+// (appViewService.js#peopleSearchHosts): Bluesky only where the index before it
+// doesn't answer, or finds nobody, since it can lack an account Bluesky has.
+// Never throws — returns [] on any error; `onError` (optional) hears it when no
+// host answered, so a picker can tell "nobody matches" from "the search didn't
+// answer".
 export async function searchActorsTypeahead(query, limit = 8, { onError = null } = {}) {
   const q = (query || '').trim()
   if (!q) return []
-  try {
-    const res = await fetch(buildXrpcUrl('app.bsky.actor.searchActorsTypeahead', { q, limit }))
-    if (!res.ok) {
-      onError?.(new Error(`HTTP ${res.status}`))
-      return []
+  const hosts = peopleSearchHosts()
+  const last = hosts.at(-1)
+  let answered = false
+  let error = null
+  for (const base of hosts) {
+    if (base !== last && resting.get(base)) continue
+    try {
+      const people = await (base === last ? searchAt(base, q, limit) : searchInTime(base, q, limit))
+      if (people.length) return people
+      answered = true
+    } catch (e) {
+      error = e
     }
-    const data = foreign(await res.json())
-    return (data?.actors || []).map((a) => ({
-      did: a.did,
-      handle: a.handle,
-      displayName: a.displayName || '',
-      avatar: a.avatar || '',
-    }))
-  } catch (e) {
-    onError?.(e)
-    return []
   }
+  if (!answered) onError?.(error)
+  return []
 }
 
 const profiles = briefMemory() // `${AppView} ${did}` → profile

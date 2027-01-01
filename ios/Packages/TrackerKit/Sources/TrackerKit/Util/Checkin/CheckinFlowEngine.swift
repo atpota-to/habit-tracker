@@ -77,11 +77,15 @@ public struct UndoPlan: Sendable, Hashable {
         public var skipped: Bool
         /// What it had written for the card, as it was.
         public var entries: [EntryRef]
+        /// A number's day as it stood: one record, or more where another app
+        /// wrote it too (D-59).
+        public var day: [EntryRef]
 
-        public init(answered: Bool = false, skipped: Bool = false, entries: [EntryRef] = []) {
+        public init(answered: Bool = false, skipped: Bool = false, entries: [EntryRef] = [], day: [EntryRef] = []) {
             self.answered = answered
             self.skipped = skipped
             self.entries = entries
+            self.day = day
         }
     }
 
@@ -273,7 +277,9 @@ public struct CheckinFlowEngine: Sendable {
         /// `op: .set`.
         case logNumber(TrackerRef, value: Int, date: String, note: String?)
         case editDay(TrackerRef, date: String, value: Int, note: String?)
-        case clearDay(TrackerRef, date: String)
+        /// Its `removed` is what went: every record of the day, or with `own`
+        /// only the one this app keeps.
+        case clearDay(TrackerRef, date: String, own: Bool)
         case addListEntry(TrackerRef, text: String?, choice: String?, date: String)
         case editListEntry(TrackerRef, EntryRef, text: String?, choice: String?)
         case deleteListEntry(TrackerRef, EntryRef)
@@ -540,7 +546,12 @@ public struct CheckinFlowEngine: Sendable {
             }
             out = []
         case let .write(commit)?: out = wrote(commit, results, reading)
-        case let .mark(action)?, let .skip(action)?: out = finish(action, reading)
+        case let .mark(action)?: out = finish(action, reading)
+        case var .skip(action)?:
+            action.plan.removed = zip(action.plan.removed, results).flatMap { entry, result in
+                result.map { $0.removed.isEmpty ? [entry] : $0.removed } ?? [entry]
+            }
+            out = finish(action, reading)
         case let .undo(uri, clearing)?:
             undone(uri, clearing: clearing)
             out = []
@@ -814,7 +825,8 @@ public struct CheckinFlowEngine: Sendable {
         let record = r.record(rkey), read = r.flow.model.readOccurrence(record)
         func holds(_ list: [String]?) -> Bool { list?.contains { same($0, item.uri) } ?? false }
         return UndoPlan.Before(answered: holds(read?.answered), skipped: holds(read?.skipped),
-                               entries: r.flow.occurrenceEntries(record, tracker: t, entries: r.entries(item.uri)))
+                               entries: r.flow.occurrenceEntries(record, tracker: t, entries: r.entries(item.uri)),
+                               day: r.entries(item.uri).filter { $0.value["date"]?.stringValue == date })
     }
 
     /// The store's own action for a kind (data-map §2.2, §2.3); nil refuses.
@@ -1037,8 +1049,9 @@ public struct CheckinFlowEngine: Sendable {
         guard let t = r.tracker(p.uri), let date else { return [] }
         var out: [Effect] = [.unanswerOccurrence(rkey: rkey, tracker: p.uri, reopen: reopen)]
         if p.number {
-            out.append(.clearDay(t, date: date))
-            if let entry = p.before.entries.first { out.append(.restoreEntry(t, entry)) }
+            // Only what the answer wrote, then the day as it stood.
+            out.append(.clearDay(t, date: date, own: true))
+            out += p.before.day.map { .restoreEntry(t, $0) }
         } else {
             func remove(_ rkey: String) -> [Effect] {
                 r.entry(p.uri, rkey).flatMap { Self.removal(of: $0, t, date) }.map { [$0] } ?? []
@@ -1078,7 +1091,7 @@ public struct CheckinFlowEngine: Sendable {
     /// game's or a project's is not the check-in's to delete.
     private static func removal(of entry: EntryRef, _ t: TrackerRef, _ date: String) -> Effect? {
         switch t.substrate {
-        case .number?: .clearDay(t, date: text(entry.value["date"]?.stringValue) ?? date)
+        case .number?: .clearDay(t, date: text(entry.value["date"]?.stringValue) ?? date, own: false)
         case .time?: .deleteTimeEntry(t, entry)
         case .list?: .deleteListEntry(t, entry)
         case .dataset?: .deleteRow(t, entry)

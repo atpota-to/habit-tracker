@@ -619,6 +619,30 @@ import Testing
         #expect(s.took().isEmpty)
     }
 
+    @Test("A day another app wrote too: Undo leaves it its record, after an answer and after a no (D-59)")
+    func undoKeepsAnotherAppsRecord() {
+        func rkeys(_ s: CheckinFlowFakeStore) -> [String] { s.entries(mood.uri).map(\.rkey).sorted() }
+        // Answered, then written by another app, then answered again over it.
+        let s = store([mood, run])
+        s.answer(.number(4))
+        let theirs = Self.entry("z1", mood, ["value": 1])
+        s.putEntry(mood.uri, theirs)
+        s.send(.back)
+        s.answer(.number(2))
+        #expect(rkeys(s) == ["d-mood-2026-10-18"])
+        s.calls = []
+        s.send(.undo)
+        #expect(s.calls.contains(["clearDay", .string(mood.uri), "2026-10-18", true]), "only what the answer wrote")
+        #expect(rkeys(s) == ["d-mood-2026-10-18", "z1"] && s.value(mood) == 4)
+        // A no takes the whole day, and its Undo brings the whole day back.
+        s.answer(.number(3))
+        s.send(.back)
+        s.send(.skip(s.item(mood)))
+        #expect(rkeys(s).isEmpty && s.order.first == "mood skipped")
+        s.send(.undo)
+        #expect(rkeys(s) == ["d-mood-2026-10-18", "z1"] && s.entries(mood.uri).contains(theirs))
+    }
+
     @Test("Undo unticks a step")
     func undoStep() {
         let s = store([reno, mood])
