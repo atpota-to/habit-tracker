@@ -261,7 +261,7 @@ private struct SourcePicker: View {
         case "app.bsky.feed.like": .heart
         case "app.bsky.feed.repost": .share
         case "app.bsky.graph.follow": .people
-        case "fm.teal.alpha.feed.play": .play
+        case "fm.teal.feed.play", "fm.teal.alpha.feed.play": .play
         default: .plug
         }
     }

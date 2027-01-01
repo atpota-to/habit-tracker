@@ -7,7 +7,7 @@ import { useAuth } from './useAuth.js'
  *
  * Sign-in only covers the app's own lexicons and Bluesky posts
  * (backend/lib/scopes.js). A tracker that saves records in another app's
- * lexicon (say `fm.teal.alpha.feed.play`) needs `repo:<nsid>` on top: this
+ * lexicon (say `fm.teal.feed.play`) needs `repo:<nsid>` on top: this
  * hook says whether the session has it and, if not, sends the account back
  * through its server to add it, then returns to `returnPath` (default: the
  * current page) signed in with the wider grant. Reading another app's records

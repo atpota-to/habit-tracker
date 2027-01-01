@@ -254,7 +254,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
   people `check-friends`,
-  `check-groups`, `check-spaces` (also the space declarations' parity with
+  `check-groups` (its dates are en-GB's; a challenge's window inside one
+  month runs again in processes started in en-US, ja-JP and fa-IR),
+  `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
   to end, a form row's part and an area's folder part both; also an import's
   route split, the route backstop, an import never deleting a part blind; a
@@ -331,7 +333,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   getting the app's own card byte for byte, the hosts that may be asked and
   the limits on a read, a failed read never read as none, the page tags and
   their escaping, `vercel.json`'s rule against real `User-Agent` strings,
-  `og/board.js`'s colours against `tokens.css`);
+  `og/board.js`'s colours against `tokens.css`, a face asked for as a JPEG
+  where Bluesky's picture host would answer a WebP, a drawn card with no
+  ink past a box's edge when its words are handles and tags, the faces'
+  widths against the font files);
   the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
   pairs over a sweep of 7,102 custom colours, a tint that shows against the
@@ -975,9 +980,16 @@ remove with Undo; Change the order, `screens/shared/OrderList.jsx`) (`screens/tr
 **Auto-tracking (connections).** A **`number`** tracker (Number-only,
 `isConnectable`) can pull its data from another collection in the user's own PDS
 instead of manual logs, e.g. `app.bsky.feed.post` for "Social posts" or
-`fm.teal.alpha.feed.play` for "listen to 100 artists". Config is an embedded
+`fm.teal.feed.play` for "Songs played" (teal.fm's plays are known under two
+collections, that one and the older `fm.teal.alpha.feed.play`, both dated by
+`playedTime`, the only date a play carries: `utils/connection.js#KNOWN_SOURCES`,
+whose iOS copy is `Connections.knownSources`). Config is an embedded
 `connection` (`collection` NSID + `metric` count/distinct/sum + optional `field`
-dot-path, `dateField`, AND-ed `filters`, plus `connectedAt`/`backfilledAt`); the
+dot-path, `dateField`, AND-ed `filters`, plus `connectedAt`/`backfilledAt`; a
+path reads through a list, `utils/connection.js#getByPath`, so
+`artists.artistName` is each artist of a play, and a play's `artistName`,
+which trackers made before 2026-12-31 stored, is read as that path:
+`fieldPath`); the
 `number` lexicon carries `#connection`/`#connectionFilter`, a filter being
 `{ path, op, equals }` with `op` ∈ `eq`/`neq`/`contains`/`exists`/`absent` (string
 comparison, arrays element-wise; e.g. count a post only when `embed.$type` is
@@ -2022,9 +2034,21 @@ card is a snapshot: dates as dates, never time left; figures in the owner's
 saved units, else metric; "this week" in UTC. Emoji are pictures Satori
 fetches, and a card draws without them when they can't be had.
 
-It has run in Node only. Vercel's side (the rewrite's rule, the address the
-function is handed, the shell fetch) follows the documentation and is
-unseen deployed, and no real service has fetched a page: `docs/OG.md`,
+Two things about drawing a card. Satori (`@vercel/og` 0.6.8) never starts
+a line with a word led by `@`, `#`, `-` and a few more marks, so a text
+with one is laid out word by word (`og/board.js#flow`) and cut by the two
+faces' real widths (`ADVANCES`, held to the font files by the check). And
+it can't draw a WebP, which is what Bluesky's picture host answers with, so
+a face at an address of that shape is asked for as its `@jpeg`
+(`og/read.js#drawable`).
+
+Deployed on 2026-12-31 and asked from outside with `curl`: the build, the
+rule that tells a link reader from a browser, a group's address, the shell,
+the emoji, the index at the edge, and cards for real profiles, trackers,
+entries and a group all work (`docs/OG.md`, "What the first deploy
+showed"). It also showed the two faults above, mended since and not yet
+seen deployed. No real service has been given a link, and no challenge,
+route or custom colour has been drawn from a real record: `docs/OG.md`,
 "What only a deployment can show" (plan P19.2). Not built (P19.3): a Share
 button on a tracker's page, the app's share links pointing at real
 addresses, a share link's card in its tracker's colour.

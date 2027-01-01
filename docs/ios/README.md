@@ -61,7 +61,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   widgets 19.4 MB; no warnings, and none of Debug's types, fixtures or paths).
   Nothing has been signed or uploaded.
 - **Since that run**, on 31 December, in cloud sessions with no Mac: the tagline and the cards' last
-  sentence, and the free limits (web D-43, C-304). The package builds on Linux with them and
+  sentence, the free limits (web D-43, C-304), `FeedWords.detailText` removed with the web's
+  `feedDetailText`, which nothing called, and a challenge's rule for a window inside one month
+  where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
@@ -3317,6 +3319,85 @@ What the research could not confirm without Xcode, and what the build found:
     `YouView` and `YouTests` parse. Look at Achievements and a check-in's summary the first time it is built: the bar
     under the nearest badge and the summary's line have never been drawn.
   - The next free numbers: C-306, I-141, and AW in web-faults.
+- 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package in Docker, no Xcode): **teal.fm's plays in both
+  collections, and a path through a list** (web-faults AW), with the web in one change.
+  - teal.fm writes plays to `fm.teal.feed.play` now; the older `fm.teal.alpha.feed.play` stays known. Checked against
+    teal.fm's published lexicon and its repository before anything was changed (00, "teal.fm's plays, in both
+    collections"; `docs/design/plan.md`'s row of the same day has what was found and what was not). A play carries no
+    `createdAt`, so until now a count on the new collection counted nothing.
+  - `Connections.knownSources` has eight sources, both of teal.fm's dated by `playedTime`; `ConnectionForm.examples`,
+    `ConnectionWords.fieldExample` and the picker's play icon (`ConnectionFields.swift`, in the app) cover both. The two
+    Music lover ideas name the new collection (the exporter's `onboarding-presets.json`).
+  - `Connections.getByPath` reads through a list, as the web's does now (05 §2.21.2): a part that is not the list's own
+    is read from each object or list it holds, so `artists.artistName` is every artist of a play. The idea
+    "Discover 100 new artists" and the field's placeholder name that path.
+  - A tracker already saved with `artistName` as its field (the owner said to update those): `Connections.fieldPath`
+    reads that field as `artists.artistName` on either of teal.fm's collections. `deriveEntries` reads by it,
+    `cleanConnection` stores it, and `ConnectionForm.editableConnection` and `summaryRows` open and word a connection
+    by it, so the tracker counts on its next sync and its record takes the path when its connection is next saved.
+    No record is rewritten by itself. `ConnectedSyncTests.aPlaysOldField` runs it through the store.
+  - Specs first: 00's two Web-baseline paragraphs, 05 (§1.21, §2.21.1, §2.21.2, §2.22, the preset rows, §5.15's
+    vectors, §6 question 7, two update logs), 12 §10.9. No ruling was needed: the two apps do the same.
+  - `export-trackerkit-data.mjs` run with Node 22: four files written (`onboarding-presets.json`,
+    `preset-fields-london-2026-10-18T2020.json`, `tracker-marks.json`, `fixture-connected.json`, whose plays are now
+    shaped as real ones), none on a second run.
+  - Run: the package's tests on Linux, 6,062 tests in 499 suites, 6 issues, the same six as the entries above (four in
+    `TypedNumberTests`, two in `DesignMetricsTests`); with `--filter Connect`, 134 tests in 13 suites, all passing.
+    Eleven tests are new, and `AreasStoreTests.seedAreaCounts` puts its plays in the collection the idea counts now.
+  - Then merged with `main` (the free limits, levels, link previews, suggested trackers): 6,129 tests in 504 suites,
+    the same 6 issues, and the exporter writes nothing. The web's list of sources has ten now, the app's eight: the
+    two D-45 added are I-140's. `PreviewWorldTests.thereAreChecks` counted 91 worlds where `main`'s fixture has had 92
+    since D-45's `other-apps`, whose session ran no Swift: the count is corrected here, and that world passes
+    `PreviewWorldTests` and `PreviewStoreTests`, run for the first time.
+  - `ios/Tracker/Screens/TrackerSettings/ConnectionFields.swift` parses (`swiftc -frontend -parse`). Not built and not
+    run: the app and its two test targets. On a Mac, run `TrackerTests` and look at From another app with
+    `-fixture connected`.
+  - The next free numbers: C-306, I-141, and AX in web-faults.
+- 2026-12-31 (Linux cloud session, Swift 6.4.1 in Docker, no Mac): **A helper nothing called, removed.** The web's
+  `feedItem.js#feedDetailText` printed a form's number column that has a `scale` and no `dimension` as the integer it
+  is stored as (`Bench · 5 · 5 · 550` for 55 kg), and `FeedWords.detailText` did the same. Neither app called either
+  (the whole of `ios/` and the web's `src/`, `api/`, `mcp/` and `backend/` were searched), so both are gone:
+  [web-faults.md](web-faults.md) §2, 00's Web baseline, 06's last update log.
+  - `FeedItemTests` lost `detailText` and the rows that asked it. Two now ask `entryText`, as check-friends asks
+    `feedEntryText`: an item with no schema is printed as it came, and a schema with no visibility reads as before.
+  - `export-trackerkit-data.mjs` run: 133 files, 0 written.
+  - Run: the package's tests on Linux. Before `main` was merged in: 6,071 tests in 502 suites (one fewer, the test
+    removed), 6 issues, the same six as before. A first run, made while the web's build ran beside it, had two more:
+    `FriendsFeedTests`' `manyLikes` and `manyOccurrences` ran past their limit of 60 seconds. Alone they take half a
+    second, and a second whole run had the six.
+  - With `main` merged in, three times as it moved (link previews, suggested trackers and the levels; the link
+    previews' fixes; teal.fm's plays, the entry above): 6,128 tests in 504 suites on the last, one fewer than the
+    entry above counts, and the same six issues. The first of those merges had a seventh, which was `main`'s:
+    `PreviewWorldTests.thereAreChecks` asked for 91 checks where the fixtures hold 92. It was set to 92 here, and
+    the teal.fm session had made the same change on its own, so the two merged as one line.
+  - Not compiled: the app, its tests and the widgets. Nothing under them changed, and none of them names
+    `detailText`.
+  - The next free numbers are as they were.
+- 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package, no Xcode): **A challenge's window inside one month**
+  (web-faults AX), a fault of the web's that the port had copied. `ruleLine` joined the start's bare day number to the
+  end's whole date, so en-US read "Reach 100 km between 1 and November 20"; en-GB, the artboards' locale and nearly
+  every test's, read as designed.
+  - The web: `groups.js#dayRange` (new) says the month once, on the side the reader's locale writes it ("between
+    November 1 and 30"), the short day cut from the whole date's own `formatToParts`. `check-groups.mjs` runs that
+    group again in processes started in en-US, ja-JP and fa-IR.
+  - Here: `Groups.dayRange`, over `DateWords.parts` and `DatePart` (new), which read the pieces from the localized
+    pattern, `DateFormatter` having no `formatToParts`. `Groups.ruleLine`'s signature is as it was, so no screen, intent
+    or widget changed. 04 §2.0.3 and §3.2, 06 §1.8, §2.8, §3.7 and §5.13, and 00's front matter have it.
+  - Five new tests (`GroupsTests`' three `oneMonthWindows…`, `JSFormatTests`' `dateWordsInTheirParts` and
+    `patternPieces`), their expected words printed by Node in each locale. Two expectations in `ChallengeSpokenTests`
+    had the fault written into them ("Reach 100 km between 1 and October 31", in en-US): they now ask for what the web
+    says, "between October 1 and 31".
+  - Run: the package's tests on Linux, 6,077 tests in 502 suites, 6 issues, the same six as before this (four
+    Linux-only in `TypedNumberTests`, two in `DesignMetricsTests`). `export-trackerkit-data.mjs`: 133 files, 0 written.
+  - **Not compiled**: the app and its two test targets. None of their files changed. On a Mac, `DateWords.parts` has
+    not run: Darwin's ICU may punctuate a pattern differently (00 §6.4 pitfall 12), which `parts` reads as it is
+    given, so run `JSFormatTests` and `GroupsTests` there before the next archive.
+  - Then merged with `main`, twice as it moved (levels, link previews, suggested trackers and teal.fm's plays; then
+    `feedDetailText` removed, the entry above): nine conflicts, all in logs and specs, both sides kept. `main` had
+    given AW to a path through a list the same day, so this fault is AX. On the last merged tree: 6,133 tests in
+    504 suites (6,134 before the second merge, which took a test away), the same 6 issues, and the exporter writes
+    nothing (134 files).
+  - The next free numbers: C-306 and I-141 as `main` left them, and AY in web-faults.
 - 2026-12-31: **The board first, the boot screen's sidebar, the tab bar's height,
   and two widgets**, on `claude/discover-tiles` with `main` merged in (`2b1fc737`:
   the board first, the tagline, the pressable landing, our group host), on a Mac

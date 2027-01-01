@@ -29,7 +29,11 @@ import Testing
 
     @Test func theFieldItReads() {
         #expect(W.fieldExample(.sum, Self.plays) == "duration")
-        #expect(W.fieldExample(.distinct, Self.plays) == "artistName")
+        #expect(W.fieldExample(.distinct, Self.plays) == "artists.artistName")
+        // The collection teal.fm writes now reads the same.
+        let newer = ConnectionForm.sourceOf("fm.teal.feed.play")
+        #expect(W.fieldExample(.sum, newer) == "duration" && W.fieldExample(.distinct, newer) == "artists.artistName")
+        #expect(W.usualDate(newer) == "playedTime")
         #expect(W.fieldExample(.distinct, Self.posts) == "langs")
         #expect(W.fieldError(" ", tried: true) == "Choose the field it reads")
         #expect(W.fieldError(nil, tried: false) == nil && W.fieldError("langs", tried: true) == nil)

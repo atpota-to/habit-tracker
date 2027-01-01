@@ -49,7 +49,7 @@ const S = await import('./preview/socialFixture.mjs')
 const A = await import('./preview/appview.mjs')
 const { makeSocialNet } = await import('./preview/socialNet.mjs')
 const P = await import('../src/utils/pagePreview.js')
-const { cardFor, mayAsk } = await import('../og/read.js')
+const { cardFor, mayAsk, drawable } = await import('../og/read.js')
 const Tags = await import('../og/tags.js')
 const { APP_NAME, APP_DESCRIPTION, APP_TAGLINE, APP_ORIGIN } = await import('../src/constants/app.js')
 
@@ -106,6 +106,9 @@ const APP = 'https://app.test'
 const INDEX = 'https://index.sample.org'
 const ENV = { VITE_SUPABASE_URL: `${INDEX}${A.APPVIEW_PATH}`, VITE_SUPABASE_ANON_KEY: A.APPVIEW_ANON_KEY }
 const FACE = readFileSync(new URL('../brand/avatar/avatar-400.png', import.meta.url))
+// The first bytes of a WebP, which no card draws, and where the fixture's own account's face is.
+const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(24)])
+const OWN_FACE = `https://cdn.sample.org/img/avatar/plain/${PREVIEW_DID}/bafkreisampleface`
 const EMOJI = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16"/></svg>'
 const SHELL = repo('../index.html')
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })
@@ -133,6 +136,10 @@ function network({ appview = null, pds = null, emoji = true, shell = true, first
     }
     if (href === `${APP}/index.html`) return shell ? new Response(SHELL, { headers: { 'content-type': 'text/html' } }) : new Response('Sign in', { status: 401 })
     if (url.host === 'cdn.sample.org') {
+      // As Bluesky's picture host answers: a WebP, whatever is accepted, unless the address ends in a format.
+      if (url.pathname.startsWith('/img/avatar/plain/')) {
+        return url.pathname.endsWith('@jpeg') ? new Response(FACE, { headers: { 'content-type': 'image/jpeg' } }) : new Response(WEBP, { headers: { 'content-type': 'image/webp' } })
+      }
       if (url.pathname.endsWith('.jpg')) return new Response(FACE, { headers: { 'content-type': 'image/jpeg' } })
       if (url.pathname.endsWith('.moved')) return new Response(null, { status: 302, headers: { location: url.searchParams.get('to') } })
       return new Response('<html>not a picture</html>', { headers: { 'content-type': 'image/jpeg' } })
@@ -147,10 +154,11 @@ function network({ appview = null, pds = null, emoji = true, shell = true, first
       new Headers(init.headers || {}).forEach((v, k) => (headers[k] = v))
       res = av.handle({ method: init.method || 'GET', url, headers })
     } else res = net.handle(url, 'fetch')
-    // Faces on Bluesky: Mira's a picture, Jonas's not one, Sam's somewhere that may not be asked.
+    // Faces on Bluesky: Mira's a picture, Jonas's not one, Sam's somewhere that may not be asked,
+    // and the account's own at the address Bluesky gives a face now, with no format at its end.
     if (res && url.pathname.endsWith('app.bsky.actor.getProfile')) {
       const who = url.searchParams.get('actor')
-      const avatar = who === MIRA.did ? 'https://cdn.sample.org/img/mira.jpg' : who === JONAS.did ? 'https://cdn.sample.org/img/jonas.html' : who === SAM.did ? 'http://cdn.sample.org/img/sam.jpg' : null
+      const avatar = who === MIRA.did ? 'https://cdn.sample.org/img/mira.jpg' : who === JONAS.did ? 'https://cdn.sample.org/img/jonas.html' : who === SAM.did ? 'http://cdn.sample.org/img/sam.jpg' : who === PREVIEW_DID ? OWN_FACE : null
       if (avatar) res = { ...res, body: JSON.stringify({ ...JSON.parse(res.body), avatar }) }
     }
     if (!res) return json({}, 404)
@@ -222,8 +230,8 @@ await check('a profile: who they are, and their public trackers as tiles', async
   eq(mine('number', 'Mood').value.visibility, 'unlisted', 'the fixture’s Mood is off the profile')
   const all = await read(`/profile/${H}`, net, { depth: 'words' })
   ok(!wordsOf(got.card).includes('Mood') && !wordsOf(all.card).includes('Mood'), 'a tracker off the profile is on no tile')
-  eq(got.avatar, null, 'no picture: initials')
-  eq(got.card.panel.person.initials, 'AR')
+  ok(/^data:image\/png;base64,/.test(got.avatar || ''), 'their face, from where Bluesky says it is')
+  eq([all.avatar, got.card.panel.person.initials], [null, 'AR'], 'and their initials for where there is none')
 })
 
 await check('a tracker: its week as its owner’s profile says it', async () => {
@@ -422,6 +430,15 @@ await check('a face is drawn only when it is a JPEG or a PNG from a host that ma
   const sam = network()
   eq((await read(`/profile/${SAM.handle}`, sam)).avatar, null, 'a face over http: initials')
   ok(!sam.asked.some((a) => a.startsWith('cdn.sample.org')), 'and never asked for')
+  // Bluesky's picture host answers a WebP unless the address ends in a format: its JPEG is asked for.
+  const own = network()
+  ok(/^data:image\/png;base64,/.test((await read(`/profile/${H}`, own)).avatar || ''), 'a face at an AppView’s address is drawn')
+  eq(own.asked.filter((a) => a.startsWith('cdn.sample.org')), [`cdn.sample.org/img/avatar/plain/${PREVIEW_DID}/bafkreisampleface@jpeg`], 'asked once, for the JPEG')
+  eq(
+    [OWN_FACE, `${OWN_FACE}@webp`, `${OWN_FACE}@jpeg`, 'https://cdn.sample.org/img/mira.jpg', `${OWN_FACE}?x=1`, null].map(drawable),
+    [`${OWN_FACE}@jpeg`, `${OWN_FACE}@jpeg`, `${OWN_FACE}@jpeg`, 'https://cdn.sample.org/img/mira.jpg', `${OWN_FACE}?x=1`, null],
+    'only an address of that shape is changed, and only its end',
+  )
   const words = network()
   eq((await read(`/profile/${MIRA.handle}`, words, { depth: 'words' })).avatar, null, 'the words alone ask for no picture')
   ok(!words.asked.some((a) => a.startsWith('cdn.sample.org')), 'none asked')
@@ -695,6 +712,179 @@ await check('og/board.js: every colour is a token’s, the light one, as tokens.
   // Nothing else is a colour: every hex in the file is one of those.
   const all = src.match(/#[0-9A-Fa-f]{6}\b/g) || []
   eq(all.length, lines + rows.length * 5, 'no colour that names no token')
+})
+
+// A PNG's pixels (8 bits a channel, not interlaced: what resvg writes).
+const { inflateSync } = await import('node:zlib')
+function pixelsOf(buf) {
+  let at = 8
+  let w = 0
+  let h = 0
+  let bpp = 0
+  const idat = []
+  while (at < buf.length) {
+    const len = buf.readUInt32BE(at)
+    const tag = buf.toString('latin1', at + 4, at + 8)
+    const data = buf.subarray(at + 8, at + 8 + len)
+    if (tag === 'IHDR') {
+      w = data.readUInt32BE(0)
+      h = data.readUInt32BE(4)
+      eq([data[8], data[12]], [8, 0], '8 bits a channel, not interlaced')
+      bpp = data[9] === 6 ? 4 : data[9] === 2 ? 3 : 0
+    }
+    if (tag === 'IDAT') idat.push(data)
+    at += 12 + len
+  }
+  ok(bpp, 'RGB or RGBA')
+  const raw = inflateSync(Buffer.concat(idat))
+  const stride = w * bpp
+  const out = Buffer.alloc(stride * h)
+  for (let y = 0; y < h; y++) {
+    const filter = raw[y * (stride + 1)]
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? out[y * stride + x - bpp] : 0
+      const b = y ? out[(y - 1) * stride + x] : 0
+      const c = x >= bpp && y ? out[(y - 1) * stride + x - bpp] : 0
+      let p = 0
+      if (filter === 1) p = a
+      else if (filter === 2) p = b
+      else if (filter === 3) p = (a + b) >> 1
+      else if (filter === 4) {
+        const q = a + b - c
+        const [pa, pb, pc] = [Math.abs(q - a), Math.abs(q - b), Math.abs(q - c)]
+        p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+      }
+      out[y * stride + x] = (raw[y * (stride + 1) + 1 + x] + p) & 255
+    }
+  }
+  return { w, h, at: (x, y) => out.readUIntBE(y * stride + x * bpp, 3) }
+}
+
+// Satori never starts a line with a word led by "@", "#", "-" and a few
+// more, so a title or a bio of handles once ran out of its box and off the
+// card. Seen in the picture itself: the strip between the panel and the
+// tiles, and the one between the tiles and the card's edge, hold only the
+// canvas.
+await check('api/og.js: a line turns before a handle, a tag or a dash, and nothing is drawn past its box', async () => {
+  try {
+    use(network())
+    const marks = '@alpha.example @beta.example #running #coffee - and @gamma.example :) #more'
+    const q = `?${new URLSearchParams({ kind: 'log', title: marks, subtitle: `Brought to you by the team at @bsky.example: ${marks} and then some more of it` })}`
+    const card = P.shareCard(Object.fromEntries(new URLSearchParams(q)))
+    eq([card.panel.title, card.tiles[0].words.includes('@alpha.example')], [marks, true], 'the title is the panel’s, the subtitle the tile’s words')
+    const px = pixelsOf(await png(q, DAY))
+    eq([px.w, px.h], [1200, 630], 'the card’s size')
+    const canvas = px.at(2, 2)
+    const strip = (x0, x1) => {
+      for (let y = 0; y < px.h; y++) for (let x = x0; x <= x1; x++) if (px.at(x, y) !== canvas) return `${x},${y}`
+      return null
+    }
+    eq(strip(478, 488), null, 'between the panel and the tiles')
+    eq(strip(1166, 1198), null, 'between the tiles and the edge')
+    ok(px.at(60, 300) !== canvas && px.at(600, 300) !== canvas, 'and the panel and the tile are where they are taken to be')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+await check('og/board.js: no text is handed over whole with such a word in it, and a cut text ends in an ellipsis', async () => {
+  const B = await import('../og/board.js')
+  const bio = 'An open protocol. Brought to you by the team at @bsky.example: @alex.example and @jim.example - #atproto #dev and friends :) (more)'
+  const model = (words) => ({ kind: 'profile', panel: { person: { initials: 'JE' }, title: 'Jane - she/her #running @ the lab', sub: '@jane.example - a sub #line' }, layout: 'words', color: 'none', tiles: [], words: { text: words } })
+  const strings = []
+  const flows = []
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (!node || typeof node !== 'object') return
+    const kids = node.props?.children
+    if (typeof kids === 'string') strings.push(kids)
+    if (node.props?.style?.flexWrap === 'wrap') flows.push(node)
+    walk(kids)
+  }
+  walk(B.drawCard(model(bio)))
+  ok(strings.length > 20 && flows.length === 3, `the title, the sub and the bio are flowed (${flows.length})`)
+  for (const s of strings) ok(!/\s[,.!?:\-@)>\]}%#]/.test(s), `no block holds a word led by a mark: ${s}`)
+  const said = (flow) => flow.props.children.map((k) => k.props.children).join(' ')
+  eq(said(flows[2]), bio, 'a text that fits is whole')
+  // One that doesn't fit: cut at a word, the ellipsis in place of what the word ended with, its rows within its lines.
+  flows.length = 0
+  walk(B.drawCard(model(`${bio} ${bio} ${bio}`)))
+  const long = flows[2]
+  const words = long.props.children.map((k) => k.props.children)
+  ok(words.length < bio.split(' ').length * 3 && /[^,.;:!?\-]…$/.test(words[words.length - 1]), `cut, ending “${words[words.length - 1]}”`)
+  ok(`${bio} ${bio} ${bio}`.startsWith(said(long).slice(0, -1).replace(/…$/, '')), 'and what is left is the start of it')
+  const st = long.props.style
+  let rows = 0
+  let x = 0
+  for (const kid of long.props.children) {
+    const outer = Math.min(B.widthOf(kid.props.children, st.fontSize, st.fontFamily, st.letterSpacing), kid.props.style.maxWidth) + kid.props.style.marginRight
+    if (!x || x + outer > kid.props.style.maxWidth) rows += 1
+    x = !x || x + outer > kid.props.style.maxWidth ? outer : x + outer
+  }
+  eq([rows, st.maxHeight, st.overflow], [5, Math.ceil(st.fontSize * st.lineHeight * 5), 'hidden'], 'five lines of it, and anything past them clipped')
+  // A text with no such word is Satori's own block, with its own ellipsis.
+  strings.length = 0
+  flows.length = 0
+  walk(B.drawCard({ ...model('Runner. Reader. Writes about birds.'), panel: { person: { initials: 'JE' }, title: 'Jane Example', sub: '@jane.example' } }))
+  eq(flows.length, 0, 'plain words are not flowed')
+  // A flowed text's size is picked by the widths it is drawn with: a handle that fits a line at a smaller size is not broken at a larger one.
+  flows.length = 0
+  walk(B.drawCard({ ...model('Runner.'), panel: { eyebrow: 'Invitation', title: 'Join @sample.example on Ethogram' } }))
+  const name = flows[0]
+  eq(said(name), 'Join @sample.example on Ethogram', 'a title with a handle in it is whole')
+  const ns = name.props.style
+  ok(name.props.children.every((k) => B.widthOf(k.props.children, ns.fontSize, ns.fontFamily, ns.letterSpacing) <= k.props.style.maxWidth), `and no word of it is wider than its line (at ${ns.fontSize}px)`)
+})
+
+// The widths a flowed text is cut by are the faces' own: each latin file's
+// advances for U+0020 to U+007E, read from its `cmap` and `hmtx`.
+await check('og/board.js: the two faces’ widths are their font files’', async () => {
+  const B = await import('../og/board.js')
+  const advancesIn = (file) => {
+    const b = readFileSync(new URL(file, import.meta.url))
+    eq(b.toString('latin1', 0, 4), 'wOFF', file)
+    const tables = {}
+    for (let i = 0; i < b.readUInt16BE(12); i++) {
+      const o = 44 + i * 20
+      const [from, packed, whole] = [b.readUInt32BE(o + 4), b.readUInt32BE(o + 8), b.readUInt32BE(o + 12)]
+      tables[b.toString('latin1', o, o + 4)] = packed < whole ? inflateSync(b.subarray(from, from + packed)) : b.subarray(from, from + packed)
+    }
+    const { head, hhea, hmtx, cmap } = tables
+    const perEm = head.readUInt16BE(18)
+    const metrics = hhea.readUInt16BE(34)
+    let sub = -1
+    for (let i = 0; i < cmap.readUInt16BE(2) && sub < 0; i++) {
+      const at = cmap.readUInt32BE(4 + i * 8 + 4)
+      if (cmap.readUInt16BE(at) === 4) sub = at
+    }
+    ok(sub >= 0, `${file}: a format 4 cmap`)
+    const segs = cmap.readUInt16BE(sub + 6) / 2
+    const [ends, starts, deltas, ranges] = [sub + 14, sub + 16 + segs * 2, sub + 16 + segs * 4, sub + 16 + segs * 6]
+    const glyphOf = (c) => {
+      for (let i = 0; i < segs; i++) {
+        if (cmap.readUInt16BE(ends + i * 2) < c) continue
+        const start = cmap.readUInt16BE(starts + i * 2)
+        if (start > c) return 0
+        const delta = cmap.readUInt16BE(deltas + i * 2)
+        const range = cmap.readUInt16BE(ranges + i * 2)
+        if (!range) return (c + delta) & 0xffff
+        const g = cmap.readUInt16BE(ranges + i * 2 + range + (c - start) * 2)
+        return g ? (g + delta) & 0xffff : 0
+      }
+      return 0
+    }
+    return Array.from({ length: 95 }, (_, i) => {
+      const g = glyphOf(0x20 + i)
+      ok(g, `${file}: a glyph for U+${(0x20 + i).toString(16)}`)
+      return Math.round((hmtx.readUInt16BE(Math.min(g, metrics - 1) * 4) * 1000) / perEm)
+    })
+  }
+  const loaded = repo('../api/og.js')
+  for (const [face, file] of [['display', 'gabarito/files/gabarito-latin-800-normal.woff'], ['text', 'rethink-sans/files/rethink-sans-latin-500-normal.woff']]) {
+    ok(loaded.includes(`../node_modules/@fontsource/${file}`), `api/og.js loads ${file}`)
+    eq(B.ADVANCES[face], advancesIn(`../node_modules/@fontsource/${file}`), face)
+  }
+  eq([B.widthOf('Ab c', 100, B.DISPLAY), B.widthOf('Ab c', 100, B.TEXT, 2)].map((n) => Math.round(n * 10)), [651 + 572 + 260 + 511, 679 + 613 + 248 + 557 + 80], 'a word’s width is its characters’, and the spacing after each')
 })
 
 await check('copy: no em dashes in anything a card says', async () => {

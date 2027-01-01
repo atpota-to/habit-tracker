@@ -234,12 +234,22 @@ function base64(bytes) {
   return out
 }
 
+// An AppView's address for a picture (`…/img/avatar/plain/<did>/<cid>`, as
+// Bluesky's gives a face) answers with a WebP unless it ends in a format,
+// whatever `accept` asks for, and Satori can't draw a WebP: the same address
+// ending "@jpeg" is the JPEG. Any other address is asked as it is.
+const APPVIEW_PICTURE = /^(https:\/\/[^/?#]+\/img\/[a-z_]+\/plain\/did:[^/?#@]+\/[a-z0-9]+)(?:@[a-z]+)?$/i
+export function drawable(url) {
+  const m = APPVIEW_PICTURE.exec(String(url || ''))
+  return m ? `${m[1]}@jpeg` : url
+}
+
 // A face as a data URL, or null: only what the renderer is known to draw (a
 // JPEG or a PNG, told by its first bytes, never by what the host calls it).
 async function picture(url, ctx) {
   if (!url || ctx.depth === 'words') return null
   try {
-    const r = await ask(url, ctx, { max: PICTURE_MAX, hops: 1, headers: { accept: 'image/jpeg, image/png' } })
+    const r = await ask(drawable(url), ctx, { max: PICTURE_MAX, hops: 1, headers: { accept: 'image/jpeg, image/png' } })
     if (!r.ok) return null
     const b = r.bytes
     const type = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 ? 'image/png' : null

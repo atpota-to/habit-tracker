@@ -99,10 +99,6 @@ import Testing
         FeedWords.entryText(item, locale: B.us, viewer: viewer)
     }
 
-    static func detail(_ item: FeedItem?, _ viewer: UnitsViewer = B.metric) -> String {
-        FeedWords.detailText(item, locale: Units.enUS, viewer: viewer)
-    }
-
     // MARK: What shows on your profile (D-38)
 
     @Test func aCheckinShowsOnlyWhileItsTrackerIsPublicToo() {
@@ -152,14 +148,6 @@ import Testing
         let long = Self.text(FeedItem(id: "x", substrate: "list", note: String(repeating: "x", count: 40)))
         #expect(long.utf16.count == 26 && long.hasSuffix("…"))
         #expect(Self.text(nil) == "")
-    }
-
-    @Test func detailText() throws {
-        #expect(Self.detail(try Self.item("g1")) == "Beds · Canal loop, finally dry")
-        #expect(Self.detail(try Self.item("l1")) == "Felt good · Squat · 5")
-        #expect(Self.detail(try Self.item("t1")) == "Papers")
-        #expect(Self.detail(try Self.item("r2")) == "Canal loop")
-        #expect(Self.detail(nil) == "")
     }
 
     @Test func words() throws {
@@ -376,10 +364,6 @@ import Testing
     @Test func readsInTheViewersUnits() {
         #expect(Self.text(B.miraRun, B.imperial) == "3.25 mi")
         #expect(Self.text(B.miraRun) == "5.23 km")
-        let lift = B.row(20, B.mira, "Strength", "slate", substrate: "dataset", inputMethod: "form",
-                         at: "2026-10-18T18:00:00", fields: B.LIFT_ROW, schema: B.LIFT)
-        #expect(Self.detail(lift) == "Squat · 5 · 5 · 80.0 kg")
-        #expect(Self.detail(lift, B.imperial) == "Squat · 5 · 5 · 176.4 lb")
     }
 
     // MARK: Private columns
@@ -398,12 +382,16 @@ import Testing
         let fields: [JSONObject] = [["key": "note", "text": "Rough legs"]] + row.compactMap(\.objectValue)
         var item = B.row(21, B.mira, "Ride", substrate: "dataset", inputMethod: "form", at: "2026-10-18T19:00:00",
                          fields: fields, schema: cols)
-        #expect(Self.text(item) == "Canal loop" && Self.detail(item) == "Canal loop · 184")
+        #expect(Self.text(item) == "Canal loop")
         // Your own item is read by its tracker's columns.
         let own = FeedItem(id: "x", substrate: "dataset", fields: fields.map(FieldValue.init(raw:)), tracker: B.ride(cols))
         #expect(Self.text(own) == "Canal loop")
+        // No schema: an item is printed as it came. No visibility: as before.
         item.fieldSchema = nil
-        #expect(Self.detail(item) == "Rough legs · Canal loop · 184 · 152 · 612")
+        #expect(Self.text(item) == "Rough legs")
+        item.fieldSchema = B.LIFT.map(FieldDef.init(raw:))
+        item.fields = B.LIFT_ROW.map(FieldValue.init(raw:))
+        #expect(Self.text(item) == "Squat")
     }
 
     /// Your own joined rows: the entry stays whole for Edit, and nothing
@@ -454,7 +442,7 @@ import Testing
         let run = try B.workout(B.mira.did, "run", "Running")
         let it = try B.cold(B.workoutRow(run, "3kwrun0000001"), run)
         #expect(it.entryMode == "workout" && it.sport == "run")
-        #expect(Self.text(it) == "10.2 km · 52:10 · 5:07 /km" && Self.detail(it) == "10.2 km · 52:10 · 5:07 /km")
+        #expect(Self.text(it) == "10.2 km · 52:10 · 5:07 /km")
         var bare = run
         bare.value["sport"] = nil
         let second = try B.cold(B.workoutRow(bare, "3kwrun0000002"), bare)
@@ -473,15 +461,13 @@ import Testing
     @Test func workoutWithNothingPublic() throws {
         let hidden = try B.workout(B.mira.did, "run", "Running", ["distance": "private", "moving": "unlisted", "hr": "unlisted"])
         let it = try B.cold(B.workoutRow(hidden, "3kwrun0000003"), hidden)
-        #expect(Self.text(it) == "A run" && Self.detail(it) == "A run")
+        #expect(Self.text(it) == "A run")
         // Node: a swim with every column private, and a sport the app doesn't know.
         var swim = try B.workout(B.mira.did, "swim", "Pool swims")
         swim.value["fields"] = B.fields((swim.value["fields"]?.arrayValue ?? []).compactMap(\.objectValue)
             .map { $0.merging(["visibility": "private"]) { $1 } })
-        var item = try B.cold(B.workoutRow(swim, "3kwswim000001", [["key": "distance", "value": 1_500_000]]), swim)
+        let item = try B.cold(B.workoutRow(swim, "3kwswim000001", [["key": "distance", "value": 1_500_000]]), swim)
         #expect(Self.text(item) == "A swim" && item.fields == [])
-        item.note = "Lanes"
-        #expect(Self.detail(item) == "Lanes · A swim")
         var kayak = try B.workout(B.mira.did, "run", "Kayak")
         kayak.value["sport"] = "kayak"
         kayak.value["fields"] = []

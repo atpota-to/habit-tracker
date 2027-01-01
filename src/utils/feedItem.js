@@ -144,24 +144,6 @@ export function feedEntryText(item) {
   return formatReading(real, item.unit)
 }
 
-/** The quiet second line: the category, the note, a row's words (a workout's in its sport's, "A run" with none public). */
-export function feedDetailText(item) {
-  if (!item) return ''
-  if (isTextPayload(item)) {
-    const workout = workoutItemFigure(item)
-    if (workout != null) return [item.note, workout || `A ${sportOf(itemTracker(item)).noun}`].filter(Boolean).join(' · ')
-    if (item.substrate === 'dataset') {
-      const holder = itemTracker(item)
-      const parts = shownFields(item)
-        .map((f) => f?.text || f?.choice || (f?.value != null ? (measuredFigureStored(holder, f.value, { field: f.key }) ?? String(f.value)) : ''))
-        .filter(Boolean)
-      return [item.note, parts.join(' · ')].filter(Boolean).join(' · ')
-    }
-    return [item.title, item.note].filter(Boolean).join(' · ')
-  }
-  return [item.choice, item.note].filter(Boolean).join(' · ')
-}
-
 /** "@tomas.dev", their name, a shortened DID, or "you" for your own row. */
 export function whoOf(item, myDid) {
   if (myDid && item?.actorDid === myDid) return 'you'

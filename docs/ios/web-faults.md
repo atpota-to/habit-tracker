@@ -4,7 +4,9 @@ Faults in the web app, its backend, its tools and its preview harness that
 turned up while the iOS app was built, from 18 December 2026 on. Most were
 mended on both sides in three rounds, on 25 and 26 December, and each mend was
 read and tried again by someone else; two in the backend followed with the
-groups, on 28 December. First what is still a fault, with why it
+groups, on 28 December, and three on the 31st: one in a connection's paths, one
+in a challenge's rule, and one that went with the helper it was in. First what
+is still a fault, with why it
 is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
 
@@ -279,9 +281,77 @@ meets it:
 
 ## 2. Mended
 
-On 25 and 26 December 2026, but for the first two. *Both*: mended in both apps.
+On 25 and 26 December 2026, but for the first four sections (three of 31
+December, one of 28 December). *Both*: mended in both apps.
 *Web*: iOS never had it. A C- number is the ruling in `port/00-conventions.md`
 §7 that says what holds now.
+
+### A challenge's window inside one month, 31 December
+
+*Both*, in `src/utils/groups.js` and `Groups.swift`:
+
+- AX. A challenge that starts and ends in one month said its rule wrongly where
+  the reader's locale writes the month first: "Reach 100 km between 1 and
+  November 20" in en-US. `ruleLine` joined the start's bare day number to the
+  end's whole date, which reads only where the day comes first ("between 1 and
+  20 November"). Run, Node 22 started in en-US. Now the month is said once on
+  the side the locale writes it, "between November 1 and 20", and the short
+  day is cut from the whole date's own parts (`dayRange`), so it is in the
+  same digits and the same calendar: in fa-IR the start was the Gregorian day
+  beside a Persian date. Where the locale's calendar puts the two days in
+  different months, both are whole. en-GB reads as it did. It showed on the
+  join sheet, a challenge's row (Groups and challenges, a group's page, an
+  area's page) and New challenge's summary; in the iOS app also where a
+  shortcut or a widget names a challenge. Checks: `check-groups.mjs` runs the
+  group again in en-US, ja-JP and fa-IR; `GroupsTests`, `JSFormatTests`.
+
+### A path through a list, 31 December
+
+*Both*, in `src/utils/connection.js#getByPath` and `Connections.getByPath`
+(05 §2.21.2); found while teal.fm's second collection was added, and mended
+the same day. Not on `main` yet.
+
+- AW. A new artist was never counted on teal.fm's plays. A play keeps its
+  artists as a list of objects (`artists: [{ artistName, artistMbId? }]`), in
+  the collection teal.fm writes now and in the older one, and a dot path did
+  not read through a list. So "new ones" over `artistName`, which the Music
+  lover idea "Discover 100 new artists" stored and the field's placeholder
+  showed, counted nothing; `artists.artistName`, which Suggest fields offered
+  from a sample, counted nothing either; and `artists` counted one artist
+  twice when a scrobbler named them once with an id and once without. The
+  check scripts and the preview fixture passed because their plays carried a
+  top-level `artistName` that no real play has. Now a part of a path that is
+  not a list's own (an index, `length`) is read from each thing the list
+  holds, so `artists.artistName` is every artist of a play, and every path
+  Suggest fields offers can be read. The idea and the placeholder name
+  `artists.artistName`, and the checks' and the fixture's plays are shaped as
+  real ones. Run in Node on plays shaped as the published `fm.teal.feed.play`
+  lexicon and as read from both collections that day; the Swift by its tests
+  on Linux.
+  A tracker already stored with `artistName` as its field counts too, the
+  owner's answer the same day: on either of teal.fm's collections that field
+  is read as `artists.artistName` (`connection.js#fieldPath`,
+  `Connections.fieldPath`), its settings open on and say that path, and its
+  record takes it the next time its connection is saved. Nothing rewrites a
+  record by itself. Run through the store against a fake host
+  (`scripts/check-sync.mjs`, `ConnectedSyncTests`).
+  *Still so:* a total through a list of several numbers is no number, as it
+  is for a list stored at the path itself. A condition typed on `artistName`
+  is left as typed. And teal.fm's lexicon still allows the deprecated
+  `artistNames`, a list of texts, in place of `artists`: a play that has only
+  that names no artist here. None of 80 recent plays sampled that day did.
+
+### A helper nothing called, 31 December
+
+*Both*, in `src/utils/feedItem.js` and `FeedItem.swift`.
+
+- `feedDetailText` printed a form's number column that has a `scale` and no
+  `dimension` as the integer it is stored as: "Bench · 5 · 5 · 550" for 55 kg,
+  over the preview harness's Strength tracker. Run in Node; iOS: the same, read.
+  A column with a `dimension` was right, and so are the Friends card's words,
+  which read a row through `friendsFeed.js#rowWords`: "Bench · 5 × 5 · 55 kg".
+  Nothing in either app called the helper, only the checks, so nobody met it.
+  It is gone from both, with `FeedWords.detailText` and what asserted them.
 
 ### With the groups, 28 December
 

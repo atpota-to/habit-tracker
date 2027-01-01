@@ -32,7 +32,7 @@ import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
 import * as F from '../src/utils/friendsFeed.js'
 import * as P from '../src/utils/friendsProfile.js'
 import * as G from '../src/utils/friendsGroups.js'
-import { entryOnProfile, myFeedItems, feedEntryText, feedDetailText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
+import { entryOnProfile, myFeedItems, feedEntryText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
 import { joinPart, partRecordUri, publicValueOf } from '../src/utils/fieldPrivacy.js'
 import { buildSpaceUri } from '../src/utils/spaceUri.js'
 import { SPACE_TYPES, PERSONAL_SKEY } from '../src/constants/spaces.js'
@@ -959,12 +959,10 @@ check('units: a measured weight column on a card', () => {
   const lift = { ...row(mira, { name: 'Strength', color: 'slate', substrate: 'dataset', inputMethod: 'form', at: '2026-10-18T18:00:00', fields: LIFT_ROW, fieldSchema: LIFT }) }
   asViewer('metric', ME, () => {
     eq(F.itemNote(lift), 'Squat · 5 × 5 · 80.0 kg')
-    eq(feedDetailText(lift), 'Squat · 5 · 5 · 80.0 kg')
     eq(F.rowWords(LIFT, LIFT_ROW, { uri: lift.trackerUri, value: { fields: LIFT } }), 'Squat · 5 × 5 · 80.0 kg')
   })
   asViewer('imperial', ME, () => {
     eq(F.itemNote(lift), 'Squat · 5 × 5 · 176.4 lb')
-    eq(feedDetailText(lift), 'Squat · 5 · 5 · 176.4 lb')
   })
   // A pinned column reads pinned only for its owner.
   const pinnedLift = { ...lift, fieldSchema: LIFT.map((f) => (f.key === 'weight' ? { ...f, unitOverride: 'lb' } : f)) }
@@ -1186,17 +1184,15 @@ check('rowWords, itemNote and cardWords skip every column that isn\'t public', (
   for (const it of own.filter((i) => i.substrate === 'dataset')) ok(F.itemNote(it), `${it.name}: the fixture's rows still read`)
 })
 
-check('feedEntryText and feedDetailText read only the schema\'s public columns', () => {
+check('feedEntryText reads only the schema\'s public columns', () => {
   const cols = [{ key: 'note', label: 'How it felt', type: 'text', visibility: 'unlisted' }, ...RIDE_COLS]
   const fields = [{ key: 'note', text: 'Rough legs' }, { key: 'route', text: 'Canal loop' }, { key: 'distance', value: 184 }, { key: 'hr', value: 152 }, { key: 'kcal', value: 612 }]
   const item = row(mira, { name: 'Ride', substrate: 'dataset', inputMethod: 'form', at: '2026-10-18T19:00:00', fields, fieldSchema: cols })
   eq(feedEntryText(item), 'Canal loop', 'the first public words')
-  eq(feedDetailText(item), 'Canal loop · 184', 'no unlisted or private value')
   const own = { substrate: 'dataset', fields, tracker: rideOf(cols) }
   eq(feedEntryText(own), 'Canal loop', 'your own item, read by its tracker')
-  eq(feedDetailText({ ...item, fieldSchema: null }), 'Rough legs · Canal loop · 184 · 152 · 612', 'no schema: as before (an item with no schema is printed as it came)')
-  const plain = { ...item, fieldSchema: LIFT, fields: LIFT_ROW }
-  asViewer('metric', ME, () => eq(feedDetailText(plain), 'Squat · 5 · 5 · 80.0 kg', 'no visibility: as before'))
+  eq(feedEntryText({ ...item, fieldSchema: null }), 'Rough legs', 'no schema: as before (an item with no schema is printed as it came)')
+  eq(feedEntryText({ ...item, fieldSchema: LIFT, fields: LIFT_ROW }), 'Squat', 'no visibility: as before')
 })
 
 check('the AppView\'s rows carry only the public columns (feedService#enrichEntries)', () => {
@@ -1263,9 +1259,7 @@ check('workouts: itemNote is the row in its sport’s words, from public columns
     eq(w.chips.map((c) => c.text), ['Running'], 'the chip stays the name')
     eq(w.notes.map((n) => n.text), ['10.2 km · 52:10 · 5:07 /km'])
     eq(feedEntryText(item(run)), '10.2 km · 52:10 · 5:07 /km')
-    eq(feedDetailText(item(run)), '10.2 km · 52:10 · 5:07 /km')
     eq(feedEntryText(item(workoutOf(mira.did, 'run', 'Running', { distance: 'private', moving: 'unlisted', hr: 'unlisted' }))), 'A run', 'nothing public: A run')
-    eq(feedDetailText(item(workoutOf(mira.did, 'run', 'Running', { distance: 'private', moving: 'unlisted', hr: 'unlisted' }))), 'A run')
     // Your own workout over a joined row (its private distance in its part): the public value only.
     const mine = workoutOf(ME, 'run', 'Running', { distance: 'private' })
     const pubFields = RUN_FIELDS.filter((f) => f.key !== 'distance')

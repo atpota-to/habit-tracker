@@ -1610,7 +1610,7 @@
         "color": "brick",
         "inputMethod": "value",
         "connection": {
-          "collection": "fm.teal.alpha.feed.play",
+          "collection": "fm.teal.feed.play",
           "metric": "count",
           "dateField": "playedTime",
           "connectedAt": "2026-10-18T19:20:00.000Z"
@@ -1624,7 +1624,7 @@
         "color": "brick",
         "inputMethod": "value",
         "connection": {
-          "collection": "fm.teal.alpha.feed.play",
+          "collection": "fm.teal.feed.play",
           "metric": "count",
           "dateField": "playedTime",
           "connectedAt": "2026-10-18T19:20:00.000Z"
@@ -1643,9 +1643,9 @@
         "color": "slate",
         "inputMethod": "value",
         "connection": {
-          "collection": "fm.teal.alpha.feed.play",
+          "collection": "fm.teal.feed.play",
           "metric": "distinct",
-          "field": "artistName",
+          "field": "artists.artistName",
           "dateField": "playedTime",
           "connectedAt": "2026-10-18T19:20:00.000Z"
         },
@@ -1659,9 +1659,9 @@
         "color": "slate",
         "inputMethod": "value",
         "connection": {
-          "collection": "fm.teal.alpha.feed.play",
+          "collection": "fm.teal.feed.play",
           "metric": "distinct",
-          "field": "artistName",
+          "field": "artists.artistName",
           "dateField": "playedTime",
           "connectedAt": "2026-10-18T19:20:00.000Z"
         },
