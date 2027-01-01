@@ -11,14 +11,18 @@
 //   initials  override them
 //   size      32 | 36 | 40 (default) | 44 (DD5's feed) | 60 | 76; any other
 //             size warns in dev and draws at 40
-//   src       an image; the initials show while it loads or if it fails
+//   src       an image; the initials show while it loads or if it fails. Up
+//             to 44 a Bluesky avatar is asked for at 128 px, then as it is
 //   label     give the avatar its own name (role="img"); leave it out when
 //             the person's name is printed beside it, which is almost always
 //   tone      'neutral' (default) | 'ink' (your own row in standings, D13)
-import { useState } from 'react'
+import { smallFace } from '../utils/bskyPictures.js'
+import { usePicture } from './usePicture.js'
 import s from './Avatar.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
+// The largest face the 128 px picture is sharp enough for, on a 3x phone.
+const SMALL = 44
 const SIZES = { 32: s.s32, 36: s.s36, 40: s.s40, 44: s.s44, 60: s.s60, 76: s.s76 }
 
 export function initialsOf(name = '') {
@@ -30,15 +34,14 @@ export function initialsOf(name = '') {
 }
 
 export default function Avatar({ name, initials, size = 40, src, label, tone = 'neutral', className, style }) {
-  const [failedSrc, setFailedSrc] = useState(null)
+  const picture = usePicture(size <= SMALL ? smallFace(src) : null, src)
   const text = initials ?? initialsOf(name)
-  const showImage = src && failedSrc !== src
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }
   if (import.meta.env?.DEV && !SIZES[size]) console.warn(`Avatar: size ${size} is not one of ${Object.keys(SIZES).join(', ')}; drawing at 40.`)
   return (
     <span className={cx(s.avatar, SIZES[size] || s.s40, tone === 'ink' && s.ink, className)} style={style} {...a11y}>
       <span className={s.initials}>{text}</span>
-      {showImage && <img className={s.img} src={src} alt="" onError={() => setFailedSrc(src)} decoding="async" loading="lazy" />}
+      {picture.src && <img className={s.img} src={picture.src} alt="" onError={picture.onError} decoding="async" loading="lazy" />}
     </span>
   )
 }

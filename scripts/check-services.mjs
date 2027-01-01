@@ -53,6 +53,7 @@
  *   screens/library/Cover.jsx, utils/bskyPictures.js   a cover in a list is the
  *     small copy Bluesky's picture host has of it, for a picture on one of
  *     Bluesky's own hosts alone, then the whole file, then the glyph
+ *   ui/Avatar.jsx   a small face is the small copy Bluesky has of an avatar
  *   hooks/useAvatarUrl.js, utils/images.js   a picture imported from Bluesky is
  *     shown from Bluesky's address, and a failed lookup of a host isn't kept
  *
@@ -844,6 +845,7 @@ const DRAWN = {
   'react/jsx-runtime': 'export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx',
   ui: "export const Icons = { film: 'a film', book: 'a book' }",
   'Library.module.css': 'export default {}',
+  'Avatar.module.css': 'export default {}',
 }
 
 /* --------------------------------------------- a picture, before it goes up */
@@ -1371,6 +1373,30 @@ await check('a cover in a list: the small copy Bluesky’s picture host has, the
     await tick()
     eq(h.result.props.src, small.replace(CID, 'bafkreinew'))
   })
+})
+
+await check('a face: Bluesky’s 128 px copy up to 44 px, then the one it was given, then the initials', async () => {
+  const M = await load({ A: 'src/ui/Avatar.jsx', React: 'react' }, DRAWN)
+  const at = (preset, end = '') => `https://cdn.bsky.app/img/${preset}/plain/${ME}/${CID}${end}`
+  /** What a face asks for, each address failing in its turn. */
+  const faces = (props) => {
+    const h = M.React.renderHook(() => M.A.default({ name: 'Mira Okafor', ...props }).props.children)
+    const seen = []
+    h.render()
+    while (h.result[1] && seen.length < 9) {
+      seen.push(h.result[1].props.src)
+      h.result[1].props.onError()
+      h.render()
+    }
+    eq(h.result[0].props.children, 'MO')
+    return seen
+  }
+  for (const size of [32, 36, 40, 44]) eq(faces({ size, src: at('avatar') }), [at('avatar_thumbnail'), at('avatar')], `${size}`)
+  eq(faces({ src: at('avatar', '@jpeg') }), [at('avatar_thumbnail', '@jpeg'), at('avatar', '@jpeg')], 'the size it takes unsaid')
+  for (const size of [60, 76]) eq(faces({ size, src: at('avatar') }), [at('avatar')], `${size}`)
+  // Your own picture on your host, another AppView's, a file just picked, none.
+  for (const src of [getBlobOf(ME), `https://cdn.elsewhere.test/img/avatar/plain/${ME}/${CID}`, 'https://cdn.bsky.app.elsewhere.test/img/avatar/x', 'blob:face']) eq(faces({ size: 32, src }), [src])
+  eq(faces({ size: 32, src: null }), [])
 })
 
 await check('a picture of your own here: Bluesky’s address where it is the same blob, else your host’s', async () => {
