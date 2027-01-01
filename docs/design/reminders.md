@@ -2,7 +2,7 @@
 
 A `times` or `random` check-in can remind this device when it's due, even with
 the app closed. Spec §10.10 asked for it. A check-in's times are never public
-(D-1; since D-49 they are on the device and in the private space), so turning a
+(D-1; since D-50 they are on the device and in the private space), so turning a
 reminder on is the one place they reach the app's server, and the row says so.
 
 ## The flow
@@ -31,7 +31,7 @@ reminder on is the one place they reach the app's server, and the row says so.
    (a version check, so overlapping runs never send twice), works out the next
    moment, and sends with `web-push` and the VAPID keys. Before sending it reads
    two records from the user's PDS, best effort, the public ones first and, for a
-   private check-in (D-49), those in their private space, as them, with the
+   private check-in (D-50), those in their private space, as them, with the
    sign-in the server holds (`lib/push.js#readPrivateRecord`): the check-ins record
    (deleted, paused, renamed or re-scheduled elsewhere wins over the stored copy)
    and the occurrence record `<id>-<date>-<n>` (already finished: no reminder).

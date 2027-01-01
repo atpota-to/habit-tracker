@@ -516,7 +516,7 @@ check('sign-out asks when it would lose this device\'s check-in settings', () =>
   eq(Y.signOutMessage(0, false), '', 'nothing to lose: no question')
   eq(Y.signOutMessage(0, true), Y.SIGN_OUT_DEVICE_LINE)
   const timed = { checkins: { evening: { times: ['20:30'] } }, later: {} }
-  ok(!Y.hasDeviceCheckinSettings(timed, true), 'times kept in the private space aren’t lost (D-49)')
+  ok(!Y.hasDeviceCheckinSettings(timed, true), 'times kept in the private space aren’t lost (D-50)')
   ok(Y.hasDeviceCheckinSettings({ ...timed, checkins: { evening: { times: ['20:30'], remind: true } } }, true), 'its reminders are this device’s')
   eq(Y.signOutMessage(0, true, null, 0, true), Y.SIGN_OUT_SYNCED_LINE)
   eq(Y.signOutMessage(1, true), `${Y.signOutWarning(1)} ${Y.SIGN_OUT_DEVICE_LINE}`)
@@ -1716,7 +1716,7 @@ check('Download my data holds every record kind the store loads', () => {
   const doc = exportDocument(state, now)
   for (const k of Object.keys(state)) ok(k in doc, `the export keeps ${k}`)
   const split = exportDocument({ checkins: { value: 'joined' }, checkinSetup: { value: 'public' }, privateCheckins: { value: 'kept' }, privateSettings: { value: 'times' } }, now)
-  eq([split.checkins, split.privateCheckins, split.privateSettings], [{ value: 'public' }, { value: 'kept' }, { value: 'times' }], 'each record as it is kept (D-49), never the joined one')
+  eq([split.checkins, split.privateCheckins, split.privateSettings], [{ value: 'public' }, { value: 'kept' }, { value: 'times' }], 'each record as it is kept (D-50), never the joined one')
   eq(doc.exportedAt, now.toISOString())
   eq(doc.blocks.length, 2)
   eq(doc.profile.value.displayName, 'Alex Rivera')

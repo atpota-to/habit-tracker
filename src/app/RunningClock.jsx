@@ -2,7 +2,7 @@
 // app (plan P6.4; data-map §2.8, §6.15). The clock is the PDS singleton
 // (trackerStore.runningTimer), so a clock started on another device shows
 // here too, and Stop here ends it there. One on a tracker in your private
-// space syncs there (D-49). One in a group's space, or where this sign-in
+// space syncs there (D-50). One in a group's space, or where this sign-in
 // can't write a clock there yet, is on this device only, and the strip says
 // so ("Only on this device").
 //

@@ -11,7 +11,7 @@
 // post is always the saved chart, so nothing unsaved is dropped and nothing
 // you aren't looking at is posted. A chart of a tracker off your profile
 // says why it can't be shared; one in a space never is, and nothing offers it.
-// Charting a tracker from your private space keeps the board there too (D-49):
+// Charting a tracker from your private space keeps the board there too (D-50):
 // the sheet says so before a public board moves. One in a group's space can't
 // go on a board, and the sheet says why (the sameRepo rule).
 import { useEffect, useId, useMemo, useRef, useState } from 'react'

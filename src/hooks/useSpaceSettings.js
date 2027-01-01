@@ -4,7 +4,7 @@
 //   const m = useSpaceSettings()
 //   m.gate       utils/spacesView.js#spaceGate: 'checking' | 'ready' | 'off' (+ words)
 //   m.personal   { uri, exists, trackers, forms, checkins, boards, words }  your own space ("Just you";
-//                `checkins` and `boards`: the private ones, D-49;
+//                `checkins` and `boards`: the private ones, D-50;
 //                `forms`: the forms outside it whose private columns it keeps, D-26,
 //                or a workout's private routes, D-28, as rows { uri, name, columns,
 //                routes, subtitle, tracker } (spacesView#formsWithPrivateColumns);

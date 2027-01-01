@@ -1,7 +1,7 @@
 // Your check-ins (/check-ins; plan P3.9, not drawn): each one as a D16-style
 // row (its name, when it asks in words, how many trackers, paused), New
 // check-in (until the lexicon's 32), the one privacy line (a public
-// check-in's records are public, the times aren't: D-1, D-2, D-49) and Pause
+// check-in's records are public, the times aren't: D-1, D-2, D-50) and Pause
 // check-ins with a date. Reached from You and from a tracker's page ("Asked
 // in"). Change the order turns the rows into a list you rearrange with Move
 // up and Move down (said aloud, focus kept on the button that moved), which

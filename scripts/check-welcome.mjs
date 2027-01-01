@@ -498,7 +498,7 @@ group('plan · a private space, where spaces work', () => {
   eq(F.planCheckins(four, times(true, false)).apart, [], 'none private: apart is empty, and the plan is as it was')
   eq(F.checkinWrites(p1, { 'idea:running': 'at://me/n/run', 'idea:mood': buildSpaceRecordUri(SPACE, 'did:plc:me', 'app.ethogram.number', 'mood') }, null).map((w) => w.trackers), [['at://me/n/run']], 'and a check-in write never names it')
   eq(F.checkinWrites(F.planCheckins([by.mood], times(true, false)), { 'idea:mood': buildSpaceRecordUri(SPACE, 'did:plc:me', 'app.ethogram.number', 'mood') }, null), [], 'even when the plan was wrong about it')
-  // Where it can (D-49), one makes its check-in private with it.
+  // Where it can (D-50), one makes its check-in private with it.
   const MOOD = buildSpaceRecordUri(SPACE, 'did:plc:me', 'app.ethogram.number', 'mood')
   const keeps = (...keys) => ({ ...apart(...keys), privateOk: true })
   const q1 = F.planCheckins([by.running, by.mood], times(true, false), keeps('mood'))

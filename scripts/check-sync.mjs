@@ -4744,7 +4744,7 @@ check('a ledger that isn’t one reads as empty', async () => {
   }
 })
 
-// ==== kept in the private space (D-49) ==========================================
+// ==== kept in the private space (D-50) ==========================================
 // The space's 'self' record of a collection, or any other row of it.
 const inSpaceOf = (w, kind, rkey = 'self') => w.host.spaces.get(`${personalOf(w.did)}|${TC[kind]}/${rkey}`) ?? null
 const putSpace = (w, kind, rkey, value) => w.host.spaces.set(`${personalOf(w.did)}|${TC[kind]}/${rkey}`, { $type: TC[kind], createdAt: '2026-10-01T10:00:00.000Z', ...value })

@@ -98,7 +98,7 @@ on a server of its own) — plus **Supabase**.
   the brand account. The web app writes the field already. Until then the
   published schemas don't describe it, and nothing refuses it: a schema lets a
   record hold fields it doesn't name, and no permission changes with it.
-- ▢ **The private space's new collections aren't published** (D-49): the same
+- ▢ **The private space's new collections aren't published** (D-50): the same
   command publishes them with the above (§7, "Check-ins, boards, the clock and
   settings"). Until then private check-ins, boards and settings aren't offered or
   moved, and nothing else changes.
@@ -795,7 +795,7 @@ leave it on: with it off nobody's private spaces can be found any more, so
 Delete account can't delete them and says it didn't look. Existing sessions
 keep the scope they were granted: sign out and back in after turning it on.
 
-**Check-ins, boards, the clock and settings** (D-49, `docs/SPACES.md`) are kept in
+**Check-ins, boards, the clock and settings** (D-50, `docs/SPACES.md`) are kept in
 the personal space once the lexicons say they may be:
 
 - Publish the lexicons again (`node scripts/publish-lexicons.mjs --publish`):

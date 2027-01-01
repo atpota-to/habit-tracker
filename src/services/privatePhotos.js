@@ -1,4 +1,4 @@
-// Photos on an entry in a space (D-49). Nothing public serves one: the backend
+// Photos on an entry in a space (D-50). Nothing public serves one: the backend
 // reads it from its owner's host as the signed-in person
 // (backend/api/spaces/blob.js, NET), and it is held here as an object URL, the
 // newest KEEP of them, until the account leaves (resetPrivatePhotos). Offline

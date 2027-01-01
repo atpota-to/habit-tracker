@@ -4,7 +4,7 @@
 // device's times or window, paused) and writes it on one Save:
 //   - the shape goes to the public setup record, or the one in your private
 //     space for a private check-in (createCheckin / updateCheckin,
-//     offline-first, decisions D-1, D-11, D-49; the space is made first,
+//     offline-first, decisions D-1, D-11, D-50; the space is made first,
 //     over the network, when there is none yet);
 //   - the clock times and the random window go to this device
 //     (setCheckinDevice), never the record; the store takes them on to your

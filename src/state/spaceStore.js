@@ -233,7 +233,7 @@ export async function refreshSpaces({ force = false } = {}) {
 // ---- the personal space ----
 
 /**
- * May this sign-in write all of `collections` into the personal space (D-49)?
+ * May this sign-in write all of `collections` into the personal space (D-50)?
  * The account's server lists in the grant what the space's published type
  * declares, so a collection new to it is allowed some time after it was
  * published, and until then nothing of it is written there. Whether the space

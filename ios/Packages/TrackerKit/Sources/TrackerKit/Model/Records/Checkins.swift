@@ -11,7 +11,7 @@ public struct CheckinsValue: LexiconRecord {
     public init(raw: JSONObject) { self.raw = raw }
 
     public var checkins: [CheckinDef]? { get { read("checkins") } set { write("checkins", newValue) } }
-    /// Only in the personal space's record (D-49): every check-in's id, in
+    /// Only in the personal space's record (D-50): every check-in's id, in
     /// the order the web shows them.
     public var order: [String]? { get { read("order") } set { write("order", newValue) } }
     public var pausedUntil: String? { get { read("pausedUntil") } set { write("pausedUntil", newValue) } }

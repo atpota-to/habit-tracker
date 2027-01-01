@@ -26,7 +26,7 @@ public enum SpaceType: String, CaseIterable, Sendable {
 
     /// `SPACE_COLLECTIONS[type]`, in the JS (and the lexicon's) order. Only
     /// the personal space holds the two parts, and what the web keeps there
-    /// since D-49 (check-ins, the clock, boards, settings), which this app
+    /// since D-50 (check-ins, the clock, boards, settings), which this app
     /// leaves alone.
     public var collections: [TrackerCollection] {
         switch self {

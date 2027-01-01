@@ -14,7 +14,7 @@
  * effort (a failed read never stops a reminder): the check-ins record, so a
  * check-in deleted, paused or changed on another device isn't reminded about,
  * and the occurrence record, so one already finished isn't either. One the
- * public record doesn't list may be a private check-in (D-49): the same two
+ * public record doesn't list may be a private check-in (D-50): the same two
  * records are then read in the person's own private space, through their
  * stored sign-in, and nowhere else. A space that can't be read sends nothing
  * (the check-in may be deleted) and drops nothing. The pure maths is lib/push-schedule.js; the tables are lib/push-store.js.

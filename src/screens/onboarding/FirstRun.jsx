@@ -265,7 +265,7 @@ export default function FirstRun() {
   const unpicked = stillToPick(ideas, visibilityOf, have)
   const missingId = `${titleId}-missing`
   // Kept in a space: one chosen for it here, or one a replay already has in
-  // one. Its check-in is private with it, where that can be kept (D-49).
+  // one. Its check-in is private with it, where that can be kept (D-50).
   const privateOk = usePersonalKeeps('checkins', 'checkin')
   const inSpace = (i) => {
     const t = alreadyTracking(i, store.trackers)

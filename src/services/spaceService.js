@@ -417,7 +417,7 @@ async function loadOwnSpaceCollection(list, space, collection) {
   return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
 }
 
-/** What only the personal space keeps, its rows used as they come (D-49). */
+/** What only the personal space keeps, its rows used as they come (D-50). */
 export const OWN_COLLECTIONS = ['checkins', 'checkin', 'timer', 'dashboard', 'dashboardWidget', 'privateSettings'].map((k) => TRACKER_COLLECTIONS[k])
 
 // The spaces whose host wouldn't list them whole this session, each read a
@@ -473,7 +473,7 @@ async function spaceListing(agent, did, space, type, held) {
  * `failed`. Never through loadSpaceFolders: a part is not a folder, and a
  * row there would become a folder in the space (a group's descriptor).
  *
- * `own` is what else the personal space keeps (D-49), by collection, each a
+ * `own` is what else the personal space keeps (D-50), by collection, each a
  * list of rows: private check-ins and their occurrences, a clock, boards and
  * their charts, the private settings. Empty for a group space.
  *

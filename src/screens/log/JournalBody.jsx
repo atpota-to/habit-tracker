@@ -57,7 +57,7 @@ function KeptPhoto({ did, space, img, index, count, removed, canKeep, fullId, on
 /**
  * Up to four photos: the ones kept, the new ones with their alt text, and the
  * button that adds them. `space`: the entry is in one, so its photos are read
- * through the backend (D-49).
+ * through the backend (D-50).
  */
 export function JournalPhotos({ photos, did, space = null }) {
   const input = useRef(null)

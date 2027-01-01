@@ -193,7 +193,7 @@ export function goalRowWords(tracker, { now = new Date() } = {}) {
  * "Not in a check-in"); `href` names the one check-in to open, or null for
  * the list of check-ins. `never` is true for a tracker no check-in asks or
  * could be asked to from here (one that logs itself; one in a space that no
- * private check-in asks about, D-49), which has no "Asked in" row at all
+ * private check-in asks about, D-50), which has no "Asked in" row at all
  * (`words` is then '').
  *
  * @param {Array} checkins  the check-ins (state.checkins.value.checkins)

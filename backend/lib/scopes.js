@@ -83,7 +83,7 @@ const APP_SET_SCOPE = `include:${APP_SET}`;
 
 // Record lexicons the app writes only into the personal space, never the
 // public repo: a form row's private part, an area's (P8.3, P8.4) and the
-// private settings (D-49; src/constants/spaces.js#SPACE_COLLECTIONS). A space write is covered by the
+// private settings (D-50; src/constants/spaces.js#SPACE_COLLECTIONS). A space write is covered by the
 // `space:` grants (lib/config.js), not a `repo:` one, so the base never asks
 // for these: a `repo:` grant would only let a session put a private part in
 // the public repo, which the outbox refuses anyway.

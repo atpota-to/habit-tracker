@@ -98,11 +98,11 @@ P22.7's list, the iOS app's launch first.
 refused, by a gate in front of our group host and by the backend. Merging puts the
 backend's half live; **the gate needs the owner to send it to the droplet** (P23.2).
 
-**Phase 24** (2027-01-01) is D-49: the private space also keeps the times set for
+**Phase 25** (2027-01-01) is D-50: the private space also keeps the times set for
 check-ins, the settings nobody else needs, private check-ins, a private tracker's
-running clock, boards, and photos on private entries (P24.1 to P24.6; spec §10.53).
-None of it shows or moves until the lexicons are published (P24.7, the owner's), and
-nothing has met a real host (P24.8).
+running clock, boards, and photos on private entries (P25.1 to P25.6; spec §10.54).
+None of it shows or moves until the lexicons are published (P25.7, the owner's), and
+nothing has met a real host (P25.8).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -139,7 +139,7 @@ the plan can schedule:
    spec §10.27).
 
 **Known gaps** (none blocks a user; each is noted where it lives):
-- D-49's: a tab still open on a build from before it reads the public preferences
+- D-50's: a tab still open on a build from before it reads the public preferences
   without the settings that moved, and takes their absence for the defaults until it
   is reloaded; a device that hasn't loaded since a time was set elsewhere reminds at
   the old one.
@@ -1031,27 +1031,27 @@ What was measured, how, and the whole list: `docs/performance.md`.
 - [ ] **P23.3** Report on a group's page, so that what gets past the lists is heard
   of (`docs/GROUPS.md`, "Left out"). Not asked for yet.
 
-## Phase 24 · What else the private space keeps (D-49)
+## Phase 25 · What else the private space keeps (D-50)
 
-- [x] **P24.1** The words under a check-in's times, in both apps and the policy.
-- [x] **P24.2** Set times and the settings nobody else needs in
+- [x] **P25.1** The words under a check-in's times, in both apps and the policy.
+- [x] **P25.2** Set times and the settings nobody else needs in
   `app.ethogram.privateSettings` (`utils/privateSettings.js`), with the public
   record's `inPrivateSpace`. `check-private-space`, `check-sync`.
-- [x] **P24.3** Private check-ins (`utils/privateCheckins.js`), first run's too, and
+- [x] **P25.3** Private check-ins (`utils/privateCheckins.js`), first run's too, and
   their reminders (`backend/lib/push.js`). `check-private-space`,
   `check-checkin-setup`, backend `check-push`.
-- [x] **P24.4** The running clock and boards of private trackers.
+- [x] **P25.4** The running clock and boards of private trackers.
   `check-private-space`.
-- [x] **P24.5** Photos on private entries: `GET /spaces/blob`
+- [x] **P25.5** Photos on private entries: `GET /spaces/blob`
   (`backend/lib/space-blob.js`), `services/privatePhotos.js`. Backend `check-spaces`.
-- [x] **P24.6** The Swift core knows the new collections; the app holds back where the
+- [x] **P25.6** The Swift core knows the new collections; the app holds back where the
   settings are kept privately.
-- [ ] **P24.7** Publish the lexicons (`docs/SETUP.md`'s status). Until then none of
-  P24.2 to P24.5 shows or moves anything (the owner's).
-- [ ] **P24.8** Look at it on a real account: that a token refresh brings the new
+- [ ] **P25.7** Publish the lexicons (`docs/SETUP.md`'s status). Until then none of
+  P25.2 to P25.5 shows or moves anything (the owner's).
+- [ ] **P25.8** Look at it on a real account: that a token refresh brings the new
   collections, a settings move, a private check-in on two devices, its reminder, a
   photo (the owner's).
-- [ ] **P24.9** The iOS app: read and write all of it (iOS spec 00, I-147).
+- [ ] **P25.9** The iOS app: read and write all of it (iOS spec 00, I-148).
 
 ## Session log
 
@@ -1060,7 +1060,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-01 | #224, claude/wizardly-wright-3jdux2 | P24.1 to P24.6: what else the private space keeps (web, server; iOS in part) | **The owner, with a phone shot of New check-in: is “Anyone can look up when you checked in and what you said no to, but the times stay on this device” true, and what else should private spaces hold? Then: fix the words, and do all of it.** Built as D-49 (spec §10.53, `docs/SPACES.md`): the sentence is two short ones in both apps; set times and five settings in `app.ethogram.privateSettings`; private check-ins; a private tracker's clock; boards; photos through `GET /spaces/blob`. Found on the way: a host lists a space type's collections in the grant when it issues or refreshes a token, so nothing is written before the grant names its collection (`spaceStore.personalKeeps`), and nobody has to sign in again; and a device that can't read moved settings must not take their absence for the defaults, so the public record says `inPrivateSpace`. All 48 web checks, the backend's, the design checks and axe on the changed screens pass; the Swift package was built and tested on Linux (four known `TypedNumberTests` checks fail there), nothing in Xcode. Checked against fakes only. **Next:** publish the lexicons (P24.7, the owner's), then P24.8. |
+| 2027-01-01 | #224, claude/wizardly-wright-3jdux2 | P25.1 to P25.6: what else the private space keeps (web, server; iOS in part) | **The owner, with a phone shot of New check-in: is “Anyone can look up when you checked in and what you said no to, but the times stay on this device” true, and what else should private spaces hold? Then: fix the words, and do all of it.** Built as D-50 (spec §10.54, `docs/SPACES.md`): the sentence is two short ones in both apps; set times and five settings in `app.ethogram.privateSettings`; private check-ins; a private tracker's clock; boards; photos through `GET /spaces/blob`. Found on the way: a host lists a space type's collections in the grant when it issues or refreshes a token, so nothing is written before the grant names its collection (`spaceStore.personalKeeps`), and nobody has to sign in again; and a device that can't read moved settings must not take their absence for the defaults, so the public record says `inPrivateSpace`. All 48 web checks, the backend's, the design checks and axe on the changed screens pass; the Swift package was built and tested on Linux (four known `TypedNumberTests` checks fail there), nothing in Xcode. Checked against fakes only. **Next:** publish the lexicons (P25.7, the owner's), then P25.8. |
 | 2027-01-01 | #228, claude/intelligent-meitner-f6u25w | P22.8 to P22.12 | **Speed, the second round** (owner: merge, then start the next fixes). Five areas built side by side, each read by a second reviewer who tried to break it, put on one tree, and the whole attacked by five more (the launch, logged values, privacy, screens, the network), whose mends a fresh reviewer checked in turn. `docs/performance.md` has the figures. Opening the app again 0.86 to 0.34 s, and 8.7 to 0.8 s where the server never answers; the launch after an ordinary merge 7.5 to 4.0 s; saving a book 0.97 to 0.42 s; a shared tracker on slow 4G 5.2 to 3.8 s. **What the reviewers found and mended**, all before it shipped: a saved book could take off a day another device had counted, or write over a change made in Bookhive; a save under a read that came back stale, or never, was counted wrong or not at all; another tab's sign-out could be followed by the account's profile, spaces or groups written back to the device (`_leftHere`, `takeBack`); Support's forms sent the token before the session check; a picture that stopped half way held up a new build, and one that never ended filled memory; a shared link could stay on "Loading the tracker"; members said not to have confirmed who had; a picture imported from Bluesky was initials where Bluesky's picture host failed; a group's own member offered Join until the member list was in (`countsAsMember`). **Words**: after a session has ended, a page's line is "These may be out of date." alone, since the server did answer; the privacy policy says a browser keeps public pictures for up to 30 days and that small covers and profile pictures come from Bluesky's picture host (`POLICY_DATE` January 2, 2027; no legal review). **Checked**: every check script (51), the backend's, the iOS exporter writing nothing, the main timings again on the final tree, 274 screens shot before and after (phone in light, desktop in dark), the same but for the privacy page's date, and about 450 random stories of use, whose failures are the same on the build before (two tabs saving one record at once, #223). **Not checked**: Safari, a phone, a real account or host. Next: P22.7, the iOS app's launch first. |
 | 2027-01-01 | #222, claude/brave-sagan-hqonhq | P23.1 (D-48) | **What a group may not be called under our domain.** The owner asked for more safeguards on group names with our domain, against offensive and scammy ones. group-host 0.16.0's one rule is a list of exact words, and anyone may start a group there from any app, so a check in our backend alone is one to walk round. **Built**: the rules as one pure file, a small gate on the droplet that reads the nine calls that name a group or ask about an address and passes the rest on, the same rules in the backend, and the words in New group (web and iOS: TrackerKit only). **Checked**: `check-group-names` 33, among them the gate against a stand-in host in memory, both copies, and the Caddyfile's and `env.example`'s lists; the rules over 275,000 English words and by hand over made-up good and bad names, which took out false hits ("recovery support", "netflix-free") and put in misses; `check-groups` 25 in the backend, two new; `check-atgroups` 25; TrackerKit's 350 group tests on Linux; the droplet's four containers with group-host's own compose file, this Caddyfile and the real console, asked with curl through Caddy and the console, and the steps of "Putting the gate in" and back out again; New group's two refusals shot, phone light and desktop dark, with the harness's fake host holding the rules for the shot only. **Not checked**: the real group host behind the gate (its image and its source's dependencies couldn't be fetched here, so a stand-in answered), the droplet, a real account, and the iOS app's screens. **Main moved under it** (#220, which took D-47): merged, this change renumbered to D-48. **Next**: P23.2, the owner's. |
 | 2027-01-01 | #220, claude/quirky-hamilton-fkmi0p | P18.8: Support the app, where it is, its price and its badge (D-47; web) | **The owner, from a phone shot of the Support sheet over You: the link is buried under Settings, and the sheet needs the real price and a more visual pitch.** Then, on the first shots: "US$5" should read "$5"; the badge preview sat awkwardly, and the badge should be a badge with no word in it, with a sheet behind it; and "No ads" up front read as if support removed ads. **Where.** Someone who isn't a supporter has a Support card on You (after the badges) and first on Settings (`screens/you/SupportCard.jsx`), and from 1000px a link over the sidebar's account (`ui/shell/Sidebar`'s `support`); a supporter keeps only Settings' row (`supportPitch.js#supportPlaces`). The card waits for a status (this launch's, or the reading kept on the device), so it never flashes for a supporter, and the shell's link asks the server nothing of its own (`useSupportReading`). **The price.** `/api/stripe/status` answers `prices`, read from the two configured Stripe prices (`backend/lib/stripe.js#planPrices`: ten minutes, single flight, 2.5 s, never failing the status, never a price id); `amountWords` says "$5" in every locale. **The sheet** is a pitch: how the app is paid for, the free slots filled with your trackers, what support gives as ticked lines over a row of your name wearing the badge, the plans as a radio group (Monthly first; "2 months free"), one priced button. A supporter's sheet is as it was. **The badge** is a mark (`Icons.supporter`, a seal with a heart cut out, ink), a button named Supporter after a name; a press opens `SupporterSheet` (`openSupporter`, signed out too), a pointer resting on it reads the word; in a leaderboard row, a link, it is the mark alone. On a profile it follows the name (the chip is gone); on You it is in the name's run, held with the badge worn (over #218's head). **Checks.** New `check-support`; `check-referrals`' badge group rewritten; the backend's `check-appstore` has the prices (310). Run: check-support, check-referrals, check-limits, check-you, check-shell, check-names, check-friends, check-social-models, check-preview-social, check-account-deletion, check-tokens, check-selectors, check-controls, check-build, the backend's `npm run check`, `npm run build`. Shot in both themes and sizes with `--stripe configured|supporter|ended|off`, `--limits`, `--prices`, `--social`, `--logged-out`, `--offline`; axe and the Tab walk clean on You, Settings, Friends, a profile, the leaderboard and both sheets. **Not verified.** The figures shot are the harness's samples: no real Stripe account was read, so the real prices, Adaptive Pricing and tax at Checkout are the owner's to look at once deployed. The words are a first draft. **Main moved under it** (#217 to #219): merged, this change renumbered to spec §10.52 and I-146. **iOS**: not carried (I-146); `export-trackerkit-data.mjs` wrote nothing; no Swift changed. Docs: spec §6 and §10.52, D-47, data-map §3.11, `docs/SUPPORTERS.md`, the preview README, CLAUDE.md, iOS spec 00, 13, 24 and the iOS README. |
