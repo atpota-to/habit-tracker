@@ -4317,7 +4317,10 @@ out your streak.` → `setShowStreak(v == "on")` (OFF).
   while you type.`; `On` / `Space starts a check-in on Home, N makes a
   tracker, / searches, and a check-in answers to 1 to 5, N and L.`; `Off` /
   `No single-key shortcuts. Tab and Enter still reach everything.` →
-  `CheckinDevice.setKeyboardShortcuts(on)` (per device, D-17).
+  `CheckinDevice.setKeyboardShortcuts(on)` (per device, D-17). The web's
+  two descriptions changed with its Search and commands (D-49,
+  2027-01-01) to name keys the app doesn't have; the app keeps these (00,
+  C-318, I-147).
 - `Vibrate on a tap`: description `A short buzz when you log, like or tick
   a step, where the device can.`; `On`, `Off` → `setHaptics(on)` (OFF,
   synced).

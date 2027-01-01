@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-146; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-147; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -24,9 +24,10 @@ I-134 those of 26, I-135 that of emoji and any colour (web D-37,
 (all settled), I-141 the widgets', I-142 that of the web's splash and
 I-143 that of a private space in the web's first run (both settled), I-144
 that of the badge beside your name, I-145 that of the web's pages under
-You going back to where they were opened and I-146 that of the web's Support
-card, priced sheet and supporter badge (all five 2027-01-01). I-17, I-18,
-I-20 and I-96 are settled as C-316 says (2027-01-01). The build
+You going back to where they were opened, I-146 that of the web's Support
+card, priced sheet and supporter badge and I-147 that of the web's Search
+and commands (all six 2027-01-01). I-17, I-18, I-20 and I-96 are settled
+as C-316 says (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -478,6 +479,36 @@ Apple's prices on the plan buttons (24 §8), and the chip. No exporter reads
 `supportPitch.js`, `useSupportInfo.js`, `SupporterBadge.jsx` or the shell;
 `export-trackerkit-data.mjs` was run and wrote nothing (135 files). No Swift
 changed: the session was on Linux and compiled nothing.
+
+**The web's Search and commands, and its keys (2027-01-01).** Not carried
+(I-147). The web has a palette over the signed-in app (`⌘K` or `Ctrl K`, the
+sidebar's Search, `/` where a page has no search: web spec §6 "Search and
+commands", D-49), a sheet listing every key, and more keys (`G` then a
+letter for the places, `L` to log, `?`, and `E` and `H` on a tracker's
+page: web spec §8 "Keys"). The app has none of it: its ways in from outside
+are the system's (Spotlight, Siri and Shortcuts, 21). What the specs quote
+that changed: (1) the web's Keyboard shortcuts choices read `N makes a
+tracker, L logs, / searches, G then a letter goes to a place, and ? lists
+every key.` and `No single-key shortcuts. Search and commands, Tab and
+Enter still reach everything.` (`youSettings.js#shortcutChoices`), with
+`See every shortcut` under them; **the app keeps the words 13 §12.6
+quotes**, which are true of the keys it has (C-318); (2) `app/keyboard.js`
+also takes a chord (`Mod+k`) and a sequence (a binding that is a map of
+next keys, within `SEQUENCE_MS`), and a single key's rules are as they
+were, so 11's `KeyboardRules` still ports what it ported; (3) New tracker takes `?kind=<id>` for every kind, not only
+`auto`, `books` and `films` (`NewTracker.jsx`; 12's route takes the three);
+(4) New area and New board can open over any page
+(`overlays.js#openNewArea`, `openNewBoard`), where 11 and 12 open them from
+Trackers; (5) `app/nav.js` gained `PLACE_PATHS`, `boardPath`,
+`newTrackerKindPath`, `goPlace` (a key's or the palette's way to a page,
+which tells a page under You where it was opened from, as `fromHere()`'s
+movers do: I-145) and the path constants `LEADERBOARD_PATH`,
+`EDIT_PROFILE_PATH` and `BLOCKED_PATH`, each the address it already was; (6) a sheet's body that
+scrolls with nothing in it to Tab to is a Tab stop (`ui/Sheet.jsx`), a web
+keyboard matter with no counterpart in 10. `utils/palette.js` and
+`utils/shortcuts.js` are new and nothing in TrackerKit ports them;
+`export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed:
+the session was on Linux and compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3507,6 +3538,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-315 | A private space on first run's last step (I-143 settled as (b)) | **The web's rules and words** (`FirstRun.whoChoices`, `visibilityFor`, `spaceOffered`, `spaceMeans`, `planCheckins`' `inSpace`): the third word in each menu where spaces work, one lock line with the not-encrypted sentence, and Finish making the personal space before it writes anything, staying on the step when it can't. What Apple Health fills (25 §3.1) is left out of the check-ins for its own reason, and its sentence comes before this one's. The choice is a type of its own, `IdeaVisibility`, since a space is a destination and not a visibility. Owners 05, 09, 11. (`FirstRunTests`) | a health tracker can be private from its first entry |
 | C-316 | Log in words and the weekly reflection (22 §11.1, §11.3; I-17, I-18, I-20 and I-96): specified as a flow with an artboard of its own, a tool that looks trackers up, and a reflection streamed onto a tracker's page | **Log in your own words** is a step of the log sheet (11 §8.1a), reached from its picker, so what logs is the sheet's own calls and its one Undo rule. One pass over a catalogue of the trackers that can be logged to; where they are too many for the model, the ones the rules found in the note go first. **Nothing is written until the person presses Log**, each line is ticked, can be changed, and is read again as the log sheet reads typing (`LogWordsState`), and what matched nothing is listed. Without Apple Intelligence the same step reads by rules (`QuickParse`), and says nothing of a model. **Your week** is on You (13 §13.2a): last Monday to Sunday, every figure worked out by the app (`WeekFacts`); with Apple Intelligence two to four sentences over them, each refused if it holds a figure the facts don't, and a question. Kept in a file on this device, out of backups, until the next week or until the week's own figures change; never a record (I-20). The label is `Written by Apple Intelligence on this iPhone.` (I-18). Another unit said for a free-text tracker is asked about, never converted (I-96 (a)). Note starters, chart readings, alt text, journal tags and the Log in words intent (22 §11.5 to §11.9) stay for later. Owners 22, 11, 13. (`LogWordsTests`, `WeekFactsTests`, `WeekStoreTests`, `IntelligenceServiceTests`) | a model may propose, and never writes or works out a figure |
 | C-317 | The outbox sends again by itself (02 §2.3, "Trying again"): the web's timer runs while the tab is visible and online | `TrackerStore.retryLater` over `StoreTimers`, which the app's clock drives and a test's is moved by hand: three seconds doubling to two minutes, or as long as a 429 asks, a quarter over at random. On screen is the scene's (`setOnScreen`, `AppEffects`); coming back into view sends at once. Never after a refusal that only signing in again mends. Owner 02. (`RetryTests`) | the web's rule, on a clock a test can hold |
+| C-318 | The web's Search and commands and its fuller keys (web D-49, 2027-01-01; I-147): the web's key layer takes `⌘K` or `Ctrl K`, `G` then a letter, `L`, `?`, and `E` and `H` on a tracker's page, and its Keyboard shortcuts choices name them | **The app's keys are the ones it had** (11's `ShortcutLayer`: Space on Home, `N`, `/`, the check-in's, Esc), and `YouSettings.shortcutChoices()` keeps the words 13 §12.6 quotes (`Space starts a check-in on Home, N makes a tracker, / searches, and a check-in answers to 1 to 5, N and L.`; `No single-key shortcuts. Tab and Enter still reach everything.`), since the web's new words would name keys the app doesn't answer to. No palette, no list of keys, no `See every shortcut`. `KeyboardRules` is unchanged: what the web added is a chord and a sequence, and a single key is gated as it was. If I-147 is answered (b) or (c), the choices' words are written for the keys the app then has, not copied from the web |
 
 ---
 
@@ -3595,6 +3627,9 @@ under "You" at the end.
 
 **Raised by the web's Support card, priced sheet and supporter badge
 (2027-01-01): I-146**, under "Support the app" at the end.
+
+**Raised by the web's Search and commands (2027-01-01): I-147**, under
+"Search and the keyboard" at the end.
 
 **Copy, identity, accounts**
 
@@ -4749,6 +4784,26 @@ under "You" at the end.
   with the pitch round it; once it can, (b), the badge first, so a
   supporter reads the same in both apps. Touches 13, 24.
 
+**Search and the keyboard** (the web's Search and commands, plan P24,
+2027-01-01)
+
+- **I-147 A palette, and keys, on iPad and a hardware keyboard.** On the
+  web since 2027-01-01 (D-49): Search and commands over the signed-in app,
+  a sheet of every key, and keys for the places, logging and a tracker's
+  page. The app has none: on iOS a tracker is found from Spotlight, logged
+  from Siri, Shortcuts, a widget or a control (21), and the app's own
+  screens have their search fields (11, 12). Options: (a) left so; (b) the
+  keys alone, for an iPad with a keyboard: `.keyboardShortcut` on the
+  places (`⌘1` to `⌘4`, the system's convention for tabs, rather than the
+  web's `G` then a letter), `⌘N` New tracker, `⌘L` Log something, `⌘F` the
+  screen's search, which the system then lists when `⌘` is held; (c) (b)
+  and a palette of its own, a `.searchable` sheet over `paletteItems`
+  ported to TrackerKit with fixtures from a new exporter. **Default: (a)**,
+  until it can be built and seen on a Mac; then (b), which costs little and
+  is what an iPad's keyboard expects. (c) only if the owner wants the two
+  apps to match: Spotlight already does the finding. Touches 11, 12, 13,
+  21.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5338,3 +5393,12 @@ screen's chrome, and renumbered before it was merged). 05 §2.32.3 and
 §5.13.6, 10 §9.9 and 11 §10.1a have the rest. Built and run on a Mac (the
 README's log has the counts). The next free ruling is 311, the next owner
 question 142.
+
+**The web's Search and commands (2027-01-01).** §7: C-318 new (the app keeps
+its own keys and the words of its Keyboard shortcuts choices; written as
+C-311, which the terms step also took, and renumbered as the two met). §8:
+I-147 new (written as I-144; `main` gave I-144 and I-145 to the badge and to the pages
+under You while this was built, and I-146 to the Support card just after,
+so it was renumbered before `main` was merged in). Not carried: no Swift
+changed, on Linux, where nothing of the app is built. The next free ruling
+is 319, the next owner question 148.
