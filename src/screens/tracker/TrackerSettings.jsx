@@ -17,6 +17,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useLocation, useSearchParams } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, MainColumn, PageColumns, Rail, ResponsiveSheet, ScrollFoot, SkeletonText } from '../../ui'
 import { Page } from '../../app/Screen.jsx'
+import { useNoTabBar } from '../../app/usePageFoot.js'
 import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useTrackerSettings } from '../../hooks/useTrackerSettings.js'
@@ -364,6 +365,9 @@ export default function TrackerSettings({ uri, section }) {
   const sectionId = SECTION_IDS.includes(section) ? section : null
   const back = useBack(sectionId ? trackerSettingsPath(uri) : uri ? trackerPath(uri) : TRACKERS_PATH, sectionId ? 'Settings' : name)
   const title = sectionId === 'input' && tracker?.substrate === 'project' ? 'Steps' : sectionId ? SECTION_TITLES[sectionId] : 'Settings'
+  // Further in than the tracker's page, whose foot took the tab bar's place: no bar
+  // here, and Save, when there is something to save, is the bottom bar.
+  const tabbar = useNoTabBar()
 
   // As the tracker's page does (Tracker.jsx, utils/trackerPage.js#missingState):
   // a cached snapshot makes the store ready at once, so "not here" waits for a
@@ -442,6 +446,7 @@ export default function TrackerSettings({ uri, section }) {
   return (
     <Page
       name="tracker-settings"
+      tabbar={tabbar}
       title={
         tracker ? (
           <>

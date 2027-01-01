@@ -1,10 +1,15 @@
-/* Ring (D5, DD3): 8px stroke on an 80 unit box, round cap, starts at 12. */
+/* Ring (D5, DD3): 8px stroke on an 80 unit box, round cap, starts at 12.
+   Its size is the most it takes: in a box narrower than that (a half tile
+   on a 320px phone, beside the tile's plus) it is as wide as the box, still
+   round, and its figure shrinks with it, so it never runs under what is
+   beside it. */
 .root {
   position: relative;
   display: block;
   flex: none;
-  width: var(--size);
-  height: var(--size);
+  width: min(var(--size), 100%);
+  aspect-ratio: 1;
+  container-type: inline-size;
 }
 
 .svg {
@@ -37,13 +42,13 @@
   align-items: center;
   justify-content: center;
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: min(22px, 27.5cqw);
   line-height: 1;
   font-weight: var(--fw-heavy);
   color: var(--ink);
 }
 
 .of {
-  font-size: var(--fs-secondary);
+  font-size: min(var(--fs-secondary), 17.5cqw);
   color: var(--l-ink);
 }

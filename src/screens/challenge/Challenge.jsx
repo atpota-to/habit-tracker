@@ -7,6 +7,8 @@
 //     would name a group in public) and More (edit and delete when it is
 //     yours, leave when you are in it; leaving one you joined with a copy
 //     made for it offers "Also delete my copy (12 entries)", off by default;
+//     while you are in it, another tracker of yours that could count it,
+//     D-57;
 //     the owner's edit changes the name, what it's about, the dates and the
 //     target, each locked with its reason once it starts or someone else
 //     joins: utils/challengeEdit.js), "Public challenge · 6 people" (the
@@ -144,7 +146,7 @@ import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { forgetGroupChallenge } from '../../hooks/useGroups.js'
 import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { mainAction } from '../../utils/trackerPage.js'
-import { challengeStoppedWords } from '../../utils/challenge.js'
+import { challengeStoppedWords, compatibleTrackers } from '../../utils/challenge.js'
 import { paceLine } from '../../utils/challengeView.js'
 import { paceStandings } from '../../utils/challengeLines.js'
 import { canInviteToChallenge } from '../../utils/atgroups.js'
@@ -338,7 +340,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
                       ? // Nothing counts before the first day, whoever is in.
                         'The standings start when the challenge does.'
                       : live && board.measure
-                        ? // Its own read answered and the AppView is known to be live: its board (sql/022) only has people who logged inside the window.
+                        ? // Its own read answered and the AppView is known to be live: its board (sql/036) only has people who logged inside the window.
                           joined && mine
                           ? 'Nobody else has logged anything for it yet.'
                           : 'Nobody has logged anything for it yet.'
@@ -481,7 +483,7 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
     }
     setBusy(true)
     try {
-      await updateChallenge(challenge, res.fields)
+      if ((await updateChallenge(challenge, res.fields)) === false) return
       // Your copy made for it aims where everyone does.
       if (res.fields.goal && copy) await updateTracker(copy, { goal: res.fields.goal })
       pushToast(`${res.fields.name} is saved.`)
@@ -677,6 +679,7 @@ function Page({ challenge }) {
   }, [afterJoin, joinOpen, main])
   const [inviteOpen, setInviteOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
+  const [switchOpen, setSwitchOpen] = useState(false)
   const [confirm, setConfirm] = useState(null) // 'leave' | 'delete'
   const [busy, setBusy] = useState(false)
   // Leaving one you joined with a copy made for it may take the copy too (off by default).
@@ -780,8 +783,12 @@ function Page({ challenge }) {
         'Report this challenge',
         { separated: joined },
       )
+  // Another tracker of yours could count it (D-57): offered once the one that
+  // does is known, until it ends.
+  const canSwitch = joined && !!tracker && !stopped && phase !== 'ended' && compatibleTrackers(challenge, trackers, spaceOf).some((t) => t.uri !== tracker.uri)
   const menuItems = [
     ...(owner ? [{ label: 'Edit the challenge', icon: <Icons.edit size={18} />, onSelect: () => setEditOpen(true) }] : []),
+    ...(canSwitch ? [{ label: 'Count it with another tracker', icon: <Icons.plug size={18} />, onSelect: () => setSwitchOpen(true) }] : []),
     ...(joined
       ? [
           {
@@ -879,7 +886,7 @@ function Page({ challenge }) {
 
   return (
     // Signed out on a phone the page doesn't fill the screen: the public bar's foot follows it.
-    <Screen name="challenge" labelledBy={titleId} className={signedOut ? undefined : s.screen} data-tabbar={phone && hasFoot ? 'off' : undefined}>
+    <Screen name="challenge" labelledBy={titleId} className={signedOut ? undefined : s.screen} data-tabbar={phone && hasFoot ? 'off' : phone && !signedOut ? 'none' : undefined}>
       <div className={s.page}>
         <SolidHero
           color={color}
@@ -932,6 +939,7 @@ function Page({ challenge }) {
       {!signedOut && (
         <>
           <JoinSheet open={joinOpen} onClose={() => setJoinOpen(false)} onJoined={() => setAfterJoin(true)} challenge={challenge} displayName={session?.displayName || undefined} color={color} />
+          {tracker && <JoinSheet open={switchOpen} onClose={() => setSwitchOpen(false)} challenge={challenge} displayName={session?.displayName || undefined} current={tracker.uri} />}
           <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} challenge={challenge} session={session} mine={owner} />
           {owner && <EditSheet open={editOpen} onClose={() => setEditOpen(false)} challenge={challenge} others={others} copy={leaving.copy ? tracker : null} />}
           <ResponsiveSheet
@@ -1065,6 +1073,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
   return (
     <State back={back} title="Challenge">
       <Empty
+        icon={<Icons.alert size={22} />}
         title={title}
         live
         action={

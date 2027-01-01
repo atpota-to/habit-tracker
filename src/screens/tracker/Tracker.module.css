@@ -350,10 +350,12 @@
   padding-bottom: var(--s-10);
 }
 
-.copyRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
+/* Someone else's tracker on desktop: Track this too under the head, where
+   your own tracker's Log row is, what it does beside it. */
+.remoteFoot {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: var(--s-4);
 }
 
 @media (min-width: 1000px) {
@@ -364,8 +366,11 @@
     padding: var(--s-10) var(--main-pad) var(--s-10);
   }
 
+  /* A container, so the Log row can tell whether the rail is beside the main
+     column (from 852px: 520 + 32 + 300) or has wrapped under it. */
   .panel {
     padding-bottom: 0;
+    container: trackerpanel / inline-size;
   }
 
   .cols {
@@ -391,9 +396,18 @@
     max-width: 840px;
   }
 
+  /* The Log row is as wide as the head over it and the chart under it while
+     the page is one column, and keeps a button's measure once the rail is
+     beside the main column (it was 560px at every width, so between 1000 and
+     about 1170px it was narrower than everything around it). */
   .deskFoot {
     margin: var(--s-4) 0 var(--s-6);
-    max-width: 560px;
+  }
+
+  @container trackerpanel (min-width: 852px) {
+    .deskFoot {
+      max-width: 560px;
+    }
   }
 }
 

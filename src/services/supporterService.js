@@ -75,6 +75,8 @@ export async function openBillingPortal(oauthClient) {
 // null when it couldn't be read or the backend is too old to say.
 // `limits` is what the app allows without supporting it (D-43), and
 // `supporter.endedAt` when support that is over ended (utils/limits.js).
+// `admin` is whether this account keeps the list of people with full access
+// (D-55): it only decides what is drawn, since the server asks again each time.
 // `prices` is what the plans cost at Stripe now, `{ monthly, yearly }` as
 // utils/supportPitch.js#cleanPrices reads them, or null when the backend sent
 // none (an older one, Stripe not set up, a failed read): the Support sheet
@@ -82,7 +84,7 @@ export async function openBillingPortal(oauthClient) {
 export async function fetchSupportInfo(oauthClient) {
   await oauthClient?.settled?.() // a launch may still be asking about the session
   const token = oauthClient?.sessionToken
-  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null, prices: null }
+  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null, prices: null, admin: false }
   if (!BACKEND_URL || !token) return unknown
   try {
     const res = await fetch(`${BACKEND_URL}/api/stripe/status`, {
@@ -98,6 +100,7 @@ export async function fetchSupportInfo(oauthClient) {
       billing: Array.isArray(data.billing) ? data.billing : null,
       limits: data.limits || null,
       prices: cleanPrices(data.prices),
+      admin: data.admin === true,
     }
   } catch {
     return unknown

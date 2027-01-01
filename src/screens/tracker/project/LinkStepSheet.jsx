@@ -7,7 +7,7 @@
 // Used by a project's page (store writes at once) and by the steps editor in
 // settings and New tracker (a draft until Save): `onLink(uri | '')`.
 import { useEffect, useState } from 'react'
-import { Button, ChoiceCard, ChoiceGroup, Empty, ResponsiveSheet } from '../../../ui'
+import { Button, ChoiceCard, ChoiceGroup, Empty, Icons, ResponsiveSheet } from '../../../ui'
 import { TrackerGlyph } from '../../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import p from './Project.module.css'
@@ -49,7 +49,7 @@ export default function LinkStepSheet({ open, onClose, stepTitle, current = null
     >
       <div className={p.body}>
         {candidates.length === 0 && (
-          <Empty title="No tracker has a goal yet" headingLevel={3}>
+          <Empty icon={<Icons.flag size={22} />} title="No tracker has a goal yet" headingLevel={3}>
             Give a tracker a goal, like 20 km a week, then link a step to it.
           </Empty>
         )}

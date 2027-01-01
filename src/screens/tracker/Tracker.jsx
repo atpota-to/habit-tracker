@@ -34,13 +34,14 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button, PageBody, ScrollFoot, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { usePageFoot } from '../../app/usePageFoot.js'
+import { useNoTabBar, usePageFoot } from '../../app/usePageFoot.js'
 import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openImportSheet, openLogSheet } from '../../app/overlays.js'
 import { useShortcuts } from '../../app/keyboard.js'
 import { trackerBindings } from '../../app/commands.js'
 import { useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
+import { useBooksUnderWay } from '../../state/libraryStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
@@ -175,8 +176,10 @@ function HistoryPage({ tracker }) {
   const back = useBack(trackerPath(tracker.uri), name)
   // As on the tracker's page: only a refresh that failed.
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'This history may be out of date.' }) : null
+  // Further in than the tracker's page, whose foot took the tab bar's place: no bar here.
+  const tabbar = useNoTabBar()
   return (
-    <Screen name="tracker-history" labelledBy={titleId}>
+    <Screen name="tracker-history" labelledBy={titleId} data-tabbar={tabbar}>
       {/* The artboard's word, with the tracker's name for a reader (and the
           tab's title): one run of hidden text over the drawn word, since a
           hidden span after it would be read with a space before its comma. */}
@@ -243,11 +246,15 @@ function Page({ tracker }) {
   const entries = store.entriesByTracker[tracker.uri] || []
   // Only a refresh that failed: a failed first load is the app's toast.
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'These figures may be out of date.' }) : null
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
+  // A Books tracker's head also shows the books being read (P10.4).
+  const underWay = useBooksUnderWay(tracker)
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState, underWay }
   const h = heroModel(tracker, entries, { now, ctx, liveSeconds })
   const name = tracker.value?.name || 'Untitled'
   // On a phone the foot is the page's bottom bar (D6), so the tab bar steps
-  // aside for it (app/Shell.module.css, data-tabbar="off").
+  // aside for it (app/Shell.module.css, data-tabbar="off"); a tracker with
+  // nothing to put there has no bar at all ("none"), as its History and
+  // Settings, so the tab bar is the same on every tracker's page.
   const act = mainAction(tracker, entries, running, { ctx, now })
   const hasFoot = !!(act.main || act.quick || act.reason)
   // The foot is as tall as what it holds (a time tracker's category row makes
@@ -258,7 +265,7 @@ function Page({ tracker }) {
   // A workout's Import (P8.6): its name starts with the word it shows (WCAG 2.5.3).
   const sport = isWorkout(tracker) && !isReadOnly(tracker) ? sportOf(tracker) : null
   return (
-    <Screen name="tracker" labelledBy={titleId} data-tabbar={phone && hasFoot ? 'off' : undefined}>
+    <Screen name="tracker" labelledBy={titleId} data-tabbar={phone ? (hasFoot ? 'off' : 'none') : undefined}>
       <div className={s.page}>
         <SolidHero
           color={colorIdOf(tracker)}

@@ -7,8 +7,9 @@
 // A form's number column can measure (D-24, P8.1): the same Measures select
 // and unit an amount has (the pieces here are shared with InputFields; no
 // artboard, built from Select and Button). It is fixed with the column's
-// type once it holds data, its unit staying open. A total's measure is
-// worked out from what it multiplies (utils/dataset.js), never chosen.
+// type once it holds data, its unit and how precise (D-54) staying open. A
+// total's measure is worked out from what it multiplies (utils/dataset.js),
+// never chosen.
 //
 // A form's duration column names its unit (P8.2): min, h or s, so a
 // metric reads its figures as time (Pace and Speed beside a distance, a
@@ -29,7 +30,7 @@ import { Button, Checkbox, Field, FieldLabel, Icons, Segmented, Select, Stepper 
 import { FIELD_TYPES, isValidExpr, numericFieldKeys, serializeFields, slug } from '../../../utils/dataset.js'
 import { columnMeasure, columnPrivacy, columnVisibilityChoice, pickColumnVisibility, precisionOptions } from '../../../utils/trackerForm.js'
 import { ownFieldVisibility } from '../../../utils/fieldPrivacy.js'
-import { DIMENSIONS, DIMENSION_ORDER, recogniseUnit, unitsForDimension } from '../../../utils/units.js'
+import { DIMENSIONS, DIMENSION_ORDER, placesOffered, recogniseUnit, unitsForDimension } from '../../../utils/units.js'
 import { durationUnitSeconds } from '../../../utils/trackerMetrics.js'
 import { generateRkey } from '../../../utils/tid.js'
 import WordsEditor from './WordsEditor.jsx'
@@ -114,6 +115,25 @@ export function MeasuredUnit({ dimension, value, onChange }) {
 }
 
 /**
+ * A measured amount's or column's Unit with How precise beside it (D-54), as
+ * a typed unit has: `measure` is trackerForm's draftMeasure or columnMeasure.
+ * Neither changes a stored figure, so neither is ever locked.
+ */
+export function MeasuredPair({ measure, onUnit, onPlaces, surface }) {
+  const { dimension, unit, places } = measure
+  return (
+    <div className={s.pair}>
+      <div className={s.pairNarrow}>
+        <MeasuredUnit dimension={dimension} value={unit} onChange={onUnit} />
+      </div>
+      <div className={s.pairWide}>
+        <PrecisionField value={places} offered={placesOffered(unit, dimension)} onChange={onPlaces} surface={surface} note={null} />
+      </div>
+    </div>
+  )
+}
+
+/**
  * "Measure as distance", for a typed unit the app knows (`offer` from
  * units.recogniseUnit); nothing without one. Taking it takes the button
  * away, so focus moves to `focusRef` (the Measures select it set).
@@ -165,14 +185,14 @@ function DurationUnit({ value, onChange }) {
 function withType(row, type, { timeUnit = false } = {}) {
   let out = { ...row, type }
   if (type !== 'number' && (row.dimension !== undefined || row.unitPick !== undefined)) {
-    const { dimension, unitPick, ...rest } = out
+    const { dimension, unitPick, precision, ...rest } = out
     out = rest
   }
   if (timeUnit && type === 'duration' && durationUnitSeconds(out.unit) == null) out = { ...out, unit: DEFAULT_DURATION_UNIT }
   return out
 }
 
-function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, noun, measures = false, onMeasure, privacy = null, stored, rows = 0 }) {
+function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, noun, measures = false, onMeasure, onPlaces, privacy = null, stored, rows = 0 }) {
   const headId = useId()
   const measuresRef = useRef(null)
   const hasPrecision = row.type === 'number' || row.type === 'duration'
@@ -180,7 +200,7 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
   const set = (p) => onChange({ ...row, ...p })
   const name = row.label?.trim() || `${noun} ${index + 1}`
   // A number column that measures (a form's, not a game's): its unit is a
-  // select and it has no precision of its own. One that holds data keeps
+  // select, with how precise it is read beside it. One that holds data keeps
   // what it measures; a free-text one with data stays as it always was.
   const isNumber = (row.type || 'number') === 'number'
   const cm = measures && isNumber ? columnMeasure(row) : null
@@ -259,7 +279,7 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
           <Select label="Type" lead="Type" look="outline" value={row.type || 'number'} options={TYPE_OPTIONS} onChange={(type) => onChange(withType(row, type, { timeUnit: measures }))} />
         )}
         {canMeasure && <MeasuresSelect ref={measuresRef} value={cm?.dimension || ''} note={cm ? MEASURE_FIXED_NOTE : undefined} onChange={(dim) => measure(dim)} />}
-        {cm && <MeasuredUnit dimension={cm.dimension} value={cm.unit} onChange={(unit) => measure(cm.dimension, unit)} />}
+        {cm && onPlaces && <MeasuredPair measure={cm} onUnit={(unit) => measure(cm.dimension, unit)} onPlaces={(places) => onPlaces(row.id, places)} surface="sunken" />}
         {!cm && (row.type === 'number' || row.type === 'duration') && (
           <div className={s.pair}>
             {row.type === 'number' && (
@@ -338,11 +358,12 @@ export function ColumnWho({ row, privacy = null, stored, locked = false, rows = 
 /**
  * "How precise" for a number (a Segmented radio, 5 | 5.2 | 5.25), with its
  * lock. `note` null drops "fixed once you log" where a lock line beside it
- * says so already (a stored column's).
+ * says so already (a stored column's). `offered` names the places a measured
+ * unit takes.
  */
-export function PrecisionField({ value = 0, onChange, locked = false, surface = 'page', note = 'fixed once you log' }) {
+export function PrecisionField({ value = 0, onChange, offered = null, locked = false, surface = 'page', note = 'fixed once you log' }) {
   const id = useId()
-  const items = precisionOptions(value).map((o) => ({ ...o, disabled: locked && o.value !== value }))
+  const items = precisionOptions(value, offered).map((o) => ({ ...o, disabled: locked && o.value !== value }))
   return (
     <div className={s.group}>
       <FieldLabel id={id} note={note || undefined}>
@@ -409,6 +430,9 @@ function Total({ row, index, onChange, onRemove, keys, keepKey }) {
  *   each change through onMeasure (trackerForm.setColumnMeasure, so a goal
  *   bound to the column moves with it), and a duration column names its
  *   unit (min, h or s; P8.2), so a metric reads it as time;
+ *   onPlaces: a measured column's Unit and How precise are offered (D-54);
+ *   without it neither is, as for a challenge's form, which everyone reads
+ *   in their own units (D-57);
  *   privacy: a form's column says who can see it (P8.3): `{ visibility,
  *   inSpace, privateOffered }` (trackerForm.columnVisibilityChoice), none
  *   for a game; storedVisibility: a Map of each stored column's key to its
@@ -431,6 +455,7 @@ export default function FieldsEditor({
   keepKeys = new Set(),
   measures = false,
   onMeasure,
+  onPlaces,
   privacy = null,
   storedVisibility = null,
   loggedRows = 0,
@@ -455,6 +480,7 @@ export default function FieldsEditor({
             onRemove={() => remove(i)}
             measures={measures}
             onMeasure={onMeasure}
+            onPlaces={onPlaces}
             privacy={privacy}
             stored={row.key && storedVisibility?.has(row.key) ? storedVisibility.get(row.key) : undefined}
             rows={loggedRows}

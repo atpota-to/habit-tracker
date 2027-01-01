@@ -30,6 +30,11 @@ const cx = (...a) => a.filter(Boolean).join(' ')
  *                not its box, sits on the content's edge: level with the
  *                emoji chip, or with the title's first line when there is
  *                no icon. Never put a control in `meta`, which is text.
+ *   badge        a 14px icon in an ink disc on the tile's top right corner,
+ *                over its edge, so nothing in the tile moves when it comes:
+ *                a pencil while the board is being edited, a check on the
+ *                one chosen. Decorative and never pressed: the tile's own
+ *                name or its input says it.
  *   title        the tracker's name
  *   titleSize    "md" (the default, 15px: a label over the figure) or "lg"
  *                (19px display: the tile's own heading, where a tile is
@@ -43,7 +48,8 @@ const cx = (...a) => a.filter(Boolean).join(' ')
  *   note         a line under the value ("5.9 to go tonight")
  *   children     the one chart (MiniBars, Ring, DayBoxes, MiniLine,
  *                TrendLine, HBar, TileSession, TileQuote)
- *   caption      a line under the chart ("Next: splashback")
+ *   caption      a line under the chart ("Next: splashback"); under the note
+ *                in a row
  *   byline       whose it is ("@jonasberg.bsky.social"): one line held at
  *                the foot, above the action, so it sits at the same height
  *                on every tile of a row whatever the words above it run to
@@ -78,6 +84,7 @@ export default function Tile({
   icon,
   mark,
   control,
+  badge,
   title,
   titleSize = 'md',
   offProfile = false,
@@ -216,6 +223,11 @@ export default function Tile({
       data-interactive={interactive || undefined}
       {...rest}
     >
+      {badge && (
+        <span className={s.badge} aria-hidden="true">
+          {badge}
+        </span>
+      )}
       {layout === 'row' ? (
         <>
           <div className={s.side}>
@@ -223,6 +235,7 @@ export default function Tile({
             <div className={s.sideFoot}>
               {figure}
               {note && <span className={s.note}>{note}</span>}
+              {caption && <span className={s.caption}>{caption}</span>}
             </div>
           </div>
           <div className={s.chartSide}>

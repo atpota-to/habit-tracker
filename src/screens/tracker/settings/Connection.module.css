@@ -14,7 +14,7 @@
 /* A heading over a part of the form, where a fieldset's legend would be. */
 .partTitle {
   margin: 0 0 var(--s-2);
-  padding: 0 var(--s-1);
+  padding: 0 6px;
   font-size: var(--fs-secondary);
   line-height: var(--lh-secondary);
   font-weight: var(--fw-heavy);

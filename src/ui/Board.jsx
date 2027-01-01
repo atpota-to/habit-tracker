@@ -14,11 +14,16 @@ import s from './Board.module.css'
  *   as      'ul' (default, with role="list"; give each Tile as="li") | 'div'
  *   label / labelledBy   the list's name (usually the section heading's id)
  *   min     the narrowest desktop column in px (220)
+ *   dense   a later tile moves up into a gap a wide tile would leave (a lone
+ *           half tile before a span={2} one): no holes, at the cost of that
+ *           tile being drawn before the wide one it follows in the list. For
+ *           a board whose order is the app's (Trackers), not one the owner
+ *           arranged by hand.
  */
-export default function Board({ as: Tag = 'ul', label, labelledBy, min = 220, className, children }) {
+export default function Board({ as: Tag = 'ul', label, labelledBy, min = 220, dense = false, className, children }) {
   return (
     <Tag
-      className={[s.board, className].filter(Boolean).join(' ')}
+      className={[s.board, dense && s.dense, className].filter(Boolean).join(' ')}
       role={Tag === 'ul' || Tag === 'ol' ? 'list' : undefined}
       aria-label={labelledBy ? undefined : label}
       aria-labelledby={labelledBy}

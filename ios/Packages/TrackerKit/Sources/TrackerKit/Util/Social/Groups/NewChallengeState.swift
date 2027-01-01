@@ -329,12 +329,16 @@ public struct NewChallengeState: Sendable, Hashable {
 
     /// `sourceWords(t)`: what one of your trackers is, under its name, in New
     /// tracker's words and the unit you read it in ("An amount · km"); a
-    /// workout in its distance's.
+    /// workout in its distance's; one that fills itself in says so ("From
+    /// another app · plays"), Books and Films where they are kept (D-31).
     public static func sourceWords(_ t: TrackerRef, viewer: UnitsViewer) -> String? {
         var draft = TrackerDraft()
         draft.substrate = t.substrate
         draft.inputMethod = t.tracker.inputMethod
+        draft.connection = t.tracker.connection
         draft.config.entryMode = t.value["entryMode"]?.stringValue
+        let kind = TrackerForm.kindOf(draft).flatMap(TrackerForm.kind)
+        if let kind, kind.library != nil { return kind.sub }
         let holder = FigureHolder(t), distance = FigureOpts(field: .column("distance"))
         let measured = Figures.isMeasured(holder)
         let unit = if measured || !Workout.isWorkout(t) {
@@ -342,7 +346,7 @@ public struct NewChallengeState: Sendable, Hashable {
         } else {
             Figures.isMeasured(holder, distance) ? Figures.figureUnit(holder, distance, viewer: viewer) : ""
         }
-        let words = [TrackerForm.kindOf(draft).flatMap(TrackerForm.kind)?.title ?? "", unit, t.spaceURI != nil ? "A private space" : ""]
+        let words = [kind?.title ?? "", unit, t.spaceURI != nil ? "A private space" : ""]
             .filter { !$0.isEmpty }
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }

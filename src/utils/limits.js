@@ -32,11 +32,23 @@ export function cleanLimits(raw) {
   return trackers === null && boards === null ? null : { trackers, boards }
 }
 
-/** What this device keeps of the server's answer, or null for one it can't read. */
+/**
+ * What this device keeps of the server's answer, or null for one it can't read.
+ * `via` is there only for full access without paying (D-55): 'anisota', an
+ * Anisota membership, or 'grant', given by an admin.
+ */
 export function cleanReading(raw) {
   if (!raw || typeof raw !== 'object') return null
-  return { limits: cleanLimits(raw.limits), active: raw.active === true, endedAt: ms(raw.endedAt) === null ? null : raw.endedAt }
+  return {
+    limits: cleanLimits(raw.limits),
+    active: raw.active === true,
+    endedAt: ms(raw.endedAt) === null ? null : raw.endedAt,
+    ...(raw.via === 'anisota' || raw.via === 'grant' ? { via: raw.via } : {}),
+  }
 }
+
+/** What ended, in words: support, or what stood for it without paying (`via`, D-55). */
+export const endedWords = (via) => (via === 'anisota' ? 'Your Anisota membership has ended.' : via === 'grant' ? 'Your full access has ended.' : 'Your support has ended.')
 
 /** When limits come back after support that ended (ms), or null. */
 export function graceEnds(reading) {
@@ -182,5 +194,5 @@ export function withoutSupportWords(reading, nowMs) {
   const until = graceEnds(reading)
   if (until === null || nowMs >= until) return `Without it you can keep ${has.join(' and ')}.`
   const day = new Date(until).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
-  return `Your support has ended. From ${day} you can keep ${has.join(' and ')}, and the rest will be read only.`
+  return `${endedWords(reading.via)} From ${day} you can keep ${has.join(' and ')}, and the rest will be read only.`
 }

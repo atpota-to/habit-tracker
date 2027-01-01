@@ -49,6 +49,33 @@
   box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--ink);
 }
 
+/* The corner's disc (the board being edited, a tile chosen): over the edge, so
+   it covers no word and moves nothing, and ringed in the ground the tile lies
+   on. Under 1000px that is the page, from 1000px the canvas; a sheet says its
+   own (--tile-ground). */
+.badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-full);
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: 0 0 0 2px var(--tile-ground, var(--page));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+@media (min-width: 1000px) {
+  .badge {
+    box-shadow: 0 0 0 2px var(--tile-ground, var(--canvas));
+  }
+}
+
 /* The emoji's row (D-37): the tracker's emoji on a surface chip, as the
    action's pill is, and the corner control level with it. */
 .top {
@@ -89,8 +116,13 @@
   z-index: 3;
 }
 
+/* A tracker's name often takes two lines on a phone's half tile, so its lines
+   are set closer than a row's (--lh-row-sm) to read as one name. What that
+   takes from the line goes over and under the head, so a name of one line, and
+   the figure under it, stand where they did. */
 .head {
-  --title-lh: var(--lh-row-sm);
+  --title-lh: 17px;
+  padding-block: calc((var(--lh-row-sm) - var(--title-lh)) / 2);
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -100,6 +132,7 @@
 
 .head[data-title='lg'] {
   --title-lh: var(--lh-section);
+  padding-block: 0;
 }
 
 /* With no emoji the control shares the title's row, centred on its first
@@ -131,7 +164,7 @@
 .title,
 .titleLink {
   font-size: var(--fs-row-sm);
-  line-height: var(--lh-row-sm);
+  line-height: var(--title-lh);
   font-weight: var(--fw-heavy);
   overflow-wrap: anywhere;
 }
@@ -320,6 +353,12 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+}
+
+/* In a row the action sits under the chart, at the tile's end. */
+.chartSide > .action {
+  align-self: flex-end;
+  margin-top: var(--s-2);
 }
 
 /* The one action: a round surface button above the title's hit area. */

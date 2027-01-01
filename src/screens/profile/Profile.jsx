@@ -29,6 +29,13 @@
 // everything again (as coming back online does). Their followers and
 // following lists wait for it the same way.
 //
+// An account with nothing of this app's in its repo (D-56: its own host's
+// word, hooks/useUserProfile's `here`, and nothing of theirs found anywhere
+// else) is not here yet: the page says so once, with Invite them, in place
+// of the tabs, and the head drops its level and counts. Follow stays, so
+// they show in Following once they start. A host that didn't answer says
+// nothing, and the page is as it would be for anyone.
+//
 // Your own DID or handle goes to You (/profile), which another group builds;
 // your own followers and following lists (/profile/<you>/followers) stay
 // here, so You can link to them.
@@ -96,6 +103,7 @@ import { wornBadge } from '../../utils/youSettings.js'
 import { levelWords } from '../../utils/levelText.js'
 import { entriesFromItems } from '../../utils/feedItem.js'
 import { stillOnBluesky } from '../../utils/bskyGraph.js'
+import { notHere, notHereWords } from '../../utils/friendsBluesky.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem } from '../../utils/friendsFeed.js'
 import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWords, tileLabel, tileNames, trackerTile } from '../../utils/friendsProfile.js'
 import DiscoverSheet from '../friends/DiscoverSheet.jsx'
@@ -104,7 +112,7 @@ import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedSkeleton from '../friends/FeedSkeleton.jsx'
 import { useOlder } from '../friends/useOlder.js'
-import { profileLink, shareLink } from '../friends/share.js'
+import { inviteLink, profileLink, shareLink } from '../friends/share.js'
 import PublicTiles from './PublicTiles.jsx'
 import FollowButton from './FollowButton.jsx'
 import { useModeration, personWords } from './Moderation.jsx'
@@ -361,7 +369,7 @@ function ProfileTabs({ actor, tab }) {
   )
 }
 
-function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = false, streak, mod, desktop, avState, hidden = false, actionsRef, unblockOn }) {
+function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = false, streak, mod, desktop, avState, hidden = false, away = false, actionsRef, unblockOn }) {
   const { session } = useAuth()
   const signedOut = useSignedOut()
   useTrackers() // the follow the counts are checked against
@@ -452,7 +460,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
         {/* The handle comes with the profile read: until it lands its place waits, never the DID. */}
         {handle ? <p className={s.handle}>@{handle}</p> : p.loading ? <Skeleton width={150} height={14} className={s.handleSkeleton} /> : <p className={s.handle}>{did}</p>}
         {p.effective.description && !hidden && <p className={s.bio}>{p.effective.description}</p>}
-        {!hidden && (
+        {!hidden && !away && (
           // Two groups that wrap whole (the chips, then the counts), so a
           // phone never leaves "180 following" alone on a line.
           <div className={s.meta}>
@@ -485,7 +493,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
         {!hidden && !signedOut && (
           <div ref={actionsRef} className={s.actions}>
             <FollowButton did={did} name={sayName} full size="md" />
-            <IconButton label="Share profile" icon={<Icons.share size={20} />} size="md" className={s.share} onClick={share} />
+            <IconButton label="Share profile" icon={<Icons.share size={20} />} size="lg" className={s.share} onClick={share} />
           </div>
         )}
       </div>
@@ -497,7 +505,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
    The tabs
    ========================================================================== */
 
-function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = false, blockBusy = false, retry }) {
+function TrackersTab({ did, p, now, who, avState, held = false, waiting = false, blockFailed = false, blockBusy = false, retry }) {
   const { session } = useAuth()
   // Signed out a tile has no Track this too (PublicTiles) and no More.
   const signedOut = useSignedOut()
@@ -515,7 +523,7 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
   // The tile whose sheet is open, by its tracker's uri.
   const [detail, setDetail] = useState(null)
   const detailRow = detail ? p.publicTrackers.find((row) => row.uri === detail) || null : null
-  if (!blockFailed && (held || (p.loading && !p.publicTrackers.length && !p.failed.trackers) || (p.publicTrackers.length && week.loading))) {
+  if (!blockFailed && (held || waiting || (p.loading && !p.publicTrackers.length && !p.failed.trackers) || (p.publicTrackers.length && week.loading))) {
     return (
       // The tiles' own grid (PublicTiles' Board), so nothing reflows when they land.
       <Loading label="Loading their trackers">
@@ -576,7 +584,7 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
   )
 }
 
-function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFailed = false, blockBusy = false, retry }) {
+function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, waiting = false, blockFailed = false, blockBusy = false, retry }) {
   const { session } = useAuth()
   // Signed out a card has no block menu (and the card reads only: FriendCard).
   const signedOut = useSignedOut()
@@ -631,7 +639,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
   }
   // How many Show older brought, said; focus to the first of them when the button goes.
   const older = useOlder({ count: cards.length, loading: busy, load: loadOlder })
-  if (!blockFailed && (held || (p.loading && !p.feed.length && !p.failed.feed))) {
+  if (!blockFailed && (held || waiting || (p.loading && !p.feed.length && !p.failed.feed))) {
     // The feed's own card shapes, as Friends draws them.
     return <FeedSkeleton label="Loading their check-ins" />
   }
@@ -705,9 +713,9 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
   )
 }
 
-function BadgesTab({ lv, who, avState, held = false, blockFailed = false, blockBusy = false, retry }) {
+function BadgesTab({ lv, who, avState, held = false, waiting = false, blockFailed = false, blockBusy = false, retry }) {
   const level = lv.level
-  if (!blockFailed && (held || lv.loading)) {
+  if (!blockFailed && (held || waiting || lv.loading)) {
     return (
       <Loading label="Loading their level">
         <SkeletonText lines={3} />
@@ -745,6 +753,35 @@ function BadgesTab({ lv, who, avState, held = false, blockFailed = false, blockB
         )}
       </Section>
     </div>
+  )
+}
+
+/**
+ * Someone with nothing of this app's in their repo (D-56): that they aren't
+ * here yet, what a follow does meanwhile, and your invite link to send them
+ * (the share sheet, else the clipboard). Signed out there is nobody to
+ * invite as.
+ */
+function NotHereState({ who }) {
+  const { session } = useAuth()
+  const signedOut = useSignedOut()
+  const w = notHereWords({ who, app: APP_NAME, signedOut })
+  const invite = () => shareLink({ url: inviteLink(session), title: 'Track with me', text: 'Track habits and goals with me.' }, 'Invite link')
+  return (
+    <Empty
+      icon={<Icons.people size={22} />}
+      title={w.title}
+      live
+      action={
+        signedOut ? undefined : (
+          <Button variant="secondary" size="sm" onClick={invite}>
+            {w.invite}
+          </Button>
+        )
+      }
+    >
+      {w.text}
+    </Empty>
   )
 }
 
@@ -792,7 +829,13 @@ function ProfileView({ did, actor, tab, hint }) {
     if (lv.failed) lv.retry()
     p.retry()
   }
-  const tabProps = { avState, held, blockFailed, blockBusy, retry }
+  // Not here yet (D-56): their host says nothing of this app's is in their
+  // repo, and nothing of theirs was found. Until it has said (2.5 s at most),
+  // a tab with nothing to show waits rather than say so first.
+  const nothing = !p.publicTrackers.length && !p.feed.length && !p.customProfile
+  const away = !hidden && notHere({ here: p.here, trackers: p.publicTrackers.length, checkins: p.feed.length, custom: !!p.customProfile })
+  const waiting = !p.hereAsked && nothing
+  const tabProps = { avState, held, waiting, blockFailed, blockBusy, retry }
   // The banner's Unblock goes with the banner: once the profile is back,
   // focus moves to Follow (else <main>); after Undo, back to the banner's
   // Unblock. Either only if nothing else has taken it (More's menu gives it
@@ -810,6 +853,7 @@ function ProfileView({ did, actor, tab, hint }) {
   const unblockOn = { done: () => setRefocus('follow'), undo: () => setRefocus('unblock') }
   let content
   if (hidden) content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} on={unblockOn} unblockRef={unblockRef} />
+  else if (away) content = <NotHereState who={who} />
   else if (tab === 'check-ins') content = <CheckinsTab did={did} p={p} now={now} desktop={desktop} mod={mod} {...tabProps} />
   else if (tab === 'badges') content = <BadgesTab lv={lv} who={who} {...tabProps} />
   else content = <TrackersTab did={did} p={p} now={now} who={who} {...tabProps} />
@@ -831,10 +875,11 @@ function ProfileView({ did, actor, tab, hint }) {
           desktop={desktop}
           avState={avState}
           hidden={hidden}
+          away={away}
           actionsRef={actionsRef}
           unblockOn={unblockOn}
         />
-        {!hidden && <ProfileTabs actor={actor} tab={tab} />}
+        {!hidden && !away && <ProfileTabs actor={actor} tab={tab} />}
         <ScreenBody className={s.body}>{content}</ScreenBody>
       </div>
       {mod.dialogs}
@@ -854,7 +899,7 @@ function PeopleList({ did, actor, tab, hint }) {
   const { graph } = useTrackers()
   const viewer = session?.did || null
   const mine = !!viewer && did === viewer
-  const p = useUserProfile(did, { actor: hint })
+  const p = useUserProfile(did, { actor: hint, askHere: false })
   const known = p.effective.displayName || (p.handle ? `@${p.handle}` : '')
   // A sentence names them, else says "this account" (personWords' words).
   const sayName = known || 'this account'
