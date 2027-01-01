@@ -68,7 +68,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
     permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
-    loading screen in each page's own shape; `splash.js`, the switch of the
+    loading screen in each page's own shape; `earlyReads.js`, the script `index.html`
+    carries that begins a public page's first reads before the app's code is here;
+    `splash.js`, the switch of the
     splash it is where nobody is known; `useBootReveal.js` its hand-off
     to the app after an update, or out of a splash that is showing),
     `RunningClock.jsx`, `SyncStatus.jsx`,
@@ -97,8 +99,15 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
     records, P10), `utils/` (pure models,
-    most asserted by a check script), `state/`
+    most asserted by a check script; `keptPictures.js`, the page's side of the worker's
+    picture cache; `bskyPictures.js`,
+    the sizes Bluesky's picture host gives; `briefMemory.js`, `headStart.js` and
+    `earlyFetch.js`, a public page's reads
+    begun early and someone's host remembered for five minutes; `repoRange.js`, a repo's
+    proofs read), `state/`
     (`trackerStore.js`, `outbox.js`, `deviceCopy.js`, this device's snapshot,
+    `countedSources.js`, what was last counted from a connected
+    tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
     `libraryStore.js`, `limitsStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
@@ -108,7 +117,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `api/`: the frontend project's own Vercel functions, all Edge: `og.js` (a
   link preview's card: a page's, a share link's, the app's own), `page.js`
   (the app's shell with a page's tags, for link readers) and `share.js`
-  (served at `/s` by `vercel.json`); `docs/OG.md`.
+  (served at `/s` by `vercel.json`, kept at the edge for a day); `docs/OG.md`.
 - `og/`: what those functions are made of, outside `api/` so it isn't deployed
   as functions and outside `src/` because the app never runs it: `read.js`
   (an address to its card, from public reads), `board.js` (the card's look),
@@ -116,7 +125,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `public/`: the PWA PNGs (icons, maskable, apple-touch, the notification badge)
   and `favicon.svg`, all written by `scripts/icons/render-icons.mjs` from the
   mark's one drawing (`src/ui/brandMark.js`, D-42), never edited by hand, and
-  `sw-push.js` (reminder pushes, imported by the Workbox worker).
+  the app's own parts of the service worker, which the build puts into `sw.js` ahead
+  of Workbox's code (`vite.config.js#oneWorker`): `sw-push.js` (reminder pushes, and
+  the message that lets a waiting build in), `sw-install.js` (an update's files six at
+  a time) and `sw-pictures.js` (the public pictures this device has shown).
 - `brand/`: the brand kit for use outside the app (the mark as icons and
   profile pictures, five banners; `README.md` says which file goes where),
   written by `scripts/brand/render-brand.mjs` from the same drawing and
@@ -267,8 +279,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   the few words on other surfaces, the form's Counts, By when and
   checkpoints, their blockers, the goal words, the challenge's pace, the
   lexicon's `#checkpoint` and `countFrom`), `check-timeprojgame` (time, projects, games),
-  `check-journalboard` (journals, boards), `check-connection`,
-  `check-glyphs` (a tracker's emoji and colour: its own emoji, the stand-in's
+  `check-journalboard` (journals, boards), `check-connection` (also the proof that a source hasn't
+  changed, and a mark of the counting code that holds `COUNTED_AS`), `check-glyphs` (a
+  tracker's emoji and colour: its own emoji, the stand-in's
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
   people `check-friends`,
@@ -301,7 +314,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   last needs PGlite and says when it is skipped), `check-reached` (what is
   written down as a goal, a checkpoint or a project is reached, and what
   isn't); the shell `check-shell` (nav, gate, overlays, keyboard,
-  the update gate; the splash: its markup from the mark's drawing,
+  the update gate and `index.html`'s copy of its check; a launch on the
+  saved session with its check still out, and what waits for it; the splash: its markup
+  from the mark's drawing,
   `index.html`'s copy of its pre-paint script and that script over fake
   storage, its switch; which screens load ahead and for whom; a failed chunk's
   reload; a sheet's fill under the iOS keyboard; a toast's press and
@@ -360,13 +375,19 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   where Bluesky's picture host would answer a WebP, a drawn card with no
   ink past a box's edge when its words are handles and tags, the faces'
   widths against the font files);
-  the harness's fakes `check-preview-social`; the store and its outbox end to
-  end `check-sync` (the queue, sending again, how the account is read, this
+  the harness's fakes `check-preview-social`; the store and its outbox end
+  to end `check-sync` (the queue, sending again, a connected source read once or not at
+  all, how the account is read, this
   device's snapshot with the page ended at every write, connections, the clock,
   posting; its cases shared between four processes, about 40 s); the build
-  `check-build` (it makes real builds, about 30 s: which pushes make a
+  `check-build` (it makes real builds, about 50 s: which pushes make a
   deployment, an edit to one screen changing three files, every precached file
-  with a revision or a hash in its name); and `check-names` (every name the
+  with a revision or a hash in its name, the files of a visitor's first screen asked
+  for early, and the built worker run over a pretend browser: an update's files, every
+  bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
+  (what is asked beside the record and taken once, a remembered host never believed
+  over the directory, `index.html`'s copy of the early reads' script and what it may
+  ask for); and `check-names` (every name the
   app's code uses is declared, as written and as the build compiles it for its
   browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
@@ -447,8 +468,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
-  `--stripe`, `--limits <trackers>[/<boards>]` (the free limits, D-43),
-  `--report`, `--terms accepted|due|fail` (the step that asks
+  `--stripe`, `--limits <trackers>[/<boards>]` (the free limits, D-43), `--pictures`
+  (faces and covers as flat colours; an address
+  the real servers wouldn't answer fails the run), `--report`, `--terms accepted|due|fail`
+  (the step that asks
   an account to accept the terms; without it nobody is asked), `--email
   kept|news|unconfirmed|none|fail` (a backend that keeps addresses:
   Settings' two email rows, the terms step's newsletter tick), `--offline` (implies `--preload`), `--cold`,
@@ -510,7 +533,16 @@ PDS, your own public records straight from the browser with no sign-in
   (null when it can't be read), never kept on the device. `ownReads(agent)` reads
   your own public repo there, and asks the backend for anything that isn't a plain
   answer, then for the rest of that load. Writes, spaces, parts and groups always
-  go through the backend. A load that isn't the launch's asks `/oauth/session`
+  go through the backend. A signed-in launch opens on the saved session and hears
+  `/oauth/session` beside it (`hooks/useAuth.js#opensAhead`), only where no answer could
+  have drawn another page: a saved token and profile not refused last time, terms accepted
+  that are not older than `TERMS_VERSION`, no deletion held here, a snapshot that isn't
+  first run, no sign-in on the address. Until it is answered nothing carrying the token is
+  sent but a sign-out: the client holds its own calls, and whatever sends `sessionToken`
+  itself, or reads `capabilities`, `grants` or `pds` once at a launch, awaits
+  `oauthClient.settled()` first. A refused session keeps the page with the sign-in toast,
+  and the next launch shows the sign-in (data-map §1.1). A load that isn't the launch's
+  asks `/oauth/session`
   beside its reads and applies nothing when the session was refused, so an
   account deleted elsewhere is never read as an empty one.
   The server reads tokens with more than 45 s left without the account's lock and
@@ -542,7 +574,10 @@ PDS, your own public records straight from the browser with no sign-in
   `isAllowedFrontend` never matches an opaque origin. Both unset, the web
   flow is unchanged (`backend/scripts/check-native-auth.mjs`).
 - **Identity** is user-configurable: never hardcode `plc.directory` or the AppView;
-  go through `src/utils/plcDirectoryService.js` / `appViewService.js`.
+  go through `src/utils/plcDirectoryService.js` / `appViewService.js`. Someone else's host is
+  remembered in memory for five minutes; an account can move, so what a remembered host
+  refuses, a missing record included, is believed only once the directory has been asked
+  again (`utils/didResolver.js`).
 
 ## Tracker data model (substrate × input method × goal)
 
@@ -860,8 +895,8 @@ each is for, so change the two together.
   `screens/shared/LoadNotice.jsx`).
 - **Installable PWA:** `vite-plugin-pwa` (the manifest's name and description from
   `src/constants/app.js`, its theme and background the check-in ink `#17161D`, icons
-  in `public/`; a Workbox SW with `navigateFallback` for offline launch, importing
-  `public/sw-push.js`; `/s` and `/api/` never fall back to the shell). The app shell
+  in `public/`; a Workbox SW with `navigateFallback` for offline launch, one file with the app's own
+  parts built in; `/s` and `/api/` never fall back to the shell). The app shell
   is precached; data
   comes from the snapshot and the outbox in IndexedDB offline. A deploy renames
   only what it changed, since the worker fetches each renamed file while the boot
@@ -875,13 +910,25 @@ each is for, so change the two together.
   precache names what `/app.js` holds (`vite.config.js#entryAsBuilt`), so a worker
   installing while another build goes out fails its install rather than keep that
   build's entry; a test server that rewrites `/app.js` must rewrite the hash in
-  `sw.js` too. A new worker left waiting after it installs is asked once more to
+  `sw.js` too. An update asks for its files six at a time and a first install one at a
+  time (`public/sw-install.js`); any answer that isn't the build's own file fails the
+  whole install, which goes on at the next launch from the files it has, so
+  `/index.html` must never redirect.
+  Public pictures (`com.atproto.sync.getBlob`: photos, covers, faces, banners) are kept
+  by the worker in the cache `tracker-pictures-v1` for 30 days, at most about 200 or
+  50 MB, only when their bytes hash to their CID (`public/sw-pictures.js`; data-map
+  §5.5), never one from a space; the cache is emptied at every sign-out, Forget and
+  Delete account and when anything else has no room (`utils/keptPictures.js`). Whatever
+  the worker answers for another host keeps a new build waiting until its last byte is
+  in, so with a build waiting a picture still coming two seconds later is cut short. A new worker left waiting after it installs is asked
+  once more to
   take over, when the launch's requests have stopped for a quarter of a second or
   after three seconds (`utils/versionService.js#letIn`, heard in
   `public/sw-push.js`). At
-  launch the update gate (`utils/updateGate.js`, anisota's splash update gate)
-  asks for a new build beside the session check and, when one is installing,
-  holds the boot screen and reloads behind it, so a stale cache never draws the
+  launch an inline script in `index.html`'s head asks for a new build
+  (`utils/updateGate.js#UPDATE_CHECK_SCRIPT`, copied verbatim as the theme's is), and the
+  update gate (anisota's splash update gate) goes on from what it heard and, when one is
+  installing, holds the boot screen and reloads behind it, so a stale cache never draws the
   old build first (a hold past 1.5s reads "Updating the app" where the sync
   words go); it fails open (offline, a first visit, the OAuth return, a
   budget run out) and is sealed once the app is drawn. Its reload leaves a
@@ -1139,7 +1186,12 @@ days before `connectedAt`): `trackerStore.syncConnectedTracker` reconciles,
 enqueuing only the diffs on the deterministic day rkey through the outbox and
 touching only entries it owns (`value.auto`), so manual logs are safe.
 **Forward** mode (`since = connectedAt`, deletes allowed in the recent window)
-runs after every `load()` (`syncAllConnections`); **history** mode (the whole
+runs after every `load()` (`syncAllConnections`), each source read once however many
+trackers count it, and one of three pages or more not at all while the host's proofs for
+its first and last key are what they were at the last whole read
+(`ownRepo.js#rangeMark`, `state/countedSources.js`), for a day at most, any doubt
+meaning read (raise `COUNTED_AS` there with any change to what the same records count
+as); **history** mode (the whole
 collection, additive only, since a paging cap must not prune old days) is opt-in
 and stamps `backfilledAt`, so a new connection never imports the past until asked
 (`backfillWithFeedback`). The store's actions are `connectTracker`,
@@ -1233,7 +1285,8 @@ entries take up to 4 images (`#image`: blob ≤1MB + alt; `utils/images.js`
 downscales to ≤2048px JPEG and uploads through the BFF, so photo entries need a
 connection while text-only ones ride the outbox), shown through public
 `com.atproto.sync.getBlob` URLs on the owner's PDS (`resolveImageUrl`, PDS cached
-per DID). Store: `addListEntry`/`editListEntry`/`deleteListEntry`. Analytics:
+per DID), and offline from the worker's own copy where this device has shown them. Store:
+`addListEntry`/`editListEntry`/`deleteListEntry`. Analytics:
 `analytics.dailyItemCounts` and `distributionByChoice`. The consumer indexes
 `title`/`choice`/`fields` into entry rows; the MCP server's `log_note` targets
 list. UI: the journal on the tracker page (`screens/tracker/journal/`: by day, the
@@ -1733,11 +1786,16 @@ never the outbox, read-modify-write keeping every field this app doesn't
 know, with `swapRecord` (architecture rule 16: built only in
 `utils/library.js`, `bookRecord`, `planFilmSave`, `planFilmDelete`,
 `planUnwatchlist`, `listRecord`; written only through
-`services/libraryService.js#runOps`, a few ops in order, the records it
-made undone when a later one fails), never an invented id (a book's `hiveId` comes from Bookhive's
-own search), one record per book and one list item per film per list. The
-store's `syncLibraryCount` then syncs the count from the records just read
-(`syncConnectedTracker` given them). Stars are half stars, 1 to 10 in the
+`services/libraryService.js#runOps`, a few ops in order, new records alone
+in one `applyWrites`, the records it made undone when one fails), never an invented id (a
+book's `hiveId` comes from Bookhive's
+own search), one record per book and one list item per film per list. A save shows what the
+host answered and counts only
+the days it changed (`syncLibraryCount`'s `was`), then the library is read again behind it,
+which counts the rest; an edit names the version its form was made from, so the host
+refuses a save over what the other app changed meanwhile. A cover is kept at about 800 px,
+and one in a list is Bluesky's small copy where the account is on one of Bluesky's hosts
+(`utils/bskyPictures.js`), else the host's own file. Stars are half stars, 1 to 10 in the
 record (`ui/StarRating`, `starText`). Sign-in asks for write access to both
 (D-33); a session from before that gets it by the step-up
 (`useWriteAccess([nsid…])`; both apps in `backend/lib/scopes.js#INTEGRATIONS`).
@@ -1875,7 +1933,8 @@ on feed cards, replies, the leaderboard, You and the profile head
 **Custom profile (own your identity).** A singleton **`app.ethogram.profile`**
 record (rkey `self`, consumer-ignored) mirroring `app.bsky.actor.profile`
 (`displayName`, `description`, `avatar` + `banner` blobs ≤1MB, downscaled via
-`utils/images.js#uploadBlobImage`), so users without a Bluesky profile still get a
+`utils/images.js#uploadBlobImage`, an avatar to 512 px), so users without a Bluesky profile
+still get a
 real identity. Display is **per-field fallback** (`utils/profile.js#effectiveProfile`):
 the custom record wins field by field, else the Bluesky profile (the session for
 your own, `getProfiles` or a public `getRecordFromPds` read for others); blob refs
@@ -1936,9 +1995,10 @@ the gate holds the app (`app/gate.js`' `deleting` and `deleted`,
 
 Two rules reach everything else (architecture rule 17). Whatever writes,
 queues, sends or reads something of an account asks
-`deletionStore.js#mayWrite(did)` first, and again after an `await`. And
+`deletionStore.js#mayWrite(did)` first, and again after an `await`; a store that keeps a
+copy on the device (`spaceStore`, `groupStore`) asks it before each save too. And
 whatever is added gets a place in the lists a deletion goes by, or the checks
-fail: a collection in `DELETION_STEPS`, a storage key in `DEVICE_KEYS`, a space
+fail: a collection in `DELETION_STEPS`, a storage key or a cache in `DEVICE_KEYS`, a space
 type in `SPACE_RULES` (all in `utils/accountDeletion.js`), a table in
 `backend/scripts/account-tables.mjs`, the contract's §3.2 and the newest
 migration with the function that deletes it (`sql/034` now, for the private
@@ -1957,10 +2017,12 @@ asked once for each `TERMS_VERSION` (`constants/legal.js`) to accept the
 terms and the privacy policy: the gate's `terms` phase (`app/gate.js`, after
 `deleting`, before the store's load is waited for and before first run),
 drawn by `screens/terms/AcceptTerms.jsx` in `FocusLayout` at every address
-but the legal pages, which open under it and lead back. It asks only on what
-this launch's session check said (`useAuth().termsAccepted`,
-`utils/terms.js#termsDue`): offline, a failed read or a backend without
-`sql/034` is never due, so it is a record of agreement, not a lock. Agreeing
+but the legal pages, which open under it and lead back. It asks only on what the session
+check a launch waited for said
+(`useAuth().termsAccepted`, `utils/terms.js#termsDue`): a launch that opened on the
+saved session and then hears they are due asks at the next one, and offline, a failed
+read or a backend without `sql/034` is never due, so it is a record of agreement, not a
+lock. Agreeing
 is `useAuth().acceptTerms({ news })` → `POST /account/terms`
 (`backend/api/account/terms.js`, `lib/account-terms.js`), kept in the private
 `trackerapp_terms_acceptances` (the first acceptance of a version stands).
@@ -2056,7 +2118,11 @@ writes (each screen drops its controls on `hooks/useSignedOut.js`, and
 `trackerStore`'s `noAccount()` refuses every mutation behind them), likes and
 replies as figures, Back by `app/nav.js#usePublicBack` (a tracker or a check-in to
 its owner's profile; a profile or a challenge opened cold, "What is Ethogram?" to
-the landing on a phone), and the bar's Sign in returning to the page.
+the landing on a phone), and the bar's Sign in returning to the page. Its first reads begin
+before the app's
+code is here, from a script in `index.html` (`app/earlyReads.js`) and the build's line
+under it (`vite.config.js#screenAhead`), only on a device that has had no account;
+the page reads again whatever isn't there (data-map §5.7).
 
 **Leveling** (D-46, `docs/design/leveling.md`: the rules and why). XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
 store's own records to XP. A day's first four trackers earn 20, 10, 6 and 4
@@ -2357,7 +2423,9 @@ space is an OAuth-only call, one paged `listRecords` with no collection; reading
 each request signed with it (RFC 9421), so that runs in the backend
 (`backend/lib/spaces.js` → `POST /spaces/read`: every writer `listWriters`
 names, less what the authority took down; `partial` when a writer's host didn't
-answer, which a caller must say rather than show a short list as whole). There is **no firehose for permissioned data**, so the
+answer, which a caller must say rather than show a short list as whole; 28 things asked at
+once, at most 6
+of any one host). There is **no firehose for permissioned data**, so the
 consumer/AppView can never index any of it, which is also why the **private group
 challenge board** is worked out in the app, while the public one reads the index. The
 backend's pinned SDK predates spaces: space NSIDs pass through raw via the
@@ -2366,7 +2434,8 @@ OAuth session's `fetchHandler`. The `space:` OAuth grant is **env-gated**
 leave it on, or a deleted account's spaces can't be found). A host that refuses
 those words is asked again without them (`api/oauth/login.js`), so the account
 signs in with spaces off; a session from before the flag needs signing out and
-in again. PDS support is probed and cached. **The leak
+in again. PDS support is probed and cached; a cached no is asked
+about again at each launch, and the store is `checking` until the answer is in. **The leak
 rule:** a public record storing a private record's at:// URI publishes that space
 and its contents, so `utils/spaceUri.js#sameRepo` (the store's `canReference`) gates
 every cross-reference (folders, whose personal-space members go in the area's
@@ -2437,7 +2506,10 @@ group, a waiting request, invites sent and deleting a group are group-host's own
 methods, not the spec's, so another host may not have them.
 
 State is `state/groupStore.js` over `services/groupService.js`, all over the
-network, never the outbox; a failed read keeps what was there and says so. UI:
+network, never the outbox; a failed read keeps what was there and says so. A launch
+reads only each group's own repo and your own confirmation; everyone's are read by
+Groups and a group's page, so a member's `confirmed` is true, false or null, and null is
+never said as not confirmed (`utils/atgroups.js#membersRead`). UI:
 `/friends/groups` lists your groups, invites and Find a group
 (`AtGroupsSection.jsx`); a group's page at `?group=<handle or DID>`
 (`AtGroupPage.jsx`, `hooks/useAtGroups.js`) has Join, Ask to join, Confirm and
