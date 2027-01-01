@@ -13,9 +13,10 @@
 //     the challenge is invite only without you (its board never counts you);
 //   - otherwise none: the screen shows your own figure.
 //
-//   const { kind, ranked, loading, partial, error, measure, status, answered, retry } = useChallengeBoard(…)
+//   const { kind, ranked, of, loading, partial, error, measure, status, answered, retry } = useChallengeBoard(…)
 //   kind: 'group' | 'public' | 'none'; ranked: rankRows output, your row `you`
 //     (a public board of hundreds: its top and you, utils/groups.js#rankPage)
+//   of: how many a public board ranks, its top alone being read (none otherwise)
 //   status: your own goal status (challengeSelfProgress) when you are in it
 //   error: a group board's read error, or 'failed' when a public board's
 //     AppView read didn't come back (services/challengeService.js)
@@ -52,7 +53,7 @@ export function useChallengeBoard(challenge, { myDid = null, joined = false, tra
 
   if (space) return { kind: 'group', ranked: group.ranked, loading: group.loading, partial: group.partial, error: group.error, measure: null, status, answered: false, retry: group.retry }
   if (!ranked.length) return { kind: 'none', ranked: [], loading: pub.loading, partial: false, error: pub.failed ? 'failed' : null, measure: pub.measure, status, answered: pub.answered, retry: pub.retry }
-  return { kind: 'public', ranked, loading: false, partial: false, error: null, measure: pub.measure, status, answered: true, retry: pub.retry }
+  return { kind: 'public', ranked, of: pub.of, loading: false, partial: false, error: null, measure: pub.measure, status, answered: true, retry: pub.retry }
 }
 
 export default useChallengeBoard

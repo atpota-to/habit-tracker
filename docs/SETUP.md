@@ -93,15 +93,13 @@ on a server of its own) — plus **Supabase**.
   (no other view reads it), make it from that migration's text (in
   `supabase_migrations.schema_migrations`), and set `security_invoker = true` on
   it, which that text leaves out.
-- ▢ **The six trackers' lexicons aren't published with `reached`** (D-46):
-  `node scripts/publish-lexicons.mjs --publish`, the owner's, since it signs in as
-  the brand account. The web app writes the field already. Until then the
-  published schemas don't describe it, and nothing refuses it: a schema lets a
-  record hold fields it doesn't name, and no permission changes with it.
-- ▢ **The private space's new collections aren't published** (D-50): the same
-  command publishes them with the above (§7, "Check-ins, boards, the clock and
-  settings"). Until then private check-ins, boards and settings aren't offered or
-  moved, and nothing else changes.
+- ▢ **The lexicons publish themselves from `main`** (§7, "Publishing the
+  lexicons") once the repository has the secret `ETHO_GRAM_PASSWORD`, the
+  owner's to set. Waiting for it, compared with what is live on 2027-01-01: 13
+  changed schemas and `app.ethogram.privateSettings`, new. They are the trackers'
+  `reached` (D-46), which the web app writes already and nothing refuses, and the
+  private space's new collections (D-50): until they are published, private
+  check-ins, boards and settings aren't offered or moved.
 - ✅ **The feeds' view** (D-38): the shared project has had
   `trackerapp_feed_entries` as `sql/033_feed_view.sql` makes it since
   `trackerapp_025_review_fixes`, so there is nothing to apply there. A fresh
@@ -689,6 +687,17 @@ published with the other lexicons (`node scripts/publish-lexicons.mjs
 day before the app writes a new record type: hosts keep a set for up to a day.
 A host that can't look it up is asked again with the collections one by one.
 
+**Publishing the lexicons.** `.github/workflows/lexicons.yml` does it on every push
+to `main` that changes `lexicons/`: it writes what differs to the `ethogram.app`
+account, reads it back, and fails if anything isn't as the files say. It needs one
+repository secret (GitHub → Settings → Secrets and variables → Actions),
+`ETHO_GRAM_PASSWORD`: an app password of that account, made for this alone so it
+can be revoked alone. Without it, a run with something to write fails and says
+so. After setting it, Actions → Lexicons → Run workflow. By hand it is the
+command above, and with no flag that only lists what would change. Merging
+publishes and deploys at the same moment, so a changed permission set still
+goes to `main` in a pull request of its own, a day ahead.
+
 1. **Apply the migration** (done on `zdzjtziydmwkxbzlkwxv`). Run
    `sql/025_oauth_scopes.sql` in the Supabase SQL editor (idempotent).
    Without it the backend still signs people in; only connecting a
@@ -798,7 +807,7 @@ keep the scope they were granted: sign out and back in after turning it on.
 **Check-ins, boards, the clock and settings** (D-50, `docs/SPACES.md`) are kept in
 the personal space once the lexicons say they may be:
 
-- Publish the lexicons again (`node scripts/publish-lexicons.mjs --publish`):
+- Publish the lexicons (above):
   `app.ethogram.personal` with its six new `collections`, the new
   `app.ethogram.privateSettings`, and the changed `app.ethogram.preferences` and
   `app.ethogram.checkins`. Any time, before or after the deploy: until a host

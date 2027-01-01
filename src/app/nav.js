@@ -81,6 +81,22 @@ export const LIST_PATH = '/trackers'
  * address they had.
  */
 export const TRACKERS_PATH = BOARD_PATH
+/**
+ * Trackers, Insights: the place's third view (D-51), what changed and how
+ * your trackers sit beside each other. Only ever your own.
+ */
+export const INSIGHTS_PATH = '/trackers/insights'
+/**
+ * Insights narrowed: `scope` ('area:<rkey>', 'checkin:<id>', 'private'),
+ * `period` ('week' | 'month' | 'year').
+ */
+export function insightsPath({ scope, period } = {}) {
+  const q = new URLSearchParams()
+  if (scope) q.set('scope', scope)
+  if (period) q.set('period', period)
+  const qs = q.toString()
+  return qs ? `${INSIGHTS_PATH}?${qs}` : INSIGHTS_PATH
+}
 /** The list grouped by area (D-13, D-27): where an area's page goes back to. */
 export const AREAS_PATH = `${LIST_PATH}?group=folder`
 export const NEW_TRACKER_PATH = '/trackers/new'

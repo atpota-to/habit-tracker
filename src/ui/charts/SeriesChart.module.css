@@ -1,0 +1,246 @@
+/* SeriesChart (D-51; spec §6 "Trends and Insights"): a y axis, a plot, an x
+   axis. Sits on a page, a surface or a panel; colours from the nearest
+   data-label. */
+.root {
+  --mark: var(--l-mark);
+  --mark-on: var(--l-ink-deep);
+  --wash: var(--l-tint);
+  --under: var(--page);
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-micro);
+  line-height: 14px;
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+/* ---- the y axis -------------------------------------------------------- */
+
+/* The ticks are evenly spaced from the axis's foot to its top, so a column
+   spread between the two ends puts each on its gridline, and the column is
+   as wide as its widest label. */
+.yaxis {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  height: var(--h);
+  min-width: 14px;
+}
+
+.ytick {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 0;
+  white-space: nowrap;
+}
+
+/* ---- the plot ---------------------------------------------------------- */
+
+.plot {
+  position: relative;
+  height: var(--h);
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  outline-offset: 4px;
+}
+
+.grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--at);
+  height: 1px;
+  background: var(--rule);
+  pointer-events: none;
+}
+
+.grid[data-base] {
+  background: var(--line);
+}
+
+/* The picked column's wash, moved by its index. */
+.wash {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--i) * (100% / var(--n)));
+  width: calc(100% / var(--n));
+  border-radius: 6px;
+  background: var(--wash);
+  pointer-events: none;
+  transition: left var(--dur-quick) var(--ease-out);
+}
+
+.root[data-kind='line'] .wash {
+  left: calc((var(--i) + 0.5) * (100% / var(--n)) - 0.5px);
+  width: 1px;
+  border-radius: 0;
+  background: var(--line-strong);
+}
+
+.cols {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  align-items: end;
+  pointer-events: none;
+}
+
+.col {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  height: 100%;
+  padding: 0 max(1px, min(5px, 14%));
+}
+
+.bar {
+  display: block;
+  width: 100%;
+  max-width: 24px;
+  height: max(3px, var(--at));
+  border-radius: 4px 4px 0 0;
+  background: var(--mark);
+  transform-origin: 50% 100%;
+  animation: barUp var(--dur-chart) var(--ease-out) both;
+  animation-delay: calc(var(--i) * var(--chart-stagger) * var(--motion-slide));
+  transition: background var(--dur-quick) linear;
+}
+
+.col[data-picked] .bar {
+  background: var(--mark-on);
+}
+
+@keyframes barUp {
+  from {
+    transform: scaleY(calc(1 - var(--motion-slide)));
+    opacity: calc(1 - var(--motion-slide) * 0.6);
+  }
+}
+
+/* ---- the line ---------------------------------------------------------- */
+
+.lineBox {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: lineIn var(--dur-chart) var(--ease-in-out) both;
+}
+
+@keyframes lineIn {
+  from {
+    clip-path: inset(-8px calc(var(--motion-slide) * 100%) -8px -8px);
+    opacity: calc(1 - var(--motion-slide) * 0.4);
+  }
+
+  to {
+    clip-path: inset(-8px -8px -8px -8px);
+  }
+}
+
+.line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.line polyline {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.dot {
+  position: absolute;
+  left: var(--x);
+  bottom: var(--at);
+  width: 8px;
+  height: 8px;
+  margin: 0 0 -4px -4px;
+  border-radius: 50%;
+  background: var(--mark);
+  box-shadow: 0 0 0 2px var(--under);
+  transition:
+    width var(--dur-quick) var(--ease-out),
+    height var(--dur-quick) var(--ease-out),
+    margin var(--dur-quick) var(--ease-out),
+    background var(--dur-quick) linear;
+}
+
+.dot[data-picked] {
+  width: 12px;
+  height: 12px;
+  margin: 0 0 -6px -6px;
+  background: var(--mark-on);
+}
+
+/* ---- the reference line ------------------------------------------------ */
+
+.ref {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--at);
+  height: 0;
+  border-top: 1.5px dashed var(--ink-3);
+  pointer-events: none;
+}
+
+.refLabel {
+  position: absolute;
+  right: 0;
+  bottom: 3px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--under);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* ---- the x axis -------------------------------------------------------- */
+
+.xaxis {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  height: 14px;
+}
+
+.xtick {
+  position: relative;
+  min-width: 0;
+}
+
+/* A label starts at its column and runs over the ones after it: they are
+   sparse (utils/trend.js writes one only where it fits). */
+.xtick > span {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.root[data-kind='bars'] .xtick > span {
+  left: 0;
+  transform: none;
+}
+
+/* Near the right edge a label ends at its column, so none runs off the plot. */
+.root .xtick:nth-last-child(-n + 3) > span {
+  left: auto;
+  right: 0;
+  transform: none;
+}

@@ -119,7 +119,9 @@ src/
                         iOS clips fixed layers there (utils/keyboardFill.js)
     charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...;
                         RouteLine, a workout's route as a line with no map,
-                        P8.6)
+                        P8.6; the charts with an axis, D-51: SeriesChart,
+                        LinesChart, MonthHeat, WeekdayBars, SparkPair,
+                        WeekGrid)
     shell/              TabBar, Sidebar, FocusBar, navIcons.jsx
     gallery/            the dev-only gallery behind ui-gallery.html
     index.js            barrel export
@@ -149,9 +151,17 @@ src/
                         that fit what it tracks; workout/ is a workout's
                         Import from a file, ImportSheet.jsx, P8.6),
                         MetricTiles.jsx (its metrics
-                        as tiles, or rows in the inspector, P8.2) and
+                        as tiles, or rows in the inspector, P8.2),
+                        Trends.jsx (its trends, yours or someone else's,
+                        and By day of the week) with KeepOnBoard.jsx (the
+                        trend kept as a board's chart; D-51) and
                         settings/ (its rows; MetricsSection.jsx and
                         MetricsEditor.jsx, the Metrics section)
+    trackers/           the place's three views under one header
+                        (TrackersTop.jsx, ViewSwitch.jsx): Trackers.jsx (the
+                        list), Board.jsx, Insights.jsx (D-51)
+    challenge/          also HowItsGoing.jsx: a challenge's lines against
+                        the pace, and a group's week together (D-51)
     shared/             pieces several areas draw: MissingRecord, LoadNotice,
                         TrackerGlyph, RouteFigure (a stored route decoded and
                         projected for RouteLine, in the tracker's colour),
@@ -172,7 +182,9 @@ src/
                         and useCatalogSearch (Books and Films' sheet: its
                         access, its saves, the search, P10);
                         useAppSuggestions (the trackers the account's other
-                        apps suggest, read once and kept in memory, D-45)
+                        apps suggest, read once and kept in memory, D-45);
+                        useChallengeLines (whose days a challenge's lines
+                        draw and where each was read from, D-51)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
                         ownRecords.js, ...); units.js, figures.js,
@@ -196,6 +208,11 @@ src/
                         shortcuts.js (every key and its words: what the
                         bindings, the palette's hints and the Keyboard
                         shortcuts sheet all read; P24, rule 20);
+                        trend.js (one tracker over time),
+                        insights.js (everything at once) and
+                        challengeLines.js (a challenge's people), the
+                        models every chart with an axis draws (D-51, rule
+                        22);
                         metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and
@@ -559,6 +576,23 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     from `state.preferences` or `state.checkinSetup`. Nothing takes a setting's
     absence for a choice until `settingsSettled()`. What others can see is made
     of `publicOccurrences` only.
+22. **A trend is worked out for its reader, and never stored** (D-51). What a
+    chart with an axis draws comes from `utils/trend.js`, `insights.js` or
+    `challengeLines.js` (pure; `check-insights`), never from a sum a screen
+    makes itself. Whatever draws someone else's figures passes `viewer: true`
+    (`trendBasis`, `trendModel`, `weekdayModel`, `monthShades`), so a private
+    column is never read and a value kept off a profile is left out; only the
+    owner's own screens read the joined rows, and a trend over a private
+    column waits for the private parts (`trendReadsPrivate`,
+    `usePrivatePartsHold`) rather than draw the public part as the whole.
+    Nothing these models work out is written anywhere: not a record, not the
+    snapshot, not the index. The one exception is named, Keep on a board,
+    which writes a board's chart as any chart is written (D-4). A read that
+    failed or stopped short is said (rule 9): no bar at zero, no flat line,
+    and a challenge's line only for someone whose days were read. Insights is
+    never a public page. The primitives take a `drawKey`, and a chart draws
+    in again only when it changes; all of their motion multiplies by
+    `--motion-slide`, so it is still under reduced motion.
 
 ## Theme
 
@@ -602,8 +636,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   carries a one-time nonce (`?signin=`) the browser kept when the sign-in
   started, and `initialize()` takes the session only with it, so a link
   carrying `?session=&did=` alone signs nobody in. Legacy paths
-  (`/feed`, `/challenges`, `/insights`, `/log`, …) redirect (`routes.jsx`
-  `REDIRECTS`); any other unknown path is Not found.
+  (`/feed`, `/challenges`, `/insights` (to Insights, `/trackers/insights`,
+  D-51), `/log`, …) redirect (`routes.jsx` `REDIRECTS`); any other unknown
+  path is Not found.
 - `app/nav.js` exports the paths and the `open*` movers, which navigate
   through the `navigate()` that `app/effects/RouterBridge.jsx` registers in
   `state/router.js`, so a store callback or a toast's action can move.

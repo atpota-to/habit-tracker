@@ -175,7 +175,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 319 rulings (§7, C-1 to C-319). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-320, and a new question I-149.
+   free number, C-320, and a new question I-150.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -3698,4 +3698,4 @@ What the research could not confirm without Xcode, and what the build found:
     session](#next-session-start-here).
   - Not in this: the badge beside your name (I-144) and Notifications from Home's bell (I-145), which are still the
     owner's to ask for.
-  - The next free numbers, with what `main` had taken meanwhile: C-320 and I-149.
+  - The next free numbers, with what `main` had taken meanwhile: C-320 and I-150.

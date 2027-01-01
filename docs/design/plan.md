@@ -111,8 +111,21 @@ C-318 and I-147).
 **Phase 25** (2027-01-01) is D-50: the private space also keeps the times set for
 check-ins, the settings nobody else needs, private check-ins, a private tracker's
 running clock, boards, and photos on private entries (P25.1 to P25.6; spec §10.54).
-None of it shows or moves until the lexicons are published (P25.7, the owner's), and
+None of it shows or moves until the lexicons are published (P25.7), and
 nothing has met a real host (P25.8).
+
+**Phase 26** (2027-01-01) is D-51, Trends and Insights: a chart with an axis
+and ranges on every tracker's page, yours and someone else's, with the month
+shaded by amount and the days of the week; Insights, a third view in Trackers
+(`/trackers/insights`: a period, a scope, three figures, What changed, Your
+week); and a challenge's How it’s going, everyone's running
+total against the pace. Built on the web (P26.1 to P26.5; what it leaves open
+is spec §10.55). Seen together, one tracker on days with and without
+another, was built and taken out before it went in, at the owner's word
+("for now": P26.8). All of it is worked out on the device: no lexicon, SQL,
+consumer or backend change, so nothing is to be deployed but the web app. Not
+in the iOS app (P26.6), and a public challenge's lines have met no real index
+rows (P26.7).
 
 Besides Phase 8, what is left is not code
 the plan can schedule:
@@ -1086,12 +1099,68 @@ Spec §6 "Search and commands", §8 "Keys", §10.53; architecture rule 20.
   (`backend/lib/space-blob.js`), `services/privatePhotos.js`. Backend `check-spaces`.
 - [x] **P25.6** The Swift core knows the new collections; the app holds back where the
   settings are kept privately.
-- [ ] **P25.7** Publish the lexicons (`docs/SETUP.md`'s status). Until then none of
-  P25.2 to P25.5 shows or moves anything (the owner's).
+- [ ] **P25.7** Publish the lexicons. `.github/workflows/lexicons.yml` does it from
+  `main` once the repository has the secret `ETHO_GRAM_PASSWORD` (the owner's;
+  `docs/SETUP.md` §7). Until then none of P25.2 to P25.5 shows or moves anything.
 - [ ] **P25.8** Look at it on a real account: that a token refresh brings the new
   collections, a settings move, a private check-in on two devices, its reminder, a
   photo (the owner's).
 - [ ] **P25.9** The iOS app: read and write all of it (iOS spec 00, I-148).
+
+## Phase 26 · Trends and Insights (D-51)
+
+No artboard: a mock-up of seven boards the owner picked from (spec §6 "Trends
+and Insights", §10.55). Everything is derived on the device and nothing is
+stored; nothing server side changed.
+
+- [x] **P26.1** The models and the charts. `utils/trend.js` (what a trend
+  counts, a day's figure, the ranges, the chart's buckets and axis, the goal
+  line, the weekdays, the shaded month), and six primitives under
+  `ui/charts/`: `SeriesChart`, `MonthHeat`, `WeekdayBars`, `SparkPair`,
+  `WeekGrid`, `LinesChart`, with the motion tokens `--dur-chart` and
+  `--chart-stagger` (still under reduced motion). The gallery's `25-Trends`
+  draws them from the real models. `check-insights`, `check-tokens`,
+  `check-controls`.
+- [x] **P26.2** A tracker's page: Trends under the head and the metric tiles
+  (`screens/tracker/Trends.jsx`), the month shaded by amount
+  (`TrackerBody.jsx#MonthSection`), By day of the week and Keep on a board
+  (`KeepOnBoard.jsx`, the one write). Someone else's
+  tracker and the signed-out page have the same three from public values
+  (`RemoteTracker.jsx`, which now reads the entries of any tracker with days
+  to chart). A trend over a private column waits for the private parts.
+- [x] **P26.3** Insights, Trackers' third view (`screens/trackers/Insights.jsx`
+  over `utils/insights.js`; `app/nav.js#INSIGHTS_PATH`, `insightsPath`): the
+  switch List · Board · Insights, `/insights` redirecting there, the boot
+  screen's shape, Home's This week card and an area's More leading to it.
+  Three figures, What changed and Your week; Seen together was built with
+  them and taken out (P26.8). `check-shell`.
+- [x] **P26.4** A challenge's How it’s going (`screens/challenge/HowItsGoing.jsx`
+  over `utils/challengeLines.js`, `hooks/useChallengeLines.js`,
+  `challengeService.loadChallengeDays`): the lines against the pace, each
+  standings row's note (`ui/Standings`' `note`, `groups.js#boardRows`), and
+  a private group's Together. `check-groups`.
+- [x] **P26.5** The audit and the docs: `scripts/check-insights.mjs` (132
+  checks, worked by hand, in three locales), axe and the focus walk on the
+  three screens, both themes and sizes read against the mock-up, what the
+  audit mended (the session log), D-51, the spec, the data map and iOS spec
+  00's I-149.
+- [ ] **P26.6** The iOS app (iOS spec 00, I-149): the three models to
+  TrackerKit with fixtures from an exporter, the charts in Swift Charts, a
+  third segment in Trackers' switch. Needs a Mac.
+- [ ] **P26.7** Look at it over real data: a public challenge's lines over
+  what the consumer indexed (`loadChallengeDays` has only met the harness's
+  fake), Insights on an account with a year of logs, and the owner's read of
+  the words.
+- [ ] **P26.8** Seen together, when the owner asks for it again (D-51's
+  decision 5: out "for now", 2027-01-01). It was whole and checked in the
+  commit before the one that removed it, so bringing it back is reverting
+  that one commit (the log names it: "Seen together taken out of
+  Insights"): `utils/insights.js#seenTogether` and `togetherDefaults`, the
+  card and its two Selects in `Insights.jsx`, `?a=` and `?b=` on
+  `insightsPath`, a tracker's Compare in Insights, six checks in
+  `check-insights` and one in `check-shell`. What it left open then: it
+  compared days with no lag (last night's sleep against today's mood), and
+  said how sure it was only by asking for 5 days a side.
 
 ## Session log
 
@@ -1100,6 +1169,8 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | #229, claude/wizardly-wright-3jdux2 | P25.7, in part: the lexicons publish themselves | **The owner: merge #224, then check that the lexicons are published, “cause we should auto publish them”.** They weren't, and nothing did it: read from the `ethogram.app` account, 13 schemas were older than the files and `app.ethogram.privateSettings` was missing. `.github/workflows/lexicons.yml` now publishes from `main` whenever `lexicons/` changes, always `main`'s latest, so running an old run again puts nothing back; with something to write and no secret it fails rather than pass quietly. `scripts/publish-lexicons.mjs` was run against a fake host holding what is live (no password, a wrong one, the right one, a second time); the workflow itself has published nothing yet. **Next:** the owner sets `ETHO_GRAM_PASSWORD`, then P25.8. |
+| 2027-01-01 | #221, claude/serene-lovelace-xgo1bd | P26.1 to P26.5 | **Trends and Insights** (D-51). The owner asked what the app had for insights and charts; the answer was board tiles, five chart types on custom boards and a month of ticks. A mock-up of seven boards followed, and the owner picked from it: a third view in Trackers rather than a fifth tab, Trends on someone else's tracker too, and Seen together. **Built** (spec §6 "Trends and Insights", §10.55): on every tracker's page a chart with an axis over 4 weeks, 3 months, 1 year or All against the goal, the picked bar in words, the month shaded by how much each day held, and the days of the week; `/trackers/insights` with a period, a scope (Everything, an area, a check-in, Just you), three figures, What changed against the period before up to the same day and Your week; on a challenge, everyone's running total against the even pace, each standings row saying where it stands, and for a private group what the totals come to and who logged each day. Derived on the device from records already read: no lexicon, SQL, consumer or backend change. Others read public values only; a failed read is said, never drawn as zero. **Taken out before the merge**, at the owner's word ("lets remove seen together for now"): Seen together (one tracker on days with and without another, built and checked), and with it a tracker's Compare in Insights, which only opened it, and `?a=` and `?b=` on Insights' address; the commit "Seen together taken out of Insights" is the one to revert to bring it back (P26.8). **The audit mended**: a month's day numbers sat on their squares and failed contrast in the darker steps (now over them); the range switch pushed the third figure under the others on desktop (now beside the heading); a tap on a picked day on a phone couldn't let go; What changed's rows had a name unlike their words (axe's `label-content-name-mismatch`, now one run of hidden text); "1 glasses more" (one of a worded unit now drops it); a fullest day named from four days of logs (none under three weeks), and one named over seven squares of the same shade (a day is named only where the grid shows it); Standings' pace notes and the head's pace line could disagree on the day's pace (both now hold a total to where the pace stood when today began); the gallery's sample of a colour of one's own was written as a hex, which `check-tokens` refuses (now made by `hsvToHex`). **Checked**: `check-insights` (132 without Seen together's six, also under en-GB and ja-JP), the checks of everything touched, `check-build`, `check-sync`, `check-tokens`, `check-selectors`, `check-controls`, `check-names`; axe with 0 violations and a 40-stop focus walk with no problem on the three screens; shots read in both themes and sizes, with a target, in a private group, with the index failing, signed out, with no trackers and with private trackers; `shoot.mjs --all`. **Not checked**: anything over real index rows or a real host (P26.7); Safari or a phone. **iOS**: not carried (I-149, P26.6); the three exporters were run and wrote nothing, and no Swift changed. Spec §10.55 has what is open. |
 | 2027-01-01 | #224, claude/wizardly-wright-3jdux2 | P25.1 to P25.6: what else the private space keeps (web, server; iOS in part) | **The owner, with a phone shot of New check-in: is “Anyone can look up when you checked in and what you said no to, but the times stay on this device” true, and what else should private spaces hold? Then: fix the words, and do all of it.** Built as D-50 (spec §10.54, `docs/SPACES.md`): the sentence is two short ones in both apps; set times and five settings in `app.ethogram.privateSettings`; private check-ins; a private tracker's clock; boards; photos through `GET /spaces/blob`. Found on the way: a host lists a space type's collections in the grant when it issues or refreshes a token, so nothing is written before the grant names its collection (`spaceStore.personalKeeps`), and nobody has to sign in again; and a device that can't read moved settings must not take their absence for the defaults, so the public record says `inPrivateSpace`. New board’s line says where the board goes, and a tab signed out of in another one takes back the check-in times a load brought. All 52 web checks, the backend's, the design checks and axe on the changed screens pass; the Swift package was built and tested on Linux (four known `TypedNumberTests` checks fail there), nothing in Xcode. Checked against fakes only. **Next:** publish the lexicons (P25.7, the owner's), then P25.8. |
 | 2027-01-01 | #223, claude/awesome-brown-dezi8m | P17.3, P20.4; the web's splash, landing, first run and toast on iOS; the Apple Intelligence extras | **The owner: do everything the web had and iOS didn't, and the iOS extras left for later.** Written on Linux, so **nothing with a screen has been built, run or seen**: TrackerKit builds and its tests pass, the rest was parsed, and it all needs a Mac before a build goes out (`docs/ios/README.md`, "Next session"). **From the web**: accepting the terms and the two email rows, with Email Address in the privacy manifest and the App Store answers (C-311); the splash (C-312); the landing's second line, What else it does and How your data works (C-313); trackers suggested from the account's other apps (C-314); a private space on first run's last step (C-315); a toast that swipes away; the outbox trying again by itself (C-317). **iOS's own** (C-316): Log in your own words, a step of the log sheet; Your week on You, whose every figure is checked against the app's own; `LogRowIntent` for forms. **Faults mended on iOS**: a private part another device made during a load is never deleted (web-faults AY), the standings past 200 people, a saved book staying on the shelf, and two people running one group. The web's side of the faults is the row below. |
 | 2027-01-01 | #223, claude/awesome-brown-dezi8m | Faults noted and left (web, server, iOS) | **The owner: do the faults we had noted and left.** **A challenge with more than 200 people** showed 200 of them in no order, so the leader could be missing: the board is read best first by the view's own score, says how many it ranks, and your own row and rank are read when you are past the ones shown (`challengeService.js#loadChallengeStandings`, `groups.js#rankPage`; link previews and iOS the same). **A saved book or film** vanished from the shelf when the read after the save failed: what landed is shown and counted first (`library.js#withWritten`; iOS the same). **The daily email digest** began with the same account every day: now with whoever has waited longest (P17.5). **Two tabs, one record, a slow request**: one tab at a time sends a record's writes (`utils/tabTurn.js`, the Web Locks API; a frozen tab's turn is taken after 35 s). **A failed sign-in** from a public page comes back to it with a toast (`callback.js#beganAt`, `useAuth().signInFailed`; harness: `--sign-in fail`). **Two people running one group** (D-34; web-faults AB, AF, AG, AH, AJ, AK, AN, AO, AP, as iOS mended them): every write as the group reads its record again and writes only what was changed; what has gone isn't made again; other apps' fields stay. Invite is offered only where it can work, and a group's page has Report the group for whoever doesn't run it. `check-atgroups` has a second admin in it: 16 store cases, each failing on the code before. **iOS's sweep** could delete a private part made on another device while it loaded (AY, `StrayParts.swift`). No real group host, no second real device and no real mail run has seen any of it; no browser but Chromium ran the locks. **Main moved under it** (#228, speed): its saved book, shown from the host's own answers, stands, and an edit that landed before a later write failed shows too; a group's writes go over its own repo's records beside #228's split of the roster from who confirmed; the standings begun early ask as their page would (the same viewer, highest first). |
