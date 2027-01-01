@@ -1726,6 +1726,8 @@ async function syncSource(collection, list) {
     const where = long ? connSvc.sourceMark(via, collection) : null
     const days = {}
     for (const t of due) {
+      // Disconnected meanwhile: the days it has are the owner's now.
+      if (!hasConnection(currentTracker(t.uri))) continue
       const zone = sources.zoneHere()
       let wanted = null
       let res = null

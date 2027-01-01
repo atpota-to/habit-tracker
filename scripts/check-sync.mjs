@@ -1531,7 +1531,7 @@ check('what the owner does to a tracker while its source is asked or read stands
   const news = Object.fromEntries(range('2026-10-10', '2026-10-18').map((x, i) => [x, i % 8 ? 5 : 6]))
   const changes = {
     'told to count another way': { act: (d, uri) => d.store.connectTracker(d.tracker(uri), { ...conn(d, uri), ...neqA }), want: fives },
-    disconnected: { act: (d, uri) => d.store.disconnectTracker(d.tracker(uri)), keeps: true },
+    disconnected: { act: (d, uri) => d.store.disconnectTracker(d.tracker(uri)), want: full },
     archived: { act: (d, uri) => d.store.toggleArchive(d.tracker(uri)), want: full },
     deleted: { act: (d, uri) => d.store.deleteTracker(d.tracker(uri)), want: {} },
     'logged by hand, disconnected': {
@@ -1543,7 +1543,7 @@ check('what the owner does to a tracker while its source is asked or read stands
     },
   }
   for (const when of ['asked', 'read'])
-    for (const [what, { act, want, keeps }] of Object.entries(changes)) {
+    for (const [what, { act, want }] of Object.entries(changes)) {
       await whileProving(async ({ w, d, uri, artists, answer, done }) => {
         plays(w.host, ['2026-10-18'], 1, () => 'Later')
         const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
@@ -1557,9 +1557,46 @@ check('what the owner does to a tracker while its source is asked or read stands
         await done()
         const got = d.days(uri)
         eq(hostDays(w.host, uri), got, `${what}, ${when}: on the host as on screen`)
-        if (keeps) eq({ ...got, '2026-10-18': 30 }, full, `${what}, ${when}: no day lost`)
-        else eq(got, want, `${what}, ${when}`)
+        eq(got, want, `${what}, ${when}`)
         eq([d.days(artists), hostDays(w.host, artists)], [news, news], `${what}, ${when}: the one beside it`)
+      })
+    }
+})
+
+check('…and one disconnected by then gets nothing more, nor a day cleared since back', async () => {
+  for (const when of ['asked', 'read', 'queued'])
+    for (const which of ['listens', 'artists']) {
+      await whileProving(async ({ w, d, uri, artists, answer, done }) => {
+        const [one, other] = which === 'listens' ? [uri, artists] : [artists, uri]
+        plays(w.host, ['2026-10-18'], 1, () => 'Later')
+        const was = d.days(one)
+        const disconnect = () => d.store.disconnectTracker(d.tracker(one))
+        const clear = () => d.store.clearDay(d.tracker(one), '2026-10-17')
+        const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
+        if (h) {
+          answer()
+          await h.reached
+        }
+        // Its own count just kept in the queue, and the source's note to come.
+        let off = null
+        if (when === 'queued')
+          d.idb.done = (name) => {
+            if (name !== COPY && !off && show(d.days(one)) !== show(was)) off = disconnect()
+          }
+        else await disconnect().then(clear)
+        if (h) h.release()
+        else answer()
+        await done()
+        if (when === 'queued') {
+          d.idb.done = null
+          await off.then(clear)
+          await d.settle()
+        }
+        const { '2026-10-17': _gone, ...left } = was
+        if (when === 'queued') left['2026-10-18']++
+        eq([d.days(one), hostDays(w.host, one)], [left, left], `${which}, ${when}`)
+        const then = other === uri ? 31 : 6
+        eq([d.days(other)['2026-10-18'], hostDays(w.host, other)['2026-10-18']], [then, then], `${which}, ${when}: the one beside it`)
       })
     }
 })
