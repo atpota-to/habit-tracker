@@ -193,6 +193,10 @@ public struct StoreFiles: Sendable, Hashable {
         snapshotsFolder.appendingPathComponent("\(URIComponent.encode(did)).json", isDirectory: false)
     }
 
+    /// `weeks/<percent-encoded did>.json`: what was written of an account's
+    /// last week (`KeptReflection`).
+    public func week(did: String) -> URL { root.appendingPathComponent("weeks/\(URIComponent.encode(did)).json", isDirectory: false) }
+
     /// `outbox/outbox.jsonl`: every account's queued ops, each naming its DID.
     public var outboxLog: URL { root.appendingPathComponent("outbox/outbox.jsonl", isDirectory: false) }
 

@@ -2990,8 +2990,13 @@ standings):
 - **A public challenge** → `ChallengeStandings` (port of
   `useChallengeStandings`): only when `Groups.boardMeasure(v)` is `total`
   (a reach that adds up: number sum, list entries) or `days` (a streak, read
-  as days logged); `challengeService.loadChallengeStandings(uri)` (AV,
-  `trackerapp_challenge_leaderboard`), names from `getProfiles`, values
+  as days logged); `challengeService.loadChallengeStandings(uri, viewerDid:,
+  least:)` (AV, `trackerapp_challenge_leaderboard`; the first 200 in order, how
+  many it ranks and your own place past them, 03 §2.8.8; `least` where
+  `boardOrder(v)` is `asc`), ranked by `Groups.rankPage`: on a board longer than
+  was read your row says `of {250}` (`RankedRow.of`), and stays off where your
+  place couldn't be read, since last of the ones read isn't last of all. Names
+  from `getProfiles`, values
   `standingValue(row, v)` (unscaled: a number challenge's `total` through
   07's `figures.recordScale(template)` since `ddecb23`, so a measured
   template's value is a record number in its base unit, metres for a
@@ -3279,9 +3284,9 @@ Try again applies; never signed out.
 
 - `canInvite`: signed in, and in a space → you made the challenge, the group is
   on your own account and you are online; public → not ended and (joined or
-  owner). The web offers it to whoever made the challenge in any group, where the
-  host refuses it: a private group's list is its owner's, and an Atmosphere Group
-  is joined on its own page (`../web-faults.md` AO).
+  owner). A private group's list is its owner's, and an Atmosphere Group is
+  joined on its own page, so neither offers it to anyone else; the web's rule too
+  since 2027-01-01 (`atgroups.js#canInviteToChallenge`; `../web-faults.md` AO).
 - **Try again** (secondary, full; busy `Loading again`): while your place is
   unknown (`placeUnknown`, §7.4) with `ownRecordsState == .failed` and the
   challenge not ended, in Join's place: `StoreRetry` (§1.4), the store's own
@@ -4133,6 +4138,8 @@ print **no value** (never defaults that may not be yours).
 | `haptics` | Appearance and keys | `Vibrate on a tap` | `On` / `Off` | choice sheet | Settings only, and only on a device with a haptic engine (`CHHapticEngine.capabilitiesForHardware().supportsHaptics`: iPhone yes, iPad no) |
 | `accounts` (`2ac5180`, P9.1) | Your account | `Accounts` | `accountsRowValue(n)` (`utils/accounts.js`, 03 §1.24), `n` the accounts signed in here (03 §2.2a's `accounts`, `signedIn`): `{2} signed in` once `n > 1`, else nothing; read from this device's list, so not held for the first load | the Accounts sheet: 11's `openAccounts()`, the `.accounts` overlay (11 §2.8), drawn by 11 §11.3 | always (You and Settings) |
 | `notifications` | Your account | `Notifications` | `{2} new` or nothing | `.notifications` | always |
+| `emailNews` (D-41) | Your account | `Email newsletter` | `On` / `Off` | choice sheet (§12.6a) | Settings only, and only while the server keeps an address for the account |
+| `emailNotify` (D-41) | Your account | `Email notifications` | `On` / `Off` | choice sheet (§12.6a) | as `emailNews` |
 | `blocked` | Your account | `Blocked accounts` | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
 | `data` | Your account | `Your data` | `Download` (nothing before the first load) | data sheet | always |
 | `agent` | Your account | `Agent access` | | agent sheet (§12.11) | Settings only |
@@ -4313,10 +4320,22 @@ out your streak.` → `setShowStreak(v == "on")` (OFF).
   `CheckinDevice.setKeyboardShortcuts(on)` (per device, D-17). The web's
   two descriptions changed with its Search and commands (D-49,
   2027-01-01) to name keys the app doesn't have; the app keeps these (00,
-  C-311, I-147).
+  C-318, I-147).
 - `Vibrate on a tap`: description `A short buzz when you log, like or tick
   a step, where the device can.`; `On`, `Off` → `setHaptics(on)` (OFF,
   synced).
+
+### 12.6a Email newsletter and Email notifications (D-41, `useEmailChoices`; BFF)
+
+Two `ChoiceSheet`s (§12.1) over `EmailChoicesModel` (03 §2.4.16), which the
+Settings page reads when it opens and again as the connection comes back. A
+read that fails keeps what was known, so the rows never come and go with it.
+What they print is the web's (`utils/youSettings.js`): each opens with
+`YouSettings.emailSheetWords` (`Sent to {address}, the address your account host
+shares with us. Change it with your account host.`), then `emailNewsChoices` or
+`emailNotificationChoices`. The choice is the server's, not a record: it shows at
+once and, when it isn't kept, goes back with the toast `Couldn’t save your email
+choice. Try again.`. The address is in memory only, and gone with the page.
 
 ### 12.7 Support the app (`useSupportInfo`; BFF)
 
@@ -4618,6 +4637,16 @@ badge (file 11 §2.3).
    settings` → `.settings`): `SettingsRows(layout: .list, supporterInHead:
    true, handleInHead: true)` (§11.2), then Sign out (§12.10, without
    `Signed in as`).
+
+### 13.2a Your week (iOS only; 22 §11.3)
+
+Under the badges row: `Your week`, last week's dates beside it, while last week
+(Monday to Sunday) has anything in it, in A private space or not, since You is
+yours alone. Where there is an on-device model, up to four sentences and a
+question, each checked against the week's figures, closed by `Written by Apple
+Intelligence on this iPhone.`; until then, and where there is none, a row each for the busiest
+trackers, opening its page. It stands with the level card and badges: in the rail
+on iPad, or under them where the rail doesn't fit.
 
 ### 13.3 iPad layout
 
@@ -6349,3 +6378,10 @@ opens with no foot and no line about a copy. C-306 covers both screens; no new
 ruling. Tests: `ProfileTests.testATilesSheet` and a step in
 `PublicPagesUITests.testAProfile`. Written on Linux: the Swift was parsed, not
 built or run.
+
+## Update log (2027-01-01: long boards, the email rows and Your week)
+
+- §7.5's public boards: the first 200 in order, and your own place past them
+  (03 §2.8.8). §7.7: Invite on a group's challenge, now the web's rule too.
+- §11.2 and the new §12.6a: Email newsletter and Email notifications (D-41).
+- The new §13.2a: Your week (22 §11.3).

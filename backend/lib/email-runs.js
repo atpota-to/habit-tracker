@@ -92,6 +92,9 @@ async function blockedFor(db, did) {
  * from someone either side blocked are left out, as in the app. A failed send
  * leaves the mark where it was, so the next run tries again.
  *
+ * Whoever has waited longest goes first (the oldest mark, then none at all
+ * before any): what one run has no time for, or no room, the next begins with.
+ *
  * Returns { configured, accounts, sent, nothing, failed, unfinished }.
  */
 async function runDigest({ now = Date.now(), db = defaultDb(), config = emailConfig(), send = sendEmail } = {}) {
@@ -105,6 +108,7 @@ async function runDigest({ now = Date.now(), db = defaultDb(), config = emailCon
     .select('did, email, notify_opt_in_at, notify_sent_until')
     .eq('notify_opt_in', true)
     .eq('email_confirmed', true)
+    .order('notify_sent_until', { ascending: true, nullsFirst: true })
     .order('did')
     .limit(DIGEST_ACCOUNTS);
   if (error) {

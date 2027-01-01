@@ -245,7 +245,7 @@ import TrackerKit
         // The page the sign-in was started from, whichever way it was done.
         if was == .signedOut, address == nil { address = visitorReturnPath }
         let places = keptPlaces
-        if next != .booting { keptPlaces = nil }
+        if next != .booting, next != .terms { keptPlaces = nil }
         switch next {
         case .signedOut:
             visitor = DeepLink.visitor(address ?? Paths.homePath)
@@ -263,7 +263,7 @@ import TrackerKit
             firstCheckin = nil
         // What was open was that account's, and none of it comes back.
         case .deleting, .deleted: if was == .ready { startOver() }
-        case .booting, .onboarding: break
+        case .booting, .terms, .onboarding: break
         }
         overlays.settle()
     }
@@ -277,8 +277,8 @@ import TrackerKit
         case .signedOut:
             // A legal page is a sheet over what is showing.
             if let legal = LegalPage.of(path: next) { legalPage = legal } else { visitor = DeepLink.visitor(next) }
-        case .deleting, .deleted:
-            // The legal pages open over either.
+        case .deleting, .deleted, .terms:
+            // The legal pages open over each.
             if let legal = LegalPage.of(path: next) { legalPage = legal } else { address = next }
         case nil, .booting, .onboarding: address = next
         }
@@ -288,7 +288,7 @@ import TrackerKit
     /// now goes first, and it waits for the gate as an address does.
     func putBack(_ places: KeptPlaces) {
         switch phase {
-        case nil, .booting: keptPlaces = places
+        case nil, .booting, .terms: keptPlaces = places
         case .ready: goBack(to: places)
         case .signedOut, .onboarding, .deleting, .deleted: break
         }
@@ -729,10 +729,12 @@ import TrackerKit
         return true
     }
 
-    /// New tracker; `kind` starts on one, `startIn` in a space.
+    /// New tracker; `kind` starts on one, `startIn` in a space, and `idea` with
+    /// its ideas searched for those words.
     @discardableResult
-    func openCreate(step: NewTrackerStep = .kind, kind: KindID? = nil, startIn: TrackerDestination? = nil) -> Bool {
-        start(.newTracker(step: step, kind: kind, startIn: startIn))
+    func openCreate(step: NewTrackerStep = .kind, kind: KindID? = nil, startIn: TrackerDestination? = nil, idea: String? = nil) -> Bool {
+        if let idea { hints.startIdea(idea) }
+        return start(.newTracker(step: step, kind: kind, startIn: startIn))
     }
 
     /// A check-in. `from` opens it on an occurrence, a card or an answer to take back.

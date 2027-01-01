@@ -86,7 +86,8 @@ public extension TrackerStore {
     /// Makes what was picked: a tracker an id, however many picks share it,
     /// then an area for each group that has one. All of it is queued like any
     /// other write, so it works offline. One that counts another app's records
-    /// starts counting now, not at the next load.
+    /// starts counting now, not at the next load, from as far back as its
+    /// `past` says; one with a `space` is made there.
     ///
     /// - Returns: the trackers, in the items' order.
     @discardableResult
@@ -94,19 +95,21 @@ public extension TrackerStore {
         guard !noAccount else { return [] }
         var uris: [String: String] = [:]
         var made: [RepoRecord] = []
+        var past: [String: SeedPast] = [:]
         for item in items {
             let id = item.id.flatMap { $0.isEmpty ? nil : $0 }
             if let id, uris[id] != nil { continue }
             // No room for the rest (D-43).
-            guard let tracker = createTracker(item.substrate, fields: item.fields) else { break }
+            guard let tracker = createTracker(item.substrate, fields: item.fields, space: item.space) else { break }
             if let id { uris[id] = tracker.uri }
             made.append(tracker)
+            past[tracker.uri] = item.past
         }
         for group in groups {
             let members = group.ids.compactMap { uris[$0] }
             if !members.isEmpty { createArea(name: group.name, members: members, quiet: true) }
         }
-        startConnections(made)
+        startConnections(made, past: past)
         return made
     }
 }

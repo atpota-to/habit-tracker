@@ -10,6 +10,8 @@ import Foundation
     private struct Pending { let id: Int; let due: Duration; let fire: @MainActor () -> Void }
 
     private(set) var now: Duration = .zero
+    /// None: a wait ends on its time.
+    let spread = 0.0
     private var pending: [Pending] = []
     private var lastId = 0
 

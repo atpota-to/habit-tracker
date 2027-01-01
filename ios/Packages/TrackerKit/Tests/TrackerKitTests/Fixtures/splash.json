@@ -1,0 +1,60 @@
+{
+  "generator": "ios/Tools/export-trackerkit-data.mjs",
+  "source": "src/ui/brandMark.js, src/ui/splash.css",
+  "mark": {
+    "size": 1024,
+    "cornerShare": 0.2236328125,
+    "sheet": {"x":244,"y":112,"width":536,"height":800,"rx":100},
+    "pivot": [512,940],
+    "sheets": [{"paint":"paperFar","turn":12},{"paint":"paper","turn":2},{"paint":"sheet","turn":-8}],
+    "cell": {"size":108,"rx":30},
+    "cells": [
+      {"x":326,"y":194,"paint":"brick"},
+      {"x":458,"y":194,"paint":"brick"},
+      {"x":590,"y":194,"paint":"brick"},
+      {"x":326,"y":326,"paint":"mustard"},
+      {"x":458,"y":326,"paint":"cell"},
+      {"x":590,"y":326,"paint":"cell"},
+      {"x":326,"y":458,"paint":"moss"},
+      {"x":458,"y":458,"paint":"moss"},
+      {"x":590,"y":458,"paint":"cell"},
+      {"x":326,"y":590,"paint":"slate"},
+      {"x":458,"y":590,"paint":"cell"},
+      {"x":590,"y":590,"paint":"cell"},
+      {"x":326,"y":722,"paint":"plum"},
+      {"x":458,"y":722,"paint":"plum"},
+      {"x":590,"y":722,"paint":"plum"}
+    ],
+    "shadow": {"dx":6,"dy":16,"blur":16,"opacity":0.5},
+    "stack": "translate(512 512) scale(0.99) translate(-536 -521.35)"
+  },
+  "times": {
+    "at": 600,
+    "fan": 720,
+    "fan-gap": 70,
+    "day": 320,
+    "day-gap": 50,
+    "days-at": 380,
+    "wave": 3000,
+    "wave-at": 2100,
+    "wave-gap": 60
+  },
+  "spring": [0.34,1.5,0.64,1],
+  "in": "240",
+  "tile": "600",
+  "keyframes": {
+    "splash-in": [{"at":["from"],"opacity":"0","scale":null,"turn":null}],
+    "splash-tile": [{"at":["from"],"opacity":null,"scale":".88","turn":null}],
+    "splash-fan": [{"at":["from"],"opacity":null,"scale":null,"turn":null}],
+    "splash-give": [
+      {"at":["0%","34%","100%"],"opacity":null,"scale":null,"turn":null},
+      {"at":["12%"],"opacity":null,"scale":null,"turn":"1.25"}
+    ],
+    "splash-day": [{"at":["from"],"opacity":"0","scale":".4","turn":null}],
+    "splash-wave": [
+      {"at":["0%","26%","100%"],"opacity":"1","scale":"1","turn":null},
+      {"at":["7%"],"opacity":"0","scale":".5","turn":null},
+      {"at":["17%"],"opacity":"1","scale":"1.1","turn":null}
+    ]
+  }
+}

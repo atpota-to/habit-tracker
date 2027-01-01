@@ -554,6 +554,26 @@ export function rankRows(rows, v) {
 }
 
 /**
+ * Rank a board of which only the top was read (services/challengeService.js):
+ * `of` is how many are on the whole of it, `place` where you stand when you
+ * are past the ones read. Your row says both (`rank`, `of`), and stays off
+ * where your place couldn't be read: last of the ones read isn't last of all.
+ * A board read whole is rankRows'.
+ */
+export function rankPage(rows, v, { of = 0, place = null } = {}) {
+  const ranked = rankRows(rows, v)
+  const others = ranked.filter((r) => !r.you).length
+  if (!(of > others + 1)) return ranked
+  const i = ranked.findIndex((r) => r.you)
+  if (i < 0) return ranked
+  const you = ranked[i]
+  // Someone who was read stands after you, or level: your rank is the board's.
+  const among = i < ranked.length - 1 || (i > 0 && ranked[i - 1].rank === you.rank)
+  if (!among && place == null) return ranked.filter((r) => !r.you)
+  return ranked.map((r) => (r.you ? { ...r, rank: among ? r.rank : Math.max(r.rank, place), of } : r))
+}
+
+/**
  * A board's ranked rows as ui/Standings rows: rank, name (yours is "You"),
  * the figure, the bar's fraction of the leader. A figure that couldn't be read
  * has no value and no bar (`fraction` null), and never counts as the leader's.
@@ -657,7 +677,7 @@ export function daysLogged(entries, v, now = new Date(), { misses = false } = {}
 export function standingFor({ v, status = null, board = null, entries = null, now = new Date() } = {}) {
   if (status?.stopped) return null
   const you = (board || []).find((r) => r.you)
-  if (you && board.length > 1) return { strong: ordinal(you.rank), rest: `of ${board.length}`, kind: 'rank' }
+  if (you && board.length > 1) return { strong: ordinal(you.rank), rest: `of ${you.of ?? board.length}`, kind: 'rank' }
   if (v?.goal?.type === 'streak' && entries) {
     const { done, of } = daysLogged(entries, v, now)
     return { strong: String(done), rest: `of ${plural(of, 'day')}`, kind: 'days' }

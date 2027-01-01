@@ -440,6 +440,7 @@ export const PLACE_PATHS = Object.freeze({
   trackers: TRACKERS_PATH,
   list: LIST_PATH,
   areas: AREAS_PATH,
+  insights: INSIGHTS_PATH,
   friends: FRIENDS_PATH,
   groups: GROUPS_PATH,
   you: YOU_PATH,

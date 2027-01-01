@@ -12,7 +12,7 @@
 // A failed read is never read as none (architecture rule 9): `status` is
 // 'error' (or 'offline') with no records, and the page says so with Try again.
 import { useEffect, useSyncExternalStore } from 'react'
-import { LIBRARIES, libraryOf } from '../utils/library.js'
+import { LIBRARIES, libraryOf, withWritten } from '../utils/library.js'
 import { listCollections, runOps } from '../services/libraryService.js'
 import { useOnline } from './syncStore.js'
 import { getTrackerState, networkAccount, syncLibraryCount } from './trackerStore.js'
@@ -113,20 +113,6 @@ export function loadLibrary(id, { force = false } = {}) {
   return read.run
 }
 
-// The records held, with what a save wrote laid over them: each record as it
-// was sent, under the cid the host gave it, which the next edit names.
-function withWritten(records, written) {
-  const out = { ...records }
-  for (const { op, uri, cid } of written) {
-    const rows = out[op.collection] || []
-    const row = { uri, cid, value: op.record }
-    if (op.op === 'delete') out[op.collection] = rows.filter((r) => r.uri !== uri)
-    else if (rows.some((r) => r.uri === uri)) out[op.collection] = rows.map((r) => (r.uri === uri ? row : r))
-    else out[op.collection] = [row, ...rows]
-  }
-  return out
-}
-
 /**
  * Run a sheet's plan (utils/library.js's ops) and resolve runOps' answer once
  * the shelf and the count hold what was written. That is read off the host's
@@ -135,8 +121,8 @@ function withWritten(records, written) {
  * be found nowhere, and added a second time). The library is still read again
  * behind it: the other app may have written meanwhile. Waited for only where
  * the answers don't say what the host holds now: a plan that failed part way
- * may have left an edit, a write may be answered with no cid, and with no
- * records held there is nothing to lay it over.
+ * (an edit that landed shows at once all the same), a write answered with no
+ * cid, or no records held to lay it over.
  */
 export async function saveLibrary(id, ops) {
   const acct = networkAccount()
@@ -147,16 +133,20 @@ export async function saveLibrary(id, ops) {
   if (networkAccount()?.did !== acct.did || !mayWrite(acct.did)) return res
   const key = keyFor(acct.did, id)
   const held = state[key]?.records
-  const told = res.ok && res.written.length === ops.length && res.written.every((w) => w.op.op === 'delete' || w.cid)
-  if (!held || !told) {
+  const landed = (res.written || []).filter((w) => w.op.op === 'delete' || w.cid)
+  // A read begun before the writes may not know them: it can't land over this.
+  const show = () => {
+    inflight.delete(key)
+    const records = withWritten(held, landed)
+    setEntry(key, { records, refreshing: false })
+    countAll(id, records, state[key].capped, { was: held })
+  }
+  if (!held || !res.ok || landed.length < ops.length) {
+    if (held && !res.ok && landed.length) show()
     await loadLibrary(id, { force: true })
     return res
   }
-  // A read begun before the writes may not know them: it can't land over this.
-  inflight.delete(key)
-  const records = withWritten(held, res.written)
-  setEntry(key, { records, refreshing: false })
-  countAll(id, records, state[key].capped, { was: held })
+  show()
   loadLibrary(id, { force: true })
   return res
 }

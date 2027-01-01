@@ -258,7 +258,7 @@ import Testing
     }
 
     /// The parts of a tracker and of an area that are gone are deleted, once,
-    /// and only by the second load to read everything and find them so.
+    /// by the second load in a row that read everything and found them so.
     @Test func whatBelongsToNothing() async {
         useSpaces()
         put(.dataset, "ride", Self.ride)
@@ -271,9 +271,7 @@ import Testing
         world.services.fail { $0.kind == .delete ? StoreWorld.error(400) : nil }
         await store.load()
         await world.settle()
-        // Found so once: left out, and left alone.
-        #expect(world.queued.isEmpty)
-        #expect(store.entryParts.map(\.rkey) == ["kept"] && store.folderParts.isEmpty)
+        #expect(world.queued.isEmpty && store.entryParts.map(\.rkey) == ["kept"] && store.folderParts.isEmpty, "left out, and left alone")
         await store.load()
         await world.settle()
         #expect(Set(world.queuedKeys) == ["delete entryPart/gone", "delete folderPart/gone"])
@@ -285,49 +283,45 @@ import Testing
         #expect(world.queued.isEmpty && world.messages.isEmpty && onHost(.entryPart, "gone", space: V.personal) != nil)
     }
 
-    /// A form and an area made on another device while this one reads keep
-    /// their private parts (web-faults AY; the web's `check-sync`): a load
-    /// reads the parts after the trackers and folders they name.
-    @Test func madeElsewhereWhileThisOneReads() async {
+    /// A form with a private column and an area with a private tracker, made on
+    /// another device while this one reads: their parts are read and not them
+    /// (`check-sync`, "a form and an area made on another device while this one
+    /// reads keep their private parts"; web-faults AY).
+    @Test func madeElsewhereMeanwhile() async {
         useSpaces()
         put(.number, "pulse", ["name": "Pulse"], space: V.personal)
+        put(.entryPart, "row", part("row", of: V.uri("dataset", "lifts")), space: V.personal)
+        put(.folderPart, "body", ["folder": .string(V.uri("folder", "body")), "members": [.string(V.uri(in: V.personal, "number", "pulse"))]],
+            space: V.personal)
         await world.signIn()
-        let lifts = V.uri("dataset", "lifts"), pulse = V.uri(in: V.personal, "number", "pulse")
-        // Once the forms and the folders are read, and before the spaces are.
-        let gate = world.services.hold { $0.reads(.follow) }
-        let load = Task { await store.load() }
-        await world.settle { gate.isWaiting }
-        await world.settle()
-        put(.dataset, "lifts", ["name": "Lifts", "fields": [["key": "reps", "type": "number"],
-                                                            ["key": "weight", "type": "number", "visibility": "private"]]])
-        put(.entry, "row", ["tracker": .string(lifts), "trackerKind": "dataset", "fields": [["key": "reps", "value": 5]]])
+        #expect(store.entryParts.isEmpty && store.folderParts.isEmpty && world.queued.isEmpty)
+        put(.dataset, "lifts", Self.ride)
+        put(.entry, "row", ["tracker": .string(V.uri("dataset", "lifts")), "trackerKind": "dataset", "fields": [["key": "km", "value": 10]]])
         put(.folder, "body", ["name": "Body", "members": []])
-        put(.entryPart, "row", ["entry": .string(V.uri("entry", "row")), "tracker": .string(lifts),
-                                "fields": [["key": "weight", "value": 80]]], space: V.personal)
-        put(.folderPart, "body", ["folder": .string(V.uri("folder", "body")), "members": [.string(pulse)]], space: V.personal)
-        gate.open()
-        await load.value
-        await world.settle()
-        // Left out, and left alone.
-        #expect(store.tracker(byUri: lifts) == nil && store.entryParts.isEmpty && store.folderParts.isEmpty && world.queued.isEmpty)
-        #expect(onHost(.entryPart, "row", space: V.personal) != nil && onHost(.folderPart, "body", space: V.personal) != nil)
-        // And there at the next.
         await store.load()
         await world.settle()
-        let row = store.entries(for: lifts).first
-        #expect(row?.part != nil && row?.value["fields"]?.arrayValue?.count == 2)
-        #expect(store.folderParts.map(\.rkey) == ["body"] && world.queued.isEmpty)
-        // Their form and folder deleted there: two loads later both are gone.
+        #expect(store.entryParts.map(\.rkey) == ["row"] && store.folderParts.map(\.rkey) == ["body"] && world.queued.isEmpty)
+        #expect(store.entries(for: V.uri("dataset", "lifts")).first?.value["fields"]?.arrayValue?.count == 2)
+        // Deleted there: two loads later both parts are gone.
         world.host.remove(did: V.me, collection: TrackerCollection.dataset.nsid, rkey: "lifts")
         world.host.remove(did: V.me, collection: TrackerCollection.folder.nsid, rkey: "body")
         await store.load()
         await world.settle()
-        #expect(world.queued.isEmpty && store.entryParts.isEmpty && store.folderParts.isEmpty)
+        #expect(world.queued.isEmpty, "one load")
         await store.load()
         await world.settle()
-        #expect(Set(world.queuedKeys) == ["delete entryPart/row", "delete folderPart/body"])
-        await world.flush()
-        #expect(onHost(.entryPart, "row", space: V.personal) == nil && onHost(.folderPart, "body", space: V.personal) == nil)
+        #expect(Set(world.queuedKeys) == ["delete entryPart/row", "delete folderPart/body"], "two")
+    }
+
+    /// Two loads at once read the same moment: the second to land isn't a
+    /// later look.
+    @Test func onlyALoadBegunAfter() {
+        let old = StoreVectors.row("entryPart", "old")
+        var strays = StrayParts()
+        #expect(strays.stillGone([old], load: 1, newest: 2).isEmpty && strays.stillGone([old], load: 2, newest: 2).isEmpty)
+        #expect(strays.stillGone([old], load: 3, newest: 3) == [old])
+        // Found with its tracker in between, it starts again.
+        #expect(strays.stillGone([], load: 4, newest: 4).isEmpty && strays.stillGone([old], load: 5, newest: 5).isEmpty)
     }
 
     /// An area deleted here may come back with its Undo, so its part stays.

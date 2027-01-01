@@ -876,8 +876,12 @@ each is for, so change the two together.
   again when an older one lands on top of it (`newerGoesAgain`, asking the host
   first once the newer has left the queue); a load lets go of what another tab has
   sent (`letGoOfSent`), and after one every row is written where another tab has
-  saved since (`deviceCopy.js#copyStamp`). A request already on its way in one tab
-  while another queues and sends a newer one can still land last (plan, Known gaps).
+  saved since (`deviceCopy.js#copyStamp`). One tab at a time sends one record's
+  writes: the drain takes the record's turn (`utils/tabTurn.js`, the Web Locks
+  API) from its look at the queue to the answer, and waits at most 35 s for it,
+  since a tab the system froze may never end its own. So a newer write never
+  overtakes an older one still on its way; only where a frozen tab's request
+  lands after those 35 s, or the browser has no locks, can the older land last.
 - **Nothing in the state is edited in place**: a record or a list is replaced.
   What changed is told by its reference: the snapshot saves only the slices that
   are new, and streaks, goal periods and check-in occurrences are kept by the
@@ -1060,10 +1064,9 @@ Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
 apps. Phase 16 is Trackers opening on the board (D-39). Phase 18 is the
 free limits (D-43): "Free limits", below; P18.8 (D-47) is where Support the
 app is offered, its prices and its badge: "Supporters", below. Phase 20 is trackers suggested
-from the account's other apps (D-45), on the web only: "Suggested from your
+from the account's other apps (D-45): "Suggested from your
 other apps", below. Phase 17 is the terms
-step and the account's email address (P17.1, P17.2, D-40, D-41), on the
-server and the web, not in the iOS app:
+step and the account's email address (P17.1 to P17.3, D-40, D-41):
 "Accepting the terms and the account's email", below. Phase 19 is link
 previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
 (P21.1 to P21.4, D-46): "Leveling", below. Phase 22 is speed
@@ -1282,8 +1285,8 @@ default). The consumer indexes `auto`/`backfill` into `trackerapp_entry_records`
 (`sql/015`), and the feed queries and your own items in Friends' All exclude
 `backfill=true` (`utils/feedItem.js`).
 
-**Suggested from your other apps** (P20.1 to P20.3, D-45; web only, iOS spec
-00's I-140; no artboard, spec §6 "From your other apps", §10.45). First run's
+**Suggested from your other apps** (P20.1 to P20.4, D-45; in the iOS app too, iOS
+spec 00's C-314; no artboard, spec §6 "From your other apps", §10.45). First run's
 ideas step and New tracker's From another app look at the other apps' records
 already in the account's repo and offer trackers that count them: Songs
 played (teal.fm's `fm.teal.feed.play`, then `fm.teal.alpha.feed.play`, then
@@ -1975,7 +1978,9 @@ any tracker with days to chart). Insights (`screens/trackers/Insights.jsx`,
 `?at=`): Show, Week | Month | Year with arrows, the three figures,
 What changed (a row a tracker with two running lines, `ui/charts/SparkPair`)
 and Your week (`WeekGrid`); reached from the switch, Home's
-This week card ("Insights") and an area's More ("See insights"). A
+This week card ("Insights"), an area's More ("See insights") and Search and
+commands (a Go to row a search finds: `palette.js`' `PLACES`,
+`nav.js#PLACE_PATHS.insights`). A
 challenge (`screens/challenge/HowItsGoing.jsx`,
 `hooks/useChallengeLines.js`): How it’s going above the standings, each
 standings row's pace note (`ui/Standings`' `note`, `groups.js#boardRows`'
@@ -2220,10 +2225,9 @@ account); nothing sends until `RESEND_API_KEY` and `EMAIL_FROM` are set
 (`docs/SETUP.md` §9a), and there is no sender for a notice to everyone and no
 onboarding sequence yet (plan P17.5). Delete account takes both tables
 (`account-tables.mjs`, the contract's §3.2, `sql/034`'s
-`trackerapp_forget_private`). Not carried into the iOS app (plan P17.3),
-whose sign-ins go through the same backend, so its privacy manifest names
-Email Address since 2027-01-01 (`PrivacyManifestTests`) and the App Store
-privacy answers must say the same (`docs/ios/app-review.md`).
+`trackerapp_forget_private`). The iOS app has the step and the two rows too
+(iOS spec 00's C-311), and its privacy manifest and App Store answers list
+Email Address (`docs/ios/app-review.md`).
 The words have had no legal review. Spec §6 "Terms and privacy", "Email",
 §10.41. Preview: `--terms due`, `--email kept`.
 
@@ -2242,7 +2246,8 @@ check-ins and who sees each: `SetupStep`, `utils/firstRun.js`; where spaces
 work a pick can be kept in A private space, never Books or Films,
 `whoChoices`, with one lock line carrying `SPACE_COPY.notEncrypted`,
 `SPACE_MEANS`; such a pick makes its check-in private, or joins none where that
-can't be kept, and the step's sentence says which, `planCheckins`, `joinSentence`; web only, iOS spec 00's I-143;
+can't be kept, and the step's sentence says which, `planCheckins`, `joinSentence`; on iOS
+it always joins none, iOS spec 00's C-315;
 spec §10.48). Finish makes the personal space first when a pick asks for it
 (`ensurePersonalSpace`, over the network: offline, or when it can't be made,
 the step stays and nothing is written, and such a pick is never made public
@@ -2256,7 +2261,7 @@ device's times, then `completeOnboarding`; Skip only completes it. Signed out, `
 landing (`screens/landing/`: the headline and a sample week's tiles as one
 board, then What else it does in `Features.jsx` (trackers that log
 themselves, challenges, groups and four shorter items, every sample made up:
-`utils/landingFeatures.js`, P7.7, web only, iOS spec 00's I-139), how your
+`utils/landingFeatures.js`, P7.7, iOS spec 00's C-313), how your
 data works in `DataLevels.jsx` and that the iPhone and iPad app is coming in
 `IosSoon.jsx`, both drawn by `WordRows.jsx`; six of the tiles take a
 press, which logs into the sample and saves nothing, and Reading's clock is
@@ -2538,7 +2543,7 @@ is left. UI: `screens/shared/LimitNote.jsx`, the Support sheet as an app overlay
 00, C-304), and Siri, widgets and Apple Health go by them: change one, change
 both. Group size on our own host is open (P18.6). Preview: `--limits 5/1`, `--stripe ended`.
 
-**Search and commands** (P24, D-49; web only, iOS spec 00's C-311 and I-147;
+**Search and commands** (P24, D-49; web only, iOS spec 00's C-318 and I-147;
 no artboard, spec §6 "Search and commands", §8 "Keys", §10.53). One field
 over one list, from anywhere in the signed-in app: `⌘K` on Apple's
 keyboards and `Ctrl K` elsewhere, the sidebar's Search button, and `/` on a
@@ -2730,7 +2735,12 @@ or whose host doesn't say who did.
 and, as the group, writes only in the group's spaces, an invite in someone's
 inbox, and the group's own `org.atgrp.declaration`. `utils/atgroups.js#abilitiesOf`
 only guesses what to offer; a refusal is said in the host's words
-(`groupErrorWords`).
+(`groupErrorWords`). Several
+people may run a group and its records are written whole, so every write as the
+group reads its record again first (the group's own repo only) and applies only
+what was changed from what was shown (`groupStore.js`, "over what someone else
+changed"); a new one must too. Whoever doesn't run a group can report it from
+its page's More.
 
 Gated on both `ENABLE_SPACES` and `ENABLE_GROUPS`, with `GROUP_HOST_URL` naming
 the host New group starts groups on (`https://groups.ethogram.app` in production
@@ -2809,8 +2819,9 @@ Challenge, and since 2026-12-31 one tracker's own, set up per widget, saying
 what its page's head says with a button to log it, and Log, a handful of
 trackers each one tap from logged, §10.4 and §10.5); Apple Intelligence through the
 on-device Foundation Models framework, always as suggestions to confirm
-(shaping a typed idea into a tracker, suggesting a check-in question;
-`22`); check-in reminders as local notifications, so the times never leave
+(shaping a typed idea into a tracker, suggesting a check-in question, logging
+in your own words from the log sheet, and Your week on You, whose every figure
+is checked against the app's own; `22`, `00`'s C-316); check-in reminders as local notifications, so the times never leave
 the device; and supporting the app through StoreKit (`24`).
 `docs/design/companion-app.md`, the companion app planned at D-28, is a
 separate design; whether this app takes its place is the owner's to say.
@@ -2826,7 +2837,10 @@ Mac with Xcode 27.2, and its last whole test run was on 30 December, over the
 web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
 `TrackerUITests` on an iPhone and an iPad simulator (`docs/ios/README.md`,
 "Status", has the counts). An unsigned release archive passes
-`ios/Tools/check-release.mjs`; nothing has been signed or uploaded. It has
+`ios/Tools/check-release.mjs`; nothing has been signed or uploaded. What came on
+1 January 2027 (C-311 to C-317: the terms step, the splash, suggestions, first
+run's private space, the Apple Intelligence extras) was written on Linux: its
+core is tested there, and its screens have never been built. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have
 met no real host.

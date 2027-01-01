@@ -198,6 +198,24 @@ private let home = "app.ethogram://oauth/callback"
         #expect(stage.coordinator.calls == ["signedIn(did:plc:a)"])
     }
 
+    /// What the server then says of the terms (D-40) is asked at the next
+    /// launch, never over what is open; another account is asked on its own.
+    @Test func theTermsComeUpOnlyAsAnAccountOpens() async {
+        func due(_ did: String) -> MockTransport.Answer { .json(TermsSessionTests.session(did, held: true)) }
+        let stage = await launched()
+        #expect(stage.auth.termsAccepted == nil)
+        stage.rig.net.enqueue(.json(["authUrl": "https://pds.test/authorize"]), due(a))
+        stage.web.then(.address("\(home)?session=tok-a2&did=did%3Aplc%3Aa"))
+        await stage.auth.login(a)
+        #expect(stage.auth.session?.did == a && stage.auth.termsAccepted == nil && stage.auth.contact.isHeld)
+        stage.rig.net.enqueue(due(b))
+        await stage.auth.switchAccount(b)
+        #expect(stage.auth.session?.did == b && stage.auth.termsAccepted == 0)
+        stage.rig.net.enqueue(.status(200), .json(BFFRig.session(a)))
+        await stage.auth.logout()
+        #expect(stage.auth.termsAccepted == nil)
+    }
+
     /// Signing in as someone else adds them and moves the app to them.
     @Test func addsAnAccount() async {
         let stage = await launched(.json(["authUrl": "https://pds.test/authorize"]), .json(BFFRig.session(me, handle: "me.test")), alone: true)

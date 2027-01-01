@@ -484,6 +484,42 @@ process.on('unhandledRejection', () => {})
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/** The browser's locks, one set for every tab of a device: one holder a name, the rest in turn. */
+class Locks {
+  constructor() {
+    this.held = new Map() // name -> { drop }
+    this.line = new Map() // name -> [give]
+  }
+  request(name, options, cb) {
+    return new Promise((resolve, reject) => {
+      const give = () => {
+        const mine = { drop: () => reject(Object.assign(new Error('stolen'), { name: 'AbortError' })) }
+        this.held.set(name, mine)
+        Promise.resolve(cb({ name }))
+          .then(resolve, reject)
+          .finally(() => {
+            if (this.held.get(name) !== mine) return
+            this.held.delete(name)
+            this.line.get(name)?.shift()?.()
+          })
+      }
+      const holder = this.held.get(name)
+      if (options.steal) {
+        holder?.drop()
+        return give()
+      }
+      if (!holder) return give()
+      const line = this.line.get(name) || this.line.set(name, []).get(name)
+      line.push(give)
+      options.signal?.addEventListener('abort', () => {
+        if (!line.includes(give)) return
+        line.splice(line.indexOf(give), 1)
+        reject(Object.assign(new Error('given up'), { name: 'AbortError' }))
+      })
+    })
+  }
+}
+
 /** One device: its storage, and the pages open on it one after another. */
 class Device {
   constructor(host, did) {
@@ -501,6 +537,7 @@ class Device {
     this.checkOut = null // the launch's session check, still out (oauth-client-backend.js#settled): a promise of whether it stands
     this.clock = 0
     this.timers = [] // a page's timers of half a second and over: they run in pass()
+    this.locks = undefined // navigator.locks, where a case gives its tabs one (`Locks`)
   }
   async open({ settle = true, signedIn = false, before = null } = {}) {
     this.close()
@@ -517,6 +554,7 @@ class Device {
         get onLine() {
           return device.online
         },
+        locks: this.locks,
       },
       localStorage: {
         getItem: (k) => (mem.has(k) ? mem.get(k) : null),
@@ -862,7 +900,7 @@ check('…by the next page, when this one went before it could', async () => {
 const tabOf = async (w, d) => {
   const tab = w.device()
   d.beside = true
-  Object.assign(tab, { local: d.local, idb: d.idb, online: d.online, beside: true })
+  Object.assign(tab, { local: d.local, idb: d.idb, locks: d.locks, online: d.online, beside: true })
   return tab.open()
 }
 
@@ -3137,6 +3175,64 @@ check('a tab slow to send the queue sends none of it over what the other has sen
   }
   tab.close()
   d.close()
+})
+
+check('two tabs writing one record while an answer is slow: the older never lands last', async () => {
+  // Logged in one tab and on its way when it is logged again in the other,
+  // whose write waits for the first one's answer.
+  for (const answer of ['lands', 'never gets there', 'never comes']) {
+    const w = world({ records: { [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' } } } })
+    const [water, tea] = ['water', 'tea'].map((k) => w.uri('number', k))
+    const first = w.device()
+    first.locks = new Locks()
+    await first.open()
+    const tab = await tabOf(w, first)
+    let answerNow
+    const way = new Promise((r) => (answerNow = r))
+    let sent = 0
+    w.host.before = async () => {
+      if (sent++) return
+      await way
+      if (answer === 'never gets there') throw xrpc(502, 'down')
+    }
+    await first.store.logNumber(first.tracker(water), 1)
+    const slow = first.store.flush()
+    await wait(30)
+    await tab.store.load()
+    await tab.store.logNumber(tab.tracker(water), 2)
+    const later = tab.store.flush()
+    await wait(60)
+    eq([sent, w.host.writes.length], [1, 0], `${answer}: the later one waits`)
+    // Nothing else of this account does.
+    if (answer === 'never comes') {
+      // The first tab is asleep in the background: the turn is taken from it.
+      await tab.pass(40 * 1000)
+      await later
+      eq(Object.values(hostDays(w.host, water)), [2], 'sent in the end')
+      tab.close()
+      first.page.dead = true
+      answerNow()
+      await wait(30)
+      continue
+    }
+    answerNow()
+    await Promise.all([slow, later])
+    await first.settle()
+    await tab.settle()
+    eq(w.host.writes.filter(([, c]) => c === TC.entry).map(([, , , v]) => v.value), answer === 'lands' ? [1, 2] : [2], `${answer}: in the order they were logged`)
+    eq([Object.values(hostDays(w.host, water)), first.queued()], [[2], []])
+    // And the turn is over: either tab sends what is logged next.
+    await first.store.load()
+    await first.store.logNumber(first.tracker(tea), 3)
+    await first.settle()
+    await tab.store.load()
+    await tab.store.logNumber(tab.tracker(tea), 4)
+    await tab.settle()
+    eq(Object.values(hostDays(w.host, tea)), [4])
+    eq(first.locks.held.size, 0, 'no turn is left taken')
+    tab.close()
+    first.close()
+  }
 })
 
 check('what another tab logs and sends while this one opens is on its first paint', async () => {

@@ -57,7 +57,8 @@
     "evening:6,private-fields",
     "evening:done,private-fields",
     "evening:done,routes",
-    "bluesky,first-run"
+    "bluesky,first-run",
+    "first-run,other-apps"
   ],
   "spaces": {
     "list": [

@@ -214,16 +214,11 @@ import Foundation
         await app.flush()
     }
 
-    /// The account read again, the queue left as that load leaves it.
-    func read() async {
+    /// The account read again, then the queue.
+    func reload() async {
         online()
         await store.load()
         await app.settle()
-    }
-
-    /// The account read again, then the queue.
-    func reload() async {
-        await read()
         await drain()
     }
 

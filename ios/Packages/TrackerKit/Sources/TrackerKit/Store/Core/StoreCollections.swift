@@ -153,6 +153,13 @@ public enum StoreLimits {
     public static let foregroundResync: Duration = .seconds(30)
     /// The drain waits this long after an enqueue, so a burst goes as one pass.
     public static let flushDelay: Duration = .milliseconds(200)
+    /// `RETRY_MIN_MS`: what a pass couldn't send is tried again after this
+    /// long, and twice as long each time nothing lands.
+    public static let retryFirst: Duration = .seconds(3)
+    /// `RETRY_MAX_MS`: the longest it waits by itself.
+    public static let retryMost: Duration = .seconds(120)
+    /// `RETRY_ASKED_MAX_MS`: the longest it waits because a host asked.
+    public static let retryAskedMost: Duration = .seconds(60 * 60)
     /// `UNCLEAR_LIMIT`: this many answers in a row that say nothing
     /// (`isUnclear`) end a pass.
     public static let unclearAnswers = 3

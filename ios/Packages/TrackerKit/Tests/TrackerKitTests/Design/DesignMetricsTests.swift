@@ -46,7 +46,7 @@ struct DesignMetricsTests {
     private static let durations: [String: Double] = [
         "--dur-card": M.Duration.card, "--dur-sheet": M.Duration.sheet, "--dur-rise": M.Duration.rise,
         "--dur-sink": M.Duration.sink, "--dur-push": M.Duration.push, "--dur-step": M.Duration.step,
-        "--dur-tab": M.Duration.tab, "--dur-fade": M.Duration.fade, "--dur-quick": M.Duration.quick,
+        "--dur-tab": M.Duration.tab, "--dur-reveal": M.Duration.reveal, "--dur-fade": M.Duration.fade, "--dur-quick": M.Duration.quick,
     ]
 
     private static let curves: [String: DesignMetrics.Curve] = [
@@ -90,7 +90,7 @@ struct DesignMetricsTests {
         // the web's charts as they draw in (web D-51): the app has neither
         // Trends nor Insights (00's I-149; 10 §5.5).
         let notPorted: Set<String> = [
-            "--r-full", "--main-pad", "--safe-top", "--safe-bottom", "--dur-reveal", "--tabbar-h", "--tabbar-inset",
+            "--r-full", "--main-pad", "--safe-top", "--safe-bottom", "--tabbar-h", "--tabbar-inset",
             "--dur-chart", "--chart-stagger",
         ]
         let css = try #require(UnitsParityTests.read("src/ui/tokens.css"))

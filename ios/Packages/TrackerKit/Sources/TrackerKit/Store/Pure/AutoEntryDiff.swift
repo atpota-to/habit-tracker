@@ -88,15 +88,17 @@ public enum AutoEntryDiff {
         /// `cut`: the read stopped at its limit.
         case forward(connectedDay: String, cut: Cut? = nil)
         /// The whole collection, `cut` likewise. Days before the one it stopped
-        /// in are still brought in, never changed.
-        case history(cut: Cut? = nil)
+        /// in are still brought in, never changed. `from`: the day `derived`
+        /// was worked out from, so that one counted before it stays.
+        case history(cut: Cut? = nil, from: String? = nil)
         /// Health: only the days its data can vouch for. None: it only adds.
         case health(deletableDays: Set<String>)
 
         func mayDelete(_ date: String) -> Bool {
             switch self {
             case .forward(let connected, let cut): !Analytics.precedes(date, connected) && cut?.mayDelete(date) != false
-            case .history(let cut): cut?.mayDelete(date) != false
+            case .history(let cut, let from):
+                from.map { Analytics.precedes(date, $0) } != true && cut?.mayDelete(date) != false
             case .health(let days): days.contains(date)
             }
         }
@@ -108,7 +110,7 @@ public enum AutoEntryDiff {
             let cut: Cut?, bringsIn: Bool
             switch self {
             case .forward(_, let c): (cut, bringsIn) = (c, false)
-            case .history(let c): (cut, bringsIn) = (c, true)
+            case .history(let c, _): (cut, bringsIn) = (c, true)
             case .health: return false
             }
             guard let cut else { return false }

@@ -85,7 +85,7 @@ import WidgetKit
 
     @concurrent private nonisolated static func forgetDonations() async {
         for type in [LogValueIntent.self, MarkHabitDoneIntent.self, RateMoodIntent.self, StartTimerIntent.self, StopTimerIntent.self,
-                     AddNoteIntent.self, LogWorkoutIntent.self] as [any AppIntent.Type] {
+                     AddNoteIntent.self, LogWorkoutIntent.self, LogRowIntent.self] as [any AppIntent.Type] {
             _ = try? await IntentDonationManager.shared.deleteDonations(matching: .intentType(type))
         }
     }

@@ -196,6 +196,14 @@ import Observation
     @ObservationIgnored var ledger = WriteLedger()
     @ObservationIgnored var refusedWrites = RefusedWrites()
     @ObservationIgnored var flushTimer: StoreTimer?
+    /// The next try of what the last pass left (`retryLater`).
+    @ObservationIgnored var retryTimer: StoreTimer?
+    /// How long the one after it waits.
+    @ObservationIgnored var retryWait = StoreLimits.retryFirst
+    /// The last pass was refused for the session or its grant.
+    @ObservationIgnored var signInFirst = false
+    /// The app is in view (`setOnScreen`).
+    @ObservationIgnored var isOnScreen = true
     /// The pass under way: whoever flushes meanwhile waits for it.
     @ObservationIgnored var drain: (id: Int, task: Task<Void, Never>)?
     @ObservationIgnored var lastDrainId = 0
@@ -231,14 +239,14 @@ import Observation
     /// `changesLeft` answers for what this phone couldn't keep: no pass says it
     /// too, until another change is queued.
     @ObservationIgnored var unstoredAnswered = false
+    /// Said since the last write queued or sent: not by each try again.
+    @ObservationIgnored var saidUnstored = false
+    /// Parts a load found without their tracker or folder.
+    @ObservationIgnored var strayParts = StrayParts()
+    @ObservationIgnored var strayFolderParts = StrayParts()
     /// Parts of gone trackers and folders already deleted once this session.
     @ObservationIgnored var partsSwept: Set<String> = []
     @ObservationIgnored var folderPartsSwept: Set<String> = []
-    /// `_strayParts`, `_strayFolderParts`: the parts the last whole load found
-    /// with no tracker, or no folder, by rkey, each with the newest load begun
-    /// by the time it was first found so (`PartBackstop.stillGone`).
-    @ObservationIgnored var strayParts: [String: Int] = [:]
-    @ObservationIgnored var strayFolderParts: [String: Int] = [:]
     /// Areas deleted this session: an Undo may still want their parts.
     @ObservationIgnored var areasDeletedHere: Set<String> = []
     /// `_areaPartsTaken`: the parts this device deleted with an area's last
@@ -257,6 +265,9 @@ import Observation
     // Actions.
     /// Connected trackers with a sync under way.
     @ObservationIgnored var syncing: Set<String> = []
+    /// What the account's other apps were read to hold, for a few minutes
+    /// (`AppSuggestionsModel`).
+    @ObservationIgnored var otherApps = OtherAppsKept()
     /// Trackers told to count another way, and not counted again yet. In the
     /// snapshot too: the next launch counts them when this one ends before it
     /// could.

@@ -24,7 +24,8 @@ import UIKit
 
     private func phase(_ container: AppContainer) -> GatePhase {
         let auth = container.auth
-        return .of(auth: GatePhase.Auth(isReady: auth.isReady, isAuthenticated: auth.isAuthenticated, offline: auth.offline),
+        return .of(auth: GatePhase.Auth(isReady: auth.isReady, isAuthenticated: auth.isAuthenticated, offline: auth.offline,
+                                        termsAccepted: auth.termsAccepted),
                    store: container.store.onboardingFacts, sync: GatePhase.Sync(online: container.sync.online),
                    onboardingOpen: container.onboarding.open)
     }
@@ -78,6 +79,16 @@ import UIKit
         next.enteredBackground()
         next.cameIntoView()
         #expect(try await launched("-fixture default").router.currentPath == Paths.homePath)
+    }
+
+    /// `-terms due`: asked before anything else, and the app once it is agreed
+    /// to, with the newsletter as it was ticked.
+    @Test func theTermsAreAskedFirst() async throws {
+        let container = try launch("-fixture default -terms due -email kept")
+        await container.start()
+        #expect(phase(container) == .terms && container.auth.contact.isHeld)
+        #expect(await container.auth.acceptTerms(news: true) == nil)
+        try await wait { phase(container) == .ready }
     }
 
     /// `-booting`: the session check never answers, in the shape of the page.
