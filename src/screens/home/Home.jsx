@@ -13,8 +13,10 @@
 // day, with today's trackers each logged in one tap), random and count
 // check-ins ("2 of 3 today", "One is waiting"), several check-ins, none at all
 // (D-15: today's trackers and a quiet "Set up a check-in"), no trackers yet,
-// every tracker archived, only projects, an offline first launch, loading and
-// a failed first load. The running clock is the shell's.
+// every tracker archived, trackers and none to log day by day (spec §10.57:
+// projects, Books and Films, ones that count themselves; they are listed,
+// over a card that says what would wait here), an offline first launch,
+// loading and a failed first load. The running clock is the shell's.
 //
 // All of it is derived by utils/homeModel.js through hooks/useHomeModel.js.
 // The h1 is the greeting, so the tab names the place: "Home · Ethogram".
@@ -27,7 +29,6 @@ import {
   IconButton,
   Icons,
   Ledger,
-  ListRow,
   Loading,
   MainColumn,
   PageColumns,
@@ -38,7 +39,7 @@ import {
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { openLogSheet } from '../../app/overlays.js'
-import { LIST_PATH, NEW_TRACKER_PATH, NOTIFICATIONS_PATH, TRACKERS_PATH, checkinSetupPath, insightsPath } from '../../app/nav.js'
+import { LIST_PATH, NEW_TRACKER_PATH, NOTIFICATIONS_PATH, checkinSetupPath, insightsPath } from '../../app/nav.js'
 import { useHomeModel } from '../../hooks/useHomeModel.js'
 import { useHomeFriends } from '../../hooks/useHomeFriends.js'
 import { FromHomeLink } from '../../hooks/useYouBack.js'
@@ -50,7 +51,7 @@ import { useCheckinDevice } from '../../state/checkinDevice.js'
 import { useOnline } from '../../state/syncStore.js'
 import { unreadCount, useNotifications } from '../../state/notificationStore.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
-import { dateLine, greetingFor, listWords, partOfDay } from '../../utils/homeModel.js'
+import { NOTHING_BY_HAND, dateLine, greetingFor, partOfDay } from '../../utils/homeModel.js'
 import HomeCheckins, { startCheckin } from './HomeCheckins.jsx'
 import { LastNight, NewWeek, SoFarToday, TodayTrackers } from './HomeToday.jsx'
 import { FriendsCard, FriendsStrip } from './HomeFriends.jsx'
@@ -129,6 +130,27 @@ function FirstDay() {
   )
 }
 
+// Trackers, and none Home asks about (utils/homeModel.js#nothingByHand: each
+// counts itself, is Books or Films, or is a project): they are listed above
+// this card, each with its own button, and the card says what would wait
+// here and how to make it. No "Set up a check-in" beside it: a check-in has
+// none of them to ask.
+function NothingByHand() {
+  return (
+    <Empty
+      className={s.first}
+      title={NOTHING_BY_HAND.title}
+      action={
+        <Button href={NEW_TRACKER_PATH} linkAs={Link} icon={<Icons.plus size={18} />}>
+          {NOTHING_BY_HAND.action}
+        </Button>
+      }
+    >
+      {NOTHING_BY_HAND.text}
+    </Empty>
+  )
+}
+
 // Every tracker archived: nothing is "to track yet", it is all put away.
 function AllArchived({ count }) {
   return (
@@ -179,21 +201,6 @@ function LoadFailed({ offline = false, again }) {
     >
       {offline ? 'They load when you’re back online.' : 'Check the connection and try again.'}
     </Empty>
-  )
-}
-
-// Only projects: they aren't logged in one tap, so Home points to them.
-function ProjectsOnly({ names }) {
-  return (
-    <ListRow
-      as="div"
-      variant="card"
-      className={s.quietCard}
-      title={names.length === 1 ? 'Your project' : 'Your projects'}
-      subtitle={`${names.length <= 3 ? listWords(names) : `${names.length} projects`} · on Trackers`}
-      href={TRACKERS_PATH}
-      linkAs={Link}
-    />
   )
 }
 
@@ -251,17 +258,21 @@ export default function Home() {
   // Nothing live to show: say which of the reasons it is.
   const empty = settled && !home.hasTrackers
   const offlineFirst = empty && !counts.archived && !home.loadedBefore && online === false
-  const projectsOnly = settled && counts.live > 0 && counts.live === counts.projects
   // With a check-in to do, the day reads as "So far today"; without one (or
   // with none at all), today's trackers each take one tap (D-15).
   const direct = !hero
   const startKey = desktop && keyboardShortcuts ? 'Space' : undefined
   const layout = desktop ? 'desktop' : 'phone'
   const L = home.ledger
-  const hasToday = home.today.all.length > 0
+  // None to log day by day: every live tracker is listed in today's place,
+  // under one heading, each with its own button.
+  const standing = settled && direct ? home.standing : null
+  const today = standing ? { todo: standing, done: [], all: standing } : home.today
+  const todayTitles = standing ? [NOTHING_BY_HAND.heading, ''] : undefined
+  const hasToday = today.all.length > 0
   // The not-encrypted sentence once a screen: under today's list when it
   // shows a tracker in a space, else on a group challenge's card.
-  const todaySpaced = direct && home.today.all.some(inSpace)
+  const todaySpaced = direct && today.all.some(inSpace)
 
   const checkinBlock = <HomeCheckins checkins={checkins} layout={layout} startKey={startKey} onLetGo={home.letGo} />
 
@@ -292,14 +303,14 @@ export default function Home() {
           <>
             {checkinBlock}
             {direct ? (
-              <TodayTrackers today={home.today} now={now} sectionClassName={s.block} />
+              <TodayTrackers today={today} now={now} titles={todayTitles} sectionClassName={s.block} />
             ) : (
               <SoFarToday items={home.soFar} className={s.block} />
             )}
-            {projectsOnly && <ProjectsOnly names={counts.projectNames} />}
             <NewWeek items={home.newWeek} className={s.newWeek} />
             <LastNight item={checkins.lastNight} className={s.lastNight} />
-            {!checkins.hasCheckins && <SetUpCheckin />}
+            {standing && <NothingByHand />}
+            {!checkins.hasCheckins && !standing && <SetUpCheckin />}
           </>
         )}
         {settled && !offlineFirst && <FriendsStrip {...friends} className={s.stripGap} />}
@@ -316,13 +327,13 @@ export default function Home() {
             {direct && hasToday && (
               <Card pad="list" className={s.todayCard}>
                 {/* Where the ledger's footnote says who sees what, the rows don't repeat it. */}
-                <TodayTrackers today={home.today} now={now} offProfile={L.empty} />
+                <TodayTrackers today={today} now={now} titles={todayTitles} offProfile={L.empty} />
               </Card>
             )}
-            {projectsOnly && <ProjectsOnly names={counts.projectNames} />}
             <LastNight item={checkins.lastNight} />
             {!L.empty && <WeekCard L={L} />}
-            {!checkins.hasCheckins && <SetUpCheckin />}
+            {standing && <NothingByHand />}
+            {!checkins.hasCheckins && !standing && <SetUpCheckin />}
           </>
         )}
       </MainColumn>

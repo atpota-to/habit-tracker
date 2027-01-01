@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-151; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-154; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -28,7 +28,10 @@ You going back to where they were opened, I-146 that of the web's Support
 card, priced sheet and supporter badge, I-147 that of the web's Search
 and commands, I-148 that of what the web's private space keeps,
 I-149 that of the web's Trends and Insights, I-150 that of the web's
-consistency pass and I-151 that of a yearly goal on the web (all ten
+consistency pass, I-151 that of a yearly goal on the web, I-152 that of
+the web's Home with trackers and none to log day by day, I-153 that
+of the web's first run asking who can see a check-in and I-154 that of
+a card leaving the web's feed (all thirteen
 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -618,6 +621,104 @@ web made with This year is one the app already reads and paces; by 12
 (its `This year:` groups). `export-trackerkit-data.mjs` was run with
 Node 22 and wrote nothing. No Swift changed: the session was on Linux and
 compiled nothing.
+
+**Home with trackers and none to log day by day (2027-01-01; web plan P7.12,
+web spec §10.57).** Not carried (I-152). On the web Home has one more
+state: an account with live trackers of which none is logged by hand day by
+day (each counts itself, is Books or Films, is a project or is past the free
+limit; `homeModel.js#nothingByHand`, which gives those trackers in check-in
+order, or null). Home then lists them under `Your trackers`, drawn as
+today's rows are, each with its own button (`Add`, `Log`, `Open`, none for
+one that counts itself), and under them a card: `Nothing to log each day
+yet`, `Make a tracker for something you do most days. Then log it here in
+one tap, or let a check-in ask you about it.`, button `New tracker` (the
+words are `NOTHING_BY_HAND`). While it shows, `Set up a check-in` is not
+drawn. What the specs quote that changed: (1) the web's `Your projects` row
+and its `projectsOnly` are gone, that account being one of this state's (11
+§3.2's item 5 and its iPad paragraph); (2) `useHomeModel.js`'s model has
+`standing`, and its `counts` no longer carry `projects` or `projectNames`.
+`todayTrackers`, `steadySplit`, the one-tap rules and every other word of
+Home are as they were. The harness's new variant, `only:<names>`, is left
+out of the preview fixtures the exporter writes (`preview-fixtures.mjs`).
+`scripts/check-home.mjs` asserts the new state. `export-trackerkit-data.mjs`
+was run with Node 22 and wrote nothing. No Swift changed: the session was on
+Linux and compiled nothing.
+
+**Trackers is grouped by area until you choose (2027-01-01; web D-53, plan
+Phase 28).** The web's list and board, which share one grouping, were by
+check-in unless the address said `?group=folder`; they are now by area
+unless it says `?group=checkin`, and a plain address, `?group=folder` and
+any other value are all by area (`utils/boardGroups.js#DEFAULT_GROUP`,
+`groupFrom`, `groupQuery`; `GROUP_CHOICES` is the select's order and words,
+Area first). Carried the same day (C-320, 12 §1.2 and §1.3):
+`TrackersViewState.Grouping` has `start` (`.folder`), `init(address:)`,
+`query`, `choices`, `label` and `phrase`, and everything that began by
+check-in begins there (a new scene's state, a stored word it doesn't know,
+`openList()`, `openBoard(key:)`); `DeepLink` reads an address's grouping
+through `init(address:)`; `GroupSelect` draws `choices`. A scene still keeps
+the grouping it last showed. `export-trackerkit-data.mjs` reads
+`boardGroups.js` since, and writes `Fixtures/trackers-grouping.json`, which
+`TrackersViewStateTests` holds the Swift to; it and the fixtures' README are
+all the exporters wrote. The Swift was edited on Linux: the package's suite
+ran there, and the app's files and its tests (`DeepLink.swift`,
+`GroupSelect.swift`, `PreviewJourney.swift`; `DeepLinkTests`,
+`AppRouterTests`, `TrackersViewModelTests`; the UI tests `TrackersTests`,
+`TrackerPageTests`, `ShellTests`) were only parsed (`swiftc -frontend
+-parse`), not built, run or seen. The UI tests that were written against
+the check-in grouping now open `?group=checkin`, so each keeps the screen it
+was written against; `testAreas` opens a plain `/trackers`.
+
+**Who can see a check-in, on first run's last step (2027-01-01; web spec §6
+"First run, who can see a check-in", §10.48).** Carried but for the
+check-in's own row (C-321, I-153). The owner sent a phone shot of the web's
+step with Books alone: it said `Anyone can see when you check in and what
+you skip. …` though no check-in was made, and Books' menu had two words with
+no reason. On the web now: (1) that line is `firstRun.js#checkinsLine(plan)`,
+said only while the step makes a check-in or adds to one, in the words of
+those (`checkinSetup.js#listPrivacyLine`), where it was `PRIVACY_LINE`
+whenever a time was ticked; (2) `firstRun.js#libraryLockLine(ideas, {
+spaces })` says once, under the list and only where spaces work, why Books
+and Films have no third word: `Books can’t go in a private space: it’s kept
+in Bookhive, where anyone can see it.`; (3) where a private check-in can be
+kept, each check-in the step makes has a row of its own, Public or A private
+space (`planCheckins`' `chosen`, each planned check-in's `who` and
+`choices`, `checkinRows`, `checkinsToPick`), and the lock line has two more
+forms (`spaceMeans({ trackers, checkins })`; `SPACE_MEANS` is unchanged).
+The app has (1) and (2): `FirstRun.checkinsLine`, `FirstRun.libraryLockLine`
+and `FirstRunState`'s two properties, held to the web by `first-run.json`
+(each `joins` row's `line`, and `locks`), and `SetupStepView` draws them
+(11 §9.3). (3) needs private check-ins, which the app doesn't have (I-148).
+`planCheckins`' new option is one the app never passes, so its plan and its
+sentence are as they were. `export-trackerkit-data.mjs` was run with
+Node 22 and wrote `first-run.json` and the fixtures' `README.md`. The
+package's first-run suites pass on Linux; `SetupStepView.swift` was only
+parsed (`swiftc -frontend -parse`), not built, run or seen.
+
+**A card that leaves the feed (2027-01-01; web plan P7.13, web spec
+§10.59).** Not carried (I-154). On the web's Friends feed a check-in of
+your own that you delete, or take off your profile, from its card's More
+leaves at once, whatever the AppView still answers, and its card closes up
+(240ms; the cards under it move up), Undo opening its place again. What
+the specs quote that changed: (1) `utils/feedItem.js` exports
+`ownRowGone(item, { did, trackers, entriesByTracker, gone })`, which
+`hooks/useFriendsFeed.js` asks of each of the AppView's rows before
+`mergeOwnItems`: true of a row of yours whose entry the store holds off
+your profile, whose entry this page deleted this session
+(`state/deletedHere.js`, new: the public at-uris the store's enqueue saw
+deleted and not put back, in memory), or whose tracker is deleted here or
+off your profile; never of a row the store doesn't hold and didn't delete
+(13's friend card, `FriendsFeedModel.goneFromProfile`, which goes by the
+tracker alone); (2) the toast after `Take {who} off your profile` carries
+`Undo` (6 s, so a toast with an action's 8), which calls
+`setEntryVisibility(…, 'public')`; the toast after `Make {who} public` is
+as it was (13's More menu on your own card quotes both as 4 s with no
+action); (3) `ui/Presence` and `utils/listPresence.js`, new, draw a feed
+card leaving and arriving; a card re-keyed by losing its first entry stays
+the card on the page. `myFeedItems`, `entryOnProfile`, `mergeOwnItems` and
+`clusterItems` are as they were, so `FriendsFeed`, `FeedItem` and their
+fixtures hold. `scripts/check-friends.mjs` asserts the new rules.
+`export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
+Swift changed: the session was on Linux and compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3649,6 +3750,8 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-317 | The outbox sends again by itself (02 §2.3, "Trying again"): the web's timer runs while the tab is visible and online | `TrackerStore.retryLater` over `StoreTimers`, which the app's clock drives and a test's is moved by hand: three seconds doubling to two minutes, or as long as a 429 asks, a quarter over at random. On screen is the scene's (`setOnScreen`, `AppEffects`); coming back into view sends at once. Never after a refusal that only signing in again mends. Owner 02. (`RetryTests`) | the web's rule, on a clock a test can hold |
 | C-318 | The web's Search and commands and its fuller keys (web D-49, 2027-01-01; I-147): the web's key layer takes `⌘K` or `Ctrl K`, `G` then a letter, `L`, `?`, and `E` and `H` on a tracker's page, and its Keyboard shortcuts choices name them | **The app's keys are the ones it had** (11's `ShortcutLayer`: Space on Home, `N`, `/`, the check-in's, Esc), and `YouSettings.shortcutChoices()` keeps the words 13 §12.6 quotes (`Space starts a check-in on Home, N makes a tracker, / searches, and a check-in answers to 1 to 5, N and L.`; `No single-key shortcuts. Tab and Enter still reach everything.`), since the web's new words would name keys the app doesn't answer to. No palette, no list of keys, no `See every shortcut`. `KeyboardRules` is unchanged: what the web added is a chord and a sequence, and a single key is gated as it was. If I-147 is answered (b) or (c), the choices' words are written for the keys the app then has, not copied from the web |
 | C-319 | Once the web has moved the five settings nobody else needs into the private space (D-50), the public preferences say `inPrivateSpace: true` and hold none of them | **The app reads that as "not known here", never as the defaults**: nothing is posted to Bluesky by itself (`PreferencesValue.effectiveAutoShareEnabled`), and a new tracker starts Off your profile (`HealthData.startsAs`), until the account sets either one here, which writes the public field again and the web then moves. A chart is kept where its board is (`LeakRule.inferSpace` goes by `dashboard`), so one of a private tracker on a public board is refused, never sent to the space | The web's own rule for a device that can't read them (`trackerStore.settingsSettled`). The rest is I-148. |
+| C-320 | Which grouping Trackers opens in (web D-53, 2027-01-01): on the web the list and the board are by area unless the address says `?group=checkin`, and the choice is a word on the address that nothing else keeps | `TrackersViewState.Grouping.start` is **by area** (`.folder`): a new scene, another account, a stored word the app doesn't know, `openList()`, `openBoard(key:)` and an address that names no grouping. `Grouping(address:)` and `query` are the web's `groupFrom` and `groupQuery`: only `checkin` is by check-in, `?group=folder` and any other value are by area, and the default writes nothing. Group by lists `Grouping.choices`, Area first, in the web's words (`Area`, `Check-in`; in the toolbar `Grouped by area`, `Grouped by check-in`). **A scene still keeps the grouping it last showed** (`trackers.group`, 12 §1.3), as it keeps its view (C-307): the select is state here and not an address, so someone who picks By check-in keeps it, and an address still goes over what was kept. Owner 12 (§1.2, §1.3). (`TrackersViewStateTests` over `Fixtures/trackers-grouping.json`; `DeepLinkTests`, `AppRouterTests`, `TrackersViewModelTests`, which were only parsed) | the same first sight on both apps; a native scene keeps its state |
+| C-321 | The line about what others see of check-ins on first run's last step, and Books' reason (web spec §10.48, 2027-01-01; 11 §9.3): the web says the line in the words of the check-ins the step makes, some of which may be private there (`checkinsLine` over `listPrivacyLine`), and 11 said it "when either is on" | **`FirstRun.checkinsLine(plan)` is `CheckinSetup.privacyLine` while the plan has a check-in, and nothing with none**: the app's check-ins are all public (I-148), so the web's other two answers (nothing when every one is private, the public ones alone when mixed) can't arise, and the fixture's rows, made without `privateOk`, hold exactly these two. **`FirstRun.libraryLockLine(ideas, spaces:)` is the web's**, under the rows and before How far back. No row for the check-in itself (I-153). Owners 05, 11. (`AppSuggestionsTests.whoJoinsWhat`, `whyNoPrivateSpace`) | a line about check-ins is said only where one is made |
 
 ---
 
@@ -3752,6 +3855,15 @@ consistency pass" at the end.
 
 **Raised by the web's This year in a goal's Counts (2027-01-01): I-151**,
 under "A yearly goal" at the end.
+
+**Raised by the web's Home with trackers and none to log day by day
+(2027-01-01): I-152**, under "Home with none to log by hand" at the end.
+
+**Raised by the web's first run asking who can see a check-in
+(2027-01-01): I-153**, under "First run's check-ins" at the end.
+
+**Raised by a card leaving the web's feed (2027-01-01): I-154**, under "A
+card that leaves the feed" at the end.
 
 **Copy, identity, accounts**
 
@@ -5036,6 +5148,76 @@ under "A yearly goal" at the end.
   (three segments in a phone's width, at the larger text sizes); once it
   is, (b), so a goal is set the same way in both apps. Touches 04, 12.
 
+**Home with none to log by hand** (web plan P7.12, web spec §10.57,
+2027-01-01)
+
+- **I-152 Home with trackers and none to log day by day.** On the web since
+  2027-01-01 (the owner, from a phone shot of Home for an account whose one
+  tracker is Books: a greeting and nothing else; should there be an empty
+  state that says so and leads to making a tracker or logging): Home lists
+  such an account's trackers under `Your trackers`, each with its own
+  button, over a card, `Nothing to log each day yet`, with `New tracker`,
+  and the `Your projects` row is gone. The app is as 11 §3.2 says: today's
+  lists leave those trackers out, so an account with Books alone gets the
+  header and the friends strip, and one with only projects the `Your
+  projects` row. Options: (a) left so; (b) the port: `nothingByHand` and
+  `NOTHING_BY_HAND` to `HomeDay` (the rule is `todayTrackers`' own, said
+  once: live, not a project, not connected, not read only), fixtures from
+  an exporter (the `trackers and none to log day by day` cases of
+  `scripts/check-home.mjs`, over `only:<names>` accounts), the rows through
+  `HomeTodaySections` under the new heading with `OneTapButton`, the card
+  as an `EmptyState`, `Set up a check-in` held back while it shows, and
+  `projectsLine` with its row removed. **Default: (a)**, until it can be
+  built and seen on a Mac; once it is, (b): the blank Home is the same
+  fault in both apps. Touches 05, 11.
+
+**First run's check-ins** (web spec §10.48, 2027-01-01)
+
+- **I-153 Who can see the check-in first run makes.** On the web since
+  2027-01-01, where a private check-in can be kept (D-50), first run's last
+  step has a row for each check-in it makes, first under `Who can see each
+  one`: `Evening check-in`, Public or A private space, Public to start; a
+  private pick fixes it to A private space, with a lock. The app's check-ins
+  are all public records (I-148), so it has no such row, and a private pick
+  joins no check-in (C-315). Options: (a) left so; (b) with I-148's (b) or
+  (c), the port: `planCheckins`' `privateOk`, `config` and `chosen`, each
+  planned check-in's `who` and `choices`, `checkinRows`, `checkinsToPick`
+  and `spaceMeans`' three forms, fixtures from the exporter
+  (`scripts/check-welcome.mjs`'s "who can see each check-in it makes"
+  cases), and the row in `SetupStepView`. **Default: (a)**: it can't be
+  built before private check-ins are. The row itself is a default on the
+  web the owner hasn't reviewed (web D-50, "First run asks too"); if it is
+  taken out there, this question goes with it. Touches 05, 11.
+
+**A card that leaves the feed** (web plan P7.13, web spec §10.59, 2027-01-01)
+
+- **I-154 Your own check-in deleted, or taken off your profile, in the
+  feed.** On the web since 2027-01-01 (the owner, with two shots of
+  Friends' All: "When I delete an item in a feed like this, the item
+  doesn't optimistically go away. It should animate away, and the feed
+  should reorder nicely"): the AppView's row of an entry of yours yields to
+  the store, so one deleted on this device, or taken off your profile,
+  leaves the feed at once; its card closes up and the cards under it move
+  up; Undo (on both toasts now) opens its place again. The app drops the
+  page's rows of a tracker that is gone or off your profile
+  (`FriendsFeedModel.goneFromProfile`) and nothing for a deleted entry, so
+  its card should stand there, without its More, until the feed is read
+  again, as the web's did (not run); a check-in taken off by itself keeps
+  its card and its `Make it public`, by that model's own note, and its
+  toast has no Undo. Options: (a) left so; (b) the port: a set of the
+  public records the store's enqueue saw deleted this session and not put
+  back (the web's `state/deletedHere.js`), `FeedItem.ownRowGone` held to
+  the web's by a fixture from `scripts/check-friends.mjs`'s cases, asked in
+  `FriendsFeedModel.merged` in place of `goneFromProfile`'s filter (which
+  it contains), `Undo` on the off-your-profile toast, and the feed's
+  `ForEach` animated on removal and insertion (a card's identity its
+  entries, so one that loses its first entry stays the same card), still
+  under Reduce Motion; (c) (b) without the entry's own visibility, so a
+  check-in taken off by itself keeps its card as now. **Default: (a)**,
+  until it can be built and seen on a Mac; then (b), so a delete reads the
+  same in both apps. The rule alone could be ported and tested on Linux,
+  and was left with the drawing so the two arrive together. Touches 06, 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5047,6 +5229,45 @@ under "A yearly goal" at the end.
 ---
 
 ## Review notes
+
+**A card that leaves the feed (2027-01-01; web plan P7.13, web spec
+§10.59).** The front matter says what the web changed and that none of it
+is carried. §8: I-154 new (written as I-151, then I-152, then I-153: `main` gave them to
+This year, Home's empty state and first run's check-in row while this was built). 13's More menu on your own card says it where it
+quotes the web. `export-trackerkit-data.mjs` was run and wrote nothing, and
+no Swift changed or was compiled. The next free numbers are 322 for a
+ruling (C-320 is Trackers grouped by area and C-321 first run's check-in
+line, both merged meanwhile) and 155 for an owner question.
+
+**Who can see a check-in, on first run's last step (2027-01-01; web spec
+§10.48).** The front matter says what the web changed and what is carried.
+§7: C-321 new (written as C-320, which `main` gave to Trackers' grouping
+while this was built). §8: I-153 new (written as I-152, which `main` gave
+to Home's state). 11 §9.3 says the line's new condition and
+Books' reason where it quotes the web. `export-trackerkit-data.mjs` was run
+and wrote `first-run.json` and the fixtures' `README.md` (140 files, 2
+written). The next free numbers are 322 for a ruling and 154 for an owner
+question.
+
+**Trackers grouped by area (2027-01-01; web D-53).** The front matter says
+what the web changed and what was carried. §7: C-320 new; no owner question
+(what the web leaves open, that it doesn't keep the choice, the app doesn't
+share: its scene keeps it). 12 was brought in line (§1.2, §1.3, §2.2).
+`export-trackerkit-data.mjs` was run and wrote `trackers-grouping.json`
+(new) and the fixtures' README; `export-tokens.mjs` and
+`export-collation.mjs` read nothing that changed. The package's suite was
+run on Linux; the app's files and tests were only parsed. The next free
+numbers are 321 for a ruling and 153 for an owner question (I-151 is the
+web's This year, I-152 its Home with none to log by hand).
+
+**Home with trackers and none to log day by day (2027-01-01; web plan
+P7.12).** The front matter says what the web changed and that none of it is
+carried. §8: I-152 new. 11 §3.2 says it where it quotes the web's `Your
+projects` row. `ios/Tools/preview-fixtures.mjs` leaves the harness's
+`only:<names>` out of the variants it writes a fixture for;
+`export-trackerkit-data.mjs` was run and wrote nothing (140 files), and no
+Swift changed or was compiled. The next free numbers are 320 for a ruling
+and 153 for an owner question.
 
 **This year in a goal's Counts (2027-01-01; web plan P9.4).** The front
 matter says what the web changed and that none of it is carried. §8: I-151

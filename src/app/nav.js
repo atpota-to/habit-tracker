@@ -97,7 +97,11 @@ export function insightsPath({ scope, period } = {}) {
   const qs = q.toString()
   return qs ? `${INSIGHTS_PATH}?${qs}` : INSIGHTS_PATH
 }
-/** The list grouped by area (D-13, D-27): where an area's page goes back to. */
+/**
+ * The list grouped by area (D-13, D-27): where an area's page goes back to.
+ * It names the grouping though a plain address is grouped by area too
+ * (D-53), so it says what it means whatever the default is.
+ */
 export const AREAS_PATH = `${LIST_PATH}?group=folder`
 export const NEW_TRACKER_PATH = '/trackers/new'
 export const FRIENDS_PATH = '/friends'

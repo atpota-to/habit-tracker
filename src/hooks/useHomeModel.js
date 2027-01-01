@@ -6,6 +6,8 @@
 //   const home = useHomeModel()
 //   home.now, home.checkins (homeCheckins), home.soFar, home.newWeek,
 //   home.today ({ todo, done, all }), home.ledger (weekLedger props),
+//   home.standing (nothingByHand: the trackers Home lists when none is
+//   logged day by day, else null),
 //   home.letGo(catchUp) → undo(), home.status, home.counts, home.loadedAt,
 //   home.loadedBefore (this device has read the account: a load this session,
 //   or the one the snapshot was saved after, which knows the check-ins record)
@@ -21,26 +23,19 @@ import { useAuth } from './useAuth.js'
 import { useMinute } from './useMinute.js'
 import { useCheckinConfig, useCheckinOccurrences, useCheckinsKnown, usePartsState, useTrackers } from '../state/trackerStore.js'
 import { clearLater, deviceSettingsFor, laterFor, letGoSet, setLater, setLetGo, useCheckinDevice } from '../state/checkinDevice.js'
-import { substrateOf } from '../constants/kinds.js'
 import { trackerPath } from '../app/nav.js'
-import { homeCheckins, newWeekReadings, soFarToday, todayTrackers, weekLedger } from '../utils/homeModel.js'
+import { homeCheckins, newWeekReadings, nothingByHand, soFarToday, todayTrackers, weekLedger } from '../utils/homeModel.js'
 import { useRemindersLive } from './useRemindersLive.js'
 import { viewerDid, viewerSystem } from '../utils/units.js'
 
 const hrefFor = (t) => trackerPath(t.uri)
 
-/** How many trackers are live, archived, and live but projects (Home's empty states). */
+/** How many trackers are live and how many archived (Home's empty states). */
 function countsOf(trackers) {
-  const out = { live: 0, archived: 0, projects: 0, projectNames: [] }
+  const out = { live: 0, archived: 0 }
   for (const t of trackers || []) {
     if (t.value?.archivedAt) out.archived++
-    else {
-      out.live++
-      if (substrateOf(t) === 'project') {
-        out.projects++
-        out.projectNames.push(t.value?.name || 'Untitled')
-      }
-    }
+    else out.live++
   }
   return out
 }
@@ -74,6 +69,7 @@ export function useHomeModel() {
       soFar: soFarToday({ ...base, pending: checkins.pending }),
       newWeek: newWeekReadings(base),
       today: todayTrackers(base),
+      standing: nothingByHand(base),
       ledger: weekLedger({ ...base, order, pending: checkins.pending, pendingWord: checkins.pendingWord, hrefFor }),
     }
     // `device` is the snapshot deviceSettingsFor and laterFor read.

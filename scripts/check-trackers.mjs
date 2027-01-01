@@ -134,6 +134,37 @@ await group('groups by check-in and by folder', () => {
   ok(!desc.some((g) => g.title === 'Crew'), 'a group space descriptor is never a folder')
 })
 
+// D-53: Trackers is grouped by area until you choose, on the list and the
+// board. What an address asks for, and what a grouping's address says.
+await group('which grouping an address names (D-53)', () => {
+  eq(bg.DEFAULT_GROUP, 'folder', 'by area is what you get without asking')
+  eq(bg.groupFrom(null), 'folder', 'a plain address: by area')
+  eq(bg.groupFrom(undefined), 'folder', 'no value: by area')
+  eq(bg.groupFrom(''), 'folder', 'an empty value: by area')
+  eq(bg.groupFrom('folder'), 'folder', '?group=folder, as AREAS_PATH and older links say: by area')
+  eq(bg.groupFrom('checkin'), 'checkin', '?group=checkin: by check-in')
+  eq(bg.groupFrom('Checkin'), 'folder', 'the word exactly')
+  eq(bg.groupFrom('area'), 'folder', 'a word nobody knows: by area')
+  eq(bg.groupFrom(['checkin']), 'folder', 'only a string')
+  eq(bg.groupQuery('folder'), '', 'by area travels as no word, so the switch keeps a plain address')
+  eq(bg.groupQuery('checkin'), 'group=checkin', 'by check-in says so')
+  eq(bg.groupQuery(undefined), '', 'nothing: no word')
+  eq(bg.groupQuery('x'), '', 'a word nobody knows never reaches an address')
+  for (const c of bg.GROUP_CHOICES) eq(bg.groupFrom(new URLSearchParams(bg.groupQuery(c.value)).get('group')), c.value, `${c.value} comes back from its own address`)
+  eq(bg.GROUP_CHOICES.map((c) => c.value).join(','), 'folder,checkin', 'the select offers both, the default first')
+  eq(bg.GROUP_CHOICES[0].value, bg.DEFAULT_GROUP, 'and its first choice is the default')
+  eq(bg.GROUP_CHOICES.map((c) => c.label).join(' | '), 'Area | Check-in', 'on desktop, under Group by')
+  eq(bg.GROUP_CHOICES.map((c) => c.phrase).join(' | '), 'Grouped by area | Grouped by check-in', 'on a phone, whole phrases')
+  ok(Object.isFrozen(bg.GROUP_CHOICES) && bg.GROUP_CHOICES.every(Object.isFrozen), 'shared, so frozen')
+  // The default fixture, as a plain /trackers now draws it: its two areas,
+  // then the two trackers in neither.
+  const byDefault = bg.folderGroups(S.trackers, S.folders, { withEmpty: true })
+  ok(byDefault.length > 0 && byDefault.every((g) => g.kind !== 'checkin'), 'the default grouping draws no check-in')
+  eq(byDefault.filter((g) => g.kind === 'folder').map((g) => g.title).join(','), 'Body,Home', 'the fixture’s areas lead')
+  const none = bg.folderGroups(S.trackers, [], { withEmpty: true })
+  ok(none.length === 1 && none[0].title === null && none[0].trackers.length === 10, 'with no areas: one plain list, no heading')
+})
+
 await group('board tiles (D5, DD3)', () => {
   const tile = (n) => bt.tileModel(T(n), E(n), { now, ctx })
   const run = tile('Run')

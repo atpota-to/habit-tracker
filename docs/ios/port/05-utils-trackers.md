@@ -218,7 +218,7 @@ relies on the default.
    `onboardingPresets.js` each have
    `Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))`. Swift keeps scale an
    `Int` everywhere and truncates. (`trackerDraft.js`'s didn't truncate until
-   2027-01-01, web plan P7.12; Swift already did: open question 1.)
+   2027-01-01, web plan P7.15; Swift already did: open question 1.)
 4. **The sum-goal rule.** For a number tracker whose goal is
    `reach` + `aggregation: 'sum'`, a typed amount and a quick pick **add** to
    the day (`op: 'add'`); anything else **sets** the day. History's Edit always
@@ -14307,7 +14307,7 @@ what this spec recommends; none blocks starting the port.
 1. **Two `clamp6`s. Settled (2027-01-01).** `trackerDraft.buildFields`
    clamped a scale without truncating (`'1.5'` → 1.5) where `trackerForm` and
    `onboardingPresets` truncate. The web truncates there too now (web plan
-   P7.12: a fraction is no number a record can hold), as Swift does.
+   P7.15: a fraction is no number a record can hold), as Swift does.
 2. **`scaleOf(t) = t.value.scale || 0` is not clamped** (page, tiles,
    kept): a stored string `"2"` would flow into JS arithmetic as a string
    (`10 ** "2"` works, `"2" + 1` does not). Swift reads 01's

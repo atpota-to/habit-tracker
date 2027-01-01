@@ -339,7 +339,13 @@ name and your own on You. Only a sheet takes the sheet title.
   `checkinFlow.js#cardEnter`). A figure that changes after a log (a row's
   line, a tile's number, a tracker's head) fades in and rises 4px (220ms,
   `ui/Tick`); what a disclosure opens fades in and drops 4px (120ms); the
-  like's heart gives under a press and springs back. None of these runs on
+  like's heart gives under a press and springs back. A card that leaves a
+  feed (a check-in of yours deleted, or taken off your profile) fades as
+  its place closes up, the cards under it moving up with it, and one that
+  arrives among the cards shown, or comes back (Undo), has its place open
+  before it shows (240ms, `--dur-sheet`, as the toast that says so rises;
+  `ui/Presence`, §10.59); a page of older cards simply stands, and a card
+  that lost one of several entries stays where it is. None of these runs on
   a first draw. A one-tap action turning done (a row's or a tile's check) gives a
   small pop as its check draws in from the left, once, over 300ms; a
   progress bar's fill moves to a new value over 300ms (never on its first
@@ -365,11 +371,12 @@ name and your own on You. Only a sheet takes the sheet title.
   page at once. On the build an update reloaded into it is drawn settled
   from its first frame, so the reload doesn't show there either. Under
   `prefers-reduced-motion` the slides become a 120ms fade, the pop is gone,
-  the check fades in, a bar's fill jumps, the splash's mark is still (it
-  fades in, whole), and
+  the check fades in, a bar's fill jumps, a feed's card only fades as it
+  leaves or arrives (the list closing or opening at once), the splash's
+  mark is still (it fades in, whole), and
   page and step transitions and the loading screen's hand-off don't run
-  (tokens `--dur-card`, `--dur-rise`, `--dur-sink`, `--dur-push`,
-  `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
+  (tokens `--dur-card`, `--dur-sheet`, `--dur-rise`, `--dur-sink`,
+  `--dur-push`, `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
 
 **Deviations made in the tokens for contrast** (src/ui/tokens.css is the
 source of truth; `scripts/design/check-tokens.mjs` checks 520 pairs):
@@ -667,11 +674,12 @@ the comment at the head of its file names any artboard it borrows from.
 | Home | D1, DD1 | `/` | Hero + still to come; ledger and rails on desktop |
 | Home, next morning | D1b | `/` | A check-in not finished last night stays open until noon |
 | Home, nothing due or no check-ins | not drawn | `/` | Today's trackers, each logged in one tap; the next check-in if there is one, else a quiet "Set up a check-in" |
+| Home, trackers and none to log day by day | not drawn | `/` | Your trackers, each with its own button, over the card "Nothing to log each day yet" with New tracker (§10.57) |
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
-| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -974,8 +982,9 @@ Just you).
     yet says which ("This area is gone" with All trackers, "This area
     didn’t load" with Try again, "This area isn’t on this device yet"),
     never reading a failed load as gone (architecture rule 9).
-  - **Trackers grouped by area** ("Group by: Check-in | Area", "Grouped by
-    area"): each area's heading is a link to its page (one focus stop, the
+  - **Trackers grouped by area** ("Group by: Area | Check-in", "Grouped by
+    area"; the grouping the list and the board open in, D-53, §10.58): each
+    area's heading is a link to its page (one focus stop, the
     heading's own words), the trackers in none come last under "In no
     area", and New area sits in the tools row (at the list's end on a
     phone). An area with nothing live in it keeps its heading with "Nothing
@@ -1077,6 +1086,32 @@ Just you).
     instead. Its area keeps it in the area's private part (Areas, above),
     and a suggestion from another app brings its past days into the space
     with it.
+  - **First run, who can see a check-in** (the owner's note of 2027-01-01,
+    with a phone shot of the step with Books alone; no artboard, §10.48).
+    The line about check-ins ("Anyone can see when you check in and what you
+    skip. The times you set aren’t public.") is said only while the step
+    makes a check-in or adds to one, and in the words of those
+    (`firstRun.js#checkinsLine` over `checkinSetup.js#listPrivacyLine`):
+    nothing with no check-in (Books alone, a ticked time with nothing to
+    ask), nothing when every one is private, the public ones alone when they
+    are mixed. Where a private check-in can be kept (D-50), each check-in the
+    step makes has a row of its own, first in the list under Who can see
+    each one: a calendar glyph, "Evening check-in", and a menu of Public and
+    A private space, Public to start. A private pick decides it: the row
+    then reads "A private space" with a lock and no menu, and the sentence
+    under the times gives the reason. A check-in the account already has has
+    no row (its own settings change it). While a check-in's menu and a
+    pick's both offer a space, the lock line reads "A private space keeps it
+    to only you. A tracker can’t be moved out of one later."
+    (`firstRun.js#spaceMeans`), since a check-in can be made public again and
+    a tracker can't; with only a check-in's, "A private space keeps it to
+    only you." A private check-in said where it can no longer be kept asks
+    again ("Pick who can see the evening check-in to go on."), never made
+    public instead. Books and Films say why their menu has two words, once,
+    under the list and only where spaces work: "Books can’t go in a private
+    space: it’s kept in Bookhive, where anyone can see it." ("Books and Films
+    … they’re kept in Bookhive and Popfeed, where anyone can see them.",
+    `firstRun.js#libraryLockLine`).
   - **New area.** The same menus, under Its trackers, for the ticked new ones
     that ask, a workout's heart rate as one of its own.
   - **Track this too and Duplicate** open a sheet, "Who can see Sleep?", with
@@ -2088,7 +2123,11 @@ Just you).
     last row pressed filled them in); Books and Films turn the draft into
     that kind. Its past is the form's own choice, Bring in past history, off
     as for any source. Nothing is drawn when there is nothing to suggest.
-- **Friends.** Pull down on a phone to read the feed again. Discover lists
+- **Friends.** Pull down on a phone to read the feed again. A check-in of
+  your own that you delete, or take off your profile, from its card's More
+  leaves the feed at once, whatever the index still answers, and its card
+  closes up where that was its only entry (§3.5, §10.59); each says so in a
+  toast with Undo, which brings it back. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. A tile leads with the tracker's emoji and name, then
   what kind of tracker it is in D7's words ("An amount", "A form", "Notes")
@@ -3940,6 +3979,23 @@ accessibility, product and privacy, a first-time user) led to:
       it is always a press.
     - **Not on a real host.** Checked against the harness's fake host only.
     - **iOS** has it since 2027-01-01 (iOS spec 00, C-315), not in a build yet.
+    - **Who can see a check-in** (the same day, later: the owner's phone
+      shot of the step with Books alone, which said check-ins are public
+      with no check-in made and gave Books two words with no reason). D0b
+      draws the line about check-ins under the times whenever a time is
+      ticked; it now follows the check-ins the step really makes. The
+      check-in's own row is new, and not the owner's ask in so many words:
+      D-50 says a check-in can be private "when it is made", and first run
+      made one without asking. Left open: the row's words ("Evening
+      check-in"), its place (first in the list, so it sits by the sentence
+      it answers; after three picks it was under the fold on a phone), and
+      the lock line's two forms have had no owner review; the row shows only
+      where this sign-in can keep a private check-in, so an account whose
+      sign-in can't yet sees the step as it was; Books' reason shows only
+      where spaces work, since elsewhere no menu has a third word to miss.
+      In the iOS app the line follows the check-ins and Books says its
+      reason; the check-in's row is not there, as it has no private
+      check-ins (iOS spec 00, I-148, I-153).
 49. **The badge beside your name, and one-line settings rows** (the owner's
     notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
     and no line under any row.
@@ -4232,3 +4288,121 @@ accessibility, product and privacy, a first-time user) led to:
       Home's button word are carried, and the new sentence over Trackers is
       in its core with nothing drawing it yet; the rest is web only (iOS
       spec 00, I-150).
+57. **Home with trackers and none to log day by day** (the owner, 2027-01-01,
+    with two phone shots: one tracker, Books, on Trackers' board, and Home
+    blank but for the friends strip; "should we have an empty state that
+    directs people to create a tracker or track stuff"). Not drawn.
+    - **What was wrong.** Home lists a tracker as "Still to log today" only
+      when it is logged from a row by hand. One that counts itself from
+      another app, Books and Films (added through their own sheet), a
+      project and one past the free limit are left out until they hold
+      something today, and a check-in never asks about them. An account
+      whose trackers are all of those kinds fell through every state Home
+      had: no hero, no rows, and with check-ins set up not even "Set up a
+      check-in". Only projects had a row of their own ("Your projects",
+      which pointed to Trackers).
+    - **Now** (`utils/homeModel.js#nothingByHand`, `NOTHING_BY_HAND`;
+      `check-home`). Where no live tracker is logged by hand, Home lists
+      every live one under **Your trackers**, in check-in order then the
+      store's, each the row Trackers draws with its own button: Books' Add
+      and Films' Log (their sheet), a project's Open, none for one that
+      counts itself ("2 posts today · automatic"). On desktop the list is
+      today's card, over the week's ledger. Under it, at the foot of the
+      day, one card: **Nothing to log each day yet**, "Make a tracker for
+      something you do most days. Then log it here in one tap, or let a
+      check-in ask you about it.", and New tracker, the screen's one primary
+      button (its words follow Nothing to track yet's).
+    - **What it replaces.** "Your projects" is gone: an account with only
+      projects is this state, its rows saying "5 of 9 steps" and opening the
+      project where the old row opened Trackers. "Set up a check-in" isn't
+      shown beside the card: a check-in has none of these to ask.
+    - **The list holds still.** It is every live tracker, not the ones with
+      nothing today, so a post counted at noon moves no row, and it ends
+      only when a tracker logged by hand is made, which today's two lists
+      then hold.
+    - **What it leaves open.** With one tracker logged by hand, Books and
+      the ones that count themselves are still off Home until they hold
+      something today: Home is the day's list, and Trackers has them. The
+      card stays for as long as the account is only these kinds, for
+      someone who wants nothing else too; it can't be put away. Web only:
+      the iOS app still draws "Your projects" and a blank day here (iOS
+      spec 00, I-152). Preview: `--variant library,only:Books`,
+      `"connected,only:Posts+Kitchen reno"`, `"only:Kitchen reno"`.
+58. **Trackers is grouped by area until you choose** (D-53, the owner,
+    2027-01-01). D4, D5 and DD3 draw the list and the board grouped by
+    check-in ("Grouped by check-in", "Group by Check-in"), and that was what
+    both opened in. This spec wins: both open grouped by area, each area
+    with its trackers, then "In no area", and for someone with no areas one
+    plain list with no heading. By check-in, as drawn, is the select's other
+    choice ("Group by: Area | Check-in", the default first) and
+    `?group=checkin` on the address, which the List | Board | Insights
+    switch carries; a finished check-in's fold (D4's "Morning check-in ·
+    Done 07:12 · 2") is seen only there. What it leaves open:
+    - **The choice isn't kept.** It is a word on the address, so each
+      arrival from the tab bar or the sidebar is by area again. The iOS app
+      keeps the grouping its scene last showed (iOS spec 00, C-320).
+    - **Older addresses.** `/trackers?group=folder` still means by area
+      (`AREAS_PATH` says it, and an area's Back goes there). A plain
+      `/trackers` or `/trackers/board` saved before this opens by area
+      where it opened by check-in.
+    - **New area is in view** on the list without choosing a grouping
+      first (the tools row on desktop, the list's end on a phone).
+    - **Home is as drawn**: its week is still by check-in, since check-ins
+      are what Home is about.
+    - **Two rows of Search and commands open one page.** "Trackers as a
+      list" and "Areas" both land on the list grouped by area now; each is
+      still found by its own words, so both are kept.
+59. **A card that leaves the feed** (the owner, 2027-01-01, with two
+    screenshots of Friends' All: "When I delete an item in a feed like
+    this, the item doesn't optimistically go away. It should animate away,
+    and the feed should reorder nicely"). Not drawn. The toast said "Entry
+    deleted" and the card stayed: All lays the index's rows beside the
+    store's, the store let go of the entry at once, and the index went on
+    answering with its own row of it until the delete had been sent, heard
+    and indexed, and the feed read again. The card it left had no More, so
+    there was nothing more to do to it. Built instead:
+    - **Your own rows ask the store** (D-38's rule for your own items,
+      taken to the index's rows of them: `utils/feedItem.js#ownRowGone`).
+      An entry this page deleted this session (`state/deletedHere.js`, told
+      by the store's one enqueue: a delete adds its record, a put of the
+      same record takes it away, so Undo and logging the day again both
+      bring it back), one the store holds off your profile, and one whose
+      tracker is deleted here or off your profile, are left out of the feed
+      whatever the index says. An entry the store doesn't hold and this
+      page didn't delete stays: it may have been logged on another device
+      since the last load. A check-in's own page opened from a card leaves
+      the card's deleted entries out the same way.
+    - **Taking one off your profile does the same**, so its toast now has
+      Undo ("Reading 29m is off your profile. It can still be looked up."):
+      where the entry was the card's only one, the card and its "Make it
+      public" go with it, and the toast is the way back from the feed.
+    - **The card closes up** (§3.5; `ui/Presence`, `utils/listPresence.js`):
+      it fades as its place closes, the cards under it moving up, and Undo
+      opens the place again before the card shows. While it closes it is
+      inert, and focus that was in it goes to the first link of the card
+      after it (else the one before), without scrolling. The list stays
+      until its last card has closed, then the empty state takes its place.
+    - **A card that only changes stays.** One of several entries deleted
+      takes its chip and the card stands. A card with no check-in is keyed
+      by its first entry, so deleting that one gives the card a new key: it
+      is still the card on the page, neither closed nor opened, and focus
+      stays on its More.
+    - **What doesn't move**: a feed's first draw, a page of older cards
+      under the last one shown, and other people's cards regrouping as
+      their check-ins are read. A card arriving above the ones shown (a
+      refresh that brings a newer check-in) opens its place.
+    What it leaves open:
+    - **Only what this page deleted.** Another tab's or another device's
+      delete still waits for the index, as everything of other people's
+      does.
+    - **An entry leaving a card that stays isn't animated**: its chip is
+      gone at the next draw.
+    - **After the toast has gone**, an entry off your profile is brought
+      back from its own page (a notification opens it) or by nothing: no
+      list of your off-profile check-ins exists.
+    - **Other lists that lose a row** (a tracker's history, an area's Edit,
+      the journal) keep their own behaviour; `ui/Presence` is there for
+      them.
+    - **Not in the iOS app** (iOS spec 00, I-154): its feed drops the rows
+      of a tracker that is gone or off your profile, not a deleted entry's,
+      and a check-in taken off by itself keeps its card there.
