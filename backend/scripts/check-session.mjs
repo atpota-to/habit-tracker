@@ -10,10 +10,12 @@
  * What it holds to: nothing is read for a session that isn't good; what needs
  * only the account's DID starts together; the answer is the same whichever
  * comes back last; and one that fails, before anyone waits for it, leaves its
- * own part unknown and the server running.
+ * own part unknown and the server running. And that a browser keeps the
+ * answer to the question it asks before each call (vercel.json).
  */
 
 import Module, { createRequire } from 'node:module';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -177,6 +179,16 @@ await group('what this server doesn\'t keep isn\'t asked for', async () => {
     await a.done;
     ok(a.res.statusCode === 200 && a.res.body.email === null && (a.res.body.terms === null) === without.includes('terms'), `${what}: unknown (${JSON.stringify(a.res.body)})`);
   }
+});
+
+await group('vercel.json: a browser keeps the answer to its preflight for two hours, on every route', () => {
+  const { headers } = JSON.parse(readFileSync(join(BACKEND, 'vercel.json'), 'utf8'));
+  const cors = headers.filter((h) => h.headers.some((x) => x.key === 'Access-Control-Allow-Headers'));
+  ok(cors.length >= 7, `(${cors.length} blocks)`);
+  for (const { source, headers: sent } of cors) same(sent.filter((x) => x.key === 'Access-Control-Max-Age').map((x) => x.value), ['7200'], source);
+  // A header a handler sets itself takes the place of the file's.
+  const files = readdirSync(join(BACKEND, 'api'), { recursive: true }).filter((f) => f.endsWith('.js'));
+  for (const f of files) ok(!/Access-Control-Max-Age/i.test(readFileSync(join(BACKEND, 'api', f), 'utf8')), `api/${f} leaves it to vercel.json`);
 });
 
 say(`\n${checks - failures} of ${checks} checks passed`);

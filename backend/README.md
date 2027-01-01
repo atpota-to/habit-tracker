@@ -195,6 +195,10 @@ Deploy as **its own Vercel project**, separate from the frontend:
 
 The frontend is a second Vercel project (repo root) that reaches this backend via
 `VITE_BACKEND_URL`; CORS is already configured here for cross-origin calls.
+A browser keeps the answer to its preflight for up to two hours
+(`Access-Control-Max-Age` in `vercel.json`), so a request header or a method
+the app is to send for the first time is allowed here, and live, two hours
+before the app sends it.
 
 ## Local development
 
