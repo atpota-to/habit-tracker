@@ -113,19 +113,20 @@ const nameOf = (t) => String(t?.value?.name || '').trim() || 'This tracker'
 const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s)
 const rkeyOfUri = (uri) => (typeof uri === 'string' ? uri.slice(uri.lastIndexOf('/') + 1) : '')
 
-// Delete one entry with its substrate's own action (data-map §2.3).
+// Delete one entry with its substrate's own action (data-map §2.3). Resolves to
+// what went: a number's whole day, another app's record of it too (D-59).
 async function removeEntry(t, e, date) {
   const sub = substrateOf(t)
   if (sub === 'number') return clearDay(t, e?.value?.date || date)
-  if (sub === 'time') return deleteTimeEntry(t, e)
-  if (sub === 'list') return deleteListEntry(t, e)
-  if (sub === 'dataset') return deleteRow(t, e)
-  return undefined
+  if (sub === 'time') await deleteTimeEntry(t, e)
+  else if (sub === 'list') await deleteListEntry(t, e)
+  else if (sub === 'dataset') await deleteRow(t, e)
+  return [e]
 }
 
 const NO_URIS = []
 const liveEntry = (uri, rkey) => entriesFor(uri).find((e) => e.rkey === rkey) || null
-const emptyBefore = { answered: false, skipped: false, entries: [] }
+const emptyBefore = { answered: false, skipped: false, entries: [], day: [] }
 
 export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
   const st = useTrackers()
@@ -452,6 +453,8 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
       answered: !!o?.answered.includes(item.uri),
       skipped: !!o?.skipped.includes(item.uri),
       entries: occurrenceEntries(occurrenceByRkey(rkey), trackerByUri(item.uri) || item.tracker, entriesFor(item.uri)),
+      // A number's day as it stood: one record, or more where another app wrote it too.
+      day: entriesFor(item.uri).filter((e) => e?.value?.date === date),
     }
   }
 
@@ -645,8 +648,8 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
         const before = beforeOf(item)
         // The answer's entry goes first: a no beside an entry on its day
         // reads as logged (utils/checkinFlow.js#sequenceFor).
-        const removed = before.answered ? before.entries : []
-        for (const e of removed) await removeEntry(t, e, date)
+        const removed = []
+        for (const e of before.answered ? before.entries : []) removed.push(...(await removeEntry(t, e, date)))
         await skipOccurrence(rkey, t.uri)
         const l = { kind: 'skip', uri: t.uri, plan: { uri: t.uri, before, removed }, undoable: true }
         setLast(l)
@@ -687,8 +690,10 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
       await unanswerOccurrence(rkey, uri, { reopen })
       if (l.kind === 'answer') {
         if (p.number) {
-          await clearDay(t, date)
-          if (p.before.entries[0]) await restoreEntry(t, p.before.entries[0])
+          // Only what the answer wrote, then the day as it stood (a plan kept
+          // in the page's history by an older build has no `day`).
+          await clearDay(t, date, { own: true })
+          for (const e of p.before.day || p.before.entries) await restoreEntry(t, e)
         } else {
           for (const rk of p.added || []) {
             const e = liveEntry(uri, rk)

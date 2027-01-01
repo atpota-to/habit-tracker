@@ -670,7 +670,10 @@ artboard.
   they are stamped with the day and no time, and nowhere else is one printed
   for them), the logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
-  like (`aria-pressed`) and reply counts. On desktop the reply thread opens
+  like (`aria-pressed`) and reply counts. What no check-in asked for is a card
+  per sitting, over after 15 quiet minutes; a tracker logged more than once in
+  one has a line for each log, with its time ("On Guitar · 19:40 · 25m"), and
+  the same yes or no said twice shows once (D-59, §10.67). On desktop the reply thread opens
   inline with "Replies are public, like the check-in." D11, DD5.
 - `Kbd`: a key hint. Always `aria-hidden`; hidden on
   `(hover: none) and (pointer: coarse)`.
@@ -4272,9 +4275,13 @@ accessibility, product and privacy, a first-time user) led to:
     - **The platform is read from the browser** (`⌘` where it says Mac,
       iPhone or iPad, else `Ctrl`); an iPad with a keyboard that reports
       itself as a Mac is right by the same answer.
-    - **People search is Bluesky's**, through its public typeahead, as
-      Find people and invites use; an account that isn't on Bluesky isn't
-      found by name.
+    - **People search asks `typeahead.waow.tech`, then Bluesky**, as Find
+      people, invites and the sign-in do (since later the same day; it was
+      Bluesky's alone). The first knows every Atmosphere account, so one that
+      isn't on Bluesky can be found by name; the second is asked where the
+      first fails or finds nobody. The words still say Bluesky ("Find “x” on
+      Bluesky", "No one on Bluesky matches “x”."): whether they should say the
+      Atmosphere is the owner's.
     - **The sidebar is 52px taller.** With Search, the next check-in,
       Support the app (D-47), the account and the sync words all drawn, the
       column needs about 670px; a shorter window scrolls it, with room kept
@@ -4707,7 +4714,6 @@ accessibility, product and privacy, a first-time user) led to:
       order is the area's or the check-in's.
     - **At 320px a half tile's twelve letters nearly touch.**
     - **Not in the iOS app** (iOS spec 00, I-159).
-
 66. **The consistency pass’s Low findings** (2027-01-01; the 22 Low findings
     of §10.56's audit, which the owner asked for in full). None of it is
     drawn. Where it departs from an artboard the build wins until the owner
@@ -4809,3 +4815,35 @@ accessibility, product and privacy, a first-time user) led to:
       those pages another place is a Back away, where it was one tap. Pages
       under You (Settings, Notifications, Check-ins, Achievements) and an
       area's page keep the tab bar: the page they are opened from has it.
+67. **A card per sitting, and a line for each log** (D-59, the owner,
+    2027-01-01, with a phone shot of a friend's profile). "Reading · 14:01"
+    said "On Reading Light Bringer" twice, where it had said it once. The
+    friend's repo held two records of the one yes: this app's, made at 13:43,
+    and one made at 14:01 by something else of theirs under an rkey of its
+    own. Nothing was drawn wrong, and nothing on the card said what the
+    second line was. Four things changed:
+    - **A card is a sitting.** It was an hour from a card's newest entry. Now
+      each entry joins the card whose earliest is at most 15 minutes after
+      it, on the same day, so a later log has a card, a like and replies of
+      its own, and something newer never takes an older card apart. A
+      check-in's answers are one card however long it took, as before.
+    - **A line for each log** once a tracker has more than one on a card: its
+      time, its reading, its note. Times are left out where every one of them
+      would say the same minute (rows answered together in a check-in). The
+      chip keeps the total where logs add up, else the name.
+    - **The same yes shows once**: same person, tracker, day and note. The one
+      a check-in asked for stands, then one already on the page, then the
+      first. A count, a reading or a session is never folded.
+    - **Clearing a day clears it.** Un-ticking took this app's record and left
+      the other app's, so the day came back at the next load. Every record of
+      the day goes now, "2 entries deleted", and Undo puts each back. A
+      check-in's Undo takes back only what its answer wrote.
+    What it leaves open:
+    - **Two records of one day still count twice** in a public challenge's
+      total, which the index adds up; XP counts a day once.
+    - **Logging over a day** another app wrote too leaves that app's record
+      on the host: only clearing removes it.
+    - **A folded yes's likes** aren't counted on the card.
+    - **A session's category** isn't on its line, as it wasn't on its chip.
+    - **In the iOS app's core too**, written on Linux: its screens haven't
+      been built with it.

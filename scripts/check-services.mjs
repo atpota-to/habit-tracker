@@ -48,6 +48,10 @@
  *     where a host's cursors aren't its keys: every row once, whatever it
  *     says. A load asks beside that whether the session
  *     still stands; the same answer again draws nothing
+ *   services/bskyService.js   finding people asks the index of every account,
+ *     then Bluesky where that doesn't answer, answers late or finds nobody; one
+ *     that failed is left alone for a minute; "couldn't search" is said only
+ *     when nobody answered; an AppView chosen on this device is asked alone
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap; a face is made small
  *   screens/library/Cover.jsx, utils/bskyPictures.js   a cover in a list is the
@@ -1708,6 +1712,125 @@ await check('where someone’s pictures are: kept once known, asked again after 
     dir.status = 200
     eq([await of(), await of()], [getBlobOf(MIRA), getBlobOf(MIRA)])
     eq(dir.asked, 3)
+  })
+})
+
+/* ------------------------------------------------------- finding people */
+
+const INDEX = 'typeahead.waow.tech'
+const BLUESKY = 'public.api.bsky.app'
+/** A search over stand-ins for both hosts: `hosts[host](url)` answers; `asked` says who was, in order. */
+async function searching(fn) {
+  const saved = { fetch: globalThis.fetch, storage: globalThis.localStorage, now: Date.now, setTimeout: globalThis.setTimeout }
+  const kept = new Map()
+  const net = { asked: [], urls: [], hosts: {}, ahead: 0, hurry: false }
+  globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }
+  Date.now = () => saved.now() + net.ahead
+  globalThis.setTimeout = (f, ms, ...a) => saved.setTimeout(f, net.hurry ? Math.min(ms, 5) : ms, ...a)
+  globalThis.fetch = async (url, init) => {
+    const at = new URL(url)
+    net.asked.push(at.host)
+    net.urls.push(String(url))
+    return net.hosts[at.host](at, init)
+  }
+  try {
+    const S = await load({ Bsky: 'src/services/bskyService.js', View: 'src/utils/appViewService.js' })
+    const find = async (q = 'mira', limit) => {
+      net.asked = []
+      net.urls = []
+      const errors = []
+      const people = await ends(S.Bsky.searchActorsTypeahead(q, limit, { onError: (e) => errors.push(e?.message || String(e)) }), 'the search')
+      return { who: people.map((p) => p.handle), people, asked: net.asked, errors }
+    }
+    return await fn({ net, find, View: S.View })
+  } finally {
+    globalThis.fetch = saved.fetch
+    globalThis.localStorage = saved.storage
+    Date.now = saved.now
+    globalThis.setTimeout = saved.setTimeout
+  }
+}
+const actors = (...handles) => () => json({ actors: handles.map((handle) => ({ did: `did:plc:${handle}`, handle, labels: [] })) })
+const unreachable = () => Promise.reject(new TypeError('Failed to fetch'))
+
+await check('finding people: the index is asked, by Bluesky’s own method, and Bluesky is not when it has someone', async () => {
+  await searching(async ({ net, find }) => {
+    net.hosts = { [INDEX]: () => json({ actors: [{ did: 'did:plc:m', handle: 'mira.test', displayName: 'Mira', avatar: 'https://cdn/a.jpg', createdAt: 'x' }, { did: 'did:plc:n', handle: 'n.test' }] }), [BLUESKY]: actors('never') }
+    const r = await find(' mira é ')
+    eq(r.people, [{ did: 'did:plc:m', handle: 'mira.test', displayName: 'Mira', avatar: 'https://cdn/a.jpg' }, { did: 'did:plc:n', handle: 'n.test', displayName: '', avatar: '' }])
+    eq(net.urls, [`https://${INDEX}/xrpc/app.bsky.actor.searchActorsTypeahead?q=mira+%C3%A9&limit=8`])
+    eq(r.errors, [])
+    eq((await find('  ')).asked, [], 'nothing typed asks nobody')
+  })
+})
+
+await check('…Bluesky is asked where it fails, and it is left alone for a minute', async () => {
+  const FAILS = {
+    'a 429': () => json({ error: 'RateLimitExceeded' }, 429),
+    'a 503': () => json({ error: 'SearchUnavailable' }, 503),
+    'no connection to it': unreachable,
+    'a page in place of an answer': () => new Response('<html>', { status: 200 }),
+    'an answer of another shape': () => json({ actors: 'x' }),
+  }
+  for (const [what, fails] of Object.entries(FAILS)) {
+    await searching(async ({ net, find }) => {
+      net.hosts = { [INDEX]: fails, [BLUESKY]: actors('from.bluesky') }
+      let r = await find()
+      eq([r.who, r.asked, r.errors], [['from.bluesky'], [INDEX, BLUESKY], []], what)
+      net.ahead = 59_000
+      eq((await find('miran')).asked, [BLUESKY], `${what}: the next letter`)
+      net.hosts[INDEX] = actors('from.index')
+      net.ahead = 61_000
+      r = await find()
+      eq([r.who, r.asked], [['from.index'], [INDEX]], `${what}: a minute on`)
+    })
+  }
+})
+
+await check('…and where it never answers: its request is given up, and the search goes on', async () => {
+  await searching(async ({ net, find }) => {
+    let gaveUp = false
+    net.hurry = true
+    net.hosts = {
+      [INDEX]: (url, { signal }) =>
+        new Promise((_, no) =>
+          signal.addEventListener('abort', () => {
+            gaveUp = true
+            no(signal.reason)
+          }),
+        ),
+      [BLUESKY]: actors('from.bluesky'),
+    }
+    const r = await find()
+    eq([r.who, r.asked, r.errors, gaveUp], [['from.bluesky'], [INDEX, BLUESKY], [], true])
+  })
+})
+
+await check('…an account the index lacks is looked for on Bluesky, and “nobody” is never “couldn’t search”', async () => {
+  await searching(async ({ net, find }) => {
+    net.hosts = { [INDEX]: actors(), [BLUESKY]: actors('new.here') }
+    const r = await find()
+    eq([r.who, r.asked], [['new.here'], [INDEX, BLUESKY]])
+    eq((await find()).asked, [INDEX, BLUESKY], 'finding nobody is an answer: it isn’t left alone for it')
+    net.hosts[BLUESKY] = actors()
+    eq([(await find()).who, (await find()).errors], [[], []], 'neither has them')
+    net.hosts[BLUESKY] = unreachable
+    eq((await find()).errors, [], 'one of them answered')
+    net.hosts[INDEX] = unreachable
+    net.hosts[BLUESKY] = () => json({}, 502)
+    eq((await find()).errors, ['HTTP 502'], 'neither did')
+    eq((await find()).errors, ['HTTP 502'], 'nor while the index is left alone')
+  })
+})
+
+await check('…an AppView chosen on this device is the only one asked', async () => {
+  await searching(async ({ net, find, View }) => {
+    net.hosts = { 'view.test': actors('from.view'), [INDEX]: actors('never'), [BLUESKY]: actors('never') }
+    View.setAppViewUrl('https://view.test/')
+    const r = await find()
+    eq([r.who, r.asked], [['from.view'], ['view.test']])
+    net.hosts['view.test'] = actors()
+    eq((await find()).asked, ['view.test'])
   })
 })
 
