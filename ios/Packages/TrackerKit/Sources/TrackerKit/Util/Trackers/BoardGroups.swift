@@ -175,7 +175,7 @@ public enum BoardGroups {
     /// paused, then "Not in a check-in"; one with no live tracker is left
     /// out. A tracker several check-ins ask is drawn once, under the first.
     /// Where the one group is the trackers no check-in asks (no check-ins,
-    /// or none that asks a live tracker) it is untitled (C-322).
+    /// or none that asks a live tracker) it is untitled (C-323).
     ///
     /// - Parameters:
     ///   - records: the occurrences as they are, never with a let go read in.

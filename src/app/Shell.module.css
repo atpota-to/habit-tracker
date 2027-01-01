@@ -31,7 +31,14 @@
 /* A sub-page that brings its own flow foot (D6: "5 km · Log a run") marks
    its <main> with data-tabbar="off": under 1000px the tab bar steps aside
    and the foot is the bottom bar (spec §4.1), as the artboards draw it.
-   Toasts then clear the foot instead of the tab bar. */
+   Toasts then clear the foot instead of the tab bar.
+
+   A page further in than such a page (a tracker's History and Settings, a
+   group's page under Groups), or one of them with no foot to show, marks
+   its <main> data-tabbar="none": no bar at all, so the tab bar that left on
+   the way in doesn't come back half way down (the audit's U4). The column
+   then ends at the home indicator's inset, and --tabbar-h is that inset:
+   toasts, the running clock's strip and a page's sticky Save sit on it. */
 @media (max-width: 999.98px) {
   /* Booting with no tab bar (Shell's `tabs={false}`: first run may be next):
      no room kept for one either, so a phone's loading screen is the bare one. */
@@ -39,12 +46,16 @@
     padding-bottom: 0;
   }
 
-  .shell:has(main[data-tabbar='off']) .tabs {
+  .shell:has(main[data-tabbar]) .tabs {
     display: none;
   }
 
   .shell:has(main[data-tabbar='off']) .column {
     padding-bottom: 0;
+  }
+
+  .shell:has(main[data-tabbar='none']) .column {
+    padding-bottom: max(var(--safe-bottom), calc(var(--toast-room, 0px) - var(--clock-h, 0px)));
   }
 
   /* Only inside the app's shell: a public page (app/PublicLayout) has its
@@ -53,6 +64,13 @@
      it lands, a one-row foot's. */
   :global(html):has(.shell main[data-tabbar='off']) {
     --tabbar-h: var(--foot-h, calc(68px + max(30px, calc(var(--safe-bottom) + 12px))));
+  }
+
+  /* :where() keeps it under a screen's own rule for a sticky Save
+     (html:has(.save), screens/tracker/settings/Settings.module.css)
+     wherever that loads; :root lifts it over the token's own value. */
+  :global(html:root):has(:where(.shell main[data-tabbar='none'])) {
+    --tabbar-h: var(--safe-bottom);
   }
 
   /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11): the
@@ -64,11 +82,11 @@
      :where() keeps these at the weight of a lone html selector, so a
      screen's own rule for a taller foot (a sticky Save) wins wherever it
      loads; a toast that stays is then cleared by app/useFocusClear.js. */
-  :global(html):has(:where(.shell main:not([data-tabbar='off']))) {
+  :global(html):has(:where(.shell main:not([data-tabbar]))) {
     scroll-padding-bottom: max(calc(60px + var(--tabbar-inset) + var(--clock-h, 0px) + var(--s-4)), var(--toast-room, 0px));
   }
 
-  :global(html):has(:where(.shell main[data-tabbar='off'])) {
+  :global(html):has(:where(.shell main[data-tabbar])) {
     scroll-padding-bottom: max(calc(var(--tabbar-h) + var(--clock-h, 0px) + var(--s-4)), var(--toast-room, 0px));
   }
 }

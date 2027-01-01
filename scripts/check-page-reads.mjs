@@ -472,6 +472,40 @@ await check('a challenge’s board and its people are asked for beside it, and n
   eq([await open(v, ME), await open(v, null), await open({ ...v, goal: { ...v.goal, direction: 'decrease' } }, ME)], [0, 1, 1])
 })
 
+await check('a group’s board reads a member’s public tracker from the index, else at their own host, and never anyone else’s (D-57)', async () => {
+  const NUM = 'app.ethogram.number'
+  const books = (did) => `at://${did}/${NUM}/books`
+  const entry = (did, n, date) => ({ uri: `at://${did}/app.ethogram.entry/${n}`, did, tracker_uri: books(did), record: { tracker: books(did), date, value: 1, createdAt: `${date}T09:00:00.000Z` } })
+  const JONAS = 'did:plc:jonas'
+  const { supabase } = index((table, filters) => {
+    if (table.includes('tracker_records')) return { data: [{ uri: books(MIRA), did: MIRA, record: { name: 'Books' } }], error: null }
+    eq([filters.gte, filters.lte], [[['entry_date', '2026-10-01']], [['entry_date', '2026-10-31']]], 'the challenge’s days alone')
+    return { data: [entry(MIRA, 1, '2026-10-02'), { ...entry(MIRA, 2, '2026-10-03'), did: SAM }], error: null }
+  })
+  globalThis.__index = supabase
+  const SERVICES = { 'supabase.js': INDEX['supabase.js'], 'didResolver.js': `
+    const W = () => globalThis.__hosts
+    export const getRecordFromPds = async (did) => { W().asked.push(did); if (W().down.includes(did)) throw new Error('down'); return { value: { name: 'Books' } } }
+    export const fromTheirHost = async (did, read) => { if (W().down.includes(did)) throw new Error('down'); return read('https://host.test') }
+    export const listRecordsFromPds = async (host, did) => ({ records: W().entries[did] || [] })` }
+  const hosts = (globalThis.__hosts = { asked: [], down: [], entries: {} })
+  const at = (did, n, date) => ({ uri: `at://${did}/app.ethogram.entry/${n}`, value: entry(did, n, date).record })
+  hosts.entries[JONAS] = [at(JONAS, 1, '2026-10-05'), at(JONAS, 2, '2026-09-30'), at(JONAS, 3, '2026-11-01')]
+  const { T } = await load({ T: 'src/services/memberTrackers.js' }, SERVICES)
+  const window = { start: '2026-10-01', end: '2026-10-31' }
+  const got = await T.loadMemberTrackers([{ did: MIRA, uri: books(MIRA) }, { did: JONAS, uri: books(JONAS) }, { did: SAM, uri: books(MIRA) }, { did: SAM, uri: IN_SPACE }], window)
+  eq(got.trackers.map((t) => t.did).sort(), [JONAS, MIRA])
+  eq([got.entriesByTracker[books(MIRA)].length, got.entriesByTracker[books(JONAS)].map((e) => e.value.date), got.missed], [1, ['2026-10-05'], []], 'what they wrote themselves, inside the challenge')
+  eq(hosts.asked, [JONAS], 'the one the index doesn’t know')
+  // The index down: every host is asked. A host down: that one is named, the rest stand.
+  supabase.from = index(() => ({ data: null, error: { message: '503' } })).supabase.from
+  hosts.down = [JONAS]
+  hosts.entries[MIRA] = [at(MIRA, 1, '2026-10-02')]
+  const less = await T.loadMemberTrackers([{ did: MIRA, uri: books(MIRA) }, { did: JONAS, uri: books(JONAS) }], window)
+  eq([less.trackers.map((t) => t.did), less.missed], [[MIRA], [books(JONAS)]])
+  eq(await T.loadMemberTrackers([], window), { trackers: [], entriesByTracker: {}, missed: [] })
+})
+
 await check('a page lets go of what it began when it goes or turns to another address, not as its record lands', async () => {
   const M = await load({ H: 'src/hooks/useHeadStart.js', React: 'react' }, { react: MINI_REACT })
   const said = []

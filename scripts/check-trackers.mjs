@@ -1804,7 +1804,7 @@ await group('pace on the rows and the tiles, and a total counting from its start
   eq(tile(sketches, notes).caption, 'On pace', 'capitalised as a caption')
   ok(/, on pace$/.test(tile(sketches, notes).summary), `its summary ends with it (${tile(sketches, notes).summary})`)
   const pt = tile(piano, sessions)
-  eqj([pt.kind, pt.note], ['bars', '11h 53m behind the pace'], 'a time tracker’s tile: as its note')
+  eqj([pt.kind, pt.note], ['progress', '16h to go, 11h 53m behind the pace'], 'a time tracker’s tile draws its goal (D-58): after what is left')
   ok(!/pace/.test(JSON.stringify(tile(form, rows))), 'a private column not read: no pace on the tile')
   eq(tile(form, rows, NOW_P, { ctx: READ }).caption, '476 reps behind the pace', 'read whole: a form’s tile says it as its caption')
 

@@ -64,6 +64,10 @@ Status key: `open` · `decided` · `deferred`.
 | D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
 | D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
 | D-54 | How precise a measured tracker is | New tracker, a tracker's settings, every figure of it, the number and dataset lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-55 | Full access without paying: a list admins keep, and Anisota's members | Settings, a page for admins, the Support sheet, the badge, the privacy policy, `sql/037` | **decided** 2027-01-01 (the owner); built; the numbered details are defaults |
+| D-56 | The people you follow on Bluesky, from Friends, and a profile that isn't here yet | Friends, someone's profile | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-57 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
+| D-58 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -103,6 +107,14 @@ D-53 (Trackers grouped by area) is the owner's of 2027-01-01, in one sentence;
 its numbered details are defaults chosen while building.
 D-54 (how precise a measured tracker is) is the owner's of the same day, from a
 phone shot; its numbered details are defaults chosen while building.
+D-55 (full access without paying) was asked for by the owner on 2027-01-01 in
+one message; its numbered details are defaults chosen while building.
+D-57 (more kinds of challenge, counted with the trackers you have) is the
+owner's ask of the same day; how it works was left to the build, so every
+numbered detail is a default, none yet reviewed.
+D-58 (how a tracker's tile is drawn) is the owner's of the same day too, from
+another; which pictures there are, which goals start as their progress and
+the numbered details are defaults chosen while building.
 
 ---
 
@@ -981,7 +993,27 @@ trackers ... with a nicely designed form for entering that data").**
    this tracker's Who can see it says, so these trackers are Public or Off
    your profile, never in a space, and the sheet says where it is saved.
 
-Built as P10.1 to P10.3. What it leaves open is spec §10.34.
+7. **A place by percent, and books in progress on the goal (2027-01-01,
+   asked for by the owner: book tracking "more compatible with not
+   specifying necessarily a current page number. You could do pages, but I
+   think also maybe defaulting to percentages", raised as you read, and
+   "those percentages for in progress books could maybe somehow display on
+   the tracker's progress visually somehow, because currently I've started
+   reading a book and my goal tracker says 0 of 24").** The sheet keeps
+   your place by percent or by page, percent first; a percent is
+   Bookhive's own `bookProgress.percent`, so nothing of ours is added to
+   its record and no book is migrated. The head of a Books tracker keeps
+   the books finished as its figure (what the goal, a challenge and XP
+   count), draws what is read of the books in progress as a lighter
+   stretch after the bar's fill, and says it in words. These are defaults
+   the owner may change: the figure could count part books instead, and
+   the words could name the book. Not decided: a log entry for each
+   update (the owner's "that would create a new entry in your log or
+   something"). Bookhive keeps only the latest place, so a history needs a
+   record of this app's own (plan P10.6).
+
+Built as P10.1 to P10.3, and §7 as P10.4. What it leaves open is spec
+§10.34, and P10.5 and P10.6.
 
 ## D-32 · Deleting an account
 
@@ -2140,6 +2172,8 @@ Trackers is grouped by area until you choose by check-in.**
    value, `folder` or anything else is by area
    (`utils/boardGroups.js#groupFrom`).
 
+---
+
 ## D-54 · How precise a measured tracker is
 
 With D-24 a tracker that measures (a volume, a distance) took its places from
@@ -2183,3 +2217,230 @@ by it.
 7. **Agent access says it** ("Round what I say to a whole fl oz first"). The
    MCP server's `log` doesn't round: what it is given is stored, and read at
    the places chosen.
+
+## D-55 · Full access without paying: a list admins keep, and Anisota's members
+
+**Decision (2027-01-01, the owner: "can we make it so that … we can easily add
+like admins, so like my own account to that list, and anyone else that I want
+to add, and then also be able to … automatically have all active current
+subscribers to Anisota paid membership given free access to Ethogram?"):**
+everything a supporter has (D-43: no limit on active trackers and boards, and
+the badge) also goes, without paying, to
+
+- **anyone on a list that admins keep** in the app, at Settings → People with
+  full access. An admin is someone on that list who can change it;
+- **every current member of Anisota**, for as long as they are one, with
+  nothing to do in either app.
+
+**How it holds together.** Support is one union already (`sql/027`), so these
+are two more sources in it: `grant`, a row of
+`trackerapp_supporter_entitlements` per person, and `anisota`, read live from
+Anisota's own `public.membership_tiers`, which is in the same Supabase project.
+Nothing of Anisota's is copied, written or changed, and the two never drift: a
+membership counts here the moment Stripe's webhook has reached Anisota's server
+and stops with it. `docs/SUPPORTERS.md`, "Full access without paying".
+
+**Details that are defaults** (say if one should change):
+
+1. **Two roles**: Full access, and Admin, which is the same and can add and
+   remove people. The server checks the role on every call; the app's flag only
+   decides whether the row is drawn.
+2. **The first admin is made by hand**, one statement in the SQL editor. After
+   that, admins make admins. The only admin can't be taken off or changed to
+   Full access, so the list always has someone who can change it.
+3. **Who counts as an Anisota member** is what Anisota's own server says:
+   Cocoon, Moth, Lepidopterist and its team, paid for through Stripe or put on
+   one of its lists. A payment Stripe is still retrying keeps its tier there, and
+   so its access here.
+4. **The supporter badge shows** for both, as for anyone who pays, and never
+   says which. It shows only for accounts that have used Ethogram, so the public
+   list of supporters can't be read as a list of Anisota's members.
+5. **When it ends**, the badge goes at once and the free limits come back after
+   30 days, as when support ends. The app says what ended: "Your Anisota
+   membership has ended.", "Your full access has ended."
+6. **Nobody is told** they were added, and the add sheet says so.
+7. **The page says how many Anisota members there are, never who.**
+8. **Someone who pays too** is a supporter first: the sheet offers the
+   subscription they can change.
+9. **The web only** for the page that keeps the list. The iOS app lifts the
+   limits and shows the badge by the same answer (iOS spec 00, C-322, I-156).
+
+## D-56 · The people you follow on Bluesky, from Friends, and a profile that isn't here yet
+
+**Question.** The owner asked (2027-01-01) for three things, saying the first
+had no shape yet: an easier way, from Friends, to bring in your Bluesky
+follows if you didn't in first run, or to find the people you follow there
+who already use the app; counts that only count people who use the app; and
+some sign, on the profile of an Atmosphere account that has never used the
+app, that it isn't a user yet.
+
+What was there: D-36's setting (first run's profile step, and a row in
+Settings) and Friends' "You follow them on Bluesky" card, which was on
+desktop only, listed three people, looked only at your newest 200 follows and
+only found people with a public tracker, and went away once the setting was
+on. A profile of someone who had never used the app drew three empty tabs,
+each saying there was nothing yet.
+
+**Decided (the owner's ask; how it works is this session's).**
+
+1. **Friends looks at all of them.** The card reads your whole Bluesky follow
+   list, as D-36 does, and asks the index which of them are here: someone
+   here is listed whether or not they have a public tracker, each with what
+   they track where that is known, and Follow. Nobody is listed on a guess:
+   an index that can't say who is here, or a list that couldn't be read,
+   shows nothing.
+2. **On a phone too.** Over the Following feed, one row with the card's
+   title, the first two by name and how many more; it opens a sheet with all
+   of them. On desktop the card lists three and See all opens the same sheet.
+3. **Follow all.** One button, in the card's foot and the sheet's: it turns
+   on D-36's setting for follows, so it is live and nothing is copied, and
+   your Bluesky blocks stay as they were set. It is a switch drawn as a
+   button, as Follow is: pressed, it reads Following all, and pressing it
+   again stops. The sheet says what the label can't: everyone you follow
+   there who is here, the rest as they join, and a change there shows here.
+4. **Nobody here yet is said once.** In a Following feed with nobody in it,
+   when none of the accounts you follow on Bluesky is here: how many there
+   are, and the same switch as Follow them as they join.
+5. **Counts already count only people here** (D-36, 4): following and
+   followers, on You and on a profile, never include someone you follow on
+   Bluesky who isn't here, and the index's edges never do either. Checked
+   in the preview, nothing changed.
+6. **A profile that isn't here yet says so.** An account is not here when
+   its own host lists nothing of this app's in its repo and nothing of
+   theirs was found anywhere else. Its page then keeps the head (face, name,
+   handle, bio, Follow, Share, More) and, in place of the tabs, the level
+   and the counts, says "Greta isn't on Ethogram yet", what a follow does
+   meanwhile, and Invite them, which shares your invite link. Signed out it
+   says only that. A host that didn't answer says nothing: the page is then
+   as it is for anyone (a failed read is never read as not here).
+
+**Details that are defaults** (built this way; say if one should change):
+
+- The card, the row and the people on them stay for the visit after a
+  Follow or Follow all, their buttons turned, so nothing moves under a
+  press; they are gone at the next visit. Neither can be dismissed.
+- The sheet lists at most 100 people and says how many more there are.
+- Your lists are read at most once in half an hour on Friends.
+- With the setting already on, the card has nobody left to offer and is
+  gone, as before; turning it off is in Settings (and the button, for the
+  visit it was pressed in).
+- Friends offers follows only. Blocks stay in Settings and first run.
+- "Not here" counts records from before the rename (`to.atpota.tracker.*`)
+  as having used the app, so nobody who has is told they haven't.
+- A profile waits at most 2.5 s for the host's word before an empty tab
+  says its own words; a later answer still changes the page.
+- Find people's results and the followers lists don't mark who is here.
+
+**Not decided here.** The iOS app keeps the earlier card and the three empty
+tabs (iOS spec 00, I-157). Telling someone that an account they follow on
+Bluesky has just joined (a notification) was not asked for and is not built.
+
+Built on the web as P29.1 to P29.3; spec §6 "Friends", "Someone's profile",
+§10.63.
+
+---
+
+## D-57 · A challenge counts nearly everything a tracker can
+
+New tracker had grown to a dozen kinds while Start something together still
+offered five from scratch (an amount, a count, yes or no, time, entries), and
+a challenge built from Books or Films made everyone else a plain amount to log
+by hand.
+
+**Asked for (2027-01-01, the owner: "when you go to make a group tracker or
+… challenge … you should be able to do that with more, I think, tracker types
+… so that you can have, you can connect it … to existing trackers you have. Or
+configure that maybe. I don't know how we need to handle that UX so that it
+makes sense").** The design was left open.
+
+**Built: a challenge says what is counted, and each person says which of their
+trackers counts it.** The challenge never becomes a tracker and your tracker
+never becomes the group's: nothing is converted, moved or copied unless you
+ask for a new one.
+
+- **Every kind but a game.** Something new offers twelve: the first five, then
+  a rating, a workout, a form, a project, Books, Films and From another app,
+  each set up in place with New tracker's own editors.
+- **Filling itself in.** A challenge on Books, Films or another app says what
+  it counts in its template (`#template.connection`), so a new tracker made by
+  joining counts your own Bookhive shelf, not a number you type.
+- **Count it with.** As you start one, as you join, and later from the
+  challenge's More, you pick which tracker counts: any of yours that fits, or
+  a new one.
+- **The public board scores them all** (`sql/036`), by the app's own rules.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A game is left out.** The challenge lexicon's `substrate` is a closed
+   list with no game, and a template has no scorecard; adding one is a change
+   to the lexicon every reader has to know.
+2. **A group takes your public trackers.** In a private group you can count
+   with a tracker in the group or with one in your public repo. The record
+   that says so is in the group's space and names the public tracker, never
+   the reverse, so nothing outside says the group is there. The card says
+   "It stays public, not only the group’s." A tracker in your own private
+   space can't count for a group: its members couldn't read it.
+3. **One off your profile is offered, never picked for you**, since a board
+   shows what it adds up to.
+4. **What is picked for you**: what the challenge is built from where it can
+   count as it is, else a tracker of yours that counts the same records, else
+   a new one. Joining picks the first of yours that fits, as before (D-3).
+5. **Books and Films are never kept in a group's space** (D-31.6). A new one
+   made for a group's challenge is yours, off your profile.
+6. **A form or a workout says what it is raced on**: its rows ("Most runs"),
+   or one column added up ("Most km"). A column its owner keeps private can't
+   be (D-26), and a total worked out from several columns isn't offered.
+7. **Heart rate is never on for everyone by itself** (D-35): picking a sport
+   for a challenge leaves that column off until it is ticked.
+8. **Switching keeps your place.** Counting it with another tracker rewrites
+   the one record with the day you joined; what the other logged stays in it
+   and no longer counts. It asks nothing and can be switched back.
+9. **A project is the same steps for everyone.** The board counts the ones
+   ticked by hand; a step another tracker ticks can't be worked out by it.
+10. **Not in the iOS app** (iOS spec 00, I-158).
+
+## D-58 · How a tracker's tile is drawn is its owner's to pick
+
+A tile on the board is drawn to fit what it tracks (spec §5): bars for an
+amount, a ring for a daily count, a line for a rating. Nothing could change
+it, and an amount got the week's seven bars whatever its goal was.
+
+**The owner, 2027-01-01**, with a phone shot of the board, Films and Books at
+"0 of 24" over seven empty bars each: "on the tracker page, on any of the
+views maybe, or like specifically the board view, you should be able to edit
+what the default tracker visualization is … I don't think it really makes
+sense to have the visualization show these Monday, Tuesday, Wednesday,
+Thursday, Friday bars, especially because it's like a year-long goal and it
+just started."
+
+**Decision, in two parts.**
+
+1. **A better start.** A tile whose goal adds up over longer than a week (a
+   total for the month, a total in all, one by a date, a monthly limit)
+   starts as the goal's progress where it would have drawn the week's days.
+2. **A pick.** Edit on the board, then a tile, offers every picture the
+   tracker can be drawn as: Progress, This week, Last 12 weeks, This year,
+   Just the figure.
+
+**The record**: an optional `tile` on each of the six tracker lexicons, one of
+`progress`, `week`, `calendar`, `year`, `figure`. Absent is the picture that
+fits. It is a word about a drawing: no figure, goal or streak reads it, and
+nothing server side does. It is public with the rest of a public tracker's
+record. The push to `main` publishes the lexicons.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **The pick is kept on the tracker, so every device has it**, not on this
+   device. Choosing doesn't count as an edit: `updatedAt` stays.
+2. **Picking the default clears the pick**, so the tile follows the goal
+   again when the goal changes.
+3. **A pick that can't be drawn waits.** Progress with its goal taken away
+   draws the default and comes back with the goal; a word from a newer build
+   draws the default too.
+4. **The figure stays, whatever the picture**, but Progress says the goal's.
+5. **A measurement has no week, calendar or bars**: a weight's days don't add
+   up. It has This month (its default), This year and the figure.
+6. **Last week always draws its days.**
+7. **Duplicate keeps the pick; Track this too and a challenge don't carry
+   it.** It is how you like to see it, not what it is.
+8. **Only the web** (iOS spec 00, I-159).

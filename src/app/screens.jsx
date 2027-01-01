@@ -38,6 +38,7 @@ const LOADERS = {
   Blocked: () => import('../screens/settings/Blocked.jsx'),
   Spaces: () => import('../screens/settings/Spaces.jsx'),
   Invites: () => import('../screens/settings/Invites.jsx'),
+  Access: () => import('../screens/settings/Access.jsx'),
   DeleteAccount: () => import('../screens/settings/DeleteAccount.jsx'),
   DeletingAccount: () => import('../screens/settings/DeletingAccount.jsx'),
   Notifications: () => import('../screens/notifications/Notifications.jsx'),

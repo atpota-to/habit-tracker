@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vercel dev",
     "keys": "node scripts/generate-oauth-keys.js",
-    "check": "node scripts/check-hosts.mjs && node scripts/check-push.mjs && node scripts/check-native-auth.mjs && node scripts/check-refresh-lock.mjs && node scripts/check-session.mjs && node scripts/check-skip-build.mjs && node scripts/check-appstore.mjs && node scripts/check-account-delete.mjs && node scripts/check-account-sql.mjs && node scripts/check-account-terms.mjs && node scripts/check-spaces.mjs && node scripts/check-groups.mjs",
+    "check": "node scripts/check-hosts.mjs && node scripts/check-push.mjs && node scripts/check-native-auth.mjs && node scripts/check-refresh-lock.mjs && node scripts/check-session.mjs && node scripts/check-skip-build.mjs && node scripts/check-appstore.mjs && node scripts/check-access.mjs && node scripts/check-account-delete.mjs && node scripts/check-account-sql.mjs && node scripts/check-account-terms.mjs && node scripts/check-spaces.mjs && node scripts/check-groups.mjs",
     "check:appstore": "node scripts/check-appstore.mjs",
     "vapid": "node scripts/generate-vapid-keys.js"
   },

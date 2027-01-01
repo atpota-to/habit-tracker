@@ -40,9 +40,10 @@ import s from './SolidHero.module.css'
  *   figureLabel    "This week" over the figure (D6)
  *   value, unit    the figure (64px; 56 under 1000px) and its unit (19px)
  *   aside          words beside the figure instead of a unit (D13)
- *   progress       { value, max, mark? }: an on-solid ProgressBar
+ *   progress       { value, max, mark?, partial? }: an on-solid ProgressBar
  *                  (decorative: the figure says it; `mark` where the pace
- *                  toward a goal's date stands today, D-30)
+ *                  toward a goal's date stands today, D-30; `partial` what
+ *                  is under way and not yet counted, P10.4)
  *   note           a 15px line at the foot
  */
 export default function SolidHero({
@@ -121,7 +122,7 @@ export default function SolidHero({
           </span>
         </div>
       )}
-      {progress && <ProgressBar className={s.progress} value={progress.value} max={progress.max} mark={progress.mark} tone="on-solid" />}
+      {progress && <ProgressBar className={s.progress} value={progress.value} max={progress.max} mark={progress.mark} partial={progress.partial} tone="on-solid" />}
       {note && <p className={s.note}>{note}</p>}
     </header>
   )

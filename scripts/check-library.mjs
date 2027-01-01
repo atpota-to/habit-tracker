@@ -7,7 +7,9 @@
  * catalogue answers as the sheets read them, the bare dates Popfeed stores
  * read as the day they name, west of Greenwich too, and which read of a
  * library its page keeps and what it shows after a save
- * (state/libraryStore.js, bundled with esbuild).
+ * (state/libraryStore.js, bundled with esbuild); your place in a book by
+ * percent or by page, the record each writes, and the books in progress on
+ * the head of a tracker that counts finished ones (P10.4).
  *
  *   node scripts/check-library.mjs     → exits 0, prints a line per group
  */
@@ -161,8 +163,11 @@ await group('the book sheet: its draft and what stops a save', () => {
   const done = L.setBookStatus(reading, 'finished', TODAY)
   ok(done.finished === TODAY && done.started === TODAY, 'Finished finishes today, keeping the start')
   ok(L.setBookStatus({ ...reading, started: '2026-11-01' }, 'reading', TODAY).started === '2026-11-01', 'a start chosen stays')
-  ok(L.bookProblem({ ...reading, page: '300', pages: '245' }, { today: TODAY }) === 'The page is past the last one, 245.', 'past the last page')
-  ok(L.bookProblem({ ...reading, page: '1.5' }, { today: TODAY }).startsWith('The page is a whole number'), 'a whole page')
+  const byPage = L.setBookMeasure(reading, 'page')
+  ok(L.bookProblem({ ...byPage, page: '300', pages: '245' }, { today: TODAY }) === 'The page is past the last one, 245.', 'past the last page')
+  ok(L.bookProblem({ ...byPage, page: '1.5' }, { today: TODAY }).startsWith('The page is a whole number'), 'a whole page')
+  // A draft from before P10.4 carries no measure: it is read by page, as it was.
+  ok(L.bookProblem({ status: 'reading', started: TODAY, page: '300', pages: '245', review: '' }, { today: TODAY }) === 'The page is past the last one, 245.', 'a draft with no measure is by page')
   ok(L.bookProblem({ ...done, started: '2026-12-10', finished: '2026-12-01' }, { today: TODAY }) === 'It finishes before it starts.', 'finishes before it starts')
   ok(L.bookProblem({ ...done, finished: '2026-12-20' }, { today: TODAY }) === 'The day you finished is still to come.', 'not in the future')
   ok(L.bookProblem({ ...f, status: '' }, { today: TODAY }) === 'Choose a shelf for it.', 'a shelf to choose')
@@ -204,6 +209,92 @@ const ARRIVAL = L.catalogFilm({ tmdbId: '329865', imdbId: 'tt2543164', title: 'A
 const rec = (collection, rkey, value) => ({ uri: `at://${DID}/${collection}/${rkey}`, cid: `cid-${rkey}`, value: { $type: collection, ...value } })
 const WATCHLIST = rec(L.POPFEED.list, 'wl', { name: 'Movie Watchlist', listType: 'movie_watchlist', createdAt: '2026-01-01T00:00:00Z' })
 const WATCHED = rec(L.POPFEED.list, 'wd', { name: 'Watched Movies', listType: 'watched_movies', createdAt: '2026-01-01T00:00:00Z' })
+
+await group('your place in a book: by percent or by page (P10.4)', () => {
+  const READING = 'buzz.bookhive.defs#reading'
+  // ---- the draft
+  const fresh = L.bookForm(null, { pages: 245 })
+  ok(fresh.measure === 'percent' && fresh.percent === '' && fresh.page === '', 'a new book keeps its place by percent, none yet')
+  ok(same(L.BOOK_MEASURES.map((m) => m.id), ['percent', 'page']), 'percent is offered first')
+  const paged = book('p', { status: READING, bookProgress: { currentPage: 50, totalPages: 300, percent: 17, currentChapter: 4, updatedAt: '2026-12-01T00:00:00Z' } })
+  const fp = L.bookForm(paged)
+  ok(fp.measure === 'page' && fp.page === '50' && fp.percent === '17', 'a book with a page stays by page')
+  const pct = book('q', { status: READING, bookProgress: { percent: 40, updatedAt: '2026-12-01T00:00:00Z' } })
+  ok(L.bookForm(pct).measure === 'percent' && L.bookForm(pct).percent === '40', 'a book with a percent alone is by percent')
+  const bare = book('b', { status: READING, bookProgress: { totalPages: 172, updatedAt: '2027-01-01T19:38:02.800Z' } })
+  ok(L.bookForm(bare).measure === 'percent' && L.bookForm(bare).percent === '' && L.bookForm(bare).pages === '172', 'a book with only its pages is by percent, none yet')
+  ok(L.bookForm(book('o', { status: READING, bookProgress: { percent: 140, updatedAt: 'x' } })).percent === '', 'a percent Bookhive would refuse is not shown')
+
+  // ---- choosing
+  ok(L.setBookMeasure(fp, 'percent').percent === '17', 'to percent: the one it holds')
+  ok(L.setBookMeasure({ ...fp, percent: '', page: '120', pages: '240' }, 'percent').percent === '50', 'to percent with none: the page says it')
+  ok(L.setBookMeasure({ ...fresh, percent: '35' }, 'page').page === '' && L.setBookMeasure({ ...fresh, percent: '35' }, 'page').percent === '35', 'to page: no page made up, the percent kept for going back')
+  ok(L.setBookMeasure(fresh, 'chapter') === fresh, 'only the two')
+
+  // ---- what stops a save
+  const reading = L.setBookStatus(fresh, 'reading', TODAY)
+  ok(L.bookProblem(reading, { today: TODAY }) === '' && L.bookProblem({ ...reading, percent: '0' }, { today: TODAY }) === '' && L.bookProblem({ ...reading, percent: '100' }, { today: TODAY }) === '', 'none, 0 and 100 save')
+  ok(L.bookProblem({ ...reading, percent: '101' }, { today: TODAY }) === 'The percent is a whole number from 0 to 100.' && L.bookProblem({ ...reading, percent: '3.5' }, { today: TODAY }) === 'The percent is a whole number from 0 to 100.', 'past 100, or not whole')
+  ok(L.bookProblem({ ...reading, percent: '35', page: '999', pages: '10' }, { today: TODAY }) === '', 'by percent, a page left behind stops nothing')
+
+  // ---- the record
+  const form = L.bookForm(bare)
+  const untouched = L.bookRecord(bare.value, form, { now: NOW })
+  ok(same(untouched.bookProgress, bare.value.bookProgress), 'nothing entered: the progress stays exactly as stored')
+  const first = L.bookRecord(bare.value, { ...form, percent: '35' }, { now: NOW })
+  ok(same(first.bookProgress, { totalPages: 172, updatedAt: NOW.toISOString(), percent: 35 }) && !('currentPage' in first.bookProgress), 'a percent: Bookhive’s own field, the pages kept, no page made up')
+  const again = L.bookRecord(first, L.bookForm({ value: first }), { now: new Date(NOW.getTime() + 60000) })
+  ok(same(again.bookProgress, first.bookProgress), 'the same percent saved again writes nothing')
+  const more = L.bookRecord(first, { ...L.bookForm({ value: first }), percent: '60' }, { now: new Date(NOW.getTime() + 60000) })
+  ok(more.bookProgress.percent === 60 && more.bookProgress.updatedAt !== first.bookProgress.updatedAt, 'a higher one: the percent and when')
+  const none = L.bookRecord(first, { ...L.bookForm({ value: first }), percent: '' }, { now: NOW })
+  ok(!('percent' in none.bookProgress) && none.bookProgress.totalPages === 172, 'cleared: the percent goes, the pages stay')
+  const zero = L.bookRecord(bare.value, { ...form, percent: '0' }, { now: NOW })
+  ok(zero.bookProgress.percent === 0, 'a 0 is a percent')
+  const kept = L.bookRecord(paged.value, fp, { now: NOW })
+  ok(same(kept.bookProgress, paged.value.bookProgress), 'a book by page, untouched, stays exactly as stored')
+  const moved = L.bookRecord(paged.value, { ...L.setBookMeasure(fp, 'percent'), percent: '25' }, { now: NOW })
+  ok(moved.bookProgress.percent === 25 && !('currentPage' in moved.bookProgress) && moved.bookProgress.totalPages === 300 && moved.bookProgress.currentChapter === 4, 'from page to percent: the page goes, the pages and the chapter stay')
+  const cat = L.catalogBook({ id: 'bk_9', title: 'Piranesi', authors: 'Susanna Clarke', numPages: 245 })
+  const made = L.bookRecord(null, { ...reading, percent: '10' }, { book: cat, now: NOW })
+  ok(same(made.bookProgress, { percent: 10, totalPages: 245, updatedAt: NOW.toISOString() }), 'a new book by percent keeps the catalogue’s pages')
+  const done = L.bookRecord(first, L.setBookStatus(L.bookForm({ value: first }), 'finished', TODAY), { now: NOW })
+  ok(same(done.bookProgress, first.bookProgress), 'finishing leaves the progress as it was')
+
+  // ---- the shelf's row
+  ok(L.readingLine(first) === '35% read' && same(L.readingProgress(first), { value: 35, max: 100 }), 'the row: "35% read" and its bar')
+  ok(L.readingLine(paged.value) === 'Page 50 of 300', 'a book by page reads its page')
+
+  // ---- the books in progress
+  ok(L.readingShare(first) === 0.35 && L.readingShare(paged.value) === 50 / 300 && L.readingShare(bare.value) === null, 'a share of a book, or none said')
+  ok(L.booksUnderWay([]) === null && L.booksUnderWay([book('f', { status: 'buzz.bookhive.defs#finished', bookProgress: { percent: 90, updatedAt: 'x' } })]) === null, 'nothing being read: none')
+  ok(same(L.booksUnderWay([{ value: first }]), { count: 1, share: 0.35, percent: 35 }), 'one book 35% read')
+  ok(same(L.booksUnderWay([bare]), { count: 1, share: 0, percent: null }), 'one book with no place adds nothing')
+  ok(same(L.booksUnderWay([{ value: first }, paged, bare, book('w', { status: 'buzz.bookhive.defs#wantToRead' })]), { count: 3, share: 0.517, percent: null }), 'three being read add up; one to read is not one')
+  ok(L.underWayWords(null) === '' && L.underWayWords({ count: 1, share: 0.35, percent: 35 }) === '1 in progress, 35% read.' && L.underWayWords({ count: 1, share: 0, percent: null }) === '1 in progress.' && L.underWayWords({ count: 3, share: 0.517, percent: null }) === '3 in progress.', 'the words')
+
+  // ---- the head
+  const goal = { type: 'reach', aggregation: 'sum', targetValue: 24, countFrom: 'start', startDate: '2026-01-01', deadline: '2026-12-31' }
+  const t = { ...BOOKS, uri: 'at://did:plc:reader/app.ethogram.number/books', value: { ...BOOKS.value, unit: 'books', goal } }
+  const under = { count: 1, share: 0.35, percent: 35 }
+  const plain = heroModel(t, [], { now: NOW })
+  const h = heroModel(t, [], { now: NOW, ctx: { underWay: under } })
+  ok(h.value === '0' && h.value === plain.value && h.unit === plain.unit, `the figure stays the books finished (${h.value} ${h.unit})`)
+  ok(h.progress?.partial === 0.35 && h.progress.value === 0 && h.progress.max === 24 && !('partial' in (plain.progress || {})), 'the bar carries what is read, only when there is some')
+  ok(h.note === `${plain.note} 1 in progress, 35% read.`, `the note says it after the pace (${h.note})`)
+  const most = [{ value: { date: '2026-06-01', value: 23 } }]
+  ok(heroModel(t, most, { now: NOW, ctx: { underWay: { count: 2, share: 1.5, percent: null } } }).progress.partial === 1, 'never past the goal')
+  const all = [{ value: { date: '2026-06-01', value: 24 } }]
+  const met = heroModel(t, all, { now: NOW, ctx: { underWay: under } })
+  ok(!('partial' in met.progress) && met.note.endsWith('1 in progress, 35% read.'), 'a goal reached has no room for it, and still says it')
+  ok(!('partial' in heroModel(t, [], { now: NOW, ctx: { underWay: { count: 1, share: 0, percent: null } } }).progress), 'a book with no place draws nothing')
+  const films = { ...FILMS, uri: 'at://did:plc:reader/app.ethogram.number/films', value: { ...FILMS.value, unit: 'films', goal } }
+  const fh = heroModel(films, [], { now: NOW, ctx: { underWay: under } })
+  ok(!('partial' in (fh.progress || {})) && !/in progress/.test(fh.note), 'Films has none')
+  const open = heroModel(BOOKS, [], { now: NOW, ctx: { underWay: under } })
+  ok(open.note === 'Nothing finished yet. 1 in progress, 35% read.' && heroModel(BOOKS, [], { now: NOW }).note === 'Nothing finished yet.', 'with no goal the note says it too')
+  ok(L.libraryHero(FILMS, [], NOW, { underWay: under }).note === 'Nothing watched yet.' && L.libraryTile(BOOKS, [], NOW).note === 'Nothing finished yet', 'never Films, and the tile reads as it did')
+})
 
 await group('the diary and the watchlist', () => {
   const logs = [
@@ -651,7 +742,7 @@ export const syncLibraryCount = (t, rows, { was = null, began } = {}) => {
             return abs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
           })
           build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({
-            contents: a.path === 'react' ? 'export const useSyncExternalStore = (_, get) => get(); export const useEffect = (fn, deps) => globalThis.__lib.effects.push({ fn, deps })' : abs[a.path],
+            contents: a.path === 'react' ? 'export const useSyncExternalStore = (_, get) => get(); export const useMemo = (fn) => fn(); export const useEffect = (fn, deps) => globalThis.__lib.effects.push({ fn, deps })' : abs[a.path],
             loader: 'js',
           }))
         },
@@ -848,6 +939,10 @@ await group('words: sentence case, no em dash', () => {
     L.bookProblem({ status: '' }),
     L.filmProblem({ status: 'watched', day: TODAY, review: 'x' }),
     L.libraryHero(BOOKS, [], NOW).note,
+    L.bookProblem({ status: 'reading', measure: 'percent', percent: '101' }),
+    ...L.BOOK_MEASURES.map((m) => m.label),
+    L.underWayWords({ count: 1, share: 0.35, percent: 35 }),
+    L.underWayWords({ count: 3, share: 1, percent: null }),
     L.libraryRowWords(BOOKS, [], NOW),
     L.libraryTile(BOOKS, [], NOW).note,
   ]

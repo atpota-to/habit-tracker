@@ -23,7 +23,7 @@ import { useOnline } from '../../state/syncStore.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { withoutSupportWords } from '../../utils/limits.js'
 import { effectiveProfile } from '../../utils/profile.js'
-import { SUPPORT_LEDE, checkoutNote, graceDay, planButtons, supportPoints, usageWords } from '../../utils/supportPitch.js'
+import { SUPPORT_LEDE, checkoutNote, graceDay, planButtons, supportPoints, thanksWords, usageWords } from '../../utils/supportPitch.js'
 import { youName } from '../../utils/youSettings.js'
 import TrackerSlots from '../shared/TrackerSlots.jsx'
 import SupporterBadge from '../you/SupporterBadge.jsx'
@@ -158,7 +158,7 @@ export default function SupportSheet({ open, onClose }) {
       open={open}
       onClose={onClose}
       title="Support the app"
-      description={support.isSupporter ? 'You’re a supporter. Thank you.' : SUPPORT_LEDE}
+      description={support.isSupporter ? thanksWords(pitch.via) : SUPPORT_LEDE}
       // A disabled button can't take focus: offline, focus starts on the sheet itself.
       initialFocus={online && actions ? first : undefined}
       footer={footer}

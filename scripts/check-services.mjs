@@ -829,17 +829,36 @@ await check('a listing of several pages is read to its end, and another app’s 
   eq((await Co.listForeignRecords(agent, ME, 'a.b.c', { maxPages: 5 })).capped, false, 'nothing left past the cap')
 })
 
-await check('Bluesky follows stop with what came', async () => {
+await check('whether an account is here is its own host’s word, and no answer is never a no (D-56)', async () => {
   const saved = globalThis.fetch
-  let asked = 0
-  let cursor = null
-  globalThis.fetch = async () => (++asked > 50 ? page('stop', 500) : json({ follows: [{ handle: 'nobody.test' }], cursor }))
+  const HER = 'did:plc:her'
+  let repo = { collections: [] }
+  let status = 200
+  const asked = []
+  globalThis.fetch = async (url) => {
+    const u = String(url?.url || url)
+    asked.push(u)
+    if (u.includes('describeRepo')) return status === 200 ? json(repo) : json({ error: 'InternalServerError' }, status)
+    // The directory: where her records are.
+    return json({ id: HER, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.test' }] })
+  }
   try {
     const F = await load('src/services/friendsService.js', { 'services/supabase.js': 'export const supabase = null', './supabase.js': 'export const supabase = null' })
-    for (cursor of ['a', { after: 3 }]) {
-      asked = 0
-      eq([await ends(F.loadBskyFollows(ME), 'the follows'), asked], [{ follows: [], answered: true }, 2], 'a page naming nobody with a DID, its cursor its own')
-    }
+    repo = { collections: ['app.bsky.feed.post', 'app.bsky.graph.follow'] }
+    eq(await ends(F.loadAccountHere(HER), 'the ask'), false, 'a repo with nothing of ours')
+    eq(asked.some((u) => u === 'https://pds.test/xrpc/com.atproto.repo.describeRepo?repo=did%3Aplc%3Aher'), true, 'asked of her own host, with no sign-in')
+    repo = { collections: ['app.bsky.feed.post', 'app.ethogram.preferences'] }
+    eq(await F.loadAccountHere(HER), true, 'one collection of ours')
+    repo = { collections: ['to.atpota.tracker.number'] }
+    eq(await F.loadAccountHere(HER), true, 'records from before the rename: she has used it')
+    repo = { collections: ['app.ethogramish.thing', 'xapp.ethogram.entry', 7, null] }
+    eq(await F.loadAccountHere(HER), false, 'a name that only looks like ours')
+    repo = { did: HER }
+    eq(await F.loadAccountHere(HER), null, 'an answer with no list says nothing')
+    status = 502
+    eq(await F.loadAccountHere(HER), null, 'a host that is down says nothing')
+    const before = asked.length
+    eq([await F.loadAccountHere(''), await F.loadAccountHere('her.test'), await F.loadAccountHere(null), asked.length], [null, null, null, before], 'no DID: nothing asked')
   } finally {
     globalThis.fetch = saved
   }
@@ -1527,7 +1546,7 @@ await check('a book’s or a film’s form replaces the version it was made from
       ...DRAWN,
       react: `${DRAWN.react}\nexport const useId = () => 'id'\n`,
       'react/jsx-runtime': `${DRAWN['react/jsx-runtime']}; export const Fragment = 'fragment'`,
-      ui: ['Button', 'Checkbox', 'ChipRadioGroup', 'DayPicker', 'Field', 'FieldLabel', 'PrivacyNote', 'ResponsiveSheet', 'StarRating', 'TextArea'].map((c) => `export const ${c} = '${c}'`).join('\n'),
+      ui: ['Button', 'Checkbox', 'ChipRadioGroup', 'DayPicker', 'Field', 'FieldLabel', 'PrivacyNote', 'ResponsiveSheet', 'StarRating', 'Stepper', 'TextArea'].map((c) => `export const ${c} = '${c}'`).join('\n'),
       'Cover.jsx': "export default 'Cover'; export const didOfUri = () => ''",
       'LibrarySheet.jsx': "export const AccessButton = 'AccessButton', AccessLine = 'AccessLine', CatalogSearch = 'CatalogSearch'",
       'useCatalogSearch.js': 'export const useCatalogSearch = () => ({ results: [] })',

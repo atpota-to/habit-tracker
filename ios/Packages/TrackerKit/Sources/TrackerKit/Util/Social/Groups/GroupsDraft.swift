@@ -227,15 +227,18 @@ public extension Groups {
         ScratchKind(id: "notes", title: "Entries", sub: "Books finished, walks", icon: "notes", substrate: .list, inputMethod: .note),
     ]
 
-    /// Your trackers a challenge can be built from: in use, a challenge's
-    /// substrate, and not fed by another app.
+    /// Your trackers a challenge can be built from: in use, and a challenge's
+    /// substrate. One that fills itself in from another app (Books, teal.fm
+    /// plays) is an amount like any other, so it starts a challenge as it joins
+    /// one (D-31); `sourceNote` says what others do.
     static func sourceTrackers(_ trackers: [TrackerRef]) -> [TrackerRef] {
-        trackers.filter { t in
-            guard !t.isReadOnly, let substrate = t.substrate, Challenge.substrates.contains(substrate) else {
-                return false
-            }
-            return !(substrate == .number && jsTruthy(t.value["connection"]))
-        }
+        trackers.filter { t in !t.isReadOnly && t.substrate.map(Challenge.substrates.contains) == true }
+    }
+
+    /// What the picked tracker doesn't pass on, or "": a template carries no
+    /// connection, so a copy of one that fills itself in is logged by hand.
+    static func sourceNote(_ t: TrackerRef?) -> String {
+        Connections.hasConnection(t) ? "Anyone who joins with a new tracker logs it by hand." : ""
     }
 
     /// The metric a draft counts; nil until one is chosen. A measured one names
@@ -468,14 +471,16 @@ public extension Groups {
         let label = "Take part with a tracker set up for it"
         guard let t else { return TakePart(label: label) }
         let group = d?.where == .group
+        // The copy of one that fills itself in doesn't (`sourceNote`).
+        let how = Connections.hasConnection(t) ? "you log by hand" : "set up the same way"
         if home(t, spaceOf) != nil {
-            return TakePart(label: label, description: "\(name) is in a private space, so a new one set up the same way counts for you\(group ? " in the group" : "").")
+            return TakePart(label: label, description: "\(name) is in a private space, so a new one \(how) counts for you\(group ? " in the group" : "").")
         }
         if group {
-            return TakePart(label: label, description: "\(name) isn’t in the group, so a new one set up the same way counts for you there.")
+            return TakePart(label: label, description: "\(name) isn’t in the group, so a new one \(how) counts for you there.")
         }
         // Not in a space and not binding to a public challenge: it isn't public.
-        return TakePart(label: label, description: "\(name) is off your profile, so a new public one set up the same way counts for you.")
+        return TakePart(label: label, description: "\(name) is off your profile, so a new public one \(how) counts for you.")
     }
 
     /// Does starting it copy a private tracker's setup somewhere it isn't? A

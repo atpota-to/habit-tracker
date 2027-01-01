@@ -862,6 +862,8 @@ async function freeLimits() {
     { limits: { trackers: 1, boards: 0 }, active: false, endedAt: null },
     { limits: { trackers: 5, boards: null }, active: false, endedAt: ended(1) },
     { limits: { trackers: null, boards: 2 }, active: false, endedAt: null },
+    ...['anisota', 'grant', 'stripe', 7].map((via) => ({ limits: both, active: false, endedAt: ended(3), via })),
+    { limits: both, active: true, endedAt: null, via: 'anisota' },
   ].map((raw) => {
     const reading = L.cleanReading(raw)
     return { raw, reading, limits: L.limitsFor(reading, now), without: L.withoutSupportWords(reading, now) }

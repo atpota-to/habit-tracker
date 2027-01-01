@@ -16,8 +16,9 @@
 //   - joining (decision D-3): your compatible tracker by default, else a copy,
 //     each with why, and the one public sentence;
 //   - a group's combined total without a target (decision D-9);
-//   - starting one: the kinds from scratch, how it is won, the dates, and the
-//     `createChallenge` fields.
+//   - starting one: what it can be made of (a tracker of yours, or any kind but
+//     a game), what a form or a workout is raced on, how it is won, the dates,
+//     the `createChallenge` fields, and what you count it with.
 //
 // Copy follows spec §7: sentence case, no em dashes, units after values,
 // durations as "1h 06m", dates in the reader's locale.
@@ -29,7 +30,10 @@ import { formatFixed, formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey } from './dates.js'
 import { fromStored, toStored, typedNumber } from './scale.js'
-import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
+import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateConnection, templateFromTracker } from './challenge.js'
+import { connectionDefinition, knownSource } from './connection.js'
+import { challengeCountProblem } from './fieldPrivacy.js'
+import { libraryById, libraryOfConnection } from './library.js'
 import { spaceOfUri } from './spaceUri.js'
 import { DIMENSIONS, isDimension, measureFields } from './units.js'
 import { countWords, isMovingField, isWorkout, sportOf, storedSportOf } from './workout.js'
@@ -42,6 +46,7 @@ import {
   isMeasured,
   measureFor,
   measuredFigure,
+  recordScale,
   recordToDisplay,
 } from './figures.js'
 import { goalFigure, goalFigureOpts, goalStoredScale } from './figureHelpers.js'
@@ -272,7 +277,8 @@ export function fmtFor(v, kind) {
   if (o && daysClean(v)) return (n) => formatNum(Math.round(Number(n) || 0))
   if (o) return (n) => (Number.isFinite(Number(n)) ? measuredFigure(tpl(v), Number(n), { ...o, bare: true }) : '')
   if (substrate === 'number') {
-    const scale = Math.min(3, clamp6(tpl(v).scale))
+    // An average falls between the whole numbers it is of: one place more ("4.3").
+    const scale = Math.min(3, clamp6(tpl(v).scale) + (averages(v) ? 1 : 0))
     return (n) => (Number.isFinite(Number(n)) ? Number(n).toLocaleString(undefined, { minimumFractionDigits: scale, maximumFractionDigits: scale }) : '')
   }
   return (n) => formatNum(Number(n) || 0)
@@ -288,6 +294,9 @@ function boundColumn(v) {
   return (Array.isArray(list) && list.find((f) => f && f.key === g.key)) || {}
 }
 
+// Is it won on an average (a rating's "Highest average")?
+const averages = (v) => v?.goal?.type === 'reach' && v.goal.aggregation === 'mean' && !countsEntries(v)
+
 const countsEntries = (v) => !boundColumn(v) && (v?.substrate === 'list' || v?.substrate === 'dataset' || v?.goal?.basis === 'count')
 
 // A workout's goal on its moving time (D-28): its figures are whole seconds,
@@ -301,6 +310,14 @@ function movingGoal(v) {
 // template's entryMode and sport, so a count reads "12 runs", never rows; null
 // for anything else.
 const workoutSport = (v) => (v?.substrate === 'dataset' ? sportOf(tpl(v)) : null)
+
+// What a count is of, one and many: a workout's own noun, a form's rows, else entries.
+function entryNouns(v) {
+  const sport = workoutSport(v)
+  if (sport) return [sport.noun, sport.plural]
+  return v?.substrate === 'dataset' ? ['row', 'rows'] : ['entry', 'entries']
+}
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
  * A challenge's figure with its unit, for the pace's words (D-30,
@@ -382,6 +399,14 @@ export function targetNumber(v) {
 /** Has the goal a real target (a reach or a limit with a figure above 0)? */
 export const hasTarget = (v) => Number(v?.goal?.targetValue) > 0
 
+// The most of an amount or a column: "Most km", "Most reps" for a column with no
+// unit to say; a climb by its name, since "Most m" reads as the distance.
+function mostWords(col, unit) {
+  const label = String(col?.label || '').trim()
+  if (label && (!unit || col.dimension === 'elevation')) return `Most ${/^.[A-Z]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)}`
+  return unit ? `Most ${unit}` : 'Most in total'
+}
+
 function cadenceWords(cadence = {}) {
   const freq = cadence.frequency || 'daily'
   const times = Math.max(1, Math.trunc(Number(cadence.timesPerPeriod) || 1))
@@ -409,7 +434,7 @@ export function whatWords(v) {
     if (countsEntries(v)) return workoutSport(v) ? `Most ${workoutSport(v).plural}` : v.substrate === 'dataset' ? 'Most rows' : 'Most entries'
     if (v.substrate === 'time' || movingGoal(v)) return 'Most time'
     if (tpl(v).inputMethod === 'toggle') return 'Most days'
-    return u ? `Most ${u}` : 'Most in total'
+    return mostWords(boundColumn(v), u)
   }
   if (g.type === 'limit') {
     if (!hasTarget(v)) return 'Most days without'
@@ -694,7 +719,7 @@ export function standingFor({ v, status = null, board = null, entries = null, no
   const days = !!o && status.unit === 'days'
   const fmt = fmtFor(v, days ? 'days' : status.type)
   const unit =
-    v?.substrate === 'time' ? '' : days ? 'days' : challengeUnit(v) || (countsEntries(v) ? (workoutSport(v)?.plural ?? (v?.substrate === 'dataset' ? 'rows' : 'entries')) : '')
+    v?.substrate === 'time' ? '' : days ? 'days' : challengeUnit(v) || (countsEntries(v) ? entryNouns(v)[1] : '')
   if (hasTarget(v) && status.type === 'reach') {
     // The target as the rule writes it ("of 400 km", not "of 400.0 km"): a
     // figure you reach shows its decimals, the round goal doesn't.
@@ -702,38 +727,67 @@ export function standingFor({ v, status = null, board = null, entries = null, no
     const target = o ? measuredFigure(tpl(v), tgt, { ...o, bare: true, trim: true }) : v?.substrate === 'number' ? formatNum(tgt) : fmt(tgt)
     return { strong: fmt(cur), rest: `of ${target}${unit ? ` ${unit}` : ''}`, kind: 'target' }
   }
-  return { strong: fmt(cur), rest: unit, kind: 'total' }
+  return { strong: fmt(cur), rest: averages(v) ? `${unit} on average`.trim() : unit, kind: 'total' }
 }
 
 /**
- * What the AppView's public board (sql/020) measures for a challenge, when it
- * measures what this app scores you by: 'total' (the window's sum: a reach
- * that adds up, a list's entries), 'days' (a streak, read as the days logged)
- * or null. Null (a mean, a latest value, a limit, a range, time, a dataset, a
- * project, no goal) means the view would rank a different figure than yours,
- * so the challenge shows your own figure until a later migration scores it.
+ * What the AppView's public board (sql/036) measures for a challenge, when it
+ * measures what this app scores you by:
+ *   - 'total': what adds up over the window (an amount, a time, a list's
+ *     entries, a form's rows or one of its columns, a project's steps done);
+ *   - 'mean': the average (a rating's "Highest average");
+ *   - 'days': a streak, read as the days logged;
+ *   - null: a latest value, a limit, a range, a form's worked-out total, a
+ *     time's average, no goal. The view would rank a different figure than
+ *     yours, so the challenge shows your own.
  */
 export function boardMeasure(v) {
   const g = v?.goal
-  if (!g?.type || (v.substrate !== 'number' && v.substrate !== 'list')) return null
+  if (v?.substrate === 'project') return 'total'
+  if (!g?.type || !['number', 'time', 'list', 'dataset'].includes(v.substrate)) return null
   if (g.type === 'streak') return 'days'
   if (g.type !== 'reach') return null
   if (v.substrate === 'list') return !g.aggregation || g.aggregation === 'sum' || g.basis === 'count' ? 'total' : null
-  return g.aggregation === 'sum' && g.basis !== 'count' ? 'total' : null
+  if (v.substrate === 'dataset') return g.basis === 'count' || (g.basis === 'field' && g.aggregation === 'sum') ? 'total' : null
+  if (g.basis === 'count') return null
+  if (g.aggregation === 'mean') return v.substrate === 'number' ? 'mean' : null
+  return g.aggregation === 'sum' ? 'total' : null
+}
+
+/**
+ * Does a challenge's board need the view sql/036 made (a form, a project, an
+ * average)? The one before it has no rows for a form or a project and a sum
+ * where the average belongs, so the read asks for the `measure` column only
+ * the newer one has, and where there is none the board reads as not online.
+ */
+export const newerBoard = (v) => !!boardMeasure(v) && (v.substrate === 'dataset' || v.substrate === 'project' || boardMeasure(v) === 'mean')
+
+/**
+ * One row of that board as a real figure: the days logged, or the total (or
+ * the average) in the units its records are stored in, read at their scale: a
+ * number's, or the form column's that is added up. A record number (the base
+ * unit when the template measures, D-24): the figures convert where they print.
+ */
+export function boardFigure(row, v) {
+  if (!row) return null
+  if (boardMeasure(v) === 'days') return Number(row.days_logged) || 0
+  const total = Number(row.total) || 0
+  if (v?.substrate === 'number') return fromStored(total, recordScale(tpl(v)))
+  const col = boundColumn(v)
+  return col ? fromStored(total, goalStoredScale(tpl(v), v.goal)) : total
 }
 
 /**
  * Your figure on the AppView's board, measured the way it measures everyone:
- * the window's total (your goal status's `current`), or the days you logged
- * in the window. Null when there is no board measure or nothing to read,
- * and for a tracker that stopped counting (`status.stopped`, P8.3).
+ * the window's total or average (your goal status's `current`), or the days
+ * you logged in the window. Null when there is no board measure or nothing to
+ * read, and for a tracker that stopped counting (`status.stopped`, P8.3).
  */
 export function boardSelfValue(v, { status = null, entries = null, now = new Date() } = {}) {
   if (status?.stopped) return null
   const m = boardMeasure(v)
   if (m === 'days') return entries ? daysLogged(entries, v, now, { misses: true }).done : null
-  if (m === 'total') return status && !status.indeterminate ? num(status.current) : null
-  return null
+  return m && status && !status.indeterminate ? num(status.current) : null
 }
 
 /** A board row's figure ("47.6", "1h 06m", "12"), from its status. */
@@ -767,10 +821,8 @@ export function boardNote(v, { days = false } = {}) {
         : v?.substrate === 'time' || movingGoal(v)
           ? 'Totals in hours and minutes'
           : countsEntries(v)
-            ? 'Entries'
-            : u
-              ? `Totals in ${u}`
-              : 'Totals'
+            ? cap(entryNouns(v)[1])
+            : `${averages(v) ? 'Averages' : 'Totals'}${u ? ` in ${u}` : ''}`
   return `${what}, from each person’s tracker for this challenge.`
 }
 
@@ -785,7 +837,7 @@ export function togetherWords(rows, v) {
   if (!vals.length) return ''
   const sum = vals.reduce((a, b) => a + b, 0)
   const fmt = fmtFor(v, 'reach')
-  const u = v.substrate === 'time' ? '' : challengeUnit(v) || (countsEntries(v) ? (workoutSport(v)?.plural ?? 'entries') : '')
+  const u = v.substrate === 'time' ? '' : challengeUnit(v) || (countsEntries(v) ? entryNouns(v)[1] : '')
   // A measured sum is read in the viewer's unit, whole ("224 mi together").
   const o = daysClean(v) ? null : measure(v)
   const figure = o ? formatNum(Math.round(recordToDisplay(tpl(v), sum, o) ?? 0)) : v.substrate === 'number' ? formatNum(Math.round(sum)) : fmt(sum)
@@ -865,12 +917,13 @@ export function notInvited(challenge, viewerDid) {
  * The main action's words on a challenge page, naming the tracker where the
  * tracker page's own words don't (its name is that page's title): "Start
  * Reading", "Stop Reading", "Add a note to Garden log", "Unarchive Run".
- * "Log Run" and "Mark Tiles done" already say what they act on.
+ * "Log Run", "Mark Tiles done", "Add a book" and "Log a film" already say
+ * what they act on.
  */
 export function actionWords(main, name) {
   if (!main?.label) return ''
   const n = String(name || '').trim()
-  if (!n || main.label.includes(n) || main.kind === 'milestone' || main.kind === 'support') return main.label
+  if (!n || main.label.includes(n) || main.kind === 'milestone' || main.kind === 'support' || main.kind === 'library') return main.label
   if (main.kind === 'start' || main.kind === 'stop' || main.kind === 'unarchive') return `${main.label} ${n}`
   if (main.label === 'Add a note') return `Add a note to ${n}`
   if (main.label === 'Pick one') return `Pick one for ${n}`
@@ -886,17 +939,58 @@ export function actionWords(main, name) {
  */
 export function qualifyWords(challenge, tracker) {
   const v = challenge?.value || {}
-  const start = saidDay(v.startDate)
   const o = measure(v)
   const dim = o ? measureFor(tpl(v), o)?.dimension : null
   const u = challengeUnit(v)
-  const where = spaceOfUri(challenge?.uri) ? 'It’s in this group' : 'It’s public'
+  const counts = countsWords(v, tracker)
+  // One of yours from outside the group (D-57): it keeps who can see it.
+  if (homeOf(challenge) && !spaceOfUri(tracker?.uri)) return `${counts} ${staysWords(tracker)}`
+  const where = homeOf(challenge) ? 'It’s in this group' : 'It’s public'
   const how = dim ? ` and measures ${DIMENSIONS[dim].label.toLowerCase()}` : u ? ` and uses ${u}` : ' and is set up the same way'
-  return `What you log in ${nameOf(tracker)}${start ? ` from ${dayMonth(start)}` : ''} counts, so you log once. ${where}${how}, so it qualifies.`
+  return `${counts} ${where}${how}, so it qualifies.`
 }
 
-/** "Starts empty, set up exactly like everyone else’s." plus the check-in it would join (D14). */
-export function copyWords({ alsoAsks = '' } = {}) {
+// Two that fill themselves in from the same records.
+const countsSame = (a, b) => !!a?.collection && !!b?.collection && connectionDefinition(a) === connectionDefinition(b)
+
+// Those that count what the challenge counts first, the rest as they come.
+const sameFirst = (list, connection) => (connection?.collection ? [...list.filter((t) => countsSame(t.value?.connection, connection)), ...list.filter((t) => !countsSame(t.value?.connection, connection))] : list)
+
+// May it be picked for you? Not one you keep off your profile; one in the group is the group's already.
+const offered = (t, spaceOf) => !!spaceOf?.(t) || t.value?.visibility === 'public'
+
+// The space a challenge is in (a draft's has no uri yet, only its `space`), or null.
+const homeOf = (challenge) => challenge?.space || spaceOfUri(challenge?.uri) || null
+
+// "What you log in Run from 1 October counts, so you log once."
+function countsWords(v, tracker) {
+  const start = saidDay(v?.startDate)
+  const from = start ? ` from ${dayMonth(start)}` : ''
+  // One that fills itself in is never logged.
+  if (tracker?.value?.connection?.collection) return `What’s in ${nameOf(tracker)}${from} counts.`
+  return `What you log in ${nameOf(tracker)}${from} counts, so you log once.`
+}
+
+// A group is private and the tracker isn't: what it logs stays where it is.
+const staysWords = (tracker) => (tracker?.value?.visibility === 'public' ? 'It stays public, not only the group’s.' : 'It stays off your profile, not only the group’s.')
+
+/** Where a template's connection counts from, as a place of yours: "your Bookhive", "your Bluesky posts", "your own records"; '' without one. */
+export function countsFrom(connection) {
+  if (!connection?.collection) return ''
+  const lib = libraryById(libraryOfConnection(connection))
+  if (lib) return `your ${lib.app}`
+  const known = knownSource(connection.collection)
+  return known ? `your ${known.name}` : 'your own records'
+}
+
+/**
+ * "Starts empty, set up exactly like everyone else’s." plus the check-in it
+ * would join (D14). One that counts another app's records fills itself in
+ * from your own instead, from the day the challenge starts (D-57).
+ */
+export function copyWords({ alsoAsks = '', connection = null, group = false } = {}) {
+  // Books and Films are never kept in a group's space (D-31), so a new one is yours, off your profile.
+  if (connection?.collection) return `Fills itself in from ${countsFrom(connection)}${group && libraryOfConnection(connection) ? ', off your profile' : ''}.`
   const base = 'Starts empty, set up exactly like everyone else’s.'
   return alsoAsks ? `${base} Your check-in would ask for it as well as ${alsoAsks}.` : base
 }
@@ -931,15 +1025,21 @@ export function joinSentence(challenge) {
  * `checkins` are the setup's check-ins `[{ id, name, trackers }]`. A copy of a
  * public challenge is offered to the check-in that already asks for a
  * compatible tracker (so the sheet can say it would ask twice), else the first
- * one. A copy inside a space never joins a check-in (check-ins are public).
+ * one. A copy inside a space never joins a check-in (check-ins are public),
+ * nor does one that fills itself in (there is nothing to ask).
+ *
+ * The default is the first of yours, one that counts the same records before
+ * any other; one kept off your profile is offered and never the default, since
+ * the board says what it holds (D-57).
  */
 export function joinModel(challenge, trackers, { spaceOf, checkins = [] } = {}) {
-  const compatible = compatibleTrackers(challenge, trackers, spaceOf)
+  const compatible = sameFirst(compatibleTrackers(challenge, trackers, spaceOf), templateConnection(challenge?.value))
   const options = compatible.map((t) => ({ value: t.uri, tracker: t, title: `Your ${nameOf(t)} tracker`, description: qualifyWords(challenge, t) }))
-  const inSpace = !!spaceOfUri(challenge?.uri)
+  const inSpace = !!homeOf(challenge)
+  const connection = templateConnection(challenge?.value)
   let checkin = null
   let alsoAsks = ''
-  if (!inSpace) {
+  if (!inSpace && !connection) {
     const list = (checkins || []).filter((c) => c && typeof c.id === 'string')
     const holding = list.find((c) => compatible.some((t) => (c.trackers || []).includes(t.uri)))
     const pick = holding || list[0] || null
@@ -950,8 +1050,8 @@ export function joinModel(challenge, trackers, { spaceOf, checkins = [] } = {}) 
   }
   return {
     options,
-    defaultValue: options[0]?.value || 'copy',
-    copy: { title: 'A new tracker for this', description: copyWords({ alsoAsks }) },
+    defaultValue: options.find((o) => offered(o.tracker, spaceOf))?.value || 'copy',
+    copy: { title: 'A new tracker for this', description: copyWords({ alsoAsks, connection, group: inSpace }) },
     checkin,
   }
 }
@@ -966,78 +1066,149 @@ export function checkinWords(checkin) {
    Starting one
    ========================================================================== */
 
-/** What a challenge can count from scratch (the kinds a race or a streak makes sense for). */
+/**
+ * What a new challenge can count, in New tracker's words: every kind but a game,
+ * which a challenge's record can't describe (its `substrate` list is closed).
+ * The first five need no more than a unit. One with `own` has more to set up
+ * than that, so it is a New tracker draft of its own (`draft.make`, edited with
+ * New tracker's editors: utils/challengeMake.js), and what it makes is passed in
+ * as `draft.built`, which reads as a tracker of yours does.
+ */
 export const SCRATCH_KINDS = [
   { id: 'amount', title: 'An amount', sub: 'Km run, pages read', icon: 'amount', substrate: 'number', inputMethod: 'value' },
   { id: 'count', title: 'A count', sub: 'Glasses, push-ups', icon: 'count', substrate: 'number', inputMethod: 'counter' },
   { id: 'yesno', title: 'Yes or no', sub: 'Meditated, no sugar', icon: 'yesNo', substrate: 'number', inputMethod: 'toggle' },
   { id: 'time', title: 'Time spent', sub: 'Reading, practice', icon: 'time', substrate: 'time', inputMethod: 'clock' },
-  { id: 'notes', title: 'Entries', sub: 'Books finished, walks', icon: 'notes', substrate: 'list', inputMethod: 'note' },
+  { id: 'notes', title: 'Entries', sub: 'Letters, walks', icon: 'notes', substrate: 'list', inputMethod: 'note' },
+  { id: 'rating', title: 'A rating', sub: 'Mood, energy', icon: 'rating', own: true },
+  { id: 'workout', title: 'A workout', sub: 'Runs, rides, swims', icon: 'run', own: true },
+  { id: 'form', title: 'A form', sub: 'Lifts, meals', icon: 'form', own: true },
+  { id: 'project', title: 'A project', sub: 'Same steps for all', icon: 'project', own: true },
+  { id: 'books', title: 'Books', sub: 'Kept in Bookhive', icon: 'book', own: true },
+  { id: 'films', title: 'Films', sub: 'Kept in Popfeed', icon: 'film', own: true },
+  { id: 'auto', title: 'From another app', sub: 'Posts, songs played', icon: 'plug', own: true },
 ]
 
 const KIND_BY_ID = Object.fromEntries(SCRATCH_KINDS.map((k) => [k.id, k]))
 
-/** Your trackers a challenge can be built from: live, a challenge substrate, not a game. */
+/** One of those by id, or null. */
+export const scratchKind = (id) => (Object.hasOwn(KIND_BY_ID, String(id)) ? KIND_BY_ID[id] : null)
+
+/**
+ * Your trackers a challenge can be built from: live, a challenge substrate,
+ * not a game. One that fills itself in from another app (Books, teal.fm
+ * plays) is an amount like any other, and its template says what it counts
+ * (D-57), so everyone's fills itself in.
+ */
 export function sourceTrackers(trackers) {
-  return (trackers || []).filter((t) => !isReadOnly(t) && CHALLENGE_SUBSTRATES.includes(substrateOf(t)) && !(substrateOf(t) === 'number' && t.value?.connection))
+  return (trackers || []).filter((t) => !isReadOnly(t) && CHALLENGE_SUBSTRATES.includes(substrateOf(t)))
+}
+
+/** What a draft takes its setup from, as a tracker: the one picked, or what a kind with its own setup makes (`draft.built`); null for the others. */
+export function draftSource(draft, trackers = []) {
+  if (draft?.source === 'tracker') return (trackers || []).find((x) => x.uri === draft.trackerUri) || null
+  return draft?.source === 'scratch' && scratchKind(draft.kind)?.own ? draft.built || null : null
+}
+
+// A workout's figures that add up; its heart rates and its cadence don't.
+const ADDS_UP = new Set(['distance', 'moving', 'elevation', 'calories'])
+
+/**
+ * What a form or a workout can be raced on: `[{ value, label }]`, its rows ('')
+ * or one of its columns added up, and the first is what it starts on. A
+ * workout's distance leads; a form's rows do. A column kept in a private space
+ * is never one (P8.3: no board may read it). [] for anything else.
+ */
+export function countChoices(tracker) {
+  if (!tracker || substrateOf(tracker) !== 'dataset') return []
+  const v = tracker.value || {}
+  const workout = isWorkout(tracker)
+  const rows = { value: '', label: workout ? cap(sportOf(tracker).plural) : 'Rows' }
+  const columns = (Array.isArray(v.fields) ? v.fields : [])
+    .filter((f) => f?.key && (workout ? ADDS_UP.has(f.key) : ['number', 'duration'].includes(f.type || 'number')))
+    .filter((f) => !challengeCountProblem(tracker, { basis: 'field', key: f.key }))
+    .map((f) => ({ value: f.key, label: String(f.label || '').trim() || f.key }))
+  const distance = workout ? columns.find((c) => c.value === 'distance') : null
+  return distance ? [distance, rows, ...columns.filter((c) => c !== distance)] : [rows, ...columns]
+}
+
+/** Which of those a draft counts: what was picked while it is still one, else the first. */
+export function draftCount(draft, tracker) {
+  const list = countChoices(tracker)
+  return (list.find((c) => c.value === draft?.count) || list[0])?.value ?? ''
+}
+
+// What a tracker counts, as a metric; `count` is the column a form is raced on.
+function metricOfTracker(t, count = '') {
+  const v = t.value || {}
+  const column = count ? (v.fields || []).find((f) => f?.key === count) : null
+  const at = column ? { field: count } : {}
+  const holder = column || v
+  const out = { substrate: substrateOf(t), inputMethod: inputMethodOf(t) || null, unit: String(holder.unit || '').trim(), scale: clamp6(holder.scale), rating: column ? null : v.rating || null }
+  const dim = measureFor(t, at)?.dimension
+  if (dim) {
+    const base = measureFields(dim)
+    out.unit = base.unit
+    out.scale = base.scale
+    out.dimension = dim
+  }
+  // A workout's count reads in its sport's nouns ("Most runs"); only the
+  // words read these, never the record (challengeFields' template does).
+  if (isWorkout(t)) {
+    out.entryMode = 'workout'
+    const sport = storedSportOf(t)
+    if (sport) out.sport = sport
+  }
+  if (column) {
+    const { visibility: _v, unitOverride: _pin, ...bare } = column
+    out.column = { ...bare, label: String(column.label || '').trim() || count }
+    if (isMovingField(t, column)) out.moving = true
+  }
+  return out
 }
 
 /**
  * The metric a draft counts: `{ substrate, inputMethod, unit, scale, rating }`,
- * from the tracker it is built from or the kind picked from scratch; null
- * until one is chosen. A measured one (D-24) also names its `dimension`, and
- * its unit and scale are the dimension's base ones (what the template
+ * from what it takes its setup from (`draftSource`) or the simple kind picked;
+ * null until one is chosen. A measured one (D-24) also names its `dimension`,
+ * and its unit and scale are the dimension's base ones (what the template
  * stores); the key is there only when it measures. One built from a workout
  * (D-28) also names `entryMode: 'workout'` and its `sport` (when it has one).
+ * A form or a workout raced on a column (`draftCount`) names the `column`, its
+ * unit, scale and dimension the column's; `moving` for a moving time.
  */
 export function metricOf(draft, trackers = []) {
   const d = draft || {}
-  if (d.source === 'tracker') {
-    const t = (trackers || []).find((x) => x.uri === d.trackerUri)
-    if (!t) return null
-    const v = t.value || {}
-    const out = { substrate: substrateOf(t), inputMethod: inputMethodOf(t) || null, unit: String(v.unit || '').trim(), scale: clamp6(v.scale), rating: v.rating || null }
-    const dim = measureFor(t)?.dimension
-    if (dim) {
-      const base = measureFields(dim)
-      out.unit = base.unit
-      out.scale = base.scale
-      out.dimension = dim
-    }
-    // A workout's count reads in its sport's nouns ("Most runs"); only the
-    // words read these, never the record (challengeFields' template does).
-    if (isWorkout(t)) {
-      out.entryMode = 'workout'
-      const sport = storedSportOf(t)
-      if (sport) out.sport = sport
-    }
-    return out
+  const from = draftSource(d, trackers)
+  if (from) return metricOfTracker(from, draftCount(d, from))
+  if (d.source !== 'scratch') return null
+  const k = scratchKind(d.kind)
+  if (!k || k.own) return null
+  // Only an amount measures (a counter never does).
+  if (k.inputMethod === 'value' && isDimension(d.dimension)) {
+    const base = measureFields(d.dimension)
+    return { substrate: k.substrate, inputMethod: k.inputMethod, unit: base.unit, scale: base.scale, rating: null, dimension: base.dimension }
   }
-  if (d.source === 'scratch') {
-    const k = KIND_BY_ID[d.kind]
-    if (!k) return null
-    // Only an amount measures (a counter never does).
-    if (k.inputMethod === 'value' && isDimension(d.dimension)) {
-      const base = measureFields(d.dimension)
-      return { substrate: k.substrate, inputMethod: k.inputMethod, unit: base.unit, scale: base.scale, rating: null, dimension: base.dimension }
-    }
-    const amount = k.inputMethod === 'value' || k.inputMethod === 'counter'
-    return {
-      substrate: k.substrate,
-      inputMethod: k.inputMethod,
-      unit: amount ? String(d.unit || '').trim() : '',
-      scale: k.inputMethod === 'value' ? clamp6(d.scale) : 0,
-      rating: null,
-    }
+  const amount = k.inputMethod === 'value' || k.inputMethod === 'counter'
+  return {
+    substrate: k.substrate,
+    inputMethod: k.inputMethod,
+    unit: amount ? String(d.unit || '').trim() : '',
+    scale: k.inputMethod === 'value' ? clamp6(d.scale) : 0,
+    rating: null,
   }
-  return null
 }
 
-const countsMetric = (m) => m?.substrate === 'list' || m?.substrate === 'dataset'
+const countsMetric = (m) => m?.substrate === 'list' || (m?.substrate === 'dataset' && !m.column)
+const timeMetric = (m) => m?.substrate === 'time' || !!m?.moving
 
-// A measured metric as the bare spec the figures adapter reads: no uri, so
-// the viewer's own system and never a pin (a template never pins).
-const metricSpec = (m) => ({ inputMethod: 'value', dimension: m.dimension })
+// A measured metric as the bare spec the figures adapter reads, and where in
+// it: no uri, so the viewer's own system and never a pin (a template never
+// pins). A column's reads through its form, so a swim's distance is in metres.
+const metricSpec = (m) =>
+  m.column
+    ? [{ inputMethod: 'form', ...(m.entryMode ? { entryMode: m.entryMode, ...(m.sport ? { sport: m.sport } : {}) } : {}), fields: [m.column] }, { field: m.column.key }]
+    : [{ inputMethod: 'value', dimension: m.dimension }, {}]
 
 /**
  * How it can be won, for a metric: `[{ id, title, description }]`. A project
@@ -1048,18 +1219,15 @@ export function winOptions(m) {
   const daily = { id: 'daily', title: 'Every day', description: 'The longest run of days wins.' }
   if (m.substrate === 'number' && m.inputMethod === 'toggle') return [daily, { id: 'most', title: 'Most days', description: 'The most days done wins.' }]
   if (m.substrate === 'number' && m.inputMethod === 'rating') return [{ id: 'average', title: 'Highest average', description: 'The best average wins.' }, daily]
-  const most =
-    m.substrate === 'time'
-      ? 'Most time'
-      : countsMetric(m)
-        ? m.substrate === 'dataset'
-          ? sportOf(m)
-            ? `Most ${sportOf(m).plural}`
-            : 'Most rows'
-          : 'Most entries'
-        : metricUnit(m)
-          ? `Most ${metricUnit(m)}`
-          : 'Most in total'
+  const most = timeMetric(m)
+    ? 'Most time'
+    : countsMetric(m)
+      ? m.substrate === 'dataset'
+        ? sportOf(m)
+          ? `Most ${sportOf(m).plural}`
+          : 'Most rows'
+        : 'Most entries'
+      : mostWords(m.column, metricUnit(m))
   return [
     { id: 'most', title: most, description: 'The biggest total wins.' },
     { id: 'reach', title: 'Reach a target', description: 'Everyone aims for the same figure; the board shows who is closest.' },
@@ -1068,10 +1236,10 @@ export function winOptions(m) {
 }
 
 // The unit a metric reads in: the viewer's for a measured one ("km", "mi").
-const metricUnit = (m) => (m?.dimension ? figureUnit(metricSpec(m)) : m?.unit)
+const metricUnit = (m) => (m?.dimension ? figureUnit(...metricSpec(m)) : m?.unit)
 
 /** What a target is typed in: 'hours' for time, 'count' for entries, else 'amount'. */
-export const targetKind = (m) => (m?.substrate === 'time' ? 'hours' : countsMetric(m) ? 'count' : 'amount')
+export const targetKind = (m) => (timeMetric(m) ? 'hours' : countsMetric(m) ? 'count' : 'amount')
 
 /**
  * How an amount target is typed: `{ unit, step, decimals }`. A measured
@@ -1082,7 +1250,7 @@ export const targetKind = (m) => (m?.substrate === 'time' ? 'hours' : countsMetr
 export function metricTarget(m) {
   if (m?.dimension) {
     const spec = metricSpec(m)
-    return { unit: figureUnit(spec), step: figureStep(spec), decimals: figureDecimals(spec) }
+    return { unit: figureUnit(...spec), step: figureStep(...spec), decimals: figureDecimals(...spec) }
   }
   const scale = clamp6(m?.scale)
   return { unit: m?.unit || '', step: scale ? 1 / 10 ** Math.min(scale, 2) : 1, decimals: null }
@@ -1090,42 +1258,48 @@ export function metricTarget(m) {
 
 // The places a target is kept to, which typedNumber reads by.
 function targetPlaces(m) {
-  if (m?.substrate === 'time') return 2
+  if (timeMetric(m)) return 2
   if (!m || countsMetric(m)) return 0
-  return m.dimension ? figureDecimals(metricSpec(m)) : m.scale || 0
+  return m.dimension ? figureDecimals(...metricSpec(m)) : m.scale || 0
 }
 
 /**
  * The challenge goal for a win (the shared #goal shape, scaled at the metric's
- * scale; time in seconds). `target` is a real number or as typed (hours for time),
- * read by the viewer's `locale`.
+ * scale, or its column's; time in seconds). `target` is a real number or as
+ * typed (hours for time), read by the viewer's `locale`.
  */
 export function goalForWin(win, m, target = null, { locale } = {}) {
   if (!m || !win) return null
   if (win === 'daily') return { type: 'streak', cadence: { frequency: 'daily' } }
   const counts = countsMetric(m)
   if (win === 'average') return { type: 'reach', basis: 'value', aggregation: 'mean', direction: 'increase' }
-  const g = counts ? { type: 'reach', basis: 'count' } : m.substrate === 'time' ? { type: 'reach', aggregation: 'sum', direction: 'increase' } : { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' }
+  const g = counts
+    ? { type: 'reach', basis: 'count' }
+    : m.column
+      ? { type: 'reach', basis: 'field', key: m.column.key, aggregation: 'sum', direction: 'increase' }
+      : m.substrate === 'time'
+        ? { type: 'reach', aggregation: 'sum', direction: 'increase' }
+        : { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' }
   if (win === 'reach') {
     const t = typedNumber(target, { locale, places: targetPlaces(m) })
     if (!Number.isFinite(t) || t <= 0) return { ...g, targetValue: 0 }
-    g.targetValue =
-      m.substrate === 'time'
-        ? Math.round(t * 3600)
-        : counts
-          ? Math.trunc(t)
-          : m.dimension
-            ? // Typed in the viewer's unit, stored in the base (D-24).
-              displayToStoredNumber(metricSpec(m), t)
-            : toStored(t, m.scale || 0)
+    const [spec, at] = m.dimension ? metricSpec(m) : []
+    g.targetValue = timeMetric(m)
+      ? Math.round(t * 3600)
+      : counts
+        ? Math.trunc(t)
+        : m.dimension
+          ? // Typed in the viewer's unit, stored in the base (D-24).
+            displayToStoredNumber(spec, t, at)
+          : toStored(t, m.scale || 0)
   }
   return g
 }
 
 /**
- * The template a challenge from scratch stores (what a joiner's copy is built
- * from). A measured one names its dimension with the base unit and scale,
- * never a pin.
+ * The template a challenge of a simple kind stores (what a joiner's copy is
+ * built from). A measured one names its dimension with the base unit and
+ * scale, never a pin.
  */
 export function scratchTemplate(m) {
   if (!m) return {}
@@ -1148,10 +1322,10 @@ export function defaultDates(now = new Date()) {
 const graphemes = (s) => Array.from(String(s || ''))
 export const NAME_MAX = 100
 
-/** An empty draft for Start something together. */
+/** An empty draft for Start something together. `countWith` is the tracker you count it with (a uri, or 'copy'), null while it is the one offered. */
 export function emptyDraft(now = new Date()) {
   const { start, end } = defaultDates(now)
-  return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, win: null, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true }
+  return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, count: null, win: null, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true, countWith: null }
 }
 
 /** What a target counted in entries, or in a number with no decimals, has to be. */
@@ -1163,18 +1337,21 @@ function targetProblem(m, target, { locale } = {}) {
   const n = typedNumber(target, { locale, places: targetPlaces(m) })
   if (!(n > 0)) return 'Set a target above 0.'
   if (!m) return ''
-  if (countsMetric(m) || (m.substrate === 'number' && !m.dimension && !m.scale)) return Number.isInteger(n) ? '' : WHOLE_TARGET
+  const whole = countsMetric(m) || (!timeMetric(m) && !m.dimension && !m.scale)
+  if (whole) return Number.isInteger(n) ? '' : WHOLE_TARGET
   return goalForWin('reach', m, n).targetValue > 0 ? '' : 'Set a target above 0.'
 }
 
 /**
  * The first thing stopping the draft, with the control it belongs to, so the
  * screen can mark and focus that control and say the same words in the foot:
- * `{ step, field, message }` (field: 'source' | 'tracker' | 'kind' | 'win' |
- * 'target' | 'name' | 'start' | 'end' | 'group'), or null. `locale` is the
- * viewer's, which the target is read by.
+ * `{ step, field, message }` (field: 'source' | 'tracker' | 'kind' | 'make' |
+ * 'win' | 'target' | 'name' | 'start' | 'end' | 'group' | 'countWith'), or
+ * null. `locale` is the viewer's, which the target is read by; `makeProblem`
+ * what a kind with its own setup still lacks (challengeMake.js); `counting`
+ * what it can be counted with (`countModel`), asked only when you take part.
  */
-export function draftProblem(draft, { trackers = [], now = new Date(), step = 'all', locale } = {}) {
+export function draftProblem(draft, { trackers = [], now = new Date(), step = 'all', locale, makeProblem = '', counting = null } = {}) {
   const d = draft || {}
   const m = metricOf(d, trackers)
   const steps = step === 'all' ? ['what', 'rules', 'who'] : [step]
@@ -1182,7 +1359,8 @@ export function draftProblem(draft, { trackers = [], now = new Date(), step = 'a
   if (steps.includes('what')) {
     if (!d.source) return at('what', 'source', 'Pick what it counts.')
     if (d.source === 'tracker' && !m) return at('what', 'tracker', 'Pick one of your trackers.')
-    if (d.source === 'scratch' && !m) return at('what', 'kind', 'Pick what it counts.')
+    if (d.source === 'scratch' && !scratchKind(d.kind)) return at('what', 'kind', 'Pick what it counts.')
+    if (d.source === 'scratch' && !m) return at('what', 'make', makeProblem || 'Finish setting it up.')
   }
   if (steps.includes('rules')) {
     const wins = winOptions(m)
@@ -1197,6 +1375,7 @@ export function draftProblem(draft, { trackers = [], now = new Date(), step = 'a
   }
   if (steps.includes('who')) {
     if (d.where === 'group' && !d.group && !String(d.groupName || '').trim()) return at('who', 'group', 'Name the new group, or pick one.')
+    if (d.takePart && counting?.options.length && !counting.value) return at('who', 'countWith', 'Pick what you count it with.')
   }
   return null
 }
@@ -1207,31 +1386,71 @@ export function draftBlocker(draft, opts = {}) {
 }
 
 /**
- * Can the tracker it is built from count for it as it is? It has to live
- * where the challenge will (the leak rule: the same repo), and a public
- * challenge's board shows its totals, so it has to be public too (decision
- * D-3, as the join sheet's compatibleTrackers asks). Otherwise the maker
- * takes part with a new tracker set up the same way.
+ * Can the tracker it is built from count for it as it is? The record that says
+ * you take part has to be able to name it (the leak rule): a public
+ * challenge's takes a public tracker, since its board shows the totals
+ * (decision D-3); a group's takes one in the group, or one in your public
+ * repo, Public or Off your profile (D-57). Otherwise the maker takes part
+ * with a new tracker set up the same way.
  */
 export function bindsAsIs(tracker, draft, spaceOf) {
   if (!tracker) return false
   const at = (spaceOf && spaceOf(tracker)) || null
-  if (draft?.where === 'group') return !!draft.group && at === draft.group
+  if (draft?.where === 'group') return !at || (!!draft.group && at === draft.group)
   return !at && tracker.value?.visibility === 'public'
 }
 
-/** Taking part as you make it: `{ label, description }` for the checkbox. */
-export function takePartWords(tracker, draft, spaceOf) {
-  const name = String(tracker?.value?.name || '').trim() || 'your tracker'
-  if (bindsAsIs(tracker, draft, spaceOf)) return { label: `Take part, counting ${name}`, description: '' }
-  const label = 'Take part with a tracker set up for it'
-  if (!tracker) return { label, description: '' }
-  const inSpace = !!(spaceOf && spaceOf(tracker))
+// A challenge that isn't made yet, where it will be: a new group has no address,
+// so nothing is in it.
+const draftChallenge = (draft, fields) => ({ uri: '', ...(draft.where === 'group' ? { space: draft.group || 'new' } : {}), value: fields })
+
+/**
+ * Taking part as you make it (D-57): what you can count it with, and what you
+ * count it with now.
+ *
+ *   options  `[{ value, label, note }]`: the tracker it is built from where it
+ *            counts as it is, your others that can (`compatibleTrackers`, as
+ *            the Join sheet offers them), then a new one ('copy'); [] when a
+ *            new one is the only way
+ *   value    the one picked while it still is one, else the one offered: what
+ *            it is built from, or yours that fills itself in from the same
+ *            records (never one off your profile), else a new one, since
+ *            everyone gets that; null where that would be a new one and `full`
+ *            says there is no room for it
+ *   copyNote why it isn't what it was built from, when that one can't count
+ *
+ * `full` is the free limit's words (utils/limits.js#trackersFullWords), or ''.
+ */
+export function countModel(draft, { trackers = [], myDid = null, locale, spaceOf, full = '' } = {}) {
+  const none = { options: [], value: 'copy', tracker: null, copyNote: '' }
+  const fields = challengeFields(draft, { trackers, myDid, locale })
+  if (!fields) return none
+  const source = draft.source === 'tracker' ? draftSource(draft, trackers) : null
+  const binds = bindsAsIs(source, draft, spaceOf)
+  const fits = compatibleTrackers(draftChallenge(draft, fields), trackers, spaceOf).filter((t) => t.uri !== source?.uri)
+  const mine = [...(binds ? [source] : []), ...fits]
+  const connection = templateConnection(fields)
+  const how = connection ? copyWords({ connection, group: draft.where === 'group' }) : ''
+  const copyNote = source && !binds ? whyCopy(source, draft, spaceOf, connection) : ''
+  if (!mine.length) return { ...none, copyNote: copyNote || how, value: full ? null : 'copy' }
+  const note = (t) => [countsWords(fields, t), draft.where === 'group' && !spaceOf?.(t) ? staysWords(t) : ''].filter(Boolean).join(' ')
+  const options = [
+    ...mine.map((t) => ({ value: t.uri, label: `Your ${nameOf(t)} tracker`, note: note(t), tracker: t })),
+    { value: 'copy', label: 'A new tracker for this', note: full || copyNote || how || copyWords(), disabled: !!full },
+  ]
+  const first = binds ? source : connection ? fits.find((t) => offered(t, spaceOf) && countsSame(t.value?.connection, connection)) : null
+  const picked = options.find((o) => o.value === draft.countWith && !o.disabled)
+  const value = picked?.value || first?.uri || (full ? null : 'copy')
+  return { options, value, tracker: mine.find((t) => t.uri === value) || null, copyNote }
+}
+
+// Why the tracker it was built from can't count: "Run is in a private space, so a new one set up the same way counts for you."
+function whyCopy(tracker, draft, spaceOf, connection) {
+  const name = nameOf(tracker)
   const group = draft?.where === 'group'
-  if (inSpace) return { label, description: `${name} is in a private space, so a new one set up the same way counts for you${group ? ' in the group' : ''}.` }
-  if (!group && tracker.value?.visibility !== 'public') return { label, description: `${name} is off your profile, so a new public one set up the same way counts for you.` }
-  if (group) return { label, description: `${name} isn’t in the group, so a new one set up the same way counts for you there.` }
-  return { label, description: '' }
+  const how = connection ? `that fills itself in from ${countsFrom(connection)}` : 'set up the same way'
+  if (spaceOf?.(tracker)) return `${name} is in a private space, so a new one ${how} counts for you${group ? ' in the group' : ''}.`
+  return `${name} is off your profile, so a new public one ${how} counts for you.`
 }
 
 /**
@@ -1250,8 +1469,8 @@ export function setupLeaves(tracker, draft, spaceOf) {
  * The `createChallenge` fields for a draft: name, substrate, goal, template,
  * the window (local noon on each day), the invitees as the allowlist (a
  * public challenge only, with you on it; a group is its members), and the
- * icon of the tracker it was built from. `locale` is the viewer's, which the
- * target is read by.
+ * icon of what it was built from. `locale` is the viewer's, which the target
+ * is read by.
  */
 export function challengeFields(draft, { trackers = [], myDid = null, locale } = {}) {
   const d = draft || {}
@@ -1265,10 +1484,10 @@ export function challengeFields(draft, { trackers = [], myDid = null, locale } =
   }
   const goal = m.substrate === 'project' ? null : goalForWin(d.win, m, d.target, { locale })
   if (goal) fields.goal = goal
-  if (d.source === 'tracker') {
-    const t = (trackers || []).find((x) => x.uri === d.trackerUri)
-    fields.template = templateFromTracker(t)
-    if (t?.value?.icon) fields.icon = t.value.icon
+  const from = draftSource(d, trackers)
+  if (from) {
+    fields.template = templateFromTracker(from)
+    if (from.value?.icon) fields.icon = from.value.icon
   } else fields.template = scratchTemplate(m)
   // An allowlist makes the board count only the people on it (the AppView
   // enforces it), so the one who made it is on it too.

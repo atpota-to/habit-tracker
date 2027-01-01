@@ -5838,8 +5838,8 @@ groups: claimed Set; for r: mine = r.checkin.trackers live & unclaimed → claim
 rest = pool unclaimed → { key: 'none', kind: 'none', checkinId: null, title: groups.length ? 'Not in a check-in' : null, state: 'none', meta: '', doneAt: '', toGo: 0, trackers: rest }
 ```
 
-The rest is titled only under another group (web spec §10.62, 2027-01-01;
-C-322): check-ins that ask no live tracker leave one group with `title null`,
+The rest is titled only under another group (web spec §10.67, 2027-01-01;
+C-323): check-ins that ask no live tracker leave one group with `title null`,
 as no check-ins do.
 
 Gotchas: records are NOT let-go-filtered here; `nextOccurrence` (04) not
@@ -12464,7 +12464,7 @@ Groups: `checkinGroups(...)` titles
 `Reading,Kitchen reno`; `countTrackers` 10 (Mood in two counts once).
 `checkinGroups({ checkins: null })` → one group, `title null`, 10
 trackers; the same with check-ins that ask nothing, or only trackers that
-are gone (C-322), and `Morning check-in | Not in a check-in` once one asks
+are gone (C-323), and `Morning check-in | Not in a check-in` once one asks
 a tracker. `filterGroups(groups, 'garlic')` → 0; `'slugs'` → 1 (Garden
 log's description). `folderGroups(trackers, folders)` →
 `Body:7,Home:3`; a space descriptor folder never groups.

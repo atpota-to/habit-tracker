@@ -124,7 +124,7 @@ import Testing
         #expect(BoardGroups.checkinGroups([], checkins: nil, health: [:], now: PageBench.metric.now, cal: PageBench.utc) == [])
     }
 
-    /// C-322: "Not in a check-in" heads the rest only under another group.
+    /// C-323: "Not in a check-in" heads the rest only under another group.
     @Test func theRestAloneIsUntitled() throws {
         let s = try PageAccount.load("default")
         func groups(_ checkins: [JSONValue]) -> [BoardGroup] {

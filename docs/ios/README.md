@@ -125,7 +125,7 @@ an iPad:
    `?group=checkin`, and `testAreas` a plain `/trackers`. By check-in, in an
    account whose check-ins ask no live tracker (no fixture is one: the
    exporter leaves the harness's `only:<names>` out), the list and the board
-   have no `Not in a check-in` heading (C-322): only the core changed for it.
+   have no `Not in a check-in` heading (C-323): only the core changed for it.
 
 **The first TestFlight build waits on the owner**: 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the app's ids with their
@@ -190,9 +190,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 322 rulings (§7, C-1 to C-322). §4 says where
+   concurrency rules (§6) and 323 rulings (§7, C-1 to C-323). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-323, and a new question I-156.
+   free number, C-324, and a new question I-161.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2192,7 +2192,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 155 (I-1 to I-155), each with its options, the
+`00-conventions.md` §8 lists 160 (I-1 to I-160), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2217,6 +2217,14 @@ stands on its default until you answer. These matter most:
   over Trackers. Not carried: each is a view's drawing, to be built and
   seen on a Mac. What it changed in rules and words is carried, in the
   package.
+- **I-160 What the consistency pass's Low findings changed in how things
+  are drawn** (web plan P7.11, 2027-01-01): the audit's 22 Low findings,
+  mended on the web. Thirteen drawings the app doesn't have, among them
+  first run's top row and foot on a phone, `No category` in the log sheet's
+  category picks, a tracker foot's second action as a pick in its colour,
+  Track this too in the page's foot, no tab bar on pages further in, and a
+  bar under every badge still to earn. Not carried: each is a view's
+  drawing, to be built and seen on a Mac.
 - **I-154 Your own check-in deleted, or taken off your profile, in the
   feed** (web plan P7.13, web spec §10.59, 2027-01-01): on the web the
   card leaves Friends' feed at once, whatever the index still answers,
@@ -2243,6 +2251,16 @@ stands on its default until you answer. These matter most:
   Not carried: the app has no private check-ins (I-148), so it can't be.
   The row is a default on the web you haven't reviewed; if it goes there,
   this goes with it.
+- **I-157 The people you follow on Bluesky, from Friends, and a profile
+  that isn't here yet** (web plan P29.1 to P29.3, D-56, 2027-01-01): on the
+  web Friends' "You follow them on Bluesky" reads your whole Bluesky follow
+  list, lists whoever is here (a public tracker or not), shows on a phone as
+  a row that opens a sheet and has Follow all, which turns on the Bluesky
+  follows setting; and a profile of an account that has never used the app
+  says it isn't on Ethogram yet, with Invite them. Not carried: the app's
+  card is the earlier one (iPad rail, the newest 200 follows, three people
+  with a public tracker), and such a profile draws three empty tabs. Left so
+  until it can be built and seen on a Mac.
 - **I-146 The Support card, the sheet's pitch and a badge that is a mark**
   (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
   supporter has a Support card on You and Settings, the sheet shows what is
@@ -3827,6 +3845,15 @@ What the research could not confirm without Xcode, and what the build found:
     to look at on a Mac is item 9 of [Next session](#next-session-start-here).
   - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by hand):
     C-321 and I-153.
+- 2027-01-01 (Linux cloud session, no Xcode), a challenge from a tracker that fills itself in (carried from the web,
+  the same day):
+  - `Groups.sourceTrackers` no longer leaves out connected number trackers, so Books, Films and From another app can
+    start a challenge, as they could always join one. `Groups.sourceNote` says under the picked one that anyone who
+    joins with a new tracker logs it by hand, `takePartWords` says the same of your own copy, `sourceWords` names
+    where Books and Films are kept, and `actionWords` leaves "Add a book" and "Log a film" as they are. 06 and 13 have
+    the words.
+  - Checked on Linux: TrackerKit's suites for groups and New challenge. No app file changed, and nothing was seen on
+    a Mac.
 - 2027-01-01 (Linux cloud session, no Xcode), who can see a check-in on first run's last step:
   - The owner, from a phone shot of the web's step with Books alone: it said check-ins are public though no check-in
     was made, and Books' menu had two words with no reason. The app had both faults.
@@ -3880,18 +3907,74 @@ What the research could not confirm without Xcode, and what the build found:
     part that keeps a column's choice through a save can be built on Linux).
   - `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-152 to I-154, C-320 and C-321): C-322 and I-156.
-- 2027-01-01 (Linux cloud session, no Xcode), “Not in a check-in” alone has no heading (web spec §10.62, web plan P28.4):
+- 2027-01-01 (Linux cloud session, no Xcode), full access without paying (web D-55, plan Phase 30):
+  - The owner asked for a list of people with everything supporters have, and for Anisota's members to have it by
+    themselves. Both are the server's, so the app's limits and badge follow with no change.
+  - Carried (C-322): the Support sheet says how someone who doesn't pay came by it, where it would have said "You
+    support the app on the web"; what ended is said by name (`SupportReading.via`, `LimitsWords.ended`), held to the web
+    by `limits.json`, whose exporter has five more readings. `Terms.policyDate` is January 3, 2027, as the web's.
+  - Not carried (I-156): the admin's page.
+  - Checked: TrackerKit's suite on Linux. No file of the app's own changed, so nothing was left to parse; the sheet has
+    not been seen on a Mac with either source.
+  - The next free numbers, with what `main` had taken meanwhile (I-155, how precise): C-323 and I-157.
+- 2027-01-01 (Linux cloud session, no Xcode), Bluesky follows from Friends and a profile that isn't here yet on the
+  web (web plan P29.1 to P29.3, D-56):
+  - The owner asked for an easier way, from Friends, to bring in your Bluesky follows or find who of them is already
+    here, and for a sign on the profile of an account that has never used the app. On the web the card now reads the
+    whole follow list and who is here (as 27's setting does), shows on a phone, and has Follow all; such a profile
+    says `{Name} isn’t on Ethogram yet` in place of its tabs.
+  - Not carried: the app's card is 13 §2.11's, and a profile that isn't here draws three empty tabs.
+    `00-conventions.md`'s front matter says what changed (`friendsService.loadBskyFollows` is gone from the web;
+    `utils/friendsBluesky.js` keeps what `FriendsBluesky.swift` ports), and I-157 is the owner's question (default:
+    left so, until it can be built and seen on a Mac).
+  - `export-trackerkit-data.mjs` was run (141 files, 4 written): the harness gained someone on Bluesky who isn't
+    here (Greta Lindqvist) and the variant `no-follows`, so `fixture-people.json` lists her, `fixture-no-follows.json`
+    is new, and `fixture-default.json` and `preview-worlds-london.json` name the variant. Run again over the merge
+    with `main` (142 files), it wrote nothing.
+  - One Swift line changed: `PreviewWorldTests.thereAreChecks` counts the worlds (94, with `no-follows` in London).
+    The package's whole suite was run on Linux (6,255 tests; 6,257 over the merge with `main`): it passes but for
+    the same four `TypedNumberTests` issues. Nothing of the app was compiled or run.
+  - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
+    hand; I-153, first run's check-in row; I-154, a card that leaves the feed; I-155, how precise a tracker is;
+    C-322 and I-156, full access without paying): C-323 and I-158.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-57, web plan Phase 31):
+  - Not carried (I-158): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
+    `00-conventions.md`'s front matter says what a challenge made that way on the web does in the app.
+  - Carried: `PreviewAppView` computes the public board as `sql/036` does (averages, a form's rows or one column, a
+    project's steps, and `measure`). `export-trackerkit-data.mjs` wrote `preview-worlds-london.json`,
+    `preview-worlds-new-york.json`, `models-fixture.json` and `fixture-catalogues.json`.
+    `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
+  - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
+  - The next free numbers: C-323 and I-159.
+- 2027-01-01 (Linux cloud session, no Xcode), the consistency pass's Low findings on the web (web plan P7.11, web
+  spec §10.66):
+  - The owner asked for the audit's 22 Low findings to be mended after its High and Medium ones. They are, on the web.
+  - Not carried: all of it is how the web draws things. `00-conventions.md`'s front matter says what the specs quote
+    that changed there (first run's phone top row and foot, the log sheet's category picks, a tracker foot's second
+    action, Track this too, the tab bar on pages further in), 11 §9 says it where it describes the row, and I-160 is
+    the owner's question with thirteen drawings (default: left so until they can be built and seen on a Mac).
+  - One token is new on the web, `--checkin-ring`; no Swift table reads its group. `export-tokens.mjs`,
+    `export-trackerkit-data.mjs` and `export-collation.mjs` were run and wrote nothing.
+  - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite (its result is in the web
+    plan's session log). `FirstRunBar.swift`, where a comment changed, was only parsed (`swiftc -frontend -parse`):
+    nothing of the app was built, run or seen.
+  - The next free numbers, with what `main` had taken meanwhile (I-153 and C-321, first run's check-in row; I-154, a
+    card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area; C-322 and I-156,
+    full access without paying; I-157, Friends and Bluesky follows; I-158, challenges of nearly any kind; I-159, how a
+    tile is drawn): C-323 and I-161.
+- 2027-01-01 (Linux cloud session, no Xcode), “Not in a check-in” alone has no heading (web spec §10.67, web plan P28.4):
   - The owner, from a phone shot of the web's board by check-in with every tracker under that one heading, asked
     whether it needs one. On the web `boardGroups.js#checkinGroups` now titles the trackers no check-in asks only
     under another group.
-  - Carried (C-322; 05's `checkinGroups`, 12 §1.3): `BoardGroups.checkinGroups` gives that group no title where it is
+  - Carried (C-323; 05's `checkinGroups`, 12 §1.3): `BoardGroups.checkinGroups` gives that group no title where it is
     the only one, as it did with no check-ins; the list and the board already draw an untitled group with no heading.
-  - No exporter reads `checkinGroups`: `export-trackerkit-data.mjs` was run and wrote nothing (141 files).
+  - No exporter reads `checkinGroups`: `export-trackerkit-data.mjs` was run and wrote nothing (143 files).
   - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite, 6,258 tests in 519 suites,
     passing but the four `TypedNumberTests` checks that fail on Linux only; `BoardGroupsTests` has the new case,
     `theRestAloneIsUntitled`.
   - Not checked: the app was never built. No file of the app changed, so nothing was parsed either; what to look at
     on a Mac is in item 9 of [Next session](#next-session-start-here).
-  - Not carried, and nothing to carry: the web's repair of a screen's file that didn't come (web spec §10.63). It is
+  - Not carried, and nothing to carry: the web's repair of a screen's file that didn't come (web spec §10.68). It is
     about the web's build and its loader.
-  - The next free numbers, with what `main` had taken meanwhile (I-154 and I-155): C-323 and I-156.
+  - The next free numbers, with what `main` had taken meanwhile (C-322, full access without paying; I-154 to I-160):
+    C-324 and I-161.

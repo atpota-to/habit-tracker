@@ -88,9 +88,10 @@
 // page, not a broadcast surface. In a group's space every column shows.
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, Skeleton, SolidHero, SolidPanel, TileQuote, labelAttr } from '../../ui'
+import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, ScrollFoot, Skeleton, SolidHero, SolidPanel, TileQuote, labelAttr } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
+import { usePageFoot } from '../../app/usePageFoot.js'
 import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
 import { askWhoCanSee } from '../../app/overlays.js'
 import { copyTracker, getDefaultVisibility, refuseFull, useTrackers } from '../../state/trackerStore.js'
@@ -136,6 +137,8 @@ import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Tracker.module.css'
 
+const cx = (...a) => a.filter(Boolean).join(' ')
+
 const substrateForNsid = (nsid) => Object.keys(TRACKER_COLLECTIONS).find((k) => TRACKER_COLLECTIONS[k] === nsid) || null
 const KIND_WORDS = { time: 'a timer', list: 'notes', dataset: 'rows of fields', game: 'games and matches', project: 'steps' }
 const NO_TILES = Object.freeze([])
@@ -162,6 +165,8 @@ export default function RemoteTracker({ uri }) {
   const priv = useSpaceRecord(space ? uri : null)
   const [busy, setBusy] = useState(false)
   const phone = useIsMobile()
+  // The page's own bottom bar on a phone, measured once it is there (Track this too).
+  const footRef = usePageFoot(phone)
   // Report and block its owner (More, in the hero's back row).
   const mod = useModeration()
   const { session } = useAuth()
@@ -359,11 +364,57 @@ export default function RemoteTracker({ uri }) {
     }
   }
 
+  // Track this too is this page's main action, so it is where your own
+  // tracker's is (the audit's K18): on a phone the page's bottom bar, in the
+  // tracker's colour, the tab bar stepping aside for it; on desktop the row
+  // under the head. Once you track it, the way to your copy is there instead.
+  const color = colorIdOf(tracker)
+  const trackRow = signedOut ? null : copy ? (
+    <div className={phone ? s.foot : cx(s.foot, s.deskFoot)}>
+      <Button
+        variant="secondary"
+        size={phone ? 'lg' : 'md'}
+        full={phone}
+        icon={<Icons.check size={16} strokeWidth={2.6} />}
+        href={trackerPath(copy.uri)}
+        linkAs={Link}
+        aria-label={`Tracking it. Open your copy of ${name}`}
+      >
+        Tracking it
+      </Button>
+    </div>
+  ) : canCopy ? (
+    <div className={phone ? cx(s.foot, s.footLimit) : cx(s.foot, s.deskFoot, s.remoteFoot)} data-label={labelAttr(color, 'RemoteTracker')}>
+      <p className={s.footReason}>
+        {held
+          ? waits.toast
+          : space
+            ? 'Track this too makes your own copy in this group: the same setup, none of their entries.'
+            : 'Track this too makes your own copy: the same setup, none of their entries.'}
+      </p>
+      <Button
+        variant="label"
+        color={color}
+        size={phone ? 'lg' : 'md'}
+        full={phone}
+        busy={busy || own === 'wait'}
+        busyLabel={busy ? 'Copying' : 'Loading your trackers'}
+        aria-disabled={held ? 'true' : undefined}
+        onClick={trackToo}
+      >
+        Track this too
+      </Button>
+    </div>
+  ) : null
+  // A page further in than the place's own never brings the tab bar back
+  // (spec §4.1): with no foot of its own there is no bar at all.
+  const tabbar = !phone || signedOut ? undefined : trackRow ? 'off' : 'none'
+
   return (
-    <Screen name="tracker" labelledBy={titleId}>
+    <Screen name="tracker" labelledBy={titleId} data-tabbar={tabbar}>
       <div className={s.page}>
         <SolidHero
-          color={colorIdOf(tracker)}
+          color={color}
           back={back}
           backActions={
             !signedOut && (phone || more) ? (
@@ -383,6 +434,7 @@ export default function RemoteTracker({ uri }) {
           unit={headHeld ? undefined : head?.unit || undefined}
         />
         <SolidPanel className={s.panel}>
+          {!phone && trackRow}
           <div className={s.mainCol}>
             {head?.quote && (
               <section className={s.remoteQuote} data-label={labelAttr(colorIdOf(tracker), 'RemoteTracker')} aria-label="Latest note">
@@ -421,42 +473,12 @@ export default function RemoteTracker({ uri }) {
                 Only the group’s members can ask for it.
               </PrivacyNote>
             )}
-            {copy && (
-              // Once you track it, a way to your copy (as Profile's tiles say it).
-              <div className={s.copyRow}>
-                <Button
-                  variant="secondary"
-                  icon={<Icons.check size={16} strokeWidth={2.6} />}
-                  href={trackerPath(copy.uri)}
-                  linkAs={Link}
-                  aria-label={`Tracking it. Open your copy of ${name}`}
-                >
-                  Tracking it
-                </Button>
-              </div>
-            )}
-            {canCopy && !copy && !signedOut && (
-              <>
-                <p className={s.note}>
-                  {held
-                    ? waits.toast
-                    : space
-                      ? 'Track this too makes your own copy in this group: the same setup, none of their entries.'
-                      : 'Track this too makes your own copy: the same setup, none of their entries.'}
-                </p>
-                <div className={s.copyRow}>
-                  <Button
-                    busy={busy || own === 'wait'}
-                    busyLabel={busy ? 'Copying' : 'Loading your trackers'}
-                    aria-disabled={held ? 'true' : undefined}
-                    onClick={trackToo}
-                  >
-                    Track this too
-                  </Button>
-                </div>
-              </>
-            )}
           </div>
+          {phone && trackRow && (
+            <ScrollFoot ref={footRef} className={s.stickyFoot} data-sticky-foot="" hint={uri}>
+              {trackRow}
+            </ScrollFoot>
+          )}
         </SolidPanel>
       </div>
       {!signedOut && mod.dialogs}

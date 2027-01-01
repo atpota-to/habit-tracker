@@ -1,15 +1,16 @@
 // A book on your Bookhive shelf (D-31, P10.2): Add a book finds one in
 // Bookhive's catalogue (title, author or ISBN), then the form; a shelf row
 // opens the form on its record. The form: the shelf (Reading, Want to read,
-// Finished, Didn't finish), the days started and finished, the page you're
-// on, your stars in halves, a review and whether you own a copy. Save writes
+// Finished, Didn't finish), the days started and finished, your place in it
+// (by percent, in steps of 5 or typed, or by page: P10.4), your stars in
+// halves, a review and whether you own a copy. Save writes
 // the Bookhive record (utils/library.js#bookRecord, every field this app
 // doesn't own kept; a new book with the catalogue's cover uploaded, as
 // Bookhive does) straight to your repo, naming the version it replaces;
 // Remove from your shelf deletes it, after a confirm. Network only: offline
 // it says so. One privacy sentence: the shelf is public.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Button, Checkbox, ChipRadioGroup, Field, FieldLabel, PrivacyNote, ResponsiveSheet, StarRating, TextArea } from '../../ui'
+import { Button, Checkbox, ChipRadioGroup, Field, FieldLabel, PrivacyNote, ResponsiveSheet, StarRating, Stepper, TextArea } from '../../ui'
 import { useCatalogSearch } from '../../hooks/useCatalogSearch.js'
 import { useLibrarySheet } from '../../hooks/useLibrarySheet.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -22,6 +23,7 @@ import { generateTid } from '../../utils/tid.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import {
   BOOKHIVE_BOOK,
+  BOOK_MEASURES,
   BOOK_REVIEW_MAX,
   BOOK_STATUSES,
   LIBRARY_WORDS,
@@ -33,6 +35,7 @@ import {
   dayOf,
   findBook,
   namesText,
+  setBookMeasure,
   setBookStatus,
   libraryOfflineWords,
   onShelfWords,
@@ -46,6 +49,7 @@ import c from './Library.module.css'
 const W = LIBRARY_WORDS.books
 const rkeyOf = (uri) => String(uri || '').split('/').pop() || ''
 const STATUS_OPTIONS = BOOK_STATUSES.map((st) => ({ value: st.id, label: st.label }))
+const MEASURE_OPTIONS = BOOK_MEASURES.map((m) => ({ value: m.id, label: m.label }))
 
 export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
   const now = useMinute()
@@ -245,9 +249,30 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
             </div>
           )}
           {f.status === 'reading' && (
-            <div className={c.pair}>
-              <Field label="On page" note="optional" inputMode="numeric" value={f.page} onChange={(e) => set({ page: pageTyped(e.target.value, viewerLocale()) })} />
-              <Field label="Pages" note="optional" inputMode="numeric" value={f.pages} onChange={(e) => set({ pages: pageTyped(e.target.value, viewerLocale()) })} />
+            <div className={c.place}>
+              <ChipRadioGroup legend="Keep your place by" value={f.measure} onChange={(measure) => setForm((x) => setBookMeasure(x || f, measure))} options={MEASURE_OPTIONS} />
+              {f.measure === 'percent' ? (
+                // Steps of 5, and a typed figure kept as typed (37 stays 37).
+                <Stepper
+                  className={c.percent}
+                  label="Percent read"
+                  unit="%"
+                  value={Number(f.percent) || 0}
+                  step={5}
+                  decimals={0}
+                  min={0}
+                  max={100}
+                  lessLabel="5 percent less"
+                  moreLabel="5 percent more"
+                  surface="page"
+                  onChange={(n) => set({ percent: String(n) })}
+                />
+              ) : (
+                <div className={c.pair}>
+                  <Field label="On page" note="optional" inputMode="numeric" value={f.page} onChange={(e) => set({ page: pageTyped(e.target.value, viewerLocale()) })} />
+                  <Field label="Pages" note="optional" inputMode="numeric" value={f.pages} onChange={(e) => set({ pages: pageTyped(e.target.value, viewerLocale()) })} />
+                </div>
+              )}
             </div>
           )}
           <div className={c.stars}>

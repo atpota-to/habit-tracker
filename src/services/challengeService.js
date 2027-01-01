@@ -36,6 +36,9 @@ const CHALLENGES = 'trackerapp_challenge_records'
 const PARTICIPANTS = 'trackerapp_challenge_participant_records'
 const ENTRIES = 'trackerapp_entry_records'
 const STANDING_COLUMNS = 'participant_did,participant_handle,total,days_logged,rank_by'
+// Only the view sql/036 made has it: asked for where a board needs that one.
+const MEASURE_COLUMN = 'measure'
+const NO_SUCH_COLUMN = '42703'
 const CHALLENGE_COLUMNS = 'uri,did,handle,name,start_date,end_date,visibility,record'
 /** A follow list goes in the query string; past this it is read in part. */
 export const MAX_IN_LIST = 100
@@ -58,18 +61,23 @@ const dark = (uri) => !supabase || !uri || isSpaceUri(uri)
  * many the whole board ranks. When `viewerDid` is on it past the ones read,
  * their row comes last and `place` is where it stands (ties share one); null
  * otherwise, and when that couldn't be read (the top still stands).
+ *
+ * `newer`: the board needs the view sql/036 made (utils/groups.js#newerBoard:
+ * a form, a project, an average). Where the index has an older one, which
+ * would answer with nobody or with sums, it reads as dark: not online yet.
  */
-export async function loadChallengeStandings(uri, { viewerDid = null, least = false, limit = 200 } = {}) {
+export async function loadChallengeStandings(uri, { viewerDid = null, least = false, newer = false, limit = 200 } = {}) {
   const none = { rows: [], of: 0, place: null }
   if (dark(uri)) return { ...none, answered: false, failed: false }
   try {
     const { data, error, count } = await supabase
       .from(LEADERBOARD)
-      .select(STANDING_COLUMNS, { count: 'exact' })
+      .select(newer ? `${STANDING_COLUMNS},${MEASURE_COLUMN}` : STANDING_COLUMNS, { count: 'exact' })
       .eq('challenge_uri', uri)
       .order('score', { ascending: least, nullsFirst: false })
       .order('participant_did', { ascending: true })
       .limit(limit)
+    if (newer && error?.code === NO_SUCH_COLUMN) return { ...none, answered: false, failed: false }
     if (error || !Array.isArray(data)) return { ...none, answered: false, failed: true }
     const of = Math.max(data.length, Math.trunc(Number(count)) || 0)
     const cut = of > data.length && viewerDid && !data.some((r) => r.participant_did === viewerDid)
@@ -114,7 +122,7 @@ export async function countChallengePeople(uri) {
 }
 
 /** The names a challenge's two reads are begun and picked up under. */
-export const standingsKey = (uri, { viewerDid = null, least = false } = {}) => `standings ${uri} ${viewerDid || ''} ${least ? 'least' : 'most'}`
+export const standingsKey = (uri, { viewerDid = null, least = false, newer = false } = {}) => `standings ${uri} ${viewerDid || ''} ${least ? 'least' : 'most'}${newer ? ' newer' : ''}`
 export const peopleKey = (uri) => `people ${uri}`
 
 /**
@@ -217,7 +225,7 @@ const DAYS_PAGE = 1000
  * the people the board already shows, so the lines and the board agree on
  * who counts. Empty while dark or on an error.
  */
-export async function loadChallengeDays(uri, dids = [], { start = null, end = null, max = 4000 } = {}) {
+export async function loadChallengeDays(uri, dids = [], { start = null, end = null, fields = false, max = 4000 } = {}) {
   const none = (extra) => ({ rows: [], answered: false, failed: false, cut: false, ...extra })
   const who = [...new Set((dids || []).filter(Boolean))].slice(0, MAX_IN_LIST)
   if (dark(uri) || !who.length) return none()
@@ -230,7 +238,7 @@ export async function loadChallengeDays(uri, dids = [], { start = null, end = nu
     if (!uris.length) return none({ answered: true })
     const rows = []
     for (let from = 0; from < max; from += DAYS_PAGE) {
-      let q = supabase.from(ENTRIES).select('did,tracker_uri,entry_date,value').in('tracker_uri', uris)
+      let q = supabase.from(ENTRIES).select(fields ? 'did,tracker_uri,entry_date,value,fields' : 'did,tracker_uri,entry_date,value').in('tracker_uri', uris)
       if (start) q = q.gte('entry_date', start)
       if (end) q = q.lte('entry_date', end)
       const { data, error } = await q
@@ -239,7 +247,7 @@ export async function loadChallengeDays(uri, dids = [], { start = null, end = nu
         .range(from, from + DAYS_PAGE - 1)
       if (error || !Array.isArray(data)) return none({ failed: true })
       // Only an entry its own author wrote on the tracker they joined with (the view's join).
-      for (const r of data) if (trackerOf.get(r.did) === r.tracker_uri) rows.push({ did: r.did, entry_date: r.entry_date, value: r.value })
+      for (const r of data) if (trackerOf.get(r.did) === r.tracker_uri) rows.push({ did: r.did, entry_date: r.entry_date, value: r.value, ...(fields ? { fields: r.fields } : null) })
       if (data.length < DAYS_PAGE) return { rows, answered: true, failed: false, cut: false }
     }
     return { rows, answered: true, failed: false, cut: true }

@@ -41,26 +41,37 @@ public struct FreeLimits: Sendable, Hashable {
 
 /// What this device keeps of the server's answer about an account's support.
 public struct SupportReading: Sendable, Hashable {
+    /// Full access without paying (web D-55): an Anisota membership, or given
+    /// by an admin. Any other word, a provider someone pays among them, is nil.
+    public enum Via: String, Sendable, Hashable { case anisota, grant }
+
     public var limits: FreeLimits?
     /// Support counts now.
     public var active: Bool
     /// When support that is over ended, as the server says it.
     public var endedAt: String?
+    /// How it came, for someone who doesn't pay.
+    public var via: Via?
 
-    public init(limits: FreeLimits?, active: Bool = false, endedAt: String? = nil) {
+    public init(limits: FreeLimits?, active: Bool = false, endedAt: String? = nil, via: Via? = nil) {
         self.limits = limits
         self.active = active
         self.endedAt = endedAt.flatMap { Limits.instant($0) == nil ? nil : $0 }
+        self.via = via
     }
 
     /// `cleanReading`: nil for one that can't be read.
     public init?(json: JSONValue?) {
         guard let raw = json?.objectValue else { return nil }
-        self.init(limits: FreeLimits(json: raw["limits"]), active: raw["active"] == .bool(true), endedAt: raw["endedAt"]?.stringValue)
+        self.init(
+            limits: FreeLimits(json: raw["limits"]), active: raw["active"] == .bool(true), endedAt: raw["endedAt"]?.stringValue,
+            via: raw["via"]?.stringValue.flatMap(Via.init(rawValue:)))
     }
 
     public var json: JSONValue {
-        .object(["limits": limits?.json ?? .null, "active": .bool(active), "endedAt": endedAt.map(JSONValue.string) ?? .null])
+        var out: [String: JSONValue] = ["limits": limits?.json ?? .null, "active": .bool(active), "endedAt": endedAt.map(JSONValue.string) ?? .null]
+        if let via { out["via"] = .string(via.rawValue) }
+        return .object(out)
     }
 
     /// When limits come back after support that ended.

@@ -199,7 +199,7 @@ knownValues [`all`, `start`]. `node scripts/validate-lexicons.js` at
 | `#rating` | number, challenge | `RatingDef` |
 | `#preset` | number | `Preset` |
 | `#entry` / `#entryOption` | number | `EntryConfig` / `EntryOption` |
-| `#connection` / `#connectionFilter` | number | `ConnectionConfig` / `ConnectionFilter` |
+| `#connection` / `#connectionFilter` | number, challenge | `ConnectionConfig` / `ConnectionFilter` |
 | `#metric` | number, time, dataset (byte-identical) | `MetricDef` |
 | `#field` | dataset, game, challenge (the copies differ, 2.2) | `FieldDef` |
 | `#rollup` | dataset, game, challenge (the copies differ, 2.2) | `RollupDef` |
@@ -731,7 +731,9 @@ of 2.2] (the challenge's figure's measure, D-24); `rating` `#rating`;
 `fields` array(**64**) `#field` (the challenge copy: `dimension` and
 `unitOverride`, no `visibility`); `rollups` array(**32**) `#rollup`;
 `milestones` array(**200**) `#milestone`. Never `routes`, `route` or
-`metrics`. Off-lexicon: `icon` (written when the template is lifted off a
+`metrics`. Since 2027-01-01 (web D-57) also `connection` `#connection`, what
+a joiner's new tracker counts from another app: read and kept here, not acted
+on (00 §8, I-158). Off-lexicon: `icon` (written when the template is lifted off a
 tracker, read by `joinChallengeByClone`). The keys the app copies are
 exactly `TEMPLATE_KEYS = ['inputMethod','unit','scale','dimension','rating','vocabulary','categories','fields','rollups','milestones']`
 (+ `icon`; `dimension` added at `ddecb23`), and for a workout `entryMode:

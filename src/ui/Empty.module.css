@@ -60,7 +60,10 @@
 }
 
 /* On the sunken card a secondary button's --fill all but vanishes (1.02:1 in
-   light); --fill-3 is the fill for controls on a sunken card. */
+   light) and --fill-3 is still within a hair of it (1.16:1), a grey button
+   on a grey card with a faint edge. There it is drawn as an outline button
+   is: the surface, with the field's 3:1 line (ui/Button's --fill-ring). */
 .card .action {
-  --fill: var(--fill-3);
+  --fill: var(--surface);
+  --fill-ring: inset 0 0 0 1.5px var(--line-field);
 }

@@ -466,14 +466,17 @@ function fakeRes() {
 await check('backend status: a supporter row it couldn’t read is a 503, never “not a supporter”', async () => {
   let client = null
   // The entitlement rows (sql/027): lib/supporters.js#liveStore reads a DID's
-  // rows as a list (the query awaited), one row through maybeSingle.
+  // rows as a list (the query awaited), one row through maybeSingle, and its
+  // Anisota membership from sql/037's view, where nobody here has one.
   const supabaseClient = (answer) => ({
-    from: () => {
+    from: (table) => {
+      const said = () => (table === 'trackerapp_anisota_members' && !answer().error ? { data: [], error: null } : answer())
       const q = {
         select: () => q,
         eq: () => q,
-        maybeSingle: async () => answer(),
-        then: (resolve, reject) => Promise.resolve().then(answer).then(resolve, reject),
+        limit: () => q,
+        maybeSingle: async () => said(),
+        then: (resolve, reject) => Promise.resolve().then(said).then(resolve, reject),
       }
       return q
     },

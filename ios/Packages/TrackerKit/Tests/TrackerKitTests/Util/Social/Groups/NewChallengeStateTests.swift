@@ -305,5 +305,10 @@ import Testing
         let kept = TrackerRef(uri: "\(Self.group)/\(Self.me)/app.ethogram.number/m", rkey: "m", collection: Substrate.number.collection.nsid, space: Self.group,
                               value: ["name": "Meditate", "inputMethod": "toggle"])
         #expect(NewChallengeState.sourceWords(kept, viewer: Self.metric) == "Yes or no · A private space")
+        // One that fills itself in, and Books and Films where they are kept (D-31).
+        #expect(words(.number, ["inputMethod": "value", "unit": "plays", "connection": ["collection": "fm.teal.feed.play", "metric": "count"]])
+            == "From another app · plays")
+        func library(_ id: LibraryID) -> JSONObject { ["inputMethod": "value", "unit": "x", "connection": .object(Library.info(id).connection)] }
+        #expect(words(.number, library(.books)) == "Kept in Bookhive" && words(.number, library(.films)) == "Kept in Popfeed")
     }
 }

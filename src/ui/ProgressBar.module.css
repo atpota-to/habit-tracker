@@ -3,6 +3,7 @@
   --track: var(--l-tint);
   --bar: var(--l-solid);
   --ring: var(--l-ring-shadow);
+  position: relative;
   display: block;
   height: 10px;
   border-radius: 5px;
@@ -36,6 +37,7 @@
 }
 
 .fill {
+  position: relative;
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -46,8 +48,23 @@
   transition: width var(--dur-step) var(--ease-settle);
 }
 
+/* What is under way and not yet counted (P10.4): a lighter stretch from the
+   bar's start to where the fill plus it ends, drawn under the fill so the
+   fill's round end sits on it. Part way between the bar and its track in
+   every tone; at least 6px past the fill, so one book a third read toward 24
+   is still there to see. The track clips it at the end. */
+.partial {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: max(var(--to), calc(var(--from) + 6px));
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--bar) 45%, var(--track));
+  transition: width var(--dur-step) var(--ease-settle);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .fill {
+  .fill,
+  .partial {
     transition: none;
   }
 }

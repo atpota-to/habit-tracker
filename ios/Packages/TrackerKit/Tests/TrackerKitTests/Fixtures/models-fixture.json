@@ -1,6 +1,6 @@
 {
   "generator": "ios/Tools/export-trackerkit-data.mjs",
-  "source": "scripts/check-tracker-models.mjs lines 107–317 (copied verbatim to ios/Tools/models-fixture.mjs)",
+  "source": "scripts/check-tracker-models.mjs lines 108–318 (copied verbatim to ios/Tools/models-fixture.mjs)",
   "zone": "Europe/London",
   "now": "2026-09-19T13:32:00.000Z",
   "nowLocal": "2026-09-19T14:32",
