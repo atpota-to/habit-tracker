@@ -102,6 +102,9 @@ struct ProfileHeader: View {
             ShareProfile(page: page, variant: .fill, size: .md)
         }
         .frame(maxWidth: layout == .phone ? .infinity : 420)
+        // A row of boxes: on a phone it starts where the tabs and tiles do,
+        // out from the words, which stand where a phone's titles do.
+        .padding(.leading, layout == .phone ? Space.gutter - Space.gutterTitle : 0)
     }
 }
 

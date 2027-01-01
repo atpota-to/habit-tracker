@@ -154,9 +154,12 @@
   }
 }
 
+/* A row of boxes, so on a phone it keeps the gutter the tabs and tiles
+   under it keep: 6px out from the head's words, which sit on the title's
+   line as every heading does. */
 .actions {
-  margin-top: var(--s-2);
-  width: 100%;
+  margin: var(--s-2) 0 0 calc(var(--gutter) - var(--gutter-title));
+  width: calc(100% + var(--gutter-title) - var(--gutter));
   display: flex;
   align-items: center;
   gap: var(--s-2);
@@ -164,6 +167,8 @@
 
 @media (min-width: 1000px) {
   .actions {
+    margin-left: 0;
+    width: 100%;
     max-width: 420px;
   }
 }
