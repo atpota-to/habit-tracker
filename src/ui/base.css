@@ -1,7 +1,8 @@
 /*
  * Concept D base: a small reset, the type defaults, the focus ring, reduced
- * motion and two utilities. Global CSS is only this file, tokens.css and
- * fonts.css; everything else is a CSS Module beside its component.
+ * motion and two utilities. Global CSS is only this file, tokens.css,
+ * fonts.css and splash.css (the splash, whose node is outside the root);
+ * everything else is a CSS Module beside its component.
  * No colour literals here: read tokens.
  */
 

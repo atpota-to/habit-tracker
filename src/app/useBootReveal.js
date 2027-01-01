@@ -17,10 +17,19 @@
 // reveal and the words in the same commit, so the app never shows them.
 // Without the API or under reduced motion the app is drawn at once, as
 // before.
+//
+// The splash (app/splash.js: the plain boot page's animated mark) gives way
+// the same way, update or not: when it is on the page and past its fade in
+// as the gate first moves past booting, the boot screen stays while the next
+// screen's code comes, the mark still moving, and then dissolves into it
+// (beat 2; it has no line to close, its words go with it). A splash that
+// hasn't shown yet (a launch that was quick) is left undrawn and the app
+// draws at once.
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
-import { sealUpdateGate, subscribeUpdateGate, wantsUpdateReveal } from '../utils/updateGate.js'
+import { isUpdateSealed, sealUpdateGate, subscribeUpdateGate, wantsUpdateReveal } from '../utils/updateGate.js'
 import { drawnPhase } from './gate.js'
+import { splashShowing } from './splash.js'
 import { canTransition, revealTransition } from './viewTransitions.js'
 
 // How long the boot screen waits on the next screen's code before it goes
@@ -43,7 +52,12 @@ function letWordsGo() {
 
 /** `phase` is the gate's; `prepare(phase)` resolves once what it draws first is here. */
 export function useBootReveal(phase, prepare) {
-  const wanted = useSyncExternalStore(subscribeUpdateGate, wantsUpdateReveal, wantsUpdateReveal)
+  const update = useSyncExternalStore(subscribeUpdateGate, wantsUpdateReveal, wantsUpdateReveal)
+  const sealed = useSyncExternalStore(subscribeUpdateGate, isUpdateSealed, isUpdateSealed)
+  // Asked once, as the gate first moves past booting: is the splash up?
+  const splash = useRef(null)
+  if (splash.current === null && phase !== 'booting') splash.current = splashShowing()
+  const wanted = update || (splash.current === true && !sealed)
   const drawn = drawnPhase(phase, wanted && canTransition())
   const latest = useRef({ phase, prepare })
   latest.current = { phase, prepare }

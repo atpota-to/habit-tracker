@@ -66,14 +66,18 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
     permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
-    loading screen in each page's own shape; `useBootReveal.js` its hand-off
-    to the app after an update), `RunningClock.jsx`, `SyncStatus.jsx`,
+    loading screen in each page's own shape; `splash.js`, the switch of the
+    splash it is where nobody is known; `useBootReveal.js` its hand-off
+    to the app after an update, or out of a splash that is showing),
+    `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
     `viewTransitions.js` (page and step transitions), `keyboard.js`, `theme.js`,
     `effects/` (one global effect per file).
   - `ui/`: presentational primitives (`tokens.css` light and dark, `base.css`,
     `README.md`; `BrandMark` and `brandMark.js`, the app's mark and its one
-    drawing, D-42; `shell/` the TabBar, Sidebar and FocusBar; `ScrollFoot` and
+    drawing, D-42; `splash.js` and `splash.css`, the splash: that mark drawn
+    so its parts move, as a string `index.html` carries, P7.8; `shell/` the
+    TabBar, Sidebar and FocusBar; `ScrollFoot` and
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
     box's faded edges, spec §5; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6; `gallery/`
@@ -283,7 +287,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   last needs PGlite and says when it is skipped), `check-reached` (what is
   written down as a goal, a checkpoint or a project is reached, and what
   isn't); the shell `check-shell` (nav, gate, overlays, keyboard,
-  the update gate; a sheet's fill under the iOS keyboard; the sign-in's
+  the update gate; the splash: its markup from the mark's drawing,
+  `index.html`'s copy of its pre-paint script and that script over fake
+  storage, its switch; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
   the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas and an emoji for every idea); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
@@ -772,7 +778,19 @@ each is for, so change the two together.
   words from its first frame, then gives way to the app in two beats
   (`app/useBootReveal.js`: the words go and their line closes, then
   `viewTransitions.js#revealTransition` crossfades it into the app,
-  `--dur-reveal`; none under reduced motion). After that a new
+  `--dur-reveal`; none under reduced motion). Where nobody is known to be
+  signed in (a visitor, a first launch) the loading screen is the splash
+  (P7.8, spec §10.5): the mark in motion, the app's name and, under it, the
+  update's words. It is one node outside React's root that `index.html`
+  carries (`ui/splash.js`, written in by `vite.config.js#bootSplash`;
+  `ui/splash.css`), shown by `html[data-splash]`, which a pre-paint script
+  sets before the app's code arrives (`app/splash.js#SPLASH_PREPAINT_SCRIPT`,
+  copied into `index.html` as the theme's is: never where this device holds
+  the session hint, and `carried`, settled and saying the words, on the build
+  an update reloaded into) and the boot screen then holds
+  (`holdSplash`). It draws nothing for 600ms, and one that is showing when
+  the app lands dissolves into it by the same reveal. Signed in, loading
+  keeps its page's shape. After that a new
   version waits while a flow or an editor (a check-in's setup, Edit profile, a
   tracker's settings), first run or an overlay holding a draft is open
   (`hooks/useAppUpdater.js`, `utils/permalinks.js#isFlowPath`). On an

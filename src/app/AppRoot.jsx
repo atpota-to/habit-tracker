@@ -13,7 +13,7 @@
 //      booting      the session is resolving (the shell around a loading
 //                   screen for a returning user; for a sign-in that has
 //                   just come back the sidebar from 1000px and no tab bar;
-//                   else a bare one); or signed in with nothing to show
+//                   else the splash: app/splash.js); or signed in with nothing to show
 //                   yet: the first load (no snapshot, or an empty one) is
 //                   in flight, the loading screen inside the shell once
 //                   the account's preferences say it is set up, and until
@@ -46,9 +46,10 @@
 //                   or a replay is open
 //      ready        the routes: <Outlet/>, inside Shell or FocusLayout
 //
-//    When the launch update gate held the boot screen, it stays a moment past
-//    the gate's phase and dissolves into the app (app/useBootReveal.js); the
-//    phase drawn, and on <html data-app>, is booting until then.
+//    When the launch update gate held the boot screen, or the splash is on
+//    the page as the gate moves on, it stays a moment past the gate's phase
+//    and dissolves into the app (app/useBootReveal.js); the phase drawn, and
+//    on <html data-app>, is booting until then.
 import { lazy, useEffect, useSyncExternalStore } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
 import { hadSession, signingIn, useAuth } from '../hooks/useAuth.js'
@@ -84,6 +85,7 @@ import { bootChrome, flowBootShape, gatePhase, phaseHolds, signedOutView } from 
 import { flowOf, publicPageOf } from './nav.js'
 import { screenAtPath } from './viewTransitions.js'
 import { useBootReveal } from './useBootReveal.js'
+import { endPrepaint } from './splash.js'
 
 // The signed-out landing at / (P6.1): drawn by the gate, not a route.
 const loadLanding = () => import('../screens/landing/Landing.jsx')
@@ -123,7 +125,8 @@ function Gate({ phase, auth, store, sync, deletion }) {
     // is there all the same ('side'), so the page's shapes sit where the
     // app will draw them and nothing jumps when it lands. A sign-in that
     // has just come back gets the same while its session is checked.
-    // Nobody known, the screen is bare; offline it says why nothing loads.
+    // Nobody known, it is the splash (no page shape to promise: the landing
+    // or the sign-in may well be next); offline it says why nothing loads.
     // A flow is drawn as the flow (BootScreen), but only for someone who
     // may be signed in: with no session known on this device and none on
     // its way back the sign-in may well be next, so the page stays plain
@@ -141,7 +144,7 @@ function Gate({ phase, auth, store, sync, deletion }) {
     }
     const chrome = bootChrome({ auth, store, offline, hadSession: known, signingIn: signingIn() })
     if (chrome !== 'bare') return <Shell booting tabs={chrome === 'shell'} />
-    return <BootScreen offline={offline} />
+    return offline ? <BootScreen offline /> : <BootScreen shape="neutral" />
   }
   if (phaseHolds(phase)) {
     if (publicPageOf(pathname) === 'legal') return <Outlet context={HELD} />
@@ -230,6 +233,11 @@ export default function AppRoot() {
   useIsoLayoutEffect(() => {
     document.documentElement.setAttribute('data-app', phase)
   }, [phase])
+
+  // The first frame is drawn: the splash index.html may have shown before
+  // the app's code came stays only if that frame holds it (a child's layout
+  // effect, which ran before this one).
+  useIsoLayoutEffect(() => endPrepaint(), [])
 
   return (
     <>
