@@ -7,16 +7,13 @@
 // account a pick's menu has a third choice, A private space (`choicesOf`:
 // never for Books or Films), and the words under the first sentence say what
 // it means, ending in the not-encrypted sentence, which follows every offer
-// of a space; what it costs, no check-in, is said by the line under the
-// times once one is picked (utils/firstRun.js#joinSentence). The landing's "How your
+// of a space; what it does to the check-in is said by the line under the
+// times once one is picked (utils/firstRun.js#joinSentence, D-50). The landing's "How your
 // data works" isn't folded in here: it would say the same two facts again
 // (one fact, one place), and its "New trackers start here" can disagree with
 // the pickers on a replay whose default isn't Public. Under the times, the
-// check-in records' own sentence (D-2: they are public; the times stay on
-// this device), or, while this device reminds about a check-in (a replay;
-// Finish re-sends a changed time), the one that drops "stay on this device",
-// as the check-ins list does (utils/reminders.js#deviceReminds). No reminder
-// words: a check-in reminds only once it is turned on in its settings, so
+// check-in records' own sentence (D-2: they are public; the times set here
+// aren't). No reminder words: a check-in reminds only once it is turned on in its settings, so
 // nothing here promises one. When the picks make areas (D-27), first run's one
 // line about them (`areaLine`, utils/areas.js#firstRunAreasLine) goes directly
 // under the times, before that sentence; nothing else here names an area.
@@ -28,9 +25,6 @@ import { Checkbox, CheckboxList, Emoji, Field, PrivacyNote, RowIcon, Select } fr
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { CHECKIN_TIMES, SPACE_MEANS, ideaEmoji } from '../../utils/firstRun.js'
 import { VISIBILITY, VISIBILITY_MEANS } from '../../utils/trackerForm.js'
-import { PRIVACY_LINE } from '../../utils/checkinSetup.js'
-import { PRIVACY_LINE_REMINDING, deviceReminds } from '../../utils/reminders.js'
-import { useCheckinDevice } from '../../state/checkinDevice.js'
 import s from './FirstRun.module.css'
 
 // A menu's options from its values ('public', 'unlisted', 'space'), in the three words (spec 7).
@@ -63,10 +57,9 @@ function TimeRow({ k, times, onTimes }) {
   )
 }
 
-export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, areaLine, pastLine, visibilityOf, onVisibility, choicesOf = () => TWO, missing = [], missingId }) {
+export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, privacyLine, areaLine, pastLine, visibilityOf, onVisibility, choicesOf = () => TWO, missing = [], missingId }) {
   // A private space is offered on one row or more: its words go over the list.
   const spaces = ideas.some((i) => choicesOf(i).includes('space'))
-  const privacyLine = deviceReminds(useCheckinDevice()) ? PRIVACY_LINE_REMINDING : PRIVACY_LINE
   return (
     <>
       <div className={s.head}>
@@ -80,9 +73,7 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
           <TimeRow k="morning" times={times} onTimes={onTimes} />
         </CheckboxList>
         {areaLine && <p className={s.note}>{areaLine}</p>}
-        {(times.evening.on || times.morning.on) && (
-          <p className={s.note}>{privacyLine}</p>
-        )}
+        {(times.evening.on || times.morning.on) && privacyLine && <p className={s.note}>{privacyLine}</p>}
       </div>
 
       {ideas.length > 0 && (

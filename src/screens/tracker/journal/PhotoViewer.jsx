@@ -10,8 +10,8 @@ import { usePhotoUrl } from '../../../hooks/useJournalPhotos.js'
 import { photoLabel, stepPhoto } from '../../../utils/journal.js'
 import s from './Journal.module.css'
 
-function Picture({ did, img }) {
-  const { src, fail, failed } = usePhotoUrl(did, img)
+function Picture({ did, space, img }) {
+  const { src, fail, failed } = usePhotoUrl(did, img, space)
   const alt = String(img?.alt || '').trim()
   return (
     <div className={s.viewerFrame}>
@@ -28,11 +28,11 @@ function Picture({ did, img }) {
 }
 
 /**
- * @param {{ open: boolean, onClose: Function, did: string, photos: Array,
+ * @param {{ open: boolean, onClose: Function, did: string, space?: string, photos: Array,
  *   index: number, onIndex: (i: number) => void, when?: string }} props
  *   `when` says which entry ("Thursday 15 October, 20:43").
  */
-export default function PhotoViewer({ open, onClose, did, photos = [], index = 0, onIndex, when }) {
+export default function PhotoViewer({ open, onClose, did, space = null, photos = [], index = 0, onIndex, when }) {
   const count = photos.length
   const img = photos[Math.min(index, Math.max(0, count - 1))]
   const alt = String(img?.alt || '').trim()
@@ -110,7 +110,7 @@ export default function PhotoViewer({ open, onClose, did, photos = [], index = 0
     >
       {img ? (
         <figure className={s.viewer}>
-          <Picture did={did} img={img} />
+          <Picture did={did} space={space} img={img} />
           {/* The description is the photo's alt text, so a reader hears it once, from the photo. */}
           <figcaption className={alt ? s.viewerCaption : s.viewerNoCaption} aria-hidden="true">
             {alt || 'No description'}

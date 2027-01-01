@@ -30,7 +30,7 @@ import { titleFor, useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useCheckinFlow } from '../../hooks/useCheckinFlow.js'
 import { useRemindersLive } from '../../hooks/useRemindersLive.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
-import { useClock, entriesFor, trackerByUri, usePartsState } from '../../state/trackerStore.js'
+import { useClock, entriesFor, spaceOf, trackerByUri, usePartsState } from '../../state/trackerStore.js'
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
 import { useOnline } from '../../state/syncStore.js'
 import { holdCelebrations } from '../../state/celebrationStore.js'
@@ -399,6 +399,7 @@ function Flow({ name, flow, layout, keysOn }) {
       icon={<TrackerGlyph tracker={t} kind={kind} size={22} />}
       name={nameOf(t)}
       offProfile={offProfile}
+      inSpace={!!spaceOf(t)}
       meta={meta}
       question={questionFor(t, kind, { day: dayWords })}
       hint={hint}

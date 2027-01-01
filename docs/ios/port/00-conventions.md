@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-148; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-149; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -26,8 +26,8 @@ splash, I-143 that of a private space in the web's first run, I-144 that
 of the badge beside your name, I-145 that of the web's pages under You
 going back to where they were opened, I-146 that of the web's Support
 card, priced sheet and supporter badge, I-147 that of the web's Search
-and commands and I-148 that of the web's consistency pass (all seven
-2027-01-01). The build
+and commands, I-148 that of what the web's private space keeps and
+I-149 that of the web's consistency pass (all eight 2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -443,6 +443,22 @@ address, and `transitionFor` as it did for every call without `place`, so
 exporter reads `nav.js`, `pageTransition.js` or `useYouBack.js`, so none was
 run, and no Swift changed: the session was on Linux and compiled nothing.
 
+**What else the private space keeps (2027-01-01; web D-50, web spec §10.54).**
+Carried in the core, not in the screens (I-148). On the web the personal space now
+also keeps the times set for check-ins, five settings, private check-ins, a private
+tracker's running clock, boards and photos on private entries. The package is held to
+the lexicon files, so it knows them (C-312): `TrackerCollection.privateSettings`, the
+personal space's 16 collections, `CheckinsValue.order`, `PrivateSettingsValue`,
+`CheckinTimes`, `PreferencesValue.inPrivateSpace`. The one sentence under a check-in's
+times changed in both apps (04 §`PRIVACY_LINE`, 11 §the setup): `Anyone can see when
+you check in and what you skip. The times you set aren’t public.` What the specs
+quote that the web no longer says: `SPACE_PHOTOS` (04, 11, 12; gone from
+`utils/journal.js`, the app keeps it, as its photos don't go into a space);
+`PRIVACY_LINE_REMINDING` (gone); first run's `Mood stays on Trackers: a check-in is a
+public record …` (I-143; a private pick now makes its check-in private); and that a
+space tracker is never in a check-in, on a board or on a synced clock (now a
+group's only).
+
 **Support the app on the web: a card, the price, and a badge that is a mark
 (2027-01-01; web plan P18.8, D-47, web spec §10.52).** Not carried (I-146).
 The owner sent a phone shot of the web's Support sheet: the way to it was
@@ -512,7 +528,7 @@ keyboard matter with no counterpart in 10. `utils/palette.js` and
 `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed:
 the session was on Linux and compiled nothing.
 
-**The web's consistency pass (2027-01-01; web spec §10.54).** An audit of
+**The web's consistency pass (2027-01-01; web spec §10.55).** An audit of
 every web screen in both themes and sizes, and its 3 High and 16 Medium
 findings mended. Three things are carried, each in TrackerKit and tested on
 Linux. (1) A custom colour too near the page is drawn a shade off it in
@@ -530,7 +546,7 @@ yet. Three tokens are new in `tokens.css` and ported as numbers alone:
 `--sunken-edge` (`NeutralTokens.sunkenEdge`), `--sub-max`
 (`DesignMetrics.Space.subMax`) and `--hint-w`, `--hint-h`
 (`DesignMetrics.hintW`, `hintH`). The rest of the pass is how the web
-draws things and is not carried (I-148, which lists it).
+draws things and is not carried (I-149, which lists it).
 `export-trackerkit-data.mjs` and `export-tokens.mjs` were run and their
 output committed (`limits.json`, `custom-colours.json`,
 `NeutralTokens.swift`). The Swift was edited on Linux: the package's whole
@@ -2066,7 +2082,7 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Model/Lens/LexiconObject.swift` | `LexiconObject`, `LexiconRecord` | 01 | |
 | `Model/Lens/RecordPatch.swift` | `RecordPatch`, `PatchValue` | 01 | 02 `Store/Core/StoreTypes.swift` (`PatchValue`, typealias) |
 | `Model/RepoRecord.swift` | `RepoRecord` (+ `part: JoinedPart?`, C-111), lenses, `*Ref` aliases (`EntryPartRef`, `FolderPartRef` included), `JoinedPart`, `CodingUserInfoKey.trackerDid` | 01 | 01 `Model/Lens/RecordRef.swift`; 02 `Model/RepoRecord.swift` |
-| `Model/Collections.swift` | `trackerNS`, `TrackerCollection` (25 cases, `isSpaceOnly`, `appCollections`; C-112), `Substrate` extensions, `singletonRkey` | 01 | 03 `Services/TrackerCollections.swift` |
+| `Model/Collections.swift` | `trackerNS`, `TrackerCollection` (26 cases, `isSpaceOnly`, `appCollections`; C-112), `Substrate` extensions, `singletonRkey` | 01 | 03 `Services/TrackerCollections.swift` |
 | `Model/Enums.swift` | every lexicon enum incl. `Substrate`, `Engagement`, `GoalScope`, and Phase 8's `MeasureDimension`, `UnitSystem`, `MeasureUnit` (extended by 07), `FieldVisibility`, `RouteVisibility`, `FormEntryMode`, `SportID`, `MetricBasis`, `MetricAggregation`, `MetricPeriod` (C-109) | 01 | 02 `Substrate` |
 | `Model/Defs/Goal.swift`, `TrackerDefs.swift`, `Connection.swift`, `SchemaDefs.swift`, `Milestone.swift`, `EntryDefs.swift` | shared def lenses (`TrackerDefs` + `RouteSettings`, `EntryDefs` + `RouteValue`) | 01 | |
 | `Model/Defs/Metric.swift` | `MetricDef` (`#metric`: number, time, dataset) | 01 | — |
@@ -3559,6 +3575,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-309 | A tracker's own widget and the Log widget (the app's own, 2026-12-31; nothing of the web's to follow) | **What a tracker's widget says is its page's head**, 12's `TrackerPage.heroModel` and nothing worked out anew (`GlanceFigure(hero)`): the label, the figure, the unit, the note and the goal's bar with its plan's mark (D-30). The app works it out when it writes the snapshot, for now and for the start of each of the next 7 days, of next month and of next year (`GlanceFigure.turns`), keeping only the ones that differ, so a widget not opened for days still says "0 of 8 glasses" on the morning and never yesterday's figure; past the last one it says what it last knew. **No figure** for a tracker whose figures show only in the app (C-85): its widget says "Its figures show in the app." **Private columns**: the head is the owner's, read whole on the owner's device, as the page is; while the parts aren't read the head is the page's waiting one. **The last seven days** on a medium widget, beside the words: which have something logged (`WidgetSnapshot.loggedDays`; for a yes or no a yes), a filled round or a ring, never a colour alone; none for a project or a tracker whose figures show only in the app, none on a small widget, and none at text sizes above `xxLarge`. **A tap**: the widget has one button, the board tile's round one (12 §1.3). A yes or no is ticked where it stands (`MarkHabitDoneIntent`); anything else has a plus that opens its log sheet (`OpenLogSheetIntent`, a foreground intent, not in Shortcuts). The actions are buttons with an intent, never a `Link`, which a small widget ignores. A press anywhere else opens the tracker's log sheet (`…/log`), or its page when the widget is set up to Open its page; a project, a connected or an archived tracker has no log sheet, no button, and opens its page. A note is drawn whole or not at all, never cut short. **The Log widget** shows the trackers chosen, in the order chosen, or with none chosen every tracker logged by hand, the ones not done today first (4 on a small widget, 8 on a medium, fewer at larger text). A widget set up with a tracker that is archived, deleted or another account's says "This tracker is archived or gone. Edit the widget to choose another." and opens the list. While the phone is locked the name, the emoji and every figure are hidden (`privacySensitive`), as on the other widgets. No metric (I-92) and no route. Owner 21 (§10.4, §10.5). (`GlanceFigureTests`, `WidgetSnapshotTests`, `WidgetGlanceTests`) | one fact, one place: the widget and the page can never disagree |
 | C-310 | The web's landing takes presses (P7.6): `useLandingPlay.js` holds the presses, ticks once a second on the page's clock, and says what a press changed in a polite status; Water's tile has a plus that is the tile's own button | **The same rules and words** (`LandingPlayRules`, 05 §2.32.3), with four things the platform's way. (1) The reading clock reads the device's real clock (`Date()`, a `TimelineView`'s tick), never the store's clock or a Debug build's `-now`, which fix the sample's moment only. (2) What a press changed is posted as a VoiceOver announcement, since there is no live region. (3) The whole tile is the one button (10 §9.9), so Water's plus is a drawing beside the ring, not a second control. (4) Run and Stretch, on or off, are a toggle that is selected when on, where the web has `aria-pressed`; Reading's running note is read as `Running for …` and the tile says it updates often | I-136's option (b), the owner's. 11 §10.1a, 10 §9.9. |
 | C-311 | The web's Search and commands and its fuller keys (web D-49, 2027-01-01; I-147): the web's key layer takes `⌘K` or `Ctrl K`, `G` then a letter, `L`, `?`, and `E` and `H` on a tracker's page, and its Keyboard shortcuts choices name them | **The app's keys are the ones it had** (11's `ShortcutLayer`: Space on Home, `N`, `/`, the check-in's, Esc), and `YouSettings.shortcutChoices()` keeps the words 13 §12.6 quotes (`Space starts a check-in on Home, N makes a tracker, / searches, and a check-in answers to 1 to 5, N and L.`; `No single-key shortcuts. Tab and Enter still reach everything.`), since the web's new words would name keys the app doesn't answer to. No palette, no list of keys, no `See every shortcut`. `KeyboardRules` is unchanged: what the web added is a chord and a sequence, and a single key is gated as it was. If I-147 is answered (b) or (c), the choices' words are written for the keys the app then has, not copied from the web |
+| C-312 | Once the web has moved the five settings nobody else needs into the private space (D-50), the public preferences say `inPrivateSpace: true` and hold none of them | **The app reads that as "not known here", never as the defaults**: nothing is posted to Bluesky by itself (`PreferencesValue.effectiveAutoShareEnabled`), and a new tracker starts Off your profile (`HealthData.startsAs`), until the account sets either one here, which writes the public field again and the web then moves. A chart is kept where its board is (`LeakRule.inferSpace` goes by `dashboard`), so one of a private tracker on a public board is refused, never sent to the space | The web's own rule for a device that can't read them (`trackerStore.settingsSettled`). The rest is I-148. |
 
 ---
 
@@ -3650,7 +3667,10 @@ under "You" at the end.
 **Raised by the web's Search and commands (2027-01-01): I-147**, under
 "Search and the keyboard" at the end.
 
-**Raised by the web's consistency pass (2027-01-01): I-148**, under "The
+**Raised by the web's D-50 (2027-01-01): I-148**, under "The private space"
+at the end.
+
+**Raised by the web's consistency pass (2027-01-01): I-149**, under "The
 consistency pass" at the end.
 
 **Copy, identity, accounts**
@@ -4816,9 +4836,27 @@ consistency pass" at the end.
   apps to match: Spotlight already does the finding. Touches 11, 12, 13,
   21.
 
-**The consistency pass** (web spec §10.54, 2027-01-01)
+**The private space** (web D-50, 2027-01-01)
 
-- **I-148 What the web's consistency pass changed in how things are
+- **I-148 What else the private space keeps.** On the web since 2027-01-01 the
+  personal space also keeps the times set for check-ins, five settings
+  (theme, haptics, what new trackers start as, who can like and reply, Post
+  to Bluesky as you log) in `app.ethogram.privateSettings`, private check-ins,
+  the running clock of a private tracker, boards, and photos on private
+  entries (`docs/SPACES.md`, "Check-ins, boards, the clock and settings"). The
+  app reads and writes none of it: a private check-in or board made on the web
+  isn't here, its times don't come, and the five settings read as unset once the
+  web has moved them. What it does instead is C-312's. Options: (a) left so;
+  (b) the port: the joins (`utils/privateSettings.js`, `privateCheckins.js`)
+  in the store's load, the writes behind the same question (`personalKeeps`),
+  Who can see it in a check-in's setup, the boards' move, and photos through
+  `GET /spaces/blob`. **Default: (b)**, as its own piece of work on a Mac:
+  the store's load, the outbox's moves and three screens change together.
+  Until then (a). Touches 01, 02, 03, 04, 11, 12, 13.
+
+**The consistency pass** (web spec §10.55, 2027-01-01)
+
+- **I-149 What the web's consistency pass changed in how things are
   drawn.** The web was audited screen by screen and mended where two
   screens drew the same thing two ways. What follows is the web's since
   2027-01-01 and not the app's; each is a drawing, none changes a record,
@@ -4862,7 +4900,7 @@ consistency pass" at the end.
   the app. Recommended order once it can: (10) and (12), which say
   something the app doesn't; (1) and (2), which a person meets on every
   screen; (8); then the rest. (11) is the owner's to confirm on the web
-  first (web spec §10.54 says how to take it back). Touches 10, 11, 12, 13.
+  first (web spec §10.55 says how to take it back). Touches 10, 11, 12, 13.
 
 **Numbers that name no question**
 
@@ -4876,14 +4914,22 @@ consistency pass" at the end.
 
 ## Review notes
 
-**The web's consistency pass (2027-01-01; web spec §10.54).** The front
-matter says what the web changed and the three things carried. §8: I-148
-new, with the twelve drawings not carried (written as I-146, then I-147:
-`main` gave each away while this was built, to the Support card and to
-Search and commands, so it was renumbered at each merge). `export-trackerkit-data.mjs` and
+**The web's consistency pass (2027-01-01; web spec §10.55).** The front
+matter says what the web changed and the three things carried. §8: I-149
+new, with the twelve drawings not carried (written as I-146, then I-147,
+then I-148: `main` gave each away while this was built, to the Support
+card, to Search and commands and to what the private space keeps, so it was
+renumbered at each merge). `export-trackerkit-data.mjs` and
 `export-tokens.mjs` were run. The package's suite was run on Linux; the
-app's three touched files were only parsed. The next free numbers are 312
-for a ruling and 149 for an owner question.
+app's three touched files were only parsed. The next free numbers are 313
+for a ruling and 150 for an owner question.
+
+**What else the private space keeps (2027-01-01; web D-50).** The front matter
+says what the web changed and what was carried. §7: C-312 new; §8: I-148 new. 01
+was brought in line with the lexicons, 04 and 11 with the words under a check-in's
+times. The exporters were run and wrote nothing. The package was built and its
+whole suite run on Linux. The next free numbers are 312 for a ruling and 148 for an
+owner question.
 
 **Support the app on the web (2027-01-01; web plan P18.8, D-47).** The front
 matter says what the web changed and that none of it is carried. §8: I-146

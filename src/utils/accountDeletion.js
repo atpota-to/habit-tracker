@@ -42,8 +42,8 @@ const UNKNOWN_AFTER = 4
 /** The 23 collections our sign-in may delete, in the order they go. */
 export const OUR_COLLECTIONS = DELETION_STEPS.flat()
 
-/** The two kept only in the personal space, which goes whole. */
-export const SPACE_ONLY = ours('entryPart', 'folderPart')
+/** The three kept only in the personal space, which goes whole. */
+export const SPACE_ONLY = ours('entryPart', 'folderPart', 'privateSettings')
 
 /** What a deletion does to each kind of space (§6): the group's differ by who made it. */
 export const SPACE_RULES = {
@@ -271,12 +271,12 @@ export function accountCounts(state = {}) {
     list(state.follows).length +
     list(state.likes).length +
     list(state.blocks).length +
-    list(state.dashboards).length +
-    list(state.widgets).length +
-    list(state.checkinRecords).length +
+    pub(state.dashboards) +
+    pub(state.widgets) +
+    pub(state.checkinRecords) +
     one(state.referral) +
     one(state.profile) +
-    one(state.checkins) +
+    one(state.checkinSetup) +
     one(state.runningTimer && !state.runningTimer.space)
   return { whole, trackers, entries, total: whole ? things + settings : null, nothing: whole && things === 0 && trackers === 0 && entries === 0 }
 }
@@ -292,6 +292,10 @@ export function spacesNamedBy(state = {}) {
   look(state.folders)
   look(state.challenges)
   look(state.participations)
+  look(state.dashboards)
+  look(state.widgets)
+  look(state.checkinRecords)
+  look([state.privateCheckins, state.privateSettings])
   return [...out]
 }
 

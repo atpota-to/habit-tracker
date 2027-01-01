@@ -30,8 +30,9 @@ const ERASED_KEY = 'tracker-erased'
 const TOKEN_PREFIX = 'tracker-backend-session-'
 const PROFILE_PREFIX = 'tracker-backend-profile-'
 // What a launch writes of its account by itself. The groups' holds what only
-// this device knows too (an invite turned down, a request to join).
-const LAUNCH_PREFIXES = [PROFILE_PREFIX, 'tracker-spaces-', 'tracker-spaces-support-', 'tracker-groups-', 'tracker-support-']
+// this device knows too (an invite turned down, a request to join); the
+// check-ins' has the times its load brought from the private space (D-50).
+const LAUNCH_PREFIXES = [PROFILE_PREFIX, 'tracker-spaces-', 'tracker-spaces-support-', 'tracker-groups-', 'tracker-support-', 'tracker-checkin-device-']
 
 const listeners = new Set()
 const emit = () => listeners.forEach((l) => l())

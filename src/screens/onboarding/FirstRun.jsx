@@ -63,6 +63,7 @@ import { stepTransition } from '../../app/viewTransitions.js'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { usePersonalKeeps } from '../../hooks/usePersonalKeeps.js'
 import { useBskyGraph } from '../../hooks/useBskyGraph.js'
 import { useAppSuggestions } from '../../hooks/useAppSuggestions.js'
 import { commitOnboardingProfile, useProfileDraft } from '../../hooks/useProfileDraft.js'
@@ -111,6 +112,8 @@ import { tooManyWords } from '../../utils/limits.js'
 import { firstRunAreas, firstRunAreasLine } from '../../utils/areas.js'
 import { graphSettings } from '../../utils/bskyGraph.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
+import { isPersonalSpaceUri } from '../../utils/fieldPrivacy.js'
+import { listPrivacyLine } from '../../utils/checkinSetup.js'
 import { looksFirstRun } from '../../utils/onboarding.js'
 import { probeBskyProfile, profileWrite } from '../../utils/firstRunProfile.js'
 import { returnPathFor } from '../auth/authWords.js'
@@ -261,13 +264,15 @@ export default function FirstRun() {
   // A health pick has no start: finishing waits until each is answered (D-35).
   const unpicked = stillToPick(ideas, visibilityOf, have)
   const missingId = `${titleId}-missing`
-  // No check-in asks about a tracker in a space: one chosen for it here, or
-  // one a replay already keeps in one.
-  const apart = (i) => {
+  // Kept in a space: one chosen for it here, or one a replay already has in
+  // one. Its check-in is private with it, where that can be kept (D-50).
+  const privateOk = usePersonalKeeps('checkins', 'checkin')
+  const inSpace = (i) => {
     const t = alreadyTracking(i, store.trackers)
-    return t ? isSpaceUri(t.uri) : visibilityOf(i) === 'space'
+    if (!t) return visibilityOf(i) === 'space'
+    return isSpaceUri(t.uri) && (isPersonalSpaceUri(t.uri) || 'group')
   }
-  const plan = planCheckins(ideas, times, { inSpace: apart })
+  const plan = planCheckins(ideas, times, { inSpace, privateOk, config: store.checkins })
   const areas = useMemo(() => firstRunAreas(ideas), [ideas])
   const sentence = joinSentence(plan)
   const existingUris = useMemo(() => {
@@ -435,7 +440,7 @@ export default function FirstRun() {
         let id = w.id
         const had = w.op === 'update' ? existingCheckin(store.checkins, w.planId) : null
         if (w.op === 'create') {
-          const made = await createCheckin({ id: w.id, name: w.name, trackers: w.trackers, schedule: { kind: 'times', count: 1 } })
+          const made = await createCheckin({ id: w.id, name: w.name, trackers: w.trackers, schedule: { kind: 'times', count: 1 }, private: !!w.private })
           if (!made) continue
           id = made.id
         } else if (w.added) {
@@ -566,6 +571,7 @@ export default function FirstRun() {
         times={times}
         onTimes={setTimes}
         sentence={sentence}
+        privacyLine={listPrivacyLine(plan.checkins)}
         areaLine={firstRunAreasLine(areas, { kept: ideas })}
         pastLine={pastLine(ideas.filter((i) => !have(i)))}
         visibilityOf={visibilityOf}

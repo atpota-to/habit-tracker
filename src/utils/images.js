@@ -1,7 +1,7 @@
 // Pictures for a record: each is drawn again before upload (the lexicons cap a
 // blob at 1MB), then sent through the OAuth agent; and public getBlob URLs for
-// display (blobs are world-readable on the owner's PDS, like every other
-// record).
+// display (a public record's blobs are world-readable on the owner's PDS; one
+// only a record in a space names isn't: services/privatePhotos.js).
 
 import { resolvePdsEndpoint } from './didResolver.js'
 import { keptPictureUrl } from './keptPictures.js'
@@ -76,7 +76,7 @@ async function firstThatFits(canvas, type, bytes) {
 
 /**
  * A picked file ready to upload. Every picture is drawn again, a small one
- * too, so nothing the camera wrote goes up with it: a blob is public, and a
+ * too, so nothing the camera wrote goes up with it: a blob may be public, and a
  * photo's file says where it was taken. The long edge is at most 2048px and the
  * size under the cap. A PNG or GIF stays exact while it fits, one you can see
  * through stays see-through, and the rest are JPEGs, their quality stepped down

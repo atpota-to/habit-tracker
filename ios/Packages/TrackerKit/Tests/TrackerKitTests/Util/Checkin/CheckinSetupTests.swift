@@ -500,9 +500,8 @@ import Testing
             #expect(!line.split(separator: " ").dropFirst().contains { $0.first?.isUppercase == true }, "\(line)")
         }
         let line = S.privacyLine
-        #expect(line.filter { ".?".contains($0) }.count == 1)
-        for part in ["look up", "said no to", "on this device"] { #expect(line.contains(part)) }
-        for word in ["—", "!", "private", "encrypt", "remind", "public", "off your profile"] {
+        #expect(line == "Anyone can see when you check in and what you skip. The times you set aren’t public.")
+        for word in ["—", "!", "private", "encrypt", "remind", "on this device", "off your profile"] {
             #expect(line.range(of: word, options: .caseInsensitive) == nil, "\(word)")
         }
     }

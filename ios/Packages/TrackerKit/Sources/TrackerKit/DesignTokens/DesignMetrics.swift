@@ -16,7 +16,7 @@ public enum DesignMetrics {
     /// The fade rising from a bar the page runs on under (`--fade-foot`).
     public static let fadeFoot = 32.0
     /// The scroll arrow's tab on a bar's top edge (`--hint-w`, `--hint-h`;
-    /// the web's since 2027-01-01, not drawn in the app yet: 00 §8, I-148).
+    /// the web's since 2027-01-01, not drawn in the app yet: 00 §8, I-149).
     public static let hintW = 56.0
     public static let hintH = 26.0
 

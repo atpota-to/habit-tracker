@@ -288,7 +288,7 @@ the solid alone to be found.
 | Caption, meta | 13 / 18 | 500–700 | |
 | Tab label, `kbd`, ledger header | 12 | 700–800 | |
 
-A title's size says how far in the page is, not which screen it is (§10.54).
+A title's size says how far in the page is, not which screen it is (§10.55).
 A place (Home, Trackers, Friends, You's sub-pages' parents) and a flow's step
 (New tracker, Start something together, first run: a page with nothing above
 it) take the page title. A page further in takes the sub-page title: a
@@ -418,7 +418,7 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 - **A sub-page of rows** (Settings and its pages, Check-ins and a check-in's
   setup, Notifications, Edit profile) keeps one 680px column at the page's
   left edge (`SubColumn`, `--sub-max`), so its title starts where the
-  place's did and never moves sideways on the way in (§10.54).
+  place's did and never moves sideways on the way in (§10.55).
 - **Trackers' header** is the page's measure in both views, so the search
   and the List | Board switch hold still when the switch is pressed; the
   list under it keeps its 760px, and Group by leads the tools row in both.
@@ -483,7 +483,7 @@ artboard.
   Heights 56 / 52 / 44. A size has one label whatever the variant (display
   20 at 800 at 56px, 18 at 52px, the text face's 15 at 44px): the fill alone
   says which is primary, so Cancel beside Save is the same size on a
-  quieter fill (§10.54).
+  quieter fill (§10.55).
 - `IconButton`: 44px round, `--fill` or bare. Always has an `aria-label`.
 - `Pick`: a quick-pick button (`5 km`, `5.9 km reaches 20`); on a card it is a
   translucent dark chip. D2b, D8. It takes the height and the radius of the
@@ -528,7 +528,7 @@ artboard.
 **Lists and data**
 - `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
   chevron in `--icon-dim`; separators are rules. D12, D16.
-- **Cards: filled says what a card is, not whether it opens** (§10.54). A
+- **Cards: filled says what a card is, not whether it opens** (§10.55). A
   reading of your own (the level card, your badges) or a choice (a kind in
   New tracker, a radio card) is filled (`--sunken`, with its hairline where
   the ground is as pale: §3.1). An outlined card row is a way to somewhere
@@ -541,7 +541,7 @@ artboard.
   a white line glyph). Every action is the tracker's tint with its ink. A
   yes/no not done is that pill with its check; done, it fills with the
   tracker's solid, as a board tile's pressed action does, so a done toggle
-  never looks like an action still to take (§10.54). The button is built
+  never looks like an action still to take (§10.55). The button is built
   once for Home and Trackers (`screens/shared/rowAction.jsx` over
   `utils/oneTap.js#sheetWord`): Rate, Note, Log, Open, a counter's plus, or
   "+250" where a press adds more than one.
@@ -650,7 +650,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
 | Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
-| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.54); its metrics as tiles under the head; a goal's pace and checkpoints |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.55); its metrics as tiles under the head; a goal's pace and checkpoints |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
@@ -845,7 +845,7 @@ Just you).
   column on desktop; it hides on its own tracker's page. (It was at the top
   on a page with its own foot until 2027-01-01, which moved Stop from one
   end of the screen to the other between Trackers and a tracker's page.)
-  A space tracker's clock stays on this device ("Only on this device"). Stop
+  A clock in a group's space stays on this device ("Only on this device"). Stop
   says what it logged ("Logged 42m of Reading").
 - **A time tracker.** Under the head, the clock running here (Discard, with
   Undo) or a double stop to resolve ("Keep this stop"; the toast "A timer was
@@ -870,8 +870,9 @@ Just you).
 - **Journals** (a list tracker's page). Entries by day, 25 at a time, then
   "Show older entries". A photo opens the viewer (Previous, Next, ← and →).
   Edit is the log sheet; Delete has Undo, but an entry with photos asks first
-  and has no Undo, everywhere (`utils/entryActions.js`). Up to four photos,
-  none in a private space.
+  and has no Undo, everywhere (`utils/entryActions.js`). Up to four photos;
+  in a group's space none, and in your own private space only where the
+  tracker is (§10.54).
 - **Boards and charts** (D-4). A board's ⋯ holds Rename, Share to Bluesky and
   Delete; the new-board sheet says a board is kept off your profile. A chart
   is a line, bars by day, week, month or year, a calendar, or one figure,
@@ -1033,13 +1034,15 @@ Just you).
     while any menu offers a space one lock line stands under
     `VISIBILITY_MEANS`, whatever is chosen: "A private space keeps it to
     only you, and it can’t be moved out later." then the not-encrypted
-    sentence (`firstRun.js#SPACE_MEANS`). A pick kept there joins no
-    check-in, since a check-in is a public record: the sentence under the
-    times ends "Mood stays on Trackers: a check-in is a public record, so it
-    can’t ask about a tracker in a private space." ("Mood and Sleep stay …",
-    "Five of them stay …" past three; after "You can move it later.", never
-    after "No check-in for now…", which already says where each one is
-    logged), and when every pick is kept there the button is Done. Finish
+    sentence (`firstRun.js#SPACE_MEANS`). A pick kept there makes the
+    check-in it joins private (D-50): the sentence under the times ends "Mood
+    is private, so the evening check-in is too." Where a private check-in
+    can't be kept yet, or a replay finds that check-in public, the pick joins
+    none: "Mood stays on Trackers: a public check-in can’t ask about a private
+    tracker." ("Mood and Sleep stay …", "Five of them stay …" past three;
+    after "You can move it later.", never after "No check-in for now…", which
+    already says where each one is logged), and when no check-in is left the
+    button is Done. Finish
     makes the space first, over the network, before anything is written:
     offline it says "You're offline. A private space is made the first time
     you use one, so try again when you're back." and the step stays with
@@ -2322,7 +2325,7 @@ Just you).
     owner's own included, and `/history` draws the same page. The eyebrow is
     "Mira Okafor’s tracker" (the handle when there is no name, "Tracker"
     until the profile answers); no Track this too or its note, no More. Its
-    head says the figure its link's card says (§10.54).
+    head says the figure its link's card says (§10.55).
   - **A challenge** shows its hero, Standings, the people it invites (and
     "This challenge is invite only…", the one line a visitor's choice turns
     on) and its notes, with no Share (it posts), More, foot, Invite, note
@@ -2476,7 +2479,7 @@ Just you).
     screen only shows something from a space and offers none (Friends'
     groups strip, Home's challenge card, the list of private groups), the
     note is one line with the lock, and a press on it opens the sentence
-    under it (`PrivacyNote`'s `fold`, §10.54): five lines above Friends'
+    under it (`PrivacyNote`'s `fold`, §10.55): five lines above Friends'
     first card said nothing the page could act on.
 - One privacy sentence per screen at most, where the decision is made or the
   data is shown ("Mood is off your profile. The rest is public.").
@@ -3876,7 +3879,40 @@ accessibility, product and privacy, a first-time user) led to:
       Search should give way on a short window is open.
     - **Not in the iOS app** (iOS spec 00, I-147), which has the system's
       own search and shortcuts (Spotlight, App Intents).
-54. **The consistency pass of 2027-01-01** (an audit of every screen in both
+54. **What the private space keeps** (D-50, the owner, 2027-01-01). Not drawn.
+    What each surface says and does:
+    - **A check-in's setup** (D12) has Who can see it after the name, only
+      where this sign-in can keep one: Public ("Anyone can see when you check
+      in and what you skip. The times you set aren’t public.") and A private
+      space ("Only you." then the not-encrypted sentence). Where it isn't
+      offered, Public's sentence stands at the foot of When it asks, as before.
+      Changing it on one that exists says what follows, in one line: "Mood
+      leaves this check-in." and "Past check-ins stay public."
+    - **Ask about** lists your private space's trackers; in a public check-in
+      one is off, "Private, so only a private check-in can ask about it".
+    - **A private check-in** reads "· private space" on Check-ins. A private
+      tracker's card wears the lock and "Private space", and the summary says
+      whose answers are kept there, with the not-encrypted sentence. It offers
+      no share, and counts in your streak and badges.
+    - **Your times and settings sync without a word.** Nothing on screen says
+      where a setting is kept: Settings is as it was.
+    - **Boards.** New board says where it goes: "Kept in your private space."
+      with the not-encrypted sentence, or the off-your-profile line as before.
+      Add a chart lists private trackers; picking one for a public
+      board says "This moves the board to your private space." Share on a board
+      there leaves the private trackers out, as it always left out what isn't
+      public.
+    - **The running clock** on a private tracker no longer says "Only on this
+      device", except a group's.
+    - **Photos** are offered on an entry of a tracker in your private space as on
+      any other. Shown, they need a connection.
+    - **Private spaces** lists the check-ins and boards kept there after the
+      trackers.
+    What it leaves open: the words have had no owner review; the check-in's
+    times still have no line saying they sync; nothing tells an account when
+    the private choice becomes available; nothing here has met a real host; and
+    the iOS app has none of it (iOS spec 00, I-148).
+55. **The consistency pass of 2027-01-01** (an audit of every screen in both
     themes and sizes with the harness's sample accounts; its 3 High and 16
     Medium findings, mended in one branch). None of it is drawn. Where it
     departs from an artboard the build wins until the owner says otherwise.
@@ -3942,4 +3978,4 @@ accessibility, product and privacy, a first-time user) led to:
     - **In the iOS app**: the near-page custom colour, "Done 07:12" and
       Home's button word are carried, and the new sentence over Trackers is
       in its core with nothing drawing it yet; the rest is web only (iOS
-      spec 00, I-148).
+      spec 00, I-149).

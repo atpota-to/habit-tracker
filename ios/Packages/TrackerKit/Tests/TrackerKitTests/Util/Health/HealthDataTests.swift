@@ -54,6 +54,7 @@ import Testing
     @Test func whatNewOnesStartAs() {
         #expect(H.startsAs(nil) == .public && H.startsAs([:]) == .public && H.startsAs(["defaultVisibility": "public"]) == .public)
         #expect(H.startsAs(["defaultVisibility": "unlisted"]) == .unlisted && H.startsAs(["defaultVisibility": "later"]) == .unlisted)
+        #expect(H.startsAs(["inPrivateSpace": true]) == .unlisted && H.startsAs(["inPrivateSpace": true, "defaultVisibility": "public"]) == .public, "one kept where it can't be read is never taken for Public")
         #expect(H.startsAs(nil, known: false) == .unlisted && H.startsAs([:], known: false) == .public, "one not read is never taken for Public")
     }
 

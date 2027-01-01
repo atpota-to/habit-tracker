@@ -1,9 +1,10 @@
 // RunningClock: the strip that shows the one running clock anywhere in the
 // app (plan P6.4; data-map §2.8, §6.15). The clock is the PDS singleton
 // (trackerStore.runningTimer), so a clock started on another device shows
-// here too, and Stop here ends it there. The exception is a clock on a
-// tracker kept in a space: the store keeps it on this device only (syncing it
-// would publish the space), and the strip says so ("Only on this device").
+// here too, and Stop here ends it there. One on a tracker in your private
+// space syncs there (D-50). One in a group's space, or where this sign-in
+// can't write a clock there yet, is on this device only, and the strip says
+// so ("Only on this device").
 //
 //   ● Reading · Fiction ⌄                    42:00   ■ Stop
 //

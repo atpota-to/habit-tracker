@@ -1034,8 +1034,8 @@ so a focused control is never under them and nothing is ported.
   (`safeAreaInset(edge: .top)` on the detail `NavigationStack`). The web
   put its strip at the top on such a page too until 2027-01-01; it now
   keeps it at the bottom, lying over the page's own foot, which grows by
-  the strip's height (`app/usePageFoot.js`, web spec §10.54). Not carried:
-  00 §8, I-148.
+  the strip's height (`app/usePageFoot.js`, web spec §10.55). Not carried:
+  00 §8, I-149.
 - Content: the band is the tracker's tint (`--l-tint`) with `--l-ink-deep`
   text; a 10 pt pulsing `--l-solid` dot (pulse off under Reduce Motion,
   decorative); the tracker's **name** as a button that opens its page
@@ -3307,9 +3307,8 @@ States:
   on this device yet · 3 trackers`, `3 times between 10:00 and 20:00 on
   weekdays · 1 tracker`, `Twice a week · 4 trackers`, `When you start it · 2
   trackers`), prefixed `Paused · ` when paused; → setup. Then the privacy line
-  (`PrivacyNote` globe): `Anyone can look up when you checked in and what you
-  said no to, but the times stay on this device.` (on iOS always this line:
-  reminders stay on the device, §7.4).
+  (`PrivacyNote` globe): `Anyone can see when you check in and what you skip.
+  The times you set aren’t public.`
 - At 32: `You have 32 check-ins, the most there can be. Delete one to make
   another.`
 - Actions: `New check-in` (hidden while ordering and at 32) and, with more
@@ -4016,8 +4015,8 @@ Chrome:
   Words (check-areas at `ddecb23`): `They go in two areas: Training and
   Reading.` · `They go in one area: Training.` · some picks in none: `Two
   of them go in one area: Training.` · no area, no line. Nothing else on this step names an area.
-- When either is on: `Anyone can look up when you checked in and what you
-  said no to, but the times stay on this device.`
+- When either is on: `Anyone can see when you check in and what you skip. The
+  times you set aren’t public.`
 - With picks: `Who can see each one` (h2), `Public puts it on your profile,
   like a Bluesky post. Off your profile keeps it out of the feed here, but
   it’s still public data, like an unlisted link.`; one row per pick: a

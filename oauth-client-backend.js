@@ -1455,17 +1455,22 @@ export class BackendOAuthClient {
     return this._groups('POST', 'upload', { body: { group, blob: btoa(binary), encoding } })
   }
 
-  /** An image in a group's space, read with this person's space credential, as an object URL. */
+  /** An image in a group's space, read as this person, as an object URL. */
   async groupBlobUrl(space, repo, cid) {
+    return URL.createObjectURL(await this.spaceBlob(space, repo, cid, 'groups'))
+  }
+
+  /** An image a record in a space holds (a photo on a private entry), read as this person. Resolves the Blob. */
+  async spaceBlob(space, repo, cid, from = 'spaces') {
     if (this._settling) await this._afterCheck()
     if (!this.sessionToken) throw new Error('Not authenticated')
     const qs = new URLSearchParams({ space, repo, cid }).toString()
-    const res = await fetch(`${this.backendUrl}/groups/blob?${qs}`, { headers: { Authorization: `Bearer ${this.sessionToken}` } })
+    const res = await fetch(`${this.backendUrl}/${from}/blob?${qs}`, { headers: { Authorization: `Bearer ${this.sessionToken}` } })
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
       throw this._failure(res, data, `Image failed (${res.status})`)
     }
-    return URL.createObjectURL(await res.blob())
+    return res.blob()
   }
 
   /** An object shaped like an @atproto/api Agent for the calls this app makes. */
