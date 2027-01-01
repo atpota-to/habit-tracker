@@ -1644,9 +1644,11 @@ await check('someone’s profile: each part lands as it is answered, and nothing
   opts = { ...opts, open: true }
   h.render()
   await tick()
-  eq(asked.slice(2).sort(), ['count followers', 'count followers 2', 'count following', 'count following 2', 'supporters', 'tracker_discovery'], 'no activity and no list of people: this tab draws neither')
+  eq(asked.slice(2).sort(), ['count followers', 'count followers 2', 'count following', 'count following 2', 'supporters', 'tracker_discovery'], 'no activity yet, and no list of people: this tab draws neither')
+  down = 'feed_entries'
   waits.tracker_discovery()
   await tick()
+  eq([asked.slice(8), h.result.waiting.feed], [['feed_entries'], true], 'the next tab’s, once the tiles are answered')
   eq([h.result.waiting.trackers, h.result.publicTrackers.length, h.result.waiting.counts, h.result.countsKnown.followers], [false, 1, true, false], 'the tiles don’t wait for the counts')
   for (const k of Object.keys(waits).filter((n) => /count|supporters/.test(n))) waits[k]()
   await tick()
@@ -1664,13 +1666,12 @@ await check('someone’s profile: each part lands as it is answered, and nothing
   for (const k of Object.keys(waits).filter((n) => /count|supporters/.test(n))) waits[k]()
   await tick()
   eq([h.result.waiting.counts, h.result.followerCount], [false, 210])
-  // Another tab asks for what it draws and nothing again; back, nothing.
+  // Another tab asks for nothing that was asked for already; back, nothing.
   let n = asked.length
   opts = { ...opts, show: 'check-ins' }
-  down = 'feed_entries'
   h.render()
   await tick()
-  eq([asked.slice(n), h.result.waiting.feed, h.result.publicTrackers.length], [['feed_entries'], true, 1])
+  eq([asked.slice(n), h.result.waiting.feed, h.result.publicTrackers.length], [[], true, 1])
   waits.feed_entries()
   await tick()
   eq([h.result.waiting.feed, h.result.failed, h.result.feed], [false, { counts: false, feed: true, trackers: false, people: false }, []])

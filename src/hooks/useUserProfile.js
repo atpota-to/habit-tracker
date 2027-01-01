@@ -80,9 +80,10 @@ function usePart(did, { on, ask = '', nonce, always = false, none }, read) {
  *
  * - Each part is read on its own and shows as it lands (`waiting` and `failed`
  *   name them): the head (`profile`), the `counts` with the supporter flag, and
- *   what `show` names: their `trackers`, the first page of their public
- *   activity (`feed`, for 'check-ins'), or one list of people ('followers',
- *   'following'), which then is all that is read beside the head.
+ *   what `show` names: their `trackers`, and behind them, since it is the next
+ *   tab, the first page of their public activity (`feed`, for 'check-ins'); or
+ *   one list of people ('followers', 'following'), which then is all that is
+ *   read beside the head.
  * - Nothing of theirs is read from the AppView while `open` is false: the page
  *   holds it until the block read has answered, and for good where either of
  *   you blocked the other. Who they are is read at once: a blocked profile
@@ -136,7 +137,8 @@ export function useUserProfile(did, { actor = null, open = true, show = 'tracker
     Promise.all([loadFollowCounts(did, { without, onError }), loadSupporterSet([did])]).then(([c, supporters]) => ({ ...c, supporter: supporters.has(did) })),
   )
   const trackers = usePart(did, { on: open && show === 'trackers', nonce, none: NONE }, (onError) => loadPublicTrackers(did, 30, { onError }))
-  const feed = usePart(did, { on: open && show === 'check-ins', nonce, none: NO_FEED }, (onError) =>
+  // Their check-ins once the tiles have been answered, so the next tab opens at once.
+  const feed = usePart(did, { on: open && (show === 'check-ins' || (show === 'trackers' && trackers.landed)), nonce, none: NO_FEED }, (onError) =>
     loadUserFeed({ did, viewerDid, ...ownBlockRead(), limit: PROFILE_FEED_PAGE, onError }).then((items) => ({ items, more: items.length === PROFILE_FEED_PAGE })),
   )
   const list = usePart(did, { on: open && !!people, ask: people || '', nonce, none: NO_PEOPLE }, async (onError) => {
