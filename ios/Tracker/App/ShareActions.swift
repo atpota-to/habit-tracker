@@ -1,7 +1,7 @@
 // Links to share (docs/ios/port/13-screens-social-you.md §1.4;
 // `src/screens/friends/share.js`): the app's invite, a profile's page, and the
-// copy that says so. The invite opens through the web app's own `/s` page with
-// your referral code in it, so someone who joins from one is credited to you. A
+// copy that says so. The invite is the web app's address with your referral
+// code in it, so someone who joins from one is credited to you. A
 // profile's link is the profile's own address on the web, which has a preview
 // of its own (web D-44).
 //
@@ -31,15 +31,13 @@ import UIKit
     /// `inviteLink`: the app's invite, with your referral code. nil where the
     /// build has no web app to open it.
     func inviteLink(_ session: BFFSessionInfo?) -> URL? {
-        url([("kind", OGKind.referral.rawValue), ("title", "Track with me"), ("handle", Self.given(session?.handle)), ("to", "/")],
-            ref: Self.code(session))
+        url("/", ref: Self.code(session))
     }
 
     /// `profileLink`: someone's public page at its own address, by handle where
     /// there is one. nil where the build has no web app to open it.
     func profileLink(_ person: PersonRef) -> URL? {
-        guard isAvailable else { return nil }
-        return URL(string: links.buildAppLink(ref: nil, path: Paths.profilePath(Self.given(person.handle) ?? person.did)))
+        url(Paths.profilePath(Self.given(person.handle) ?? person.did), ref: nil)
     }
 
     /// `copyLink`: puts it on the pasteboard and says so: "Link copied",
@@ -56,8 +54,8 @@ import UIKit
         return true
     }
 
-    private func url(_ params: [(String, String?)], ref: String?) -> URL? {
-        isAvailable ? URL(string: links.shareURL(params, ref: ref)) : nil
+    private func url(_ path: String, ref: String?) -> URL? {
+        isAvailable ? URL(string: links.buildAppLink(ref: ref, path: path)) : nil
     }
 
     /// `refOf`: your handle, else your DID.

@@ -777,7 +777,8 @@ their profile. A folder's permalink with a suffix (`/edit`, `/history`) or
 in the `/space/…` form is not found: a group's descriptor is never an area.
 
 Also keep the `/s` share route (`api/share.js`, which never forwards the
-OAuth trip's own params) and the `?ref=` capture in `main.jsx`. From the
+OAuth trip's own params; the app makes no such link since 2027-01-01, but
+posts carry them) and the `?ref=` capture in `main.jsx`. From the
 sign-in pages, OAuth returns to the address they were opened at, or the page
 that sent them (router state `from`), query included
 (`screens/auth/authWords.js#returnPathFor`), and so does a failure, with
@@ -2791,8 +2792,8 @@ Just you).
     a form's row, a note as a quote), with a public route as a line.
   - **A group**: "Group", `@handle`, and one tile, "Sign in to see this
     group." Nothing else about a group is public.
-  - **A share link** (`/s`): the kind's label, the title and the handle in
-    the panel; the figure and its line in a white tile.
+  - **A post the app composes** (and a `/s` link from before 2027-01-01):
+    the kind's label, the title and the handle in the panel; the figure and its line in a white tile.
   - **Everything else**, and everything that isn't public: the app's own
     card, the tagline in the panel beside the landing's sample tiles, and
     the app's name and description. That covers a tracker that is Off
@@ -4051,8 +4052,8 @@ accessibility, product and privacy, a first-time user) led to:
     - **Someone else's colour is theirs.** A profile, a feed card and a
       challenge draw another person's tracker in the colour they picked.
     - **A link preview** (D-44) draws a tracker's tile in a custom colour's
-      derived light roles. A share link's card carries no emoji: its link
-      doesn't say its tracker's (`docs/OG.md`).
+      derived light roles. A composed post's card carries no emoji: its
+      params don't say its tracker's (`docs/OG.md`).
     - **axe's "needs review"** on the emoji sheet's nine group buttons
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
@@ -4132,16 +4133,18 @@ accessibility, product and privacy, a first-time user) led to:
       else metric: a server has neither a zone nor a region to go by.
     - **Emoji are Twemoji**, fetched when a card is drawn, not the reader's
       own; a card draws without any when they can't be fetched.
-    - **A share link's card is plain**: white, no emoji. Its link doesn't
+    - **A composed post's card is plain**: white, no emoji. Its params don't
       carry its tracker's colour or emoji (plan P19.3).
     - **Share on a profile** gives the profile's own address, with no
       referral code (the owner, 2027-01-01): short, and its card has the
       trackers.
-    - **No Share button on a tracker's page**, and the app's other share
-      links still go through `/s` (plan P19.3).
+    - **Every other link the app gives** is a page's own address too, with
+      `?ref=` and nothing else (the owner, the same day; `docs/OG.md`, "The
+      links the app gives"). A pasted invite shows the app's own card.
+    - **No Share button on a tracker's page** (plan P19.3).
     - **The index is nearly empty**, so most real cards will be the kind
       with no figure until it fills.
-    - **iOS** is untouched: it shares the same links.
+    - **iOS** gives the same links (iOS spec 06, 13).
 45. **From your other apps** (§6; D-45). No artboard draws the section in
     first run or the rows in New tracker. What it leaves open:
     - **Plays only.** Songs played counts plays. Nothing suggests a tracker

@@ -157,7 +157,7 @@ import TrackerKit
     }
 
     private static func post(_ detail: String?, _ tracker: TrackerRef?, _ container: AppContainer) -> SharePayload {
-        let link = "https://app.example.com/s?kind=log&title=Run&to=%2F"
+        let link = "https://app.example.com/?ref=alexrivera.bsky.social"
         var post = SharePayload(
             kind: .log, message: "Run: 5.9 km today. 14.1 of 20 km this week.",
             embed: ExternalEmbed(uri: link, title: "Run", description: "14.1 of 20 km this week, tracked in the open by @alexrivera.bsky.social."),

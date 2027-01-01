@@ -7,7 +7,7 @@ each address shows; this file says how.
 | The address | What a link reader gets | The card |
 |---|---|---|
 | A page a visitor can open: a profile (also what its Share button gives), a tracker, a challenge, an entry, a group | the app's shell with that page's tags (`api/page.js`) | the page's own, from its public records (`/api/og?path=…`) |
-| A share link the app made (`/s?…`) | the share page's tags (`api/share.js`) | the share's own, from its params (`/api/og?kind=…`) |
+| An old share link (`/s?…`, which the app made until 2027-01-01) | the share page's tags (`api/share.js`) | the share's own, from its params (`/api/og?kind=…`) |
 | Anything else (`/`, Settings, an editor, a space, an address that is none) | `index.html` and its default tags | the app's own (`/api/og`) |
 
 All three cards are one look, the Board. Everything is on the **frontend**
@@ -31,7 +31,8 @@ Vercel project, the app's own origin, where links point.
 - **`api/og.js`** (Edge, `@vercel/og`): the PNG. `?path=<address>` is a
   page's card, `?kind=…&title=…` a share link's, and no params the app's own.
 - **`api/page.js`** (Edge): the shell with a page's tags, for link readers.
-- **`api/share.js`** (Edge): the share page at `/s` (below).
+- **`api/share.js`** (Edge): the share page at `/s`, for links made before
+  2027-01-01 (below).
 - **`vercel.json`**: which requests go to `api/page.js`.
 - **`index.html`**: the default tags, filled in at build by
   `vite.config.js`'s `appWords` plugin.
@@ -265,16 +266,34 @@ request's `User-Agent` is a link reader's or a crawler's; everyone else gets
 - **The service worker** is no part of this: a link reader has none, and
   `/api/` never falls back to the shell (`navigateFallbackDenylist`).
 
-## A share link's card
+## The links the app gives
 
-Links the app makes (accountability posts, challenge invites, referral
-links, board and chart shares) are `/s?…`, built by `src/utils/og.js`
-(`shareUrl`, `ogImageUrl`). **Share on a profile is not one of them** since
-2027-01-01: it gives the profile's own address (`ethogram.app/profile/<handle>`,
-`src/screens/friends/share.js#profileLink`), whose card has the public
-trackers, where a `/s` link's had only the name it was handed. It carries no
-referral code, so a sign-up through one is credited to nobody; the invite link
-is the one that credits. `/s?kind=profile` links sent before then still work. Query params drive the card: `kind`
+Every link the app gives is a page's own address
+(`src/utils/appLink.js#buildAppLink`), so what it shows where it is pasted is
+that page's card. None goes through `/s` since 2027-01-01.
+
+| What is shared | The link | Its card when pasted |
+|---|---|---|
+| A profile (`friends/share.js#profileLink`) | `/profile/<handle>` | the profile, with its public trackers |
+| The app, as an invite (`#inviteLink`, `referralInvitePayload`) | `/?ref=<handle>` | the app's own |
+| A challenge (`challengeInvitePayload`) | `/challenge/<did>/<rkey>?ref=<handle>` | the challenge and its standings |
+| A chart (`chartSharePayload`) | `/profile/<did>/<nsid>/<rkey>?ref=<handle>`, its tracker | the tracker |
+| A board, a check-in's summary | `/profile/<handle>?ref=<handle>` | the profile |
+| A tracker's own post (`accountabilityPost`) | `/?ref=<handle>` | the app's own |
+
+`?ref=` is who shared it, so a sign-up through the link is credited to them.
+Share on a profile carries none, as the owner asked (2027-01-01). Nothing else
+rides in a link: no title and no figure.
+
+**A Bluesky post the app composes doesn't depend on its link's card.** It
+carries its own title and picture (below), so a check-in's post still shows
+the check-in.
+
+## A post's card, and old share links
+
+The picture on a composed post is `/api/og?kind=…`, built by
+`src/utils/og.js#ogImageUrl`; a `/s?…` link out there in an old post draws the
+same card. Query params drive it: `kind`
 (`challenge|log|goal|record|streak|referral|profile|invite`), `title`,
 `subtitle`, `value`, `unit`, `handle`. `value` and `unit` arrive formatted in
 the sharer's units (D-25); the card and `/s` convert nothing. `hue` is still
@@ -285,15 +304,16 @@ accepted from older links and ignored.
   title, the `@handle`. The handle is left off when the title already names
   it (a referral's "Join @handle on …"): one fact, one place.
 - **The tile**: the figure with its unit and the subtitle under it; with no
-  figure, the subtitle as words. It is the plain white tile: a share link
-  doesn't say its tracker's colour or emoji.
+  figure, the subtitle as words. It is the plain white tile: the params
+  don't say the tracker's colour or emoji.
 - **No private figure** is ever put in a share's params: they come from the
   post's payload, which reads only public columns (`utils/shareText.js`,
   `utils/shareBoard.js`).
 - No `kind` and no `title` is the app's own card.
 
 **`api/share.js`** at `/s` (the `vercel.json` rewrite `"/s" → "/api/share"`)
-returns the share's `og:*` and `twitter:*` meta, with `og:image` at
+answers the links made before 2027-01-01, which posts already published carry,
+so it stays. It returns the share's `og:*` and `twitter:*` meta, with `og:image` at
 `/api/og` built from the same params, then redirects a person into the app,
 keeping the `?ref=` referral code. Its page body (seen only for the moment
 before the redirect) is the page colour, the mark and one link, "Continue to
@@ -339,7 +359,7 @@ A check-in summary's share may draw one workout's route (P8.6, D-28 decision
 
 | The card | `cache-control` |
 |---|---|
-| A share link's, and the app's own | a day (`max-age=86400, s-maxage=86400`): its params are all it is |
+| A post's or an old share link's, and the app's own | a day (`max-age=86400, s-maxage=86400`): its params are all it is |
 | A page's, settled | an hour (`3600`) |
 | A page's, unsettled (a read failed) | a minute (`60`) |
 
@@ -365,8 +385,8 @@ request's own origin, so a preview deployment's cards are its own.
   card service doesn't refetch the link's tags. `postService.sendComposedPost`
   fetches the `/api/og` PNG (same origin) and uploads it as a blob
   (≤ ~1 MB) into `external.thumb`: best effort, never blocking the post.
-- **A link pasted anywhere** is fetched by that service's reader: `/s?…`
-  answers with the share's tags, a page's address with the page's.
+- **A link pasted anywhere** is fetched by that service's reader: a page's
+  address answers with the page's tags, an old `/s?…` link with its own.
 
 ## Deployment notes
 

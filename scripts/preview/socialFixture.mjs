@@ -1151,7 +1151,7 @@ function leadOfNewestCard(list) {
  * sub-pages), `person:Rowan[/<tab>]` (anyone in the directory),
  * `challenge:<Name>` for a challenge someone else made ("100 km in
  * November") and `challenge-link:<Name>` its record permalink, the address
- * its share link opens (utils/shareText.js#challengeSharePath).
+ * its share links named until 2027-01-01.
  */
 export function socialPath(head, arg, social) {
   if (!social) return null

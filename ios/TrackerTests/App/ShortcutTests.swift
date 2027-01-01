@@ -224,10 +224,10 @@ import UIKit
     /// `share.js` under Node, over the same people.
     @Test func theLinks() {
         #expect(share.inviteLink(me)?.absoluteString
-            == "https://app.example/s?kind=referral&title=Track+with+me&handle=alex.test&to=%2F&ref=alex.test")
+            == "https://app.example/?ref=alex.test")
         #expect(share.inviteLink(nameless)?.absoluteString
-            == "https://app.example/s?kind=referral&title=Track+with+me&to=%2F&ref=did%3Aplc%3Ame")
-        #expect(share.inviteLink(nil)?.absoluteString == "https://app.example/s?kind=referral&title=Track+with+me&to=%2F")
+            == "https://app.example/?ref=did%3Aplc%3Ame")
+        #expect(share.inviteLink(nil)?.absoluteString == "https://app.example/")
         let mira = PersonRef(did: "did:plc:mira", handle: "mira.test", name: "Mira & co")
         #expect(share.profileLink(mira)?.absoluteString == "https://app.example/profile/mira.test")
         #expect(share.profileLink(PersonRef(did: "did:plc:mira", handle: "", name: ""))?.absoluteString
