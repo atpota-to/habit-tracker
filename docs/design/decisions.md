@@ -2209,4 +2209,4 @@ tabs (iOS spec 00, I-155). Telling someone that an account they follow on
 Bluesky has just joined (a notification) was not asked for and is not built.
 
 Built on the web as P29.1 to P29.3; spec §6 "Friends", "Someone's profile",
-§10.60.
+§10.61.
