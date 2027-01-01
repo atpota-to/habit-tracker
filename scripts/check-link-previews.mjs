@@ -677,9 +677,14 @@ await check('vercel.json: every address is the app’s but a file of the build�
   const app = whole(rewrites[rewrites.length - 1].source)
   for (const a of ['/', '/trackers/board', '/check-in/evening', '/sign-in', '/privacy', '/assets', '/assetsabc', `/profile/alex.sample.org/${NS}.number/3abc/history`, '/profile/alex.sample.org/assets/x', '/some/page.js', '/api/nope']) ok(app.test(a), `${a} is the app’s`)
   for (const a of ['/assets/Home-Cwy5oINi.js', '/assets/index-DalZbzLc.css', '/assets/']) ok(!app.test(a), `${a} is not`)
-  eq(headers, [{ source: '/assets/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }] }], 'one header')
+  eq(headers.map((h) => [h.source, h.headers.map((x) => x.key)]), [['/assets/(.*)', ['Cache-Control']]], 'one header')
+  // Vercel sends it with a 404 too, and a device that kept one can't install a
+  // build that has the file until it runs out: long enough for the worker to
+  // take what the page has just fetched, and no longer.
+  const [, seconds] = /^public, max-age=(\d+)$/.exec(headers[0].headers[0].value) || []
+  ok(seconds >= 300 && seconds <= 600, `kept for some minutes, a 404 with them: ${headers[0].headers[0].value}`)
   const kept = whole(headers[0].source)
-  ok(kept.test('/assets/Home-Cwy5oINi.js'), 'kept for a day')
+  ok(kept.test('/assets/Home-Cwy5oINi.js'), 'that of a file of the build’s')
   for (const a of ['/', '/index.html', '/app.js', '/sw.js', '/registerSW.js', '/sw-push.js', '/manifest.webmanifest', '/favicon.svg', '/pwa-192.png']) ok(!kept.test(a), `${a} is checked every time`)
 })
 

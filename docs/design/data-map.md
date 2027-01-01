@@ -2345,13 +2345,15 @@ with the legacy CSS.
   with `index.html`, so one that is gone is a 404: a page open since before a
   deploy reloads (`app/RouteError.jsx`), and a worker installing a build
   whose file is missing fails and tries again later, where the app's HTML
-  would have been kept as that file. They may be used for a day without
-  asking (`max-age=86400`), so the worker's first install takes what the page
-  just fetched instead of asking for each again. A day and not a year, since
-  a 404 there may be sent with the same header, and a device that kept one
-  can't install the build it belongs to until it runs out. Everything else,
-  `/app.js`, `index.html` and `sw.js` with it, is checked with the server
-  every time.
+  would have been kept as that file. They may be used for ten minutes without
+  asking (`max-age=600`), so the worker's first install takes what the page
+  just fetched instead of asking for each again. No longer than that needs,
+  since Vercel sends a 404 there with the same header, and a device that
+  kept one can't install the build that has the file until it runs out: a tab
+  open over a bad deploy that asks for a screen of the build before it would
+  hold its device on the bad one, after it was taken back, for as long.
+  Everything else, `/app.js`, `index.html` and `sw.js` with it, is checked
+  with the server every time.
 - The landing's files are asked for beside the entry instead of after it:
   the build writes their names into `index.html` with a line that adds them
   as `modulepreload` links (`vite.config.js`, `landingAhead`), only at `/`, on
