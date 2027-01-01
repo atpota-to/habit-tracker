@@ -1604,6 +1604,35 @@ const refusal = (variant) => {
   return ''
 }
 
+await check('only:<names>: the account keeps the trackers named and their entries, and what it refuses', () => {
+  const v = (variant) => buildFixture(PREVIEW_DID, now, { variant })
+  ok(FIXTURE_VARIANTS.includes('only:<names>'), 'listed')
+  const one = v('library,only:Books')
+  const books = one.snapshot.trackers
+  eq(books.map((t) => t.value.name), ['Books'], 'one tracker')
+  ok(books[0].value.connection, 'the library variant’s Books, its connection with it')
+  const entries = one.records[ENTRY]
+  ok(entries.length > 0 && entries.every((e) => e.value.tracker === books[0].uri), 'only its entries, in the repo')
+  eq(Object.keys(one.snapshot.entriesByTracker), [books[0].uri], 'and in the snapshot')
+  eq([one.snapshot.folders.length, one.snapshot.challenges.length, one.snapshot.participations.length, one.snapshot.checkinRecords.length, one.snapshot.dashboards.length], [0, 0, 0, 0, 0], 'nothing else that hangs off a tracker')
+  eq(one.snapshot.checkins.value.checkins.map((c) => [c.id, c.trackers.length]), [['morning', 0], ['evening', 0], ['mood-sample', 0]], 'the check-ins are there and ask nothing')
+  ok(one.records['buzz.bookhive.book'].length > 0 && one.snapshot.preferences.value.onboardedAt, 'the shelf and the singletons stay')
+  // Several names, and a check-in keeps the ones it asked that are left.
+  const two = v('connected,only:Posts+Water')
+  eq(two.snapshot.trackers.map((t) => t.value.name).sort(), ['Posts', 'Water'])
+  const water = two.snapshot.trackers.find((t) => t.value.name === 'Water')
+  ok(two.snapshot.checkins.value.checkins.some((c) => c.trackers.length === 1 && c.trackers[0] === water.uri), 'Water is still asked')
+  ok(v('library,only:Books,no-checkins').snapshot.checkins === null, 'and it goes with no-checkins')
+  eq([...variantFlags('library,only:Books')].sort(), ['library', 'only:Books'], 'the flag is kept whole')
+  // A name the account doesn't have, and the variants that leave none to keep.
+  ok(/no tracker named "Books"/.test(refusal('only:Books')) && /Have: Water,/.test(refusal('only:Books')), 'Books needs the library variant, and the refusal lists the names')
+  for (const bad of ['only:Water,first-run', 'no-trackers,only:Water', 'only:Water,evening:2']) ok(/doesn't go with/.test(refusal(bad)), `${bad} is refused (${refusal(bad)})`)
+  // --all can't open its rows over it.
+  const all = shootList('--all', '--variant', 'library,only:Books')
+  ok(all.status !== 0 && /takes away what the route table opens/.test(all.stderr), '--all refuses it')
+  eq(listNames('--variant', 'library,only:Books', '/'), ['home-library-only-books'], 'the shot’s name')
+})
+
 await check('workouts (P8.5): listed, brings nothing, refused with no-trackers and all-archived; everything but the three and the evening check-in is the default’s', () => {
   ok(FIXTURE_VARIANTS.includes('workouts'), 'listed')
   eq([...variantFlags('workouts')], ['workouts'], 'brings nothing')
@@ -2512,7 +2541,7 @@ addEventListener('popstate', async () => {
           await page.close()
         }
       })
-      await check('a run with steps holds the other screens’ code off (holdPreloading): a toast a click raises is still up once the step settles; only the preloading asks for idle time', async () => {
+      await check('a run with steps holds the other screens’ code off (holdPreloading): a toast a click raises is still up once the step settles; only the preloading and the visit counter ask for idle time', async () => {
         const page = await browser.newPage()
         await page.addInitScript(F.holdPreloading)
         await page.goto(`${origin}/`)
@@ -2538,7 +2567,8 @@ addEventListener('popstate', async () => {
         }
         const root = fileURLToPath(new URL('..', import.meta.url))
         const files = readdirSync(`${root}/src`, { recursive: true }).filter((f) => /\.jsx?$/.test(f))
-        eq(files.filter((f) => readFileSync(`${root}/src/${f}`, 'utf8').includes('requestIdleCallback(')), ['app/screens.jsx'], 'who asks for idle time')
+        // app/visits.js asks too (D-52), only at the app's own address, which a harness run never is.
+        eq(files.filter((f) => readFileSync(`${root}/src/${f}`, 'utf8').includes('requestIdleCallback(')).sort(), ['app/screens.jsx', 'app/visits.js'], 'who asks for idle time')
         ok(/if \(opts\.steps\.length && !opts\.motion\) await context\.addInitScript\(holdPreloading\)/.test(readFileSync(`${root}/scripts/preview/shoot.mjs`, 'utf8')), 'shoot.mjs holds it for steps')
       })
       // --focus-walk (a11y.mjs#focusWalk) on a page with every kind of ring
