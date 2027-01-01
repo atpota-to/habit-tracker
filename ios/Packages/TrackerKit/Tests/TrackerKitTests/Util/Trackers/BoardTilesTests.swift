@@ -59,7 +59,7 @@ import Testing
         #expect(water.action == TileActionModel(kind: .step, step: 1, label: "Add 1 to Water"))
 
         let stretch = try tile("Stretch")
-        #expect(stretch.kind == .boxes && stretch.figure == "5 days running")
+        #expect(stretch.kind == .boxes && stretch.figure == "5 day streak")
         #expect(stretch.chart == .boxes([.missed, .done, .done, .done, .done, .done, .pending]))
 
         let mood = try tile("Mood")
