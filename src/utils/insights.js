@@ -529,8 +529,9 @@ const stepOf = (share) => (share <= 0 ? 0 : share <= 0.25 ? 1 : share <= 0.5 ? 2
  * `text` "9 of 12 weeks" ("Not yet" for a weekday the tracker hasn't seen).
  * `since` names the stretch ("The last 12 weeks", "Since 3 Aug"); `sentence`
  * says which day is fullest and which thinnest across the rows, or that
- * they are about even. null with no tracker that has anything in the
- * stretch.
+ * they are about even ('' under WEEK_GRID_MIN_DAYS days; a day is named
+ * only where some row shades the two differently). null with no tracker
+ * that has anything in the stretch.
  */
 export function weekGrid(trackers, entriesByTracker, { now = new Date(), weeks = WEEK_GRID_WEEKS, basisOf = (t) => trendBasis(t), waits = () => false } = {}) {
   const today = startOfDay(now)
@@ -576,8 +577,16 @@ export function weekGrid(trackers, entriesByTracker, { now = new Date(), weeks =
   const worst = col.lastIndexOf(low)
   // A weekday is named only once there are weeks to go by: one week's Wednesday is a day, not a habit.
   const spanDays = earliest ? daysBetween(earliest, today) + 1 : 0
+  // And only where the grid shows it: the two days named differ in some
+  // row's shade, so the sentence never names a fullest day over squares
+  // that all look the same (7 weeks of 8 and 8 of 8 are one step).
+  const shown = rows.some((r) => r.cells[best].step !== r.cells[worst].step)
   const sentence =
-    spanDays < WEEK_GRID_MIN_DAYS ? '' : top - low < 0.12 ? 'Your days are about even across the week.' : `${WEEKDAY_PLURALS[best]} are your fullest day. ${WEEKDAY_PLURALS[worst]} are the thinnest.`
+    spanDays < WEEK_GRID_MIN_DAYS
+      ? ''
+      : top - low < 0.12 || !shown
+        ? 'Your days are about even across the week.'
+        : `${WEEKDAY_PLURALS[best]} are your fullest day. ${WEEKDAY_PLURALS[worst]} are the thinnest.`
   const since = daysBetween(start, earliest) <= 0 ? `The last ${weeks} weeks` : `Since ${dayMonth(earliest, now)}`
   return { rows, since, sentence, label: `How often each day of the week held something, ${since[0].toLowerCase()}${since.slice(1)}` }
 }

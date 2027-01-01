@@ -250,6 +250,25 @@ group('insights · your week and seen together', () => {
   const long = I.weekGrid([RUN], BY, { now: NOW })
   // Run's even days over seven weeks fall on every weekday about as often.
   ok(long.sentence !== '' && /^(Your days are about even|\w+s are your fullest day)/.test(long.sentence), 'a sentence once there are weeks to go by')
+  // Eight weeks from Monday 24 August, every day but some Thursdays.
+  const HABIT = number('Floss', { inputMethod: 'toggle' })
+  const eightWeeks = (skip) => {
+    const out = []
+    for (let d = new Date(2026, 7, 24); d <= NOW; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+      const key = day(d.getMonth() + 1, d.getDate())
+      if (!skip.includes(key)) out.push(entry(key, 1))
+    }
+    return out
+  }
+  // One Thursday missed: 7 weeks of 8 against 8 of 8, drawn as the same shade.
+  const one = I.weekGrid([HABIT], { [HABIT.uri]: eightWeeks([day(9, 10)]) }, { now: NOW })
+  eq(one.rows[0].cells.map((c) => c.step), [4, 4, 4, 4, 4, 4, 4], 'seven squares of one shade')
+  eq(one.rows[0].cells[3].text, '7 of 8 weeks', 'Thursday: 7 of 8 weeks')
+  eq(one.sentence, 'Your days are about even across the week.', 'no fullest day named over squares that look the same')
+  // Five Thursdays missed: 3 of 8, two shades down.
+  const five = I.weekGrid([HABIT], { [HABIT.uri]: eightWeeks([day(8, 27), day(9, 3), day(9, 10), day(9, 17), day(9, 24)]) }, { now: NOW })
+  eq(five.rows[0].cells[3].step, 2, 'Thursday: 3 of 8 weeks, the second step')
+  eq(five.sentence, 'Mondays are your fullest day. Thursdays are the thinnest.', 'named where the grid shows it')
   const t = I.seenTogether(MOOD, RUN, moodEntries, runEntries, { now: NOW })
   eq(t.ready, true, 'eighteen days of mood, nine with a run')
   eq(t.headline, 'Mood is higher on days with Run.', 'the headline')

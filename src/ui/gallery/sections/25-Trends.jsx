@@ -13,6 +13,7 @@ import LinesChart from '../../charts/LinesChart.jsx'
 import Standings from '../../Standings.jsx'
 import { monthShades, trendModel, weekdayModel } from '../../../utils/trend.js'
 import { challengeLines } from '../../../utils/challengeLines.js'
+import { hsvToHex } from '../../../utils/customColor.js'
 import s from './25-Trends.module.css'
 
 export const title = 'Trends and Insights'
@@ -146,11 +147,13 @@ function Weekdays({ tracker, entries, color, range }) {
 const SPARK_NOW = [0, 5.2, 5.2, 11.3, 11.3, 11.3, 19.1, 19.1, 25, 25, 33.4, 33.4, 33.4, 40.2, 47.6]
 const SPARK_BEFORE = [4.1, 4.1, 9, 9, 9, 14.2, 14.2, 14.2, 20.5, 20.5, 20.5, 26.8, 26.8, 31, 31, 31, 36.2, 36.2, 40, 40, 40, 44.1, 44.1, 48, 48, 52.3, 52.3, 55, 55, 58.1]
 
+// A colour of the owner's own (D-37), made here since a hex lives only in tokens.css.
+const OWN_COLOUR = hsvToHex({ h: 185, s: 0.9, v: 0.53 })
 const WEEK_ROWS = [
   { key: 'run', name: 'Run', color: 'brick', cells: [1, 0, 3, 0, 1, 4, 2].map((step, i) => ({ step, text: `${[3, 0, 8, 1, 3, 11, 6][i]} of 12 weeks` })) },
   { key: 'mood', name: 'Mood', color: 'plum', cells: [4, 4, 3, 4, 3, 2, 3].map((step) => ({ step, text: `${step * 3} of 12 weeks` })) },
   { key: 'water', name: 'Water', color: 'slate', cells: [4, 4, 4, 3, 4, 2, 1].map((step) => ({ step, text: `${step * 3} of 12 weeks` })) },
-  { key: 'custom', name: 'Sketchbook', color: '#0E7C86', cells: [0, 2, 0, 2, 0, 3, 4].map((step) => ({ step, text: `${step * 3} of 12 weeks` })) },
+  { key: 'custom', name: 'Sketchbook', color: OWN_COLOUR, cells: [0, 2, 0, 2, 0, 3, 4].map((step) => ({ step, text: `${step * 3} of 12 weeks` })) },
 ]
 const TOGETHER_ROWS = [
   { key: 'rowan', name: 'Rowan', color: 'moss', cells: [0, 4, 0, 4, 0, 4, 0].map((step) => ({ step, text: step ? 'Logged' : 'Nothing' })) },

@@ -44,8 +44,9 @@
 // Its metrics (P8.2, D-26) head the panel as tiles, read only, signed in
 // and out (MetricTiles over utils/trackerPage.js#metricTiles), worked out
 // from its entries read off the owner's PDS, or through the space for one in
-// a space (hooks/useRemoteEntries). Only a record carrying metrics reads its
-// entries, and only once the block read has answered with no block. Each
+// a space (hooks/useRemoteEntries). Only a record carrying metrics, or one
+// with days to chart (its trends, D-47), reads its entries, and only once
+// the block read has answered with no block. Each
 // figure is in the viewer's units: the owner's pinned unit applies only to
 // the owner (the tracker keeps its own uri), never signed out. While the
 // entries load the tiles hold blocks for their figures; a read that failed
