@@ -48,15 +48,17 @@
 // Everything rides the offline-first store, so it finishes offline too
 // (a picked picture needs a connection, and so does a first private space).
 //
-// Phone: D0a's top row (the mark, or Back, then the sync words while there
-// are any, "1 of 3" and Skip: spec 10.5's top right, so they never push the
-// title down; on a line of their own under the row when it can't hold them,
-// ./useSyncFit) and the flow foot fixed at the bottom. Desktop: the light FocusBar (Skip · Welcome ·
+// Phone: the top row is a flow's (the mark, or Back; the segmented progress
+// and "1 of 3", as New tracker's bar; Skip), the sync words on a line of
+// their own under it while there are any (as FocusLayout's), and the flow
+// foot fixed at the bottom: one full-width button on every step, what is
+// picked on the line over it (spec §10.57; D0a drew no bar, and "4 picked"
+// beside a narrow Next). Desktop: the light FocusBar (Skip · Welcome ·
 // 1 of 3) over one centred surface panel on the canvas, the foot at its
 // bottom (DD1's card ring, as the sign-in pages and Settings do).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Button, FocusBar, Icons, ResponsiveSheet, ScrollFoot } from '../../ui'
+import { Button, FocusBar, Icons, Progress, ResponsiveSheet, ScrollFoot } from '../../ui'
 import { useShortcuts } from '../../app/keyboard.js'
 import { checkinPath, go } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
@@ -119,7 +121,6 @@ import { probeBskyProfile, profileWrite } from '../../utils/firstRunProfile.js'
 import { returnPathFor } from '../auth/authWords.js'
 import Brand, { APP_NAME } from '../auth/Brand.jsx'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
-import { useSyncFit } from './useSyncFit.js'
 import IdeasStep from './IdeasStep.jsx'
 import ProfileStep from './ProfileStep.jsx'
 import SetupStep from './SetupStep.jsx'
@@ -131,7 +132,6 @@ export default function FirstRun() {
   const titleId = useId()
   const titleRef = useRef(null)
   const isMobile = useIsMobile()
-  const [topRef, syncBelow] = useSyncFit(isMobile)
   const { session, oauthClient } = useAuth()
   const store = useTrackers()
   const online = useOnline()
@@ -584,11 +584,13 @@ export default function FirstRun() {
 
   let foot
   if (step === 'ideas') {
+    const ask = !tried ? '' : ideas.length ? over : 'Pick one or more to go on, or skip for now.'
     foot = (
       <>
-        {/* Always there, so a reader hears the words when they arrive. */}
+        {/* Always there, so a reader hears the words when they arrive. On a
+            phone it is also where the count is, over the one button. */}
         <p className={s.footNote} role="status">
-          {!tried ? '' : ideas.length ? over : 'Pick one or more to go on, or skip for now.'}
+          {isMobile ? ask || pickedWords(ideas.length) : ask}
         </p>
         <div className={s.footRow}>
           {!isMobile && back && (
@@ -596,10 +598,12 @@ export default function FirstRun() {
               Back
             </Button>
           )}
-          <span className={s.count} role="status">
-            {pickedWords(ideas.length)}
-          </span>
-          <Button onClick={next} className={s.next}>
+          {!isMobile && (
+            <span className={s.count} role="status">
+              {pickedWords(ideas.length)}
+            </span>
+          )}
+          <Button onClick={next} full={isMobile} className={isMobile ? undefined : s.next}>
             Next
           </Button>
         </div>
@@ -613,8 +617,8 @@ export default function FirstRun() {
             Back
           </Button>
         )}
-        <span className={s.count} />
-        <Button onClick={next} className={s.next}>
+        {!isMobile && <span className={s.count} />}
+        <Button onClick={next} full={isMobile} className={isMobile ? undefined : s.next}>
           Next
         </Button>
       </div>
@@ -653,7 +657,7 @@ export default function FirstRun() {
   return (
     <main id="main" data-screen="first-run" tabIndex={-1} aria-labelledby={titleId} className={s.screen}>
       {isMobile ? (
-        <header ref={topRef} className={s.top} data-sync={syncBelow ? 'below' : undefined}>
+        <header className={s.top}>
           {back ? (
             <button type="button" className={s.back} onClick={back}>
               <Icons.chevronLeft size={22} />
@@ -664,14 +668,22 @@ export default function FirstRun() {
               <Brand size="sm" />
             </span>
           )}
-          <span className={s.topSync} data-fit="sync">
+          <Progress
+            className={s.topBar}
+            surface="light"
+            layout="phone"
+            total={steps.length}
+            current={index + 1}
+            ariaLabel="Setting up progress"
+            valueText={`Step ${index + 1} of ${steps.length}`}
+            showCount
+            countText={count}
+          />
+          <Button variant="text" size="sm" className={s.skip} onClick={requestSkip} aria-label={exitLabel} busy={busy === 'skip'} disabled={!!busy && busy !== 'skip'}>
+            Skip
+          </Button>
+          <span className={s.topSync}>
             <SyncStatus layout="phone" />
-          </span>
-          <span className={s.topEnd}>
-            <span className={s.step}>{count}</span>
-            <Button variant="text" size="sm" className={s.skip} onClick={requestSkip} aria-label={exitLabel} busy={busy === 'skip'} disabled={!!busy && busy !== 'skip'}>
-              Skip
-            </Button>
           </span>
         </header>
       ) : (

@@ -217,6 +217,7 @@ export default function CheckinDone() {
           <Empty
             tone="plain"
             className={s.empty}
+            icon={checkin ? <Icons.check size={22} /> : <Icons.alert size={22} />}
             title={checkin ? 'Nothing checked in yet today' : 'This check-in isn’t here'}
             action={
               checkin ? (

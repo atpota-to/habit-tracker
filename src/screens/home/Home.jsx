@@ -134,6 +134,7 @@ function AllArchived({ count }) {
   return (
     <Empty
       className={s.first}
+      icon={<Icons.folder size={22} />}
       title={count === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}
       action={
         <Button variant="secondary" href={LIST_PATH} linkAs={Link} state={{ openArchived: true }}>

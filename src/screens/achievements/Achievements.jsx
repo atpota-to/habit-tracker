@@ -7,7 +7,7 @@
 //
 // Badges come in families (a streak of 7, 30, 100 and 365 days; D-46): the
 // choice offers the furthest of each, and Still to earn only the next one, the
-// nearest first with how far along it is ("24 of 30"), the first with a bar.
+// nearest first with how far along it is ("24 of 30"), each of those with a bar.
 //
 // XP is derived, never stored (utils/leveling.js): from this device's records,
 // or the AppView's figure where that is the higher (it also counts invites,
@@ -117,12 +117,12 @@ function ToEarn({ locked }) {
   if (!locked.length) return <p className={s.note}>You have every badge there is.</p>
   return (
     <List label="Badges still to earn">
-      {locked.map((b, i) => (
+      {locked.map((b) => (
         <ListRow
           key={b.id}
           title={b.name}
           subtitle={
-            i === 0 && b.along ? (
+            b.along ? (
               <>
                 {b.how}
                 <ProgressBar value={b.along.n} max={b.along.at} tone="ink" size="sm" className={s.bar} />

@@ -168,6 +168,22 @@ function People() {
 // and a part too long for its line wraps (ListRow's fallback).
 const handleWords = (handle) => handle.split('.').flatMap((part, i) => (i ? [<wbr key={i} />, `.${part}`] : [part]))
 
+function Dotted() {
+  const rows = [
+    ['Autumn kilometres', 'Most km in October · 13 days left', '3rd of 6'],
+    ['Read every day before breakfast', 'Every day in October · 13 days left · 214 joined', '10 of 18 days'],
+  ]
+  return (
+    <Card className={s.rail} title="Your challenges" headingLevel={3} pad="list">
+      <List label="Your challenges">
+        {rows.map(([title, line, value]) => (
+          <ListRow key={title} title={title} subtitle={line} value={value} href="#challenge" />
+        ))}
+      </List>
+    </Card>
+  )
+}
+
 function Invited() {
   const people = [
     ['Mira Okafor', '@miraokafor.bsky.social', 'Level 14'],
@@ -373,6 +389,10 @@ export function Section() {
 
       <Demo title="A long handle in a rail" note="The challenge's Invited card in a 300px rail: a handle breaks before a dot, a title or subtitle too long for its line wraps, never under the value.">
         <Invited />
+      </Demo>
+
+      <Demo title="A line of parts" note="A subtitle joined by middle dots wraps between its parts, with no dot left at a line's end (DotLine); a title on two lines breaks into even ones.">
+        <Dotted />
       </Demo>
 
       <Demo title="Inspector rows" note="The current row carries aria-current (DD3).">

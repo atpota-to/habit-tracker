@@ -6,7 +6,9 @@
      that is: the tab bar, or on a page that brings its own (main
      [data-tabbar='off'], D6's foot) that foot. It was at the top on such a
      page, so Stop moved from one end of the screen to the other between
-     Trackers and a tracker's page (the owner's audit of 2027-01-01). Over
+     Trackers and a tracker's page (the owner's audit of 2027-01-01). On a
+     page with no bar at all (data-tabbar="none": a tracker's History and
+     Settings) it is the bottom bar itself. Over
      the tab bar the content column gets room for it (padding); over a
      page's foot that foot grows by the strip's height at its top, and the
      strip lies over that room (--tabbar-h is the foot's own height,
@@ -183,6 +185,23 @@
   /* A page with its own bottom bar: the strip sits on that bar instead. */
   :global(html:has(main[data-tabbar='off'])) .strip {
     bottom: var(--tabbar-h);
+  }
+
+  /* A page with no bar at all (data-tabbar="none"): on the home indicator's
+     inset, which it fills with its own tint. Never --tabbar-h there: a
+     sticky Save adds its own height to that, and Save sits on the strip. */
+  :global(html:has(main[data-tabbar='none'])) .strip {
+    bottom: var(--safe-bottom);
+  }
+
+  :global(html:has(main[data-tabbar='none'])) .strip::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: var(--safe-bottom);
+    background: inherit;
   }
 
   :global(html:has([data-clock-strip])) {

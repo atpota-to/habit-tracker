@@ -27,7 +27,7 @@
 // rail language), so Starting soon landing never moves the primary.
 import { useId } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, ScrollFoot, Section, Skeleton, SkeletonRow } from '../../ui'
+import { Button, Card, DotLine, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, ScrollFoot, Section, Skeleton, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { usePageFoot } from '../../app/usePageFoot.js'
 import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
@@ -145,7 +145,7 @@ function YourChallenges({ items, now, myDid, online, own, desk }) {
       )}
     </List>
   ) : (
-    <Empty title="No challenges yet" headingLevel={3} className={s.empty}>
+    <Empty icon={<Icons.trophy size={22} />} title="No challenges yet" headingLevel={3} className={s.empty}>
       Start one with friends, or open one someone shares with you.
     </Empty>
   )
@@ -169,7 +169,7 @@ function GroupRow({ group, myDid, now }) {
   return (
     <ListRow
       title={group.name || 'A private group'}
-      subtitle={line ? <span className={s.rowLine}>{line}</span> : undefined}
+      subtitle={line || undefined}
       leading={<RowIcon tone="neutral" icon={<Icons.lock size={18} />} />}
       href={groupPagePath(group.uri)}
       linkAs={Link}
@@ -228,7 +228,9 @@ function StartingSoon({ items, now, desk }) {
             data-label={challengeColor({ uri: it.uri, value: it.value }, colorTrackerFor({ uri: it.uri, value: it.value }, null, trackers, spaceOf))}
           >
             <span className={s.soonName}>{it.value?.name || 'A challenge'}</span>
-            <span className={s.soonMeta}>{soonMeta(it, now)}</span>
+            <span className={s.soonMeta}>
+              <DotLine text={soonMeta(it, now)} />
+            </span>
           </Link>
         </li>
       ))}

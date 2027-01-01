@@ -82,6 +82,7 @@
   --checkin-sidebar: var(--checkin);           /* the sidebar's "6 to go · Start" button */
   --checkin-sidebar-go: transparent;           /* its Start word: plain words in light */
   --checkin-sidebar-go-ink: var(--checkin-ink);
+  --checkin-ring: none;         /* the hero's edge: none on the ink panel, a line in dark */
 
   /* spec 3.2 names, kept as aliases of the themed check-in tokens */
   --night: var(--checkin);
@@ -365,6 +366,10 @@
   --checkin-sidebar: var(--checkin-chip);
   --checkin-sidebar-go: var(--checkin-on);
   --checkin-sidebar-go-ink: var(--checkin-on-ink);
+  /* In light the hero is the one ink panel on the page. In dark it is a
+     raised grey among dark cards, so it wears the field's line (3:1 on the
+     page): the one card on Home with an edge you can see. */
+  --checkin-ring: inset 0 0 0 1.5px var(--line-field);
 
   /* @group Depth */
   --shadow-raised: 0 1px 2px rgba(0, 0, 0, .5), 0 0 0 1px var(--line);

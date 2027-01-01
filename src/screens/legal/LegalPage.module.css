@@ -21,11 +21,13 @@
   overflow-wrap: anywhere;
 }
 
+/* A section heading, as ui/Section's: the display face at 800. */
 .h2 {
   margin: var(--s-4) 0 0;
+  font-family: var(--font-display);
   font-size: var(--fs-section);
   line-height: var(--lh-section);
-  font-weight: var(--fw-bold);
+  font-weight: var(--fw-heavy);
 }
 
 .prose > .h2:first-child {

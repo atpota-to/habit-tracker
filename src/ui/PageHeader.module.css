@@ -12,8 +12,15 @@
   min-width: 0;
 }
 
+/* The title never gives up a whole word to the actions: it takes what they
+   leave and wraps between its words, and where its longest word and the
+   actions can't share a line the actions go under it, wrapping among
+   themselves if they must. (They never shrank, so beside an open inspector
+   at 1000 to 1250px "Trackers" was squeezed until it broke a letter a
+   line.) */
 .tab {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
@@ -25,7 +32,8 @@
 }
 
 .titles {
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: min-content;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -37,7 +45,9 @@
   line-height: var(--lh-title);
   font-weight: var(--fw-heavy);
   letter-spacing: var(--ls-tight);
-  overflow-wrap: anywhere;
+  /* break-word, not anywhere: a word longer than the line still breaks, but
+     the title's least width stays its longest word (see .tab). */
+  overflow-wrap: break-word;
 }
 
 .kicker {
@@ -60,6 +70,50 @@
   align-items: center;
   gap: var(--s-2);
   flex: none;
+}
+
+.tab > .actions {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  margin-left: auto;
+}
+
+/* Under 360px a title with a kicker and two actions beside it has about
+   140px, and a greeting broke in two ("Good / evening"). There the actions
+   move up beside the kicker and the title has the row to itself. */
+@media (max-width: 359.98px) {
+  .withKicker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'kicker actions'
+      'title title'
+      'description description';
+    align-items: center;
+    gap: 2px var(--s-3);
+  }
+
+  .withKicker .titles {
+    display: contents;
+  }
+
+  .withKicker .kicker {
+    grid-area: kicker;
+  }
+
+  .withKicker .title {
+    grid-area: title;
+  }
+
+  .withKicker .description {
+    grid-area: description;
+  }
+
+  .withKicker .actions {
+    grid-area: actions;
+  }
 }
 
 .sub {

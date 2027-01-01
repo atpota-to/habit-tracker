@@ -34,10 +34,13 @@
   box-shadow: var(--sunken-ring);
 }
 
+/* The button's outline (ui/Button's .outline), so a select beside an
+   outlined button or icon button is one strength with them, and its edge
+   is 3:1 on the page and the canvas. */
 .root[data-look='outline'] .face {
   gap: 6px;
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1.5px var(--line-field);
 }
 
 .root[data-look='bare'] .face {

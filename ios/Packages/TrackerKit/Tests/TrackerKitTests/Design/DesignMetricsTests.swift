@@ -87,8 +87,13 @@ struct DesignMetricsTests {
     /// A length, time or curve the web adds must be ported, or named here.
     @Test func nothingInTheFileIsLeftOut() throws {
         // `--tabbar-h` and `--tabbar-inset` are functions of the safe area
-        // (`everyLengthIsTheWebs`).
-        let notPorted: Set<String> = ["--r-full", "--main-pad", "--safe-top", "--safe-bottom", "--tabbar-h", "--tabbar-inset"]
+        // (`everyLengthIsTheWebs`). `--dur-chart` and `--chart-stagger` are
+        // how the web's Trends and Insights charts draw in (D-51), which the
+        // app doesn't have (00's I-149).
+        let notPorted: Set<String> = [
+            "--r-full", "--main-pad", "--safe-top", "--safe-bottom", "--tabbar-h", "--tabbar-inset",
+            "--dur-chart", "--chart-stagger",
+        ]
         let css = try #require(UnitsParityTests.read("src/ui/tokens.css"))
         var seen = 0
         for group in ["Radius", "Space", "Sizes", "Motion"] {

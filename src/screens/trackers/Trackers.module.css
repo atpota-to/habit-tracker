@@ -12,9 +12,11 @@
   padding: 0 0 var(--s-3);
 }
 
-/* Desktop: the search field in the header, narrow enough to leave the title whole beside the inspector. */
+/* Desktop: the search field in the header, narrow enough to leave the title
+   whole beside the inspector, and never narrower than its placeholder with
+   the key hint after it (at 180px "Search trackers" was cut mid-word). */
 .deskSearch {
-  width: clamp(180px, 18vw, 320px);
+  width: clamp(204px, 18vw, 320px);
 }
 
 /* Phone: the List | Board switch across the width (D4). */

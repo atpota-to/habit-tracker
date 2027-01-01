@@ -259,17 +259,20 @@
 }
 
 /* The pair shares the row in two equal halves (spec 4.1: a secondary to the
-   primary's left), so the primary is never the narrower. The tight pad only
-   sets how small a half may get: Create an account keeps its words on one
-   line from 360px (about 6px either side there, 14px at 390). A half never
-   shrinks below its words (the Button's 44px min-width would let it), so a
-   wider face takes a little from Sign in rather than cutting them. */
+   primary's left), so the primary is never the narrower. A half of a 390px
+   phone is 175px and "Create an account" at the button's 20px is 163, which
+   left 6px either side; so under about 435px the two labels take a size by
+   the window's width (18px at 390, 16.5 at 360: 12px or more either side).
+   The tight pad only sets how small a half may get. A half never shrinks
+   below its words (the Button's 44px min-width would let it), so a wider
+   face takes a little from Sign in rather than cutting them. */
 .foot .create,
 .foot .signIn {
   --btn-pad: 6px;
   flex: 1 1 0;
   min-width: max-content;
   white-space: nowrap;
+  font-size: clamp(var(--fs-row), 4.6vw, var(--fs-button));
 }
 
 /* A focused control never parks under the foot (WCAG 2.4.11). */
@@ -337,16 +340,24 @@
   color: var(--ink-2);
 }
 
-/* The legal pages, quietly at the end of the page. */
+/* The legal pages, quietly at the end of the page. Each link is a 44px
+   target (they were the line's 22px, the smallest on any screen). */
 .legal {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2);
+  align-items: center;
+  gap: 0 var(--s-2);
   padding: 0 calc(var(--gutter-title) - var(--gutter));
   font-size: var(--fs-caption);
   line-height: 22px;
   font-weight: var(--fw-semibold);
   color: var(--dim);
+}
+
+.legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
 }
 
 /* ---- desktop ---------------------------------------------------------- */

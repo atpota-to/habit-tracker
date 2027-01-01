@@ -15,7 +15,9 @@
 // row is a link, with onClick a button, otherwise static text. A trailing
 // control (a Follow button) sits beside the link, never inside it. A title
 // or subtitle too long for its line (a handle in a 300px rail) wraps, never
-// running under the value.
+// running under the value. A subtitle that is a string of parts joined by a
+// middle dot wraps between its parts without leaving the dot at a line's
+// end (ui/DotLine).
 //
 // Props
 //   title, subtitle, value (right, --dim; a <strong> inside it is ink 800)
@@ -42,6 +44,7 @@
 import { forwardRef } from 'react'
 import { labelAttr } from './labels.js'
 import { Icons } from './icons.jsx'
+import DotLine, { hasDots } from './DotLine.jsx'
 import s from './ListRow.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -104,7 +107,7 @@ const ListRow = forwardRef(function ListRow(
         <span id={titleId} className={s.title}>
           {title}
         </span>{' '}
-        {subtitle && <span className={s.subtitle}>{subtitle}</span>}
+        {subtitle && <span className={s.subtitle}>{hasDots(subtitle) ? <DotLine text={subtitle} /> : subtitle}</span>}
       </span>{' '}
       {value !== undefined && value !== null && <span className={s.value}>{value}</span>}
       {showChevron && <Icons.chevronRight className={s.chevron} size={16} />}

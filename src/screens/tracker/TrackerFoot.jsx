@@ -100,22 +100,17 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
   }
   return (
     <div className={[s.foot, className].filter(Boolean).join(' ')} data-label={color}>
-      {quick &&
-        (quick.kind === 'sheet' ? (
-          <Button variant="secondary" size={size} onClick={onQuick} aria-label={quick.ariaLabel}>
-            {quick.label}
-          </Button>
-        ) : (
-          <Pick
-            color={color}
-            size={size === 'lg' ? 'lg' : 'md'}
-            data-done={quick.kind === 'toggle' && quick.pressed ? '' : undefined}
-            aria-label={quick.ariaLabel}
-            onClick={onQuick}
-          >
-            {quick.label}
-          </Pick>
-        ))}
+      {quick && (
+        <Pick
+          color={color}
+          size={size === 'lg' ? 'lg' : 'md'}
+          data-done={quick.kind === 'toggle' && quick.pressed ? '' : undefined}
+          aria-label={quick.ariaLabel}
+          onClick={onQuick}
+        >
+          {quick.label}
+        </Pick>
+      )}
       {main && (
         <Button variant="label" color={color} size={size} full onClick={onMain}>
           {main.label}

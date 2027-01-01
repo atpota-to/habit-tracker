@@ -1,8 +1,11 @@
-/* CheckinHero (D1, D1b, DD1). The check-in surface: dark in light, raised in dark. */
+/* CheckinHero (D1, D1b, DD1). The check-in surface: dark in light, raised in
+   dark, where it also wears an edge (--checkin-ring), since a raised grey
+   alone reads as one more card. */
 .hero {
   padding: 20px 22px;
   border-radius: var(--r-hero);
   background: var(--checkin);
+  box-shadow: var(--checkin-ring);
   color: var(--checkin-ink);
   display: flex;
   flex-direction: column;

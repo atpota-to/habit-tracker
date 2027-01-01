@@ -157,6 +157,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
     body = (
       <Empty
         className={s.empty}
+        icon={<Icons.search size={22} />}
         title="No charts match"
         live
         action={

@@ -7,7 +7,7 @@
 }
 
 .legend {
-  padding: 0 0 6px 4px;
+  padding: 0 0 6px 6px;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   font-weight: var(--fw-bold);

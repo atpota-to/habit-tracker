@@ -8,7 +8,7 @@
 // WhoSheet, the "who are you playing" sheet, also changes the opponent of
 // the match in play (GameParts) and is reused there.
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, ChoiceCard, ChoiceGroup, Field, FieldLabel, PickGroup, PrivacyNote, ResponsiveSheet } from '../../../ui'
+import { Button, ChoiceCard, ChoiceGroup, Field, FieldLabel, Pick, PickGroup, PrivacyNote, ResponsiveSheet } from '../../../ui'
 import { openLogSheet } from '../../../app/overlays.js'
 import { useGameMatch } from '../../../hooks/useGameMatch.js'
 import { SPACE_COPY } from '../../../constants/spaces.js'
@@ -177,9 +177,9 @@ export default function GameFoot({ tracker, size = 'lg', className }) {
   } else {
     body = (
       <>
-        <Button variant="secondary" size={size} onClick={() => openLogSheet(tracker.uri)} aria-label={`Log a past one: a match of ${name}`}>
+        <Pick color={color} size={size === 'lg' ? 'lg' : 'md'} onClick={() => openLogSheet(tracker.uri)} aria-label={`Log a past one: a match of ${name}`}>
           Log a past one
-        </Button>
+        </Pick>
         <Button variant="label" color={color} size={size} full busy={match.busy && !sheet} busyLabel="Starting" data-primary="" onClick={onStart}>
           Start a match
         </Button>
