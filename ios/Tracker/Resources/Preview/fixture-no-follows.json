@@ -1,0 +1,19 @@
+{
+  "generator": "ios/Tools/export-trackerkit-data.mjs",
+  "variant": "no-follows",
+  "over": "fixture-default.json",
+  "drop": [
+    "at://did:plc:preview7harness7fixturez/app.ethogram.follow/frxuydkkwivoj",
+    "at://did:plc:preview7harness7fixturez/app.ethogram.follow/twlh6ob7gfrmr",
+    "at://did:plc:preview7harness7fixturez/app.ethogram.follow/bwrxsi4a52myc"
+  ],
+  "own": {
+    "drop": [
+      "at://did:plc:preview7harness7fixturez/app.bsky.graph.follow/3moqnqd2xo6k2",
+      "at://did:plc:preview7harness7fixturez/app.bsky.graph.follow/3mqpjfdlpo7k2"
+    ],
+    "put": [
+      {"did":"did:plc:preview7harness7fixturez","collections":[{"nsid":"app.bsky.graph.follow","rows":[["3mnxkhsxtgik2",{"$type":"app.bsky.graph.follow","subject":"did:plc:preview8elsewhere8one","createdAt":"2026-06-10T20:30:00.000Z"}]]}]}
+    ]
+  }
+}

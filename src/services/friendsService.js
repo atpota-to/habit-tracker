@@ -1,54 +1,22 @@
-// Reads for DD5's "You follow them on Bluesky" card (data-map §3.1, §6.9):
-// the people you follow on Bluesky (the public Bluesky AppView, PDS-tagged:
-// it needs no sign-in) and which of them use this app, from their public
-// trackers in the AppView (AV).
+// Reads for Friends' "You follow them on Bluesky" (data-map §3.1, §6.9) and
+// for a profile that has nothing of this app's (D-56):
 //
-//   loadBskyFollows(did)          → { follows: [{ did, handle, displayName, avatar }], answered }
 //   loadPublicTrackerNames(dids)  → { byDid: Map<did, [{ name, createdAt }]>, answered }
+//   loadAccountHere(did)          → true | false | null
 //
-// Like feedService, nothing here throws: no answer is an empty one, and
-// `answered` says whether the host actually replied, so the card can stay
-// hidden rather than claim nobody you follow is here. The Bluesky AppView is
-// whatever utils/appViewService.js names (never hardcoded); the app's
-// AppView is the Supabase client, null while it is dark.
+// Who you follow on Bluesky, and which of them are here, is
+// bskyGraphService's (D-36). Like feedService, nothing here throws: no
+// answer is an empty one, and `answered` (or null) says the host didn't
+// reply, so a screen stays quiet rather than claim nobody is here. The
+// app's AppView is the Supabase client, null while it is dark.
 
 import { supabase } from './supabase.js'
-import { buildXrpcUrl } from '../utils/appViewService.js'
-import { foreign } from '../utils/foreign.js'
+import { NS } from './trackerService.js'
+import { fromTheirHost } from '../utils/didResolver.js'
 
 const DISCOVERY = 'trackerapp_tracker_discovery'
 /** DIDs per AppView query (they go in the query string). */
 const IN_CHUNK = 50
-
-/**
- * The accounts `did` follows on Bluesky, newest follow first, at most `max`
- * (paged by getFollows' cursor, 100 at a time).
- */
-export async function loadBskyFollows(did, { max = 200 } = {}) {
-  if (!did) return { follows: [], answered: false }
-  const out = []
-  // A cursor seen before would ask for the same pages for ever.
-  const seen = new Set()
-  let cursor
-  let answered = false
-  try {
-    while (out.length < max) {
-      const res = await fetch(buildXrpcUrl('app.bsky.graph.getFollows', { actor: did, limit: Math.min(100, max - out.length), cursor }))
-      if (!res.ok) break
-      const data = foreign(await res.json())
-      answered = true
-      for (const p of data?.follows || []) {
-        if (p?.did) out.push({ did: p.did, handle: p.handle || '', displayName: p.displayName || '', avatar: p.avatar || '' })
-      }
-      cursor = data?.cursor && String(data.cursor)
-      if (!cursor || seen.has(cursor) || !(data?.follows || []).length) break
-      seen.add(cursor)
-    }
-  } catch {
-    // What came back so far stands.
-  }
-  return { follows: out, answered }
-}
 
 /**
  * The public trackers (name and when it was made) of each of `dids`, from
@@ -77,4 +45,38 @@ export async function loadPublicTrackerNames(dids = []) {
     }
   }
   return { byDid, answered }
+}
+
+/**
+ * What the app's records were called until 2026-12-27. An account that kept
+ * some then has used the app, so it is never told it hasn't.
+ */
+const NS_BEFORE = 'to.atpota.tracker'
+
+/**
+ * Whether an account has ever kept anything of this app's: its own host's
+ * list of the collections in its repo (`com.atproto.repo.describeRepo`,
+ * public, no sign-in) names one of ours. The host is the one place that
+ * knows, whatever the index has read so far. True or false is its answer;
+ * null is no answer (no such account, a host that is down or says something
+ * else), which is never read as not here (architecture rule 9).
+ */
+export async function loadAccountHere(did) {
+  if (typeof did !== 'string' || !did.startsWith('did:')) return null
+  try {
+    const collections = await fromTheirHost(did, async (pdsEndpoint) => {
+      const res = await fetch(`${pdsEndpoint}/xrpc/com.atproto.repo.describeRepo?repo=${encodeURIComponent(did)}`)
+      if (!res.ok) {
+        const err = new Error(`describeRepo ${res.status} for ${did}`)
+        err.status = res.status
+        throw err
+      }
+      const said = await res.json()
+      if (!Array.isArray(said?.collections)) throw new Error(`describeRepo for ${did} lists no collections`)
+      return said.collections
+    })
+    return collections.some((c) => typeof c === 'string' && (c.startsWith(`${NS}.`) || c.startsWith(`${NS_BEFORE}.`)))
+  } catch {
+    return null
+  }
 }

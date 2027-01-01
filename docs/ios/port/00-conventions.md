@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-156; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-158; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -32,8 +32,10 @@ consistency pass, I-151 that of a yearly goal on the web, I-152 that of
 the web's Home with trackers and none to log day by day, I-153 that
 of the web's first run asking who can see a check-in, I-154 that of
 a card leaving the web's feed, I-155 that of how precise a measured
-tracker is on the web and I-156 that of the consistency pass's Low
-findings (all fifteen 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
+tracker is on the web, I-156 that of the web's list of people with full
+access, I-157 that of the web's Friends and Bluesky follows and I-158
+that of the consistency pass's Low findings (all seventeen 2027-01-01).
+I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
@@ -695,6 +697,19 @@ Node 22 and wrote `first-run.json` and the fixtures' `README.md`. The
 package's first-run suites pass on Linux; `SetupStepView.swift` was only
 parsed (`swiftc -frontend -parse`), not built, run or seen.
 
+**Full access without paying (2027-01-01; web D-55, web spec §10.62).**
+Everything a supporter has also goes to people on a list admins keep and to
+every current member of Anisota (`sql/037_full_access.sql`). What the specs
+quote that changed: (1) `/api/stripe/status`'s `source` may be `anisota` or
+`grant`, only when nothing paid for counts, `sources` may hold them, and the
+answer has `admin`; (2) `limits.js#cleanReading` keeps `via` for those two
+alone and `endedWords(via)` begins `withoutSupportWords`'s sentence, which is
+as it was for everyone else; (3) the privacy policy has a paragraph and a line
+more, and `POLICY_DATE` is January 3, 2027 (`Terms.policyDate`;
+`TERMS_VERSION` is unchanged, so nobody is asked again). Carried (C-322): the
+sheet's sentence, the row's word, `SupportReading.via` and the words of what ended, held to
+the web by `limits.json`. Not carried (I-156): the page that keeps the list.
+
 **A card that leaves the feed (2027-01-01; web plan P7.13, web spec
 §10.59).** Not carried (I-154). On the web's Friends feed a check-in of
 your own that you delete, or take off your profile, from its card's More
@@ -778,8 +793,35 @@ The package's suite passes on Linux but the four `TypedNumberTests` checks
 that fail there only; the app's files were only parsed
 (`swiftc -frontend -parse`), not built, run or seen.
 
+**Bluesky follows from Friends, and a profile that isn't here yet
+(2027-01-01; web plan P29.1 to P29.3, D-56).** Not carried (I-157). On the
+web, Friends' "You follow them on Bluesky" no longer reads the newest 200
+follows through Bluesky's AppView (`friendsService.loadBskyFollows`, which
+is gone from the web) nor needs a public tracker: it reads the whole follow
+list from your own repo and asks the index who is here, as 27 does for the
+setting (`bskyGraphService.readBskyList`, `accountsHere`), lists whoever is
+here and not followed here yet, shows on a phone as one row that opens a
+sheet, and has `Follow all`, which turns on 27's setting for follows
+(`setBskyGraph`, blocks as they were); a Following feed with nobody in it
+says when none of them is here. A profile of an account whose own host lists
+nothing of this app's in its repo (`friendsService.loadAccountHere`,
+`com.atproto.repo.describeRepo` with no sign-in) says `{Name} isn’t on
+Ethogram yet` in place of its tabs, level and counts, with `Invite them`.
+No lexicon, SQL, consumer or backend change. What the specs quote that
+changed: 03's `loadBskyFollows` (§3.18 there) is no longer the web's, and
+13 §2.11's model is the earlier one; both stand as what the app does.
+`utils/friendsBluesky.js` keeps `midSentence`, `tracksLine`,
+`blueskySuggestions` and `SUGGEST_MAX` as they were (`blueskySuggestions`
+gained an optional `here`, absent = as before), so `FriendsBluesky.swift`
+and its tests still hold; no exporter reads that file. The harness gained
+someone on Bluesky who isn't here (Greta Lindqvist, `socialFixture.mjs`'s
+`ELSEWHERE`) and the variant `no-follows`, which the exporter carries into
+the app's sample account: `fixture-people.json` lists her,
+`fixture-no-follows.json` is new, and `fixture-default.json` and
+`preview-worlds-london.json` name the variant.
+
 **The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
-§10.62).** Not carried (I-156). The 22 Low findings of the audit behind
+§10.64).** Not carried (I-158). The 22 Low findings of the audit behind
 I-150 are mended on the web. Each is how the web draws something; none
 changes a record, a rule the two apps share, or a word. What the specs quote
 that changed on the web: (1) **first run's phone top row** (11 §9, "Chrome")
@@ -3838,6 +3880,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-319 | Once the web has moved the five settings nobody else needs into the private space (D-50), the public preferences say `inPrivateSpace: true` and hold none of them | **The app reads that as "not known here", never as the defaults**: nothing is posted to Bluesky by itself (`PreferencesValue.effectiveAutoShareEnabled`), and a new tracker starts Off your profile (`HealthData.startsAs`), until the account sets either one here, which writes the public field again and the web then moves. A chart is kept where its board is (`LeakRule.inferSpace` goes by `dashboard`), so one of a private tracker on a public board is refused, never sent to the space | The web's own rule for a device that can't read them (`trackerStore.settingsSettled`). The rest is I-148. |
 | C-320 | Which grouping Trackers opens in (web D-53, 2027-01-01): on the web the list and the board are by area unless the address says `?group=checkin`, and the choice is a word on the address that nothing else keeps | `TrackersViewState.Grouping.start` is **by area** (`.folder`): a new scene, another account, a stored word the app doesn't know, `openList()`, `openBoard(key:)` and an address that names no grouping. `Grouping(address:)` and `query` are the web's `groupFrom` and `groupQuery`: only `checkin` is by check-in, `?group=folder` and any other value are by area, and the default writes nothing. Group by lists `Grouping.choices`, Area first, in the web's words (`Area`, `Check-in`; in the toolbar `Grouped by area`, `Grouped by check-in`). **A scene still keeps the grouping it last showed** (`trackers.group`, 12 §1.3), as it keeps its view (C-307): the select is state here and not an address, so someone who picks By check-in keeps it, and an address still goes over what was kept. Owner 12 (§1.2, §1.3). (`TrackersViewStateTests` over `Fixtures/trackers-grouping.json`; `DeepLinkTests`, `AppRouterTests`, `TrackersViewModelTests`, which were only parsed) | the same first sight on both apps; a native scene keeps its state |
 | C-321 | The line about what others see of check-ins on first run's last step, and Books' reason (web spec §10.48, 2027-01-01; 11 §9.3): the web says the line in the words of the check-ins the step makes, some of which may be private there (`checkinsLine` over `listPrivacyLine`), and 11 said it "when either is on" | **`FirstRun.checkinsLine(plan)` is `CheckinSetup.privacyLine` while the plan has a check-in, and nothing with none**: the app's check-ins are all public (I-148), so the web's other two answers (nothing when every one is private, the public ones alone when mixed) can't arise, and the fixture's rows, made without `privateOk`, hold exactly these two. **`FirstRun.libraryLockLine(ideas, spaces:)` is the web's**, under the rows and before How far back. No row for the check-in itself (I-153). Owners 05, 11. (`AppSuggestionsTests.whoJoinsWhat`, `whyNoPrivateSpace`) | a line about check-ins is said only where one is made |
+| C-322 | Someone who has what supporters have and doesn't pay (web D-55, 2027-01-01): the status answers `source` and `sources` with `anisota` (an Anisota membership) or `grant` (given by an admin), which 24 §8.3 read as support on the web | The Support sheet is state `web` with no reading and no action, its description the web's `thanksWords`, word for word (`SupportWords.thanks(_:)`), and Settings' row reads `Anisota member` or `Full access`, as the web's; where Stripe, Patreon or Apple counts too, that one is named, as before. `SupportReading.via` keeps which it is (only those two words), so once it has ended `LimitsWords.without` says `Your Anisota membership has ended.` or `Your full access has ended.` where it said `Your support has ended.` (`limits.json`). No plan is offered to either, as to any supporter. Their badge, limits and 30 days are any supporter's. |
 
 ---
 
@@ -3954,8 +3997,14 @@ card that leaves the feed" at the end.
 **Raised by the web's how precise (2027-01-01): I-155**, under "How precise
 a measured tracker is" at the end.
 
+**Raised by full access without paying (2027-01-01): I-156**, under "People
+with full access" at the end.
+
+**Raised by the web's Friends and Bluesky follows (2027-01-01): I-157**,
+under "Friends and Bluesky follows" at the end.
+
 **Raised by the web's consistency pass's Low findings (2027-01-01):
-I-156**, under "The consistency pass's Low findings" at the end.
+I-158**, under "The consistency pass's Low findings" at the end.
 
 **Copy, identity, accounts**
 
@@ -5330,10 +5379,42 @@ I-156**, under "The consistency pass's Low findings" at the end.
   there is no Mac, since it stops the app losing what the web wrote. Touches
   04, 05, 12.
 
-**The consistency pass's Low findings** (web plan P7.11, web spec §10.62,
+**People with full access**
+
+- **I-156 The list an admin keeps.** On the web since 2027-01-01 (web D-55, web
+  spec §10.62) an admin has a row in Settings, People with full access, and a
+  page that adds, changes and removes the people who have everything supporters
+  have without paying. The app has neither: the status's `admin` is not read,
+  and its Settings shows nothing of it. Options: (a) left so, since an admin has
+  the web; (b) the port: `GET` and `POST /api/admin/access` in the BFF client,
+  the row where `admin` is true, and the page over the people search the
+  invites use. **Default: (a).** Touches 05, 13, 24.
+
+**Friends and Bluesky follows** (web plan P29.1 to P29.3, D-56, 2027-01-01)
+
+- **I-157 The people you follow on Bluesky, from Friends, and a profile
+  that isn't here yet.** On the web since 2027-01-01 (the owner asked for
+  an easier way, from Friends, to bring in your Bluesky follows or find who
+  of them is here, and for a sign on the profile of an account that has
+  never used the app). The app's card is 13 §2.11's: iPad rail only, the
+  newest 200 follows, at most three people, each needing a public tracker,
+  and no way to follow them all; a profile of someone who has never used
+  the app draws three empty tabs. Options: (a) left so; (b) the port:
+  `blueskyHere`, the words (`namesLine`, `seeAllLabel`, `moreLine`,
+  `followAllWords`, `noneHereLine`, `notHere`, `notHereWords`) and
+  `blueskySuggestions`' `here` to `FriendsBluesky.swift`, with fixtures
+  from an exporter (the D-56 cases of `scripts/check-friends.mjs`, worked
+  by hand); the card over `BskyGraphService` (27) in place of
+  `loadBskyFollows`; a row over the Following feed on iPhone with its
+  sheet; `Follow all` through 27's `setBskyGraph`; `loadAccountHere` in 03
+  and the profile's state in 13. **Default: (a)**, until it can be built
+  and seen on a Mac; once it is, (b), so Friends offers the same people in
+  both apps. Touches 03, 13, 27.
+
+**The consistency pass's Low findings** (web plan P7.11, web spec §10.64,
 2027-01-01)
 
-- **I-156 What the consistency pass's Low findings changed in how things
+- **I-158 What the consistency pass's Low findings changed in how things
   are drawn.** The 22 Low findings of I-150's audit, mended on the web
   since 2027-01-01 and not in the app; each is a drawing. (1) **First run
   on a phone**: the top row carries the segmented progress and the count as
@@ -5378,16 +5459,36 @@ I-156**, under "The consistency pass's Low findings" at the end.
 ## Review notes
 
 **The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
-§10.62).** The front matter says what the web changed, what the specs quote
-of it, and that none of it is carried. §8: I-156 new (written as I-151,
-then I-152, I-153 and I-155: `main` gave each away while this was built,
-to a yearly goal, to Home with none to log by hand, to first run's
-check-in row and to how precise a measured tracker is, and I-154 to a card
-leaving the feed). 11 §9 says where the web's first-run
+§10.64).** The front matter says what the web changed, what the specs quote
+of it, and that none of it is carried. §8: I-158 new (written as I-151,
+then I-152, I-153, I-155 and I-156: `main` gave each away while this was
+built and up, to a yearly goal, to Home with none to log by hand, to first
+run's check-in row, to how precise a measured tracker is and to full access
+without paying, and I-154 to a card leaving the feed and I-157 to Friends
+and Bluesky follows). 11 §9 says where the web's first-run
 top row now differs. `export-tokens.mjs`, `export-trackerkit-data.mjs` and
 `export-collation.mjs` were run and wrote nothing. The package's suite was
-run on Linux; `FirstRunBar.swift`, whose comment changed, was only parsed.
-The next free numbers are 322 for a ruling and 157 for an owner question.
+run on Linux (the web plan's session log has what it showed);
+`FirstRunBar.swift`, whose comment changed, was only parsed.
+The next free numbers are 323 for a ruling and 159 for an owner question.
+
+**Bluesky follows from Friends, and a profile that isn't here yet
+(2027-01-01; web plan P29.1 to P29.3).** The front matter says what the web
+changed and that none of it is carried. §8: I-157 new. No spec is edited:
+03's `loadBskyFollows` and 13 §2.11 describe what the app does, which is the
+web before this. `export-trackerkit-data.mjs` was run (141 files, 4 written:
+the harness's new person and variant, above; 142 files and none written
+over the merge with `main`), and `PreviewWorldTests`' count
+of worlds moved with it (94); the package's suite passes on Linux but for
+the four `TypedNumberTests` issues, and nothing of the app was compiled.
+I-157 was written as I-152, then I-154, I-155 and I-156: `main` gave them
+to Home (with I-153), the feed's card, a tracker's precision and full access
+without paying (with C-322) while this was built and up. The next free
+numbers are 323 for a ruling and 158 for an owner question.
+**Full access without paying (2027-01-01; web D-55, plan Phase 30).** The
+front matter says what the web changed and what is carried. §7: C-322 new.
+§8: I-156 new. 24 §3.6 and §8.3 say the two new sources. The next free numbers
+are 323 for a ruling and 157 for an owner question.
 
 **How precise, and whole numbers (2027-01-01; web D-54, plan P8.8 and
 P7.15).** The front matter says what the web changed and that none of it is

@@ -60,7 +60,7 @@ const group = async (name, fn) => {
 
 const FILES = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
 const OLDER = FILES.filter((f) => f < '028');
-const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032 and 034 make some of 028's functions again
+const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032, 034 and 037 make some of 028's functions again
 
 /**
  * `postgres` on Supabase is no superuser and passes row security; exposing a
@@ -184,6 +184,8 @@ async function seed(db, did, other, tag) {
   await ent('apple', 'apple_live', { will_renew: true, expires_at: '2036-03-03T00:00:00Z', environment: 'Production' });
   await ent('apple', 'apple_past', { will_renew: false, expires_at: '2020-03-03T00:00:00Z', environment: 'Sandbox', counts: false });
   await ent('patreon', 'pat', {});
+  // sql/037: full access given by hand, which bills nothing and goes whole.
+  await insert(db, 'trackerapp_supporter_entitlements', { provider: 'grant', external_id: did, did, state: 'active', tier: 'admin' });
   await insert(db, 'trackerapp_appstore_accounts', { did, app_account_token: `00000000-0000-4000-8000-0000000000${tag === 'ann' ? 'aa' : 'bb'}` });
   await insert(db, 'trackerapp_appstore_notifications', { notification_uuid: `00000000-0000-4000-8000-1111111111${tag === 'ann' ? 'aa' : 'bb'}`, notification_type: 'DID_RENEW', original_transaction_id: `apple_live_${tag}` });
   await insert(db, 'trackerapp_away_accounts', { did, said: 'silent' });
@@ -216,7 +218,7 @@ function expected(before, did) {
     else if (rule.rule === 'rename') out[table] = rows.map((r) => (theirs(r) ? { ...r, [rule.column]: 'deleted' } : r));
     else if (rule.rule === 'mark') out[table] = rows.map((r) => (theirs(r) ? { ...r, user_did: '', data_deleted: true, expires_at: 'a year on' } : r));
     else if (rule.rule === 'support') {
-      out[table] = rows.filter((r) => !(theirs(r) && (r.provider === 'patreon' || r.external_id.startsWith('legacy:'))))
+      out[table] = rows.filter((r) => !(theirs(r) && (['patreon', 'grant'].includes(r.provider) || r.external_id.startsWith('legacy:'))))
         .map((r) => (theirs(r) ? { ...r, did: null, customer_ref: null, updated_at: 'now' } : r));
     }
   }

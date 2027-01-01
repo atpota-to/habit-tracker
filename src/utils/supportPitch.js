@@ -8,7 +8,7 @@
 // the sheet says that Checkout shows it. A price's `amount` is in the
 // currency's smallest unit as Stripe counts it, which isn't ISO 4217's for
 // every currency (MINOR_UNITS).
-import { challengeTrackers, countedTrackers, graceEnds } from './limits.js'
+import { challengeTrackers, countedTrackers, endedWords, graceEnds } from './limits.js'
 import { APP_NAME } from '../constants/app.js'
 
 /** The plans, in the order the sheet lists them. */
@@ -226,7 +226,7 @@ export function graceDay(reading, nowMs) {
 }
 
 /** The card's line in those 30 days. */
-export const graceCardWords = (day) => `Your support has ended. The free limits apply from ${day}.`
+export const graceCardWords = (day, via) => `${endedWords(via)} The free limits apply from ${day}.`
 
 /**
  * The card on You and Settings, as a model: `{ line, price, grace }`. `line` is
@@ -236,7 +236,7 @@ export const graceCardWords = (day) => `Your support has ended. The free limits 
 export function supportCard({ reading, usage, prices }, nowMs, locale) {
   const day = graceDay(reading, nowMs)
   return {
-    line: day ? graceCardWords(day) : usageWords(usage) || SUPPORT_CARD_LINE,
+    line: day ? graceCardWords(day, reading.via) : usageWords(usage) || SUPPORT_CARD_LINE,
     price: cardPriceWords(prices, locale),
     grace: !!day,
   }
@@ -266,6 +266,30 @@ export function supportPlaces({ isSupporter = false, wasSupporter = false, heard
   return { supporter, card: !supporter && offered && known, row: supporter }
 }
 
+/* ---- full access without paying (D-55) ---- */
+
+/**
+ * What stands for support where nobody pays: 'anisota' (an Anisota
+ * membership) or 'grant' (given by an admin), from the status read this
+ * launch (`supporter`), else what this device kept (`reading`); null for
+ * support that is paid for, which the server names first.
+ */
+export function supportVia(supporter, reading) {
+  const via = supporter ? supporter.source : reading?.via
+  return via === 'anisota' || via === 'grant' ? via : null
+}
+
+/** The Support sheet's line for someone who has what support gives. */
+export const thanksWords = (via) =>
+  via === 'anisota'
+    ? 'Everything a supporter has comes with your Anisota membership. Thank you.'
+    : via === 'grant'
+      ? 'You’ve been given everything a supporter has.'
+      : 'You’re a supporter. Thank you.'
+
+/** Settings' Support the app row, for the same people. */
+export const supportRowWord = (via) => (via === 'anisota' ? 'Anisota member' : via === 'grant' ? 'Full access' : 'Supporter')
+
 /* ---- the sheet behind a supporter badge ---- */
 
 /** The badge's name: what a screen reader hears and a pointer resting on it reads. */
@@ -273,14 +297,16 @@ export const SUPPORTER_BADGE_NAME = 'Supporter'
 
 /**
  * What the sheet behind a supporter badge says (D-47): whose badge it is, what
- * it means, and the one thing to do there. `own` for your own badge,
+ * it means, and the one thing to do there. `own` for your own badge (`via` how
+ * you came by it, supportVia: others are never told, and can't be),
  * `viewerSupports` when the person looking is a supporter, `offered` when they
  * could become one here (signed in, and Stripe or Patreon set up).
  *   { title, lede, line, action: 'support' | 'yours' | null, actionLabel }
  */
-export function supporterSheetWords({ name = '', own = false, viewerSupports = false, offered = false } = {}) {
+export function supporterSheetWords({ name = '', own = false, via = null, viewerSupports = false, offered = false } = {}) {
   const who = String(name || '').trim()
   const title = SUPPORTER_BADGE_NAME
+  if (own && via) return { title, lede: via === 'anisota' ? 'This badge comes with your Anisota membership.' : 'This badge comes with the full access you were given.', line: SUPPORT_LEDE, action: null, actionLabel: '' }
   if (own) return { title, lede: `You support ${APP_NAME}. Thank you.`, line: SUPPORT_LEDE, action: 'yours', actionLabel: 'Your support' }
   const lede = viewerSupports ? `${who || 'This account'} supports ${APP_NAME}, as you do.` : `${who || 'This account'} supports ${APP_NAME}.`
   const action = !viewerSupports && offered ? 'support' : null

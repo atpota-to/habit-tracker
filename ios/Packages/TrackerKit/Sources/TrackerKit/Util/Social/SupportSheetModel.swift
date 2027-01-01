@@ -161,7 +161,17 @@ public enum SupportSheetModel {
 
     /// `supporterInHead`: the page's head wears the badge already (You).
     public static func rowValue(_ i: SupportInputs, supporterInHead: Bool) -> String {
-        isSupporter(i) && !supporterInHead ? SupportWords.rowValue : ""
+        guard isSupporter(i), !supporterInHead else { return "" }
+        return withoutPaying(i).map(SupportWords.rowValue(_:)) ?? SupportWords.rowValue
+    }
+
+    /// How someone who doesn't pay came by what supporters have (web D-55):
+    /// nil where anything paid for counts too, here or elsewhere.
+    static func withoutPaying(_ i: SupportInputs) -> SupportReading.Via? {
+        if case .subscription(let s) = i.store, s.entitles, isMine(i, s) { return nil }
+        let providers = providers(i), ways = Set(providers.compactMap(SupportReading.Via.init(rawValue:)))
+        guard !ways.isEmpty, ways.count == Set(providers).count else { return nil }
+        return ways.contains(.anisota) ? .anisota : .grant
     }
 
     // MARK: The sheet
@@ -248,6 +258,9 @@ public enum SupportSheetModel {
         } else if providers.contains("patreon"), !providers.contains("stripe") {
             sheet.state = .patreon
             sheet.reading = SupportWords.onPatreon
+        } else if let via = withoutPaying(i) {
+            sheet.description = SupportWords.thanks(via)
+            sheet.reading = nil
         }
         return sheet
     }

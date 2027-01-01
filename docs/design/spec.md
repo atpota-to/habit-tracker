@@ -453,7 +453,7 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
   pages further in from it (a tracker's History and Settings, a group's
   page, a tracker or a challenge with no foot): they end at the screen's
   edge, with the running clock's strip and a sticky Save there when there
-  is one, and Back is the way out (§10.62).
+  is one, and Back is the way out (§10.64).
 - Signed out, a public page has neither tab bar nor sidebar: one bar with
   the way in, the foot on a phone and a banner on desktop (§6, "Signed-out
   public pages").
@@ -716,6 +716,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
+| People with full access | not drawn (§10.62) | `/settings/access` | For an admin alone (D-55): who has everything a supporter has without paying, and adding, changing and removing them |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -887,7 +888,7 @@ Just you).
   phone, on the bottom bar, whichever that is: the tab bar, or a page's own
   foot (a tracker's, a challenge's), which grows by the strip's height so
   the strip lies over that room, or the screen's own edge on a page with
-  neither (§4, §10.62), where it fills the home indicator's inset with its
+  neither (§4, §10.64), where it fills the home indicator's inset with its
   tint; it is sticky at the top of the content
   column on desktop; it hides on its own tracker's page. (It was at the top
   on a page with its own foot until 2027-01-01, which moved Stop from one
@@ -2178,8 +2179,32 @@ Just you).
   description, its kind, its goal and how it is set up, the way to its
   owner's profile, and Track this too (§10.46). A tile on a profile's
   Trackers opens the same sheet, without the way to the profile it is on.
-  DD5's "You follow them on Bluesky" card hides while there is nobody to
-  show (the AppView dark, or none of them here yet).
+  DD5's "You follow them on Bluesky" (D-56, §10.63) lists the people you
+  follow on Bluesky who are here and whom you don't follow here yet, out of
+  your whole list: on desktop the rail card, three of them with what they
+  track and Follow, See all once there are more, and Follow all at its
+  foot; on a phone one row over the Following feed, the card's title over
+  the first two by name and how many more ("Priya Nair, Tomas Kral and 2
+  more"), which opens the sheet. The sheet lists them all (100 at most, then
+  "And 23 more."), says what Follow all does that its label can't ("Follow
+  all follows everyone you follow on Bluesky who is here, and the rest as
+  they join. A change there shows here too.") and ends with Follow all.
+  Follow all is the setting of §10.38 as a button: pressed it reads
+  Following all, and a toast says what it did. In a Following feed with
+  nobody in it, when none of them is here, one line says so ("None of the 42
+  accounts you follow on Bluesky are here yet.") beside Follow them as they
+  join. All of it hides while there is nothing to say (the AppView dark or
+  unable to say who is here, your lists unread, nobody left to follow).
+- **Someone who isn't here yet** (D-56, §10.63; not drawn). A profile of an
+  account whose own host lists nothing of this app's in its repo, and of
+  whom nothing was found anywhere else, keeps its head (the face, name,
+  handle and bio, Follow, Share, More) without the level, the streak or the
+  counts, and in place of the tabs says it once: "Greta isn’t on Ethogram
+  yet", "Follow them now, and their check-ins show in Following once they
+  start.", and Invite them, which shares your invite link. Signed out it
+  says "What they track in public shows here once they start." and has no
+  button. A host that didn't answer says nothing, and the page is as it is
+  for anyone.
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
   never moves the primary; Starting soon hides while the AppView has none.
@@ -2219,7 +2244,7 @@ Just you).
 - **Notifications.** Newest first, grouped by day; each line names the person
   ("Sam Lee replied") and opens what it is about. One not seen yet says
   "New" before its time and wears an ink dot on its picture's corner, the
-  bell's dot, so the new ones are found without reading each line (§10.62).
+  bell's dot, so the new ones are found without reading each line (§10.64).
   A moment after the page opens everything is marked seen; read state is
   per device. Its way back
   goes to the page it was opened from and names it: "Home" from Home's bell,
@@ -2243,7 +2268,7 @@ Just you).
   earned of each and the one worn, "11 of 38 earned" counts them all, and Still
   to earn lists only the next of each, the nearest first, with how far along it
   is where that is a count ("24 of 30"; a streak's is the one going now) and a
-  bar under each of those (under the first alone until 2027-01-01, §10.62). A level-up is a toast, never a modal ("Level 7 · Committed",
+  bar under each of those (under the first alone until 2027-01-01, §10.64). A level-up is a toast, never a modal ("Level 7 · Committed",
   with See it opening Achievements). The leaderboard sits under You, reached
   from Achievements.
 - **What a check-in earned** is one line on its summary, under the streak: "36
@@ -2562,6 +2587,25 @@ Just you).
     Patreon"); alone, it is the button. For 30 days after support ends the
     sheet gives the day the limits apply from, over the card. Offline the
     buttons are off and a line says why.
+  - **Someone who doesn't pay** (D-55) has what a supporter has, and nothing
+    thanks them for paying. The sheet says how they came by it ("Everything a
+    supporter has comes with your Anisota membership. Thank you.", "You’ve been
+    given everything a supporter has.") and offers nothing to manage; Settings'
+    row reads "Anisota member" or "Full access" where it says "Supporter"; the
+    sheet behind their own badge doesn't say they support the app. Anyone else
+    who presses that badge reads what every supporter's says.
+  - **People with full access** (D-55; `/settings/access`), a row in Settings
+    under Support the app for an admin and nobody else, never on You. The list:
+    a row a person, admins first and then by name, with "Admin" the only value a
+    row carries, since the page says the rest. Under it Add people (the primary)
+    and how many Anisota members have it too. A press on a person opens their
+    sheet: two choice cards (Full access; Admin), Remove with what it does, and
+    Save; a change or a removal toasts with Undo. The only admin is locked, with
+    the reason in place of the buttons. Add people is the people search every
+    invite uses, the same two cards, and one line: a badge shows beside their
+    name, and they aren't told. A list that didn't load says so with Try again;
+    someone who isn't an admin, or has just taken themselves off, is told so and
+    shown none of it.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -3088,7 +3132,7 @@ accessibility, product and privacy, a first-time user) led to:
      the title (the top right holds the page's icon buttons), a sub-page puts
      it at the right of the back row (a tracker's hero too), and first run
      puts it on a line of its own under its top row (beside the step count
-     while it fitted, until 2027-01-01, §10.62). A flow centres it under the
+     while it fitted, until 2027-01-01, §10.64). A flow centres it under the
      FocusBar at both sizes. In the page, Offline and "Can't reach the server" show at
      once, but Syncing and "3 changes to sync" only once changes have waited
      3s, so a write that lands at once never moves the page; the sidebar's
@@ -3809,8 +3853,9 @@ accessibility, product and privacy, a first-time user) led to:
     list who you unfollow or unblock only here. Undoing one Bluesky still has
     says so in its toast ("Unfollowed Priya Nair here. You still follow them
     on Bluesky."). Blocked accounts lists those who are here and counts the
-    rest in one line. Friends' "You follow them on Bluesky" card is gone
-    while follows are on: they are in Following. Left open: whether both
+    rest in one line. Friends' "You follow them on Bluesky" card has nobody
+    left to offer while follows are on: they are in Following (its Follow
+    all is this setting's follows, D-56, §10.63). Left open: whether both
     should start on.
 
 39. **Emoji and any colour** (D-37; §3.3, §6 "Emoji and colour"). No artboard
@@ -4521,10 +4566,55 @@ accessibility, product and privacy, a first-time user) led to:
     - **Logged figures keep what they were**, so a day's 12.4 and 12.4 read
       "12" each and "25" together.
     - **Not in the iOS app** (iOS spec 00, I-155).
-62. **The consistency pass’s Low findings** (2027-01-01; the 22 Low findings
+62. **Full access without paying** (D-55; the owner, 2027-01-01). Not drawn:
+    the page, its two sheets, and the words of the Support sheet, its row and
+    the badge for someone who doesn't pay (§6 "Free limits and Support the
+    app"). What it leaves open:
+    - **The public badge is the only sign of it.** Nothing tells someone they
+      were added. The Support sheet says it when they open it.
+    - **Who added whom isn't shown**, nor kept: the row has when, and the role.
+    - **An Anisota member isn't on the list**, only counted under it, so an
+      admin who looks for one there finds a number. They can be added as well,
+      and then keep access when the membership ends.
+    - **A membership and its badge.** An Anisota member who has used Ethogram
+      shows as a supporter here whether or not they would choose to. The badge
+      says nothing of Anisota, and Anisota's own lists of its members are public.
+    - **Moderators are another list** where a branch has them (the backend's
+      own setting), not a role here.
+
+63. **The people you follow on Bluesky, from Friends, and a profile that
+    isn't here yet** (§6 "Friends", "Someone who isn't here yet"; D-56, the
+    owner's ask of 2027-01-01). No artboard draws the phone's row, the
+    sheet, Follow all, the line in an empty Following feed or the profile's
+    state; DD5 draws only the rail card, and D15 a profile of someone who is
+    here. They are built from the primitives: `Card` and `ListRow` with
+    `FollowButton`, a `ListRow` card with an `AvatarStack` of faces (which
+    takes their pictures since, `srcs`), `ResponsiveSheet` with a note and a
+    footer, `Button`, and `Empty` with one action.
+    - **Follow all is a switch drawn as a button**, as Follow is: its label
+      is its state (Follow all, Following all), its name begins with its
+      label and says the rest ("Following all the people you follow on
+      Bluesky. Stop"), and it is primary only in the sheet's foot while off.
+      Its toast says the part a label can't ("…and the rest as they join.").
+    - **Nothing moves under a press**: whoever was offered this visit stays
+      listed, their button turned to Following, through a Follow, a Follow
+      all and its undoing, and the card and the row stay with them.
+    - **A profile is "not here" only on its own host's word** (the list of
+      collections in its repo, asked with no sign-in), never on the index
+      having nothing: an index that is dark, behind or empty proves nothing
+      (§10.56's rule for counts). The tabs hold their loading shapes up to
+      2.5 s for that word, so "No public trackers yet" is not said and then
+      taken back.
+    - What it leaves open: the row and the card can't be dismissed; the
+      sheet has no search; Find people and the followers lists don't mark
+      who is here; nothing tells you when someone you follow on Bluesky
+      joins; whether an account not here should show followers it has here
+      (it shows no counts); the iOS app has none of it (iOS spec 00, I-157).
+
+64. **The consistency pass’s Low findings** (2027-01-01; the 22 Low findings
     of §10.56's audit, which the owner asked for in full). None of it is
     drawn. Where it departs from an artboard the build wins until the owner
-    says otherwise; web only (iOS spec 00, I-156).
+    says otherwise; web only (iOS spec 00, I-158).
     - **Contrast.** In dark the check-in hero is a raised grey among dark
       cards, so it wears an edge there (`--checkin-ring`, 1.5px of
       `--line-field`; none in light, where it is the one dark thing). A

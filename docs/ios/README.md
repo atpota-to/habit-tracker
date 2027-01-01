@@ -189,7 +189,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 321 rulings (§7, C-1 to C-321). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-322, and a new question I-157.
+   free number, C-323, and a new question I-159.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2189,7 +2189,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 156 (I-1 to I-156), each with its options, the
+`00-conventions.md` §8 lists 158 (I-1 to I-158), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2214,7 +2214,7 @@ stands on its default until you answer. These matter most:
   over Trackers. Not carried: each is a view's drawing, to be built and
   seen on a Mac. What it changed in rules and words is carried, in the
   package.
-- **I-156 What the consistency pass's Low findings changed in how things
+- **I-158 What the consistency pass's Low findings changed in how things
   are drawn** (web plan P7.11, 2027-01-01): the audit's 22 Low findings,
   mended on the web. Thirteen drawings the app doesn't have, among them
   first run's top row and foot on a phone, `No category` in the log sheet's
@@ -2248,6 +2248,16 @@ stands on its default until you answer. These matter most:
   Not carried: the app has no private check-ins (I-148), so it can't be.
   The row is a default on the web you haven't reviewed; if it goes there,
   this goes with it.
+- **I-157 The people you follow on Bluesky, from Friends, and a profile
+  that isn't here yet** (web plan P29.1 to P29.3, D-56, 2027-01-01): on the
+  web Friends' "You follow them on Bluesky" reads your whole Bluesky follow
+  list, lists whoever is here (a public tracker or not), shows on a phone as
+  a row that opens a sheet and has Follow all, which turns on the Bluesky
+  follows setting; and a profile of an account that has never used the app
+  says it isn't on Ethogram yet, with Invite them. Not carried: the app's
+  card is the earlier one (iPad rail, the newest 200 follows, three people
+  with a public tracker), and such a profile draws three empty tabs. Left so
+  until it can be built and seen on a Mac.
 - **I-146 The Support card, the sheet's pitch and a badge that is a mark**
   (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
   supporter has a Support card on You and Settings, the sheet shows what is
@@ -3885,12 +3895,42 @@ What the research could not confirm without Xcode, and what the build found:
     part that keeps a column's choice through a save can be built on Linux).
   - `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-152 to I-154, C-320 and C-321): C-322 and I-156.
+- 2027-01-01 (Linux cloud session, no Xcode), full access without paying (web D-55, plan Phase 30):
+  - The owner asked for a list of people with everything supporters have, and for Anisota's members to have it by
+    themselves. Both are the server's, so the app's limits and badge follow with no change.
+  - Carried (C-322): the Support sheet says how someone who doesn't pay came by it, where it would have said "You
+    support the app on the web"; what ended is said by name (`SupportReading.via`, `LimitsWords.ended`), held to the web
+    by `limits.json`, whose exporter has five more readings. `Terms.policyDate` is January 3, 2027, as the web's.
+  - Not carried (I-156): the admin's page.
+  - Checked: TrackerKit's suite on Linux. No file of the app's own changed, so nothing was left to parse; the sheet has
+    not been seen on a Mac with either source.
+  - The next free numbers, with what `main` had taken meanwhile (I-155, how precise): C-323 and I-157.
+- 2027-01-01 (Linux cloud session, no Xcode), Bluesky follows from Friends and a profile that isn't here yet on the
+  web (web plan P29.1 to P29.3, D-56):
+  - The owner asked for an easier way, from Friends, to bring in your Bluesky follows or find who of them is already
+    here, and for a sign on the profile of an account that has never used the app. On the web the card now reads the
+    whole follow list and who is here (as 27's setting does), shows on a phone, and has Follow all; such a profile
+    says `{Name} isn’t on Ethogram yet` in place of its tabs.
+  - Not carried: the app's card is 13 §2.11's, and a profile that isn't here draws three empty tabs.
+    `00-conventions.md`'s front matter says what changed (`friendsService.loadBskyFollows` is gone from the web;
+    `utils/friendsBluesky.js` keeps what `FriendsBluesky.swift` ports), and I-157 is the owner's question (default:
+    left so, until it can be built and seen on a Mac).
+  - `export-trackerkit-data.mjs` was run (141 files, 4 written): the harness gained someone on Bluesky who isn't
+    here (Greta Lindqvist) and the variant `no-follows`, so `fixture-people.json` lists her, `fixture-no-follows.json`
+    is new, and `fixture-default.json` and `preview-worlds-london.json` name the variant. Run again over the merge
+    with `main` (142 files), it wrote nothing.
+  - One Swift line changed: `PreviewWorldTests.thereAreChecks` counts the worlds (94, with `no-follows` in London).
+    The package's whole suite was run on Linux (6,255 tests; 6,257 over the merge with `main`): it passes but for
+    the same four `TypedNumberTests` issues. Nothing of the app was compiled or run.
+  - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
+    hand; I-153, first run's check-in row; I-154, a card that leaves the feed; I-155, how precise a tracker is;
+    C-322 and I-156, full access without paying): C-323 and I-158.
 - 2027-01-01 (Linux cloud session, no Xcode), the consistency pass's Low findings on the web (web plan P7.11, web
-  spec §10.62):
+  spec §10.64):
   - The owner asked for the audit's 22 Low findings to be mended after its High and Medium ones. They are, on the web.
   - Not carried: all of it is how the web draws things. `00-conventions.md`'s front matter says what the specs quote
     that changed there (first run's phone top row and foot, the log sheet's category picks, a tracker foot's second
-    action, Track this too, the tab bar on pages further in), 11 §9 says it where it describes the row, and I-156 is
+    action, Track this too, the tab bar on pages further in), 11 §9 says it where it describes the row, and I-158 is
     the owner's question with thirteen drawings (default: left so until they can be built and seen on a Mac).
   - One token is new on the web, `--checkin-ring`; no Swift table reads its group. `export-tokens.mjs`,
     `export-trackerkit-data.mjs` and `export-collation.mjs` were run and wrote nothing.
@@ -3898,5 +3938,5 @@ What the research could not confirm without Xcode, and what the build found:
     plan's session log). `FirstRunBar.swift`, where a comment changed, was only parsed (`swiftc -frontend -parse`):
     nothing of the app was built, run or seen.
   - The next free numbers, with what `main` had taken meanwhile (I-153 and C-321, first run's check-in row; I-154, a
-    card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area): C-322 and
-    I-157.
+    card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area; C-322 and I-156,
+    full access without paying; I-157, Friends and Bluesky follows): C-323 and I-159.
