@@ -141,12 +141,14 @@ import Testing
         await world.step { $0.createTracker(.number, fields: ["name": "coffee ", "inputMethod": "counter"]) }
         let coffee = try #require(store.trackers.first { $0.value["name"] == "coffee " })
         let draft = Areas.templateDraft(id: "taster", trackers: store.trackers)
-        #expect(draft.map(\.presetId) == ["wine-journal", "coffee-cups", "coffee-log"] && draft.map(\.existing?.uri) == [nil, coffee.uri, nil])
+        // Its starter three of five are ticked (D-60); the rest are left for the checklist.
+        #expect(draft.map(\.presetId) == ["coffee-cups", "coffee-log", "wine-journal", "taste-restaurants", "taste-new"])
+        #expect(draft.map(\.existing?.uri) == [coffee.uri, nil, nil, nil, nil] && draft.map(\.checked) == [true, true, true, false, false])
         var seeded = AreaSeedResult(folder: nil)
         let step = await world.step { seeded = $0.seedArea(name: "Tasting", draft: draft, system: .metric) }
-        #expect(seeded.created.map { $0.value["name"] } == ["Wine journal", "Coffee log"] && seeded.folder?.value["name"] == "Tasting")
+        #expect(seeded.created.map { $0.value["name"] } == ["Coffee log", "Wine journal"] && seeded.folder?.value["name"] == "Tasting")
         #expect(step.queued.map { String($0.collection.dropFirst(V.ns.count + 1)) } == ["dataset", "dataset", "folder"])
-        #expect(step.members("folder") == [seeded.created[0].uri, coffee.uri, seeded.created[1].uri])
+        #expect(step.members("folder") == [coffee.uri, seeded.created[0].uri, seeded.created[1].uri])
     }
 
     /// The units a new measured tracker starts in are the ones asked for, else

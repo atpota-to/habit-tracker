@@ -151,13 +151,13 @@ const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
  * picked in step 1 (`pickSport`).
  */
 export const KINDS = [
-  { id: 'yesno', title: 'Yes or no', sub: 'Meditated, vitamins', icon: 'yesNo', presetId: 'yesno' },
-  { id: 'count', title: 'A count', sub: 'Glasses of water, pages', icon: 'count', presetId: 'counter' },
-  { id: 'amount', title: 'An amount', sub: 'Km run, kg, money', icon: 'amount', presetId: 'measurement' },
-  { id: 'rating', title: 'A rating', sub: 'Mood, energy, pain', icon: 'rating', presetId: 'rating' },
-  { id: 'time', title: 'Time spent', sub: 'Sleep, practice, a clock', icon: 'time', presetId: 'stopwatch' },
-  { id: 'notes', title: 'Notes', sub: 'A garden log, a journal', icon: 'notes', presetId: 'note' },
-  { id: 'form', title: 'A form', sub: 'Lifts, meals', icon: 'form', presetId: 'multifield' },
+  { id: 'yesno', title: 'Yes or no', sub: 'Meditation, vitamins', icon: 'yesNo', presetId: 'yesno' },
+  { id: 'count', title: 'A count', sub: 'Glasses of water, coffees', icon: 'count', presetId: 'counter' },
+  { id: 'amount', title: 'An amount', sub: 'Weight, steps, savings', icon: 'amount', presetId: 'measurement' },
+  { id: 'rating', title: 'A rating', sub: 'Mood, energy', icon: 'rating', presetId: 'rating' },
+  { id: 'time', title: 'Time spent', sub: 'Reading, practice, focus', icon: 'time', presetId: 'stopwatch' },
+  { id: 'notes', title: 'Notes', sub: 'A journal, a garden log', icon: 'notes', presetId: 'note' },
+  { id: 'form', title: 'A form', sub: 'Lifts, wines, places', icon: 'form', presetId: 'multifield' },
   { id: 'workout', title: 'A workout', sub: 'Runs, rides, swims', icon: 'run', presetId: 'workout' },
   { id: 'project', title: 'A project', sub: 'Steps to a finish line', icon: 'project', presetId: 'project' },
   { id: 'game', title: 'A game', sub: 'Darts, tennis, golf', icon: 'trophy', presetId: 'game' },
@@ -1395,6 +1395,80 @@ export function ideaWords(preset) {
   const unit = dm ? dm.unit : (d.config?.unit || '').trim()
   return unit ? `${kind} · ${unit}` : kind
 }
+
+/**
+ * What an idea will be, in a line (D-60): its kind and its goal, "A count ·
+ * 8 times a day", "A workout · 500 km in all by 31 Dec", "Kept in Bookhive ·
+ * 24 books from 1 Jan to 31 Dec" (Books and Films say where they are kept:
+ * their records are public there whatever else is picked). With no goal it
+ * is `ideaWords` ("An amount · kg", "Notes"). `kind: false` leaves the kind
+ * out, under a heading that names it: "8 times a day", and '' with no goal,
+ * where the row says what the idea is for instead (its `blurb`).
+ *
+ * @param {object} preset  a catalogue preset (REAL figures)
+ * @param {{ now?: Date, kind?: boolean }} [opts]  `now` dates a goal for the year
+ */
+export function ideaLine(preset, { now = new Date(), kind = true } = {}) {
+  const d = draftFromPreset(preset, { now })
+  if (!d) return ''
+  const k = kindOf(d)
+  const goal = d.goal ? goalLineFor(d.goal, shapeOf(d), { now }) : ''
+  if (!goal) return kind ? ideaWords(preset) : ''
+  if (!kind) return goal
+  const lead = LIBRARY_IDS.includes(k) ? kindById(k)?.sub : kindById(k)?.title
+  return lead ? `${lead} · ${goal}` : goal
+}
+
+// Which of New tracker's kinds a catalogue preset is, without building it.
+function presetKind(p) {
+  if (!p?.substrate) return null
+  if (p.substrate === 'number') {
+    if (p.connection) return libraryOf({ substrate: 'number', connection: p.connection }) || 'auto'
+    return p.inputMethod === 'toggle' ? 'yesno' : p.inputMethod === 'counter' ? 'count' : p.inputMethod === 'rating' ? 'rating' : 'amount'
+  }
+  if (p.substrate === 'time') return 'time'
+  if (p.substrate === 'list') return 'notes'
+  if (p.substrate === 'dataset') return p.entryMode === 'workout' ? 'workout' : 'form'
+  return p.substrate === 'project' || p.substrate === 'game' ? p.substrate : null
+}
+
+// A workout asks its sport and Books and Films are one tracker each, so
+// those kinds list no ideas of their own.
+const KINDS_WITHOUT_IDEAS = new Set(['workout', ...LIBRARY_IDS])
+
+/** How many of a kind's ideas New tracker lists before "Show n more". */
+export const IDEAS_SHOWN = 5
+
+/**
+ * The catalogue's ideas of a kind (D-60), for New tracker to list under the
+ * kind picked: `presets` (`onboardingPresets.SEARCH_PRESETS`) of that kind,
+ * in the catalogue's order, each name once. [] for a kind that lists none
+ * (a workout, Books, Films) or an unknown one.
+ */
+export function ideasForKind(kindId, presets) {
+  if (!kindId || KINDS_WITHOUT_IDEAS.has(kindId)) return []
+  const list = Array.isArray(presets) ? presets : Object.values(presets || {})
+  const seen = new Set()
+  const out = []
+  for (const p of list) {
+    if (!p?.name || presetKind(p) !== kindId) continue
+    const name = norm(p.name)
+    if (seen.has(name)) continue
+    seen.add(name)
+    out.push(p)
+  }
+  return out
+}
+
+/** "Ideas for a count": the heading over a kind's ideas. */
+export function kindIdeasTitle(kindId) {
+  const k = kindById(kindId)
+  if (!k) return 'Ideas'
+  return kindId === 'auto' ? 'Ideas that log themselves' : `Ideas for ${k.title.replace(/^(A|An|Yes|Time|Notes)\b/, (w) => w.toLowerCase())}`
+}
+
+/** "Show 12 more": the button under a kind's first ideas. */
+export const moreIdeasWords = (n) => `Show ${n} more`
 
 /* ==========================================================================
    The shape the editors and the preview read

@@ -119,50 +119,20 @@ extension Drafts {
 
     // MARK: - A preset
 
-    /// `presetGoal(goal, scale, now, storeTarget)`: a preset's goal, whose
-    /// figures are real, in the stored shape. A plan (`dueInDays`) ends that
-    /// many days from `now` and starts today, as day stamps.
-    private static func presetGoal(_ g: JSONObject?, now: Date, cal: JSCalendar, store: (Double) -> Double?) -> Goal? {
-        guard let g else { return nil }
-        if Units.isString(g["type"], "streak") {
-            var cadence: JSONObject = ["frequency": truthyValue(g["frequency"]) ?? "daily"]
-            if let times = g["timesPerPeriod"], jsNumber(times) > 1 { cadence["timesPerPeriod"] = times }
-            if let rate = g["rate"], !rate.isNull { cadence["rate"] = rate }
-            return Goal(raw: ["type": "streak", "cadence": .object(cadence)])
-        }
-        guard Units.isString(g["type"], "reach") else { return nil }
-        let basis = truthyValue(g["basis"]) ?? "value"
-        var goal: JSONObject = ["type": "reach", "basis": basis, "aggregation": truthyValue(g["aggregation"]) ?? "sum",
-                                "direction": truthyValue(g["direction"]) ?? "increase"]
-        goal["key"] = truthyValue(g["key"])
-        if let target = g["targetValue"], !target.isNull {
-            let real = jsNumber(target)
-            goal["targetValue"] = (basis == "count" ? jsRound(real) : store(real)).map(number)
-        }
-        goal["period"] = truthyValue(g["period"])
-        goal["scope"] = truthyValue(g["scope"])
-        if let days = g["dueInDays"], jsTruthy(days) {
-            let due = now.addingTimeInterval(jsNumber(days) * 86400)
-            goal["deadline"] = Dates.dayStamp(cal.dayKey(due)).map(JSONValue.string)
-            goal["startDate"] = Dates.dayStamp(cal.dayKey(now)).map(JSONValue.string)
-        }
-        return Goal(raw: goal)
-    }
-
-    private static func truthyValue(_ v: JSONValue?) -> JSONValue? { jsTruthy(v) ? v : nil }
-
-    /// `datasetGoalStore(preset, fields)`: how a form's goal stores its
-    /// target when what it reads measures: a column's at its dimension's
-    /// scale, a total's in the base unit alone. nil when it doesn't measure.
-    private static func datasetGoalStore(_ p: JSONObject) -> ((Double) -> Double?)? {
+    /// `datasetGoalStore(preset, fields, system)`: how a form's goal stores
+    /// its figures when what it reads measures: a column's at its dimension's
+    /// scale, read by its owner in their own unit; a total's in the base unit
+    /// alone. nil when it doesn't measure.
+    private static func datasetGoalStore(_ p: JSONObject, system: UnitSystem) -> (store: (Double) -> Double?, owner: OwnerFigures?)? {
         guard let g = p["goal"]?.objectValue, let key = g["key"] else { return nil }
         func named(_ list: String) -> JSONObject? {
             (p[list]?.arrayValue ?? []).lazy.compactMap(\.objectValue).first { $0["key"] == key }
         }
         let dimension: MeasureDimension, scale: Int
+        var column: JSONObject?
         if Units.isString(g["basis"], "field") {
-            guard let column = named("fields"), let measured = columnDimension(column) else { return nil }
-            (dimension, scale) = (measured, measured.scale)
+            guard let found = named("fields"), let measured = columnDimension(found) else { return nil }
+            (dimension, scale, column) = (measured, measured.scale, found)
         } else if Units.isString(g["basis"], "rollup") {
             let fields = (p["fields"]?.arrayValue ?? []).compactMap(FieldDef.init(json:))
             guard let total = named("rollups"),
@@ -172,11 +142,19 @@ extension Drafts {
         } else {
             return nil
         }
-        let unit = picked(g["unit"]?.stringValue, of: dimension) ?? dimension.unit(.metric)
-        return { real in
+        // The goal's own unit, else the column's, else the dimension's metric one.
+        let unit = picked(g["unit"]?.stringValue, of: dimension)
+            ?? column.flatMap { MeasureUnit.named(OnboardingPresets.pickedUnit($0, system: .metric)) }
+            ?? dimension.unit(.metric)
+        let owner = column.flatMap { col -> OwnerFigures? in
+            var spec = col
+            spec["unit"] = .string(unit.rawValue)
+            return ownerFigures(unit, MeasureUnit.named(OnboardingPresets.pickedUnit(spec, system: system)), scale: scale)
+        }
+        return ({ real in
             let n = jsRound(unit.toBase(real) * Scale.pow10[scale])
             return n.isFinite ? n : nil
-        }
+        }, owner)
     }
 
     /// `draftFromPreset(preset, { now, system })`: a preset as a New tracker
@@ -194,7 +172,11 @@ extension Drafts {
         let scale = isNumber && presetInput != .rating && measured == nil ? Scale.clamp(raw["scale"]) : 0
         var config = DraftConfig()
         var input = presetInput
-        var store: ((Double) -> Double?)?
+        // How the goal's figures are stored (`presetGoal`): by the tracker's
+        // scale unless a branch below says otherwise.
+        var store: (Double) -> Double? = { storedNumber($0, scale: scale) }
+        var owner: OwnerFigures?
+        var counts = false
         let picks = (raw["presets"]?.arrayValue ?? []).compactMap(Preset.init(json:))
 
         switch substrate {
@@ -215,6 +197,7 @@ extension Drafts {
                     }
                 }
                 store = { Double(OnboardingPresets.baseStored($0, spec: raw)) }
+                owner = ownerFigures(own, pick, scale: measured.scale)
             } else {
                 config.unit = nonBlank(raw["unit"]?.stringValue)
                 if scale > 0 { config.scale = scale }
@@ -227,10 +210,14 @@ extension Drafts {
         case .time:
             input = .clock
             config.categories = (raw["categories"]?.arrayValue ?? []).compactMap(\.stringValue)
+            // A time goal's figures are hours, stored as seconds.
+            store = hoursStored
         case .list:
             input = presetInput ?? .composer
             let words = (raw["vocabulary"]?.arrayValue ?? []).compactMap(\.stringValue)
             if !words.isEmpty { config.vocabulary = words }
+            // A list's and a game's target counts what was written.
+            (store, counts) = ({ jsRound($0) }, true)
         case .dataset:
             input = .form
             if Units.isString(raw["entryMode"], "workout") {
@@ -241,7 +228,12 @@ extension Drafts {
                 MeasureUnit.named(OnboardingPresets.pickedUnit($0, system: system))
             }
             config.rollups = rollupRows((raw["rollups"]?.arrayValue ?? []).compactMap(\.objectValue))
-            store = datasetGoalStore(raw)
+            if let how = datasetGoalStore(raw, system: system) {
+                (store, owner) = how
+            } else {
+                let goalScale = Scale.clamp(raw["goal"]?.objectValue?["scale"])
+                store = { storedNumber($0, scale: goalScale) }
+            }
         case .game:
             input = .scorecard
             config.format = Units.isString(raw["format"], "solo") ? .solo : .versus
@@ -251,6 +243,7 @@ extension Drafts {
             config.rollups = rollupRows((raw["rollups"]?.arrayValue ?? []).compactMap(\.objectValue))
             if let scoring = raw["scoring"]?.objectValue, jsTruthy(scoring["key"]) { config.scoring = ScoringRule(raw: scoring) }
             config.resultMode = raw["resultMode"].flatMap(GameResultMode.init(json:)) ?? .derived
+            (store, counts) = ({ jsRound($0) }, true)
         case .project:
             input = nil
             config.milestones = (raw["milestones"]?.arrayValue ?? []).compactMap(\.stringValue).map {
@@ -258,15 +251,8 @@ extension Drafts {
             }
         }
 
-        let goalScale = isNumber ? scale : substrate == .dataset ? Scale.clamp(raw["goal"]?.objectValue?["scale"]) : 0
-        var goal: Goal?
-        if substrate != .project {
-            goal = presetGoal(raw["goal"]?.objectValue, now: now, cal: cal) { real in
-                store.map { $0(real) } ?? storedNumber(real, scale: goalScale)
-            }
-        }
-        // A list's and a game's target counts what was written.
-        if substrate == .list || substrate == .game, goal?.type == .reach { goal?.basis = .count }
+        let goal = substrate == .project
+            ? nil : presetGoal(raw["goal"]?.objectValue, now: now, cal: cal, store: store, owner: owner, count: counts)
 
         var d = TrackerDraft()
         d.substrate = substrate

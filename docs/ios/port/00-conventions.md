@@ -801,6 +801,24 @@ and by the queue (`refuseFigures`), for a fraction or a figure past 2^53, and a
 connected day past it left out. `trackerDraft.js#clamp6` truncates now, as the
 Swift did (05).
 
+**The ideas (2027-01-01; web D-60, web plan Phase 34, web spec §6 "Ideas",
+§10.70).** Carried the same day (C-324), written on Linux: the core is
+tested there and the screens were only parsed. What the specs quote that
+changed on the web: (1) the catalogue, 159 presets in 23 groups where 05
+§2.33, 11 and 12 quote 77 in 15; it is no longer quoted anywhere, and 05
+§2.33.0 says what holds; (2) a preset's goal may be a goal for the year
+(`utils/yearGoal.js`, `utils/presetGoal.js`, new), built on the day the
+tracker is made, so no preset carries `dueInDays`; (3) first run's fifteen
+chips are catalogue presets with a second line (`utils/presetNotes.js`,
+new), More ideas is the groups as chips, and the last step says under each
+pick what it will be (`trackerForm.js#ideaLine`, new); (4) New tracker lists
+the ideas of the kind picked (`ideasForKind`, `kindIdeasTitle`, new) and the
+kinds' examples changed; (5) an area template ticks its group's `starter`
+and there are 25 of them; (6) `healthData.js` has three more groups of
+words. `ideas.json` is new, and `onboarding-presets.json`,
+`preset-fields-london-2026-10-18T2020.json`, `first-run.json` and
+`tracker-marks.json` were written again.
+
 **Challenges of nearly any kind (2027-01-01; web D-57, web plan Phase 31,
 web spec §10.64).** Not carried (I-158), but for the preview. What the specs
 quote that changed on the web: (1) New challenge's Something new has twelve
@@ -3969,6 +3987,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-321 | The line about what others see of check-ins on first run's last step, and Books' reason (web spec §10.48, 2027-01-01; 11 §9.3): the web says the line in the words of the check-ins the step makes, some of which may be private there (`checkinsLine` over `listPrivacyLine`), and 11 said it "when either is on" | **`FirstRun.checkinsLine(plan)` is `CheckinSetup.privacyLine` while the plan has a check-in, and nothing with none**: the app's check-ins are all public (I-148), so the web's other two answers (nothing when every one is private, the public ones alone when mixed) can't arise, and the fixture's rows, made without `privateOk`, hold exactly these two. **`FirstRun.libraryLockLine(ideas, spaces:)` is the web's**, under the rows and before How far back. No row for the check-in itself (I-153). Owners 05, 11. (`AppSuggestionsTests.whoJoinsWhat`, `whyNoPrivateSpace`) | a line about check-ins is said only where one is made |
 | C-322 | Someone who has what supporters have and doesn't pay (web D-55, 2027-01-01): the status answers `source` and `sources` with `anisota` (an Anisota membership) or `grant` (given by an admin), which 24 §8.3 read as support on the web | The Support sheet is state `web` with no reading and no action, its description the web's `thanksWords`, word for word (`SupportWords.thanks(_:)`), and Settings' row reads `Anisota member` or `Full access`, as the web's; where Stripe, Patreon or Apple counts too, that one is named, as before. `SupportReading.via` keeps which it is (only those two words), so once it has ended `LimitsWords.without` says `Your Anisota membership has ended.` or `Your full access has ended.` where it said `Your support has ended.` (`limits.json`). No plan is offered to either, as to any supporter. Their badge, limits and 30 days are any supporter's. |
 | C-323 | The heading over the trackers no check-in asks (web spec §10.68, 2027-01-01; 12 §1.3): the web's `checkinGroups` titled them `Not in a check-in` whenever there were check-ins, and 05 §`checkinGroups` quotes that line | **`BoardGroups.checkinGroups` titles that group only under another group**: where it is the one group (check-ins that ask no live tracker) its `title` is `nil`, as with no check-ins, and the list and the board draw it with no heading. Owner 05 (the algorithm), 12 (§1.3). (`BoardGroupsTests.theRestAloneIsUntitled`) | a heading over everything says nothing; the web's rule, and Home's list already had it |
+| C-324 | The ideas (web D-60, 2027-01-01): the web rewrote the catalogue (159 presets in 23 groups), gave 35 of them a goal for the year, put a second line on first run's chips, made More ideas the groups as chips, said under each pick on the last step what it will be, and listed the ideas of the kind picked in New tracker | Carried whole, and the same in both apps. The rules are 05 §2.33.0 (`YearGoal`, `PresetGoal`, `PresetNotes`, `TrackerForm.ideaLine`, `ideasForKind`), held to the web by `ideas.json`. How the app draws it: a chip with a second line is 48pt high (`ChipToggle`'s `sub`; one beside it without is as tall), and More ideas' groups are `ChipRadio`s in a row that scrolls sideways on iPhone and wraps on iPad, each spoken with how many of its ideas are picked ("Fitness, 2 picked"). Every detail of D-60 is a default the owner hasn't reviewed, so a change to the web's lists or figures is carried by running the exporter. Written on Linux: the screens were parsed, never built. |
 
 ---
 
@@ -5584,6 +5603,27 @@ I-160**, under "The consistency pass's Low findings" at the end.
 
 ## Review notes
 
+**The ideas (2027-01-01; web D-60).** The front matter says what the web
+changed; §7: C-324 new. Carried in full, on Linux. The core: `YearGoal`,
+`PresetGoal` and `PresetNotes` are new, and the catalogue, the chips, the
+kinds' ideas and the templates follow the web, every expectation from
+`ideas.json` or a run of the web's modules; the package's suite passed but
+for the four `TypedNumberTests` issues Linux always has, and over `main`
+merged in it has 30 more that are `main`'s own: the lexicons' `precision`
+(web D-54, I-155; 13) and `tile` (web D-58, I-159; 17) have no lens yet,
+which `LexiconFixtureTests` and `LensRoundTripTests` say. The app: the chip's
+second line (`ChipToggle`'s `sub`), More ideas as group chips
+(`IdeasStepView`), the line under a pick (`SetupStepView`) and New tracker's
+ideas (`NewTrackerSteps`) were written and parsed (`swiftc -frontend
+-parse`), never built, run or seen, and `FirstRunViewModelTests`,
+`NewTrackerViewModelTests`, `ChoosingTests` and the UI tests have not run
+against them. `first-run-writes.json` and `new-tracker-writes.json` were
+pressed through the web's harness again. The typed idea the tests and the
+preview use is "Language drills", since "Language practice" is now one of
+the catalogue's. It was written as C-320 and the web's D-52; `main` took
+C-320 to C-322 and D-52 to D-59 while it was built, so both were renumbered
+as they met, the web's three times and the ruling twice. The next free numbers are 325 for a ruling and
+161 for an owner question.
 **“Not in a check-in” alone has no heading (2027-01-01; web spec §10.68).**
 The front matter says what the web changed and what was carried. §7: C-323
 new; no owner question. 05's `checkinGroups` and 12 §1.3 say the rule where

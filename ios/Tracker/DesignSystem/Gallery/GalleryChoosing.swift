@@ -264,10 +264,11 @@ private struct GalleryColours: View {
 
 private struct GalleryIdeas: View {
     @State private var picked = ["Running", "Water", "Mood", "Reading"]
+    @State private var lined = ["Running", "Sleep"]
 
     private static let ideas = [
-        "Running", "Water", "Mood", "Reading", "Sleep", "Meditation", "Workouts", "Steps", "Weight", "Journal",
-        "Stretching", "Gardening", "Guitar practice", "Coffee",
+        "Running", "Water", "Mood", "Books", "Sleep", "Meditation", "Strength training", "Steps", "Weight", "Journal",
+        "Reading", "Films", "Guitar practice", "Coffee",
     ]
 
     var body: some View {
@@ -279,6 +280,17 @@ private struct GalleryIdeas: View {
                         + [ChipOption(value: "posts", title: "Bluesky posts", note: "counts itself")],
                     selection: $picked)
                 GalleryNote("\(picked.count) picked")
+                // With a second line (D-60): what each chip stands for.
+                ChipToggleGroup(
+                    label: "Ideas with a second line",
+                    options: [
+                        ChipOption(value: "Running", title: "Running", sub: "500 km a year"),
+                        ChipOption(value: "Water", title: "Water", sub: "8 a day"),
+                        ChipOption(value: "Sleep", title: "Sleep", sub: "7 to 9 hrs"),
+                        ChipOption(value: "Journal", title: "Journal"),
+                        ChipOption(value: "posts", title: "Bluesky posts", sub: "counts itself"),
+                    ],
+                    selection: $lined)
             }
         }
     }

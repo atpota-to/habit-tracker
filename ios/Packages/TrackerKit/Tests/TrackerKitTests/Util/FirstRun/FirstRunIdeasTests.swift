@@ -1,109 +1,132 @@
 // First run's ideas: `src/utils/firstRunIdeas.js`
-// (docs/ios/port/05-utils-trackers.md §5.13.1; check-welcome.mjs 'ideas').
-// The table's glyphs are TrackerGlyph's test's, and its seeded fields
-// `FirstRun.seedItemsFor`'s.
+// (docs/ios/port/05-utils-trackers.md §5.13.1, §2.34; check-welcome.mjs
+// 'ideas', check-presets.mjs). Every chip, group and note is held to the web's
+// own answers in `IdeasCatalogueTests` (`ideas.json`); these are the facts a
+// reader would look for by name. Seeded fields are `FirstRun.seedItemsFor`'s.
 
 import Foundation
 import Testing
 @testable import TrackerKit
 
 @Suite struct FirstRunIdeasTests {
+    static let us = Locale(identifier: "en_US")
+
     // MARK: The fifteen
 
     @Test(arguments: [
-        ("idea:running", "Running", .evening, true, nil),
-        ("idea:water", "Water", .evening, true, nil),
-        ("idea:mood", "Mood", .evening, true, nil),
-        ("idea:reading", "Reading", .evening, true, nil),
-        ("idea:sleep", "Sleep", .morning, true, nil),
-        ("idea:meditation", "Meditation", .morning, true, nil),
-        ("idea:workouts", "Workouts", .evening, true, nil),
-        ("idea:steps", "Steps", .evening, true, nil),
-        ("idea:weight", "Weight", .morning, true, nil),
-        ("idea:journal", "Journal", .evening, true, nil),
-        ("idea:stretching", "Stretching", .evening, true, nil),
-        ("idea:gardening", "Gardening", .evening, true, nil),
-        ("idea:guitar", "Guitar practice", .evening, true, nil),
-        ("idea:coffee", "Coffee", .evening, true, nil),
-        ("idea:bluesky", "Bluesky posts", .evening, false, "counts itself"),
-    ] as [(String, String, IdeaSlot, Bool, String?)])
-    func eachIdea(_ id: String, _ label: String, _ slot: IdeaSlot, _ asked: Bool, _ note: String?) throws {
+        ("idea:running", "Running", "fit-run", .evening, true, "500 km a year", "310 mi a year"),
+        ("idea:water", "Water", "gen-water", .evening, true, "8 a day", "8 a day"),
+        ("idea:mood", "Mood", "gen-mood", .evening, true, "1 to 5", "1 to 5"),
+        ("idea:books", "Books", "reader-books", .evening, false, "24 a year", "24 a year"),
+        ("idea:sleep", "Sleep", "gen-sleep", .morning, true, "7 to 9 hrs", "7 to 9 hrs"),
+        ("idea:meditation", "Meditation", "gen-meditate", .morning, true, "every day", "every day"),
+        ("idea:strength", "Strength training", "athlete-strength", .evening, true, "3 a week", "3 a week"),
+        ("idea:steps", "Steps", "gen-steps", .evening, true, "8,000 a day", "8,000 a day"),
+        ("idea:weight", "Weight", "health-weight", .morning, true, "kg", "lb"),
+        ("idea:journal", "Journal", "mind-journal", .evening, true, nil, nil),
+        ("idea:reading", "Reading", "reader-timer", .evening, true, "every day", "every day"),
+        ("idea:films", "Films", "film-count", .evening, false, "52 a year", "52 a year"),
+        ("idea:guitar", "Guitar practice", "musician-timer", .evening, true, "150 hours a year", "150 hours a year"),
+        ("idea:coffee", "Coffee", "coffee-cups", .evening, true, "a count", "a count"),
+        ("idea:bluesky", "Bluesky posts", "online-posts", .evening, false, "counts itself", "counts itself"),
+    ] as [(String, String, String, IdeaSlot, Bool, String?, String?)])
+    func eachIdea(_ id: String, _ label: String, _ presetId: String, _ slot: IdeaSlot, _ asked: Bool, _ note: String?,
+                  _ imperial: String?) throws {
         let idea = try #require(FirstRunIdeas.ideas.first { $0.id == id })
-        #expect(idea.label == label && idea.slot == slot && idea.asked == asked)
-        #expect(idea.note == note)
+        #expect(idea.label == label && idea.slot == slot && idea.asked == asked && idea.presetId == presetId)
+        // A catalogue idea's note is its reader's, never one of its own.
+        #expect(idea.note == nil)
+        #expect(idea.note(system: .metric, locale: Self.us) == note && idea.note(system: .imperial, locale: Self.us) == imperial)
         #expect(!idea.isCustom)
-        #expect(idea.preset.name == label)
+        #expect(idea.preset.name == label && idea.preset.id == presetId)
         // Each has an emoji of its own, one whole emoji (D-37; which one,
         // `TrackerMarksTests.everyIdeaStartsWithAnEmoji`).
         let icon = try #require(idea.preset.icon)
         #expect(!icon.isEmpty && TrackerGlyph.emoji(of: icon) == icon)
-        if asked {
-            let prompt = try #require(idea.prompt)
-            #expect(prompt.count <= 120 && prompt.hasSuffix("?"))
-        } else {
-            #expect(idea.prompt == nil)
-        }
+        // A question of its own, where it has one, is a question; one that
+        // counts itself is never asked.
+        if let prompt = idea.prompt { #expect(prompt.count <= 120 && prompt.hasSuffix("?") && asked) }
     }
 
-    @Test func inTheArtboardsOrder() {
+    @Test func inTheirOrder() {
         #expect(FirstRunIdeas.ideas.map(\.label) == [
-            "Running", "Water", "Mood", "Reading", "Sleep", "Meditation", "Workouts", "Steps", "Weight", "Journal",
-            "Stretching", "Gardening", "Guitar practice", "Coffee", "Bluesky posts",
+            "Running", "Water", "Mood", "Books", "Sleep", "Meditation", "Strength training", "Steps", "Weight", "Journal",
+            "Reading", "Films", "Guitar practice", "Coffee", "Bluesky posts",
         ])
+        // Seven ways of logging between them: a workout and a form, a count, a
+        // rating, an amount, a yes or no, a journal and a clock.
+        let kinds = Set(FirstRunIdeas.ideas.map { "\($0.preset.substrate.rawValue) \($0.preset.raw["inputMethod"]?.stringValue ?? "")" })
+        #expect(kinds.count == 7)
     }
 
     @Test func theirPresets() throws {
         func raw(_ id: String) throws -> JSONObject { try #require(FirstRunIdeas.ideas.first { $0.id == id }).preset.raw }
-        // From the catalogue, under its own name and colour, with the preset's emoji (D-37).
+        // The catalogue's preset, under the chip's own colour, with its emoji (D-37).
         #expect(try raw("idea:water") == [
             "id": "gen-water", "substrate": "number", "inputMethod": "counter", "name": "Water", "icon": "💧", "unit": "glasses",
             "color": "slate", "goal": ["type": "streak", "frequency": "daily", "timesPerPeriod": 8],
-            "blurb": "Tap a glass each time; aim for 8 a day",
+            "blurb": "Tap a glass each time, eight a day",
         ])
         #expect(try raw("idea:coffee") == [
             "id": "coffee-cups", "substrate": "number", "inputMethod": "counter", "name": "Coffee", "icon": "☕", "unit": "cups",
             "color": "kraft", "blurb": "Tap a cup each time",
         ])
-        // The app's own, with no id.
         #expect(try raw("idea:weight") == [
-            "substrate": "number", "inputMethod": "value", "name": "Weight", "icon": "\u{2696}\u{FE0F}", "dimension": "mass", "unit": "kg",
+            "id": "health-weight", "substrate": "number", "inputMethod": "value", "name": "Weight", "icon": "\u{2696}\u{FE0F}",
+            "dimension": "mass", "unit": "kg", "color": "moss", "slot": "morning", "blurb": "A weigh-in, as often as you like",
         ])
-        #expect(try #require(FirstRunIdeas.ideas.first { $0.id == "idea:weight" }).preset.id == "")
         #expect(try raw("idea:bluesky")["connection"] == ["collection": "app.bsky.feed.post", "metric": "count"])
+        // A chip may rename its preset and give it another emoji.
+        let reading = try raw("idea:reading"), timer = try #require(OnboardingPresets.preset("reader-timer"))
+        #expect(reading["name"] == "Reading" && reading["icon"] == "📖" && timer.name != "Reading")
+        #expect(try raw("idea:guitar")["name"] == "Guitar practice" && raw("idea:strength")["name"] == "Strength training")
+        // Running is a workout with a goal for the year on its distance; Books
+        // and Films are kept in Bookhive and Popfeed.
+        let running = try raw("idea:running")
+        #expect(running["entryMode"] == "workout" && running["sport"] == "run")
+        #expect(running["goal"] == ["type": "reach", "aggregation": "sum", "perYear": 500, "basis": "field", "key": "distance"])
+        #expect(Library.libraryOfConnection(try raw("idea:books")["connection"]) == .books)
+        #expect(Library.libraryOfConnection(try raw("idea:films")["connection"]) == .films)
     }
 
     // MARK: More ideas
 
     @Test func theGroups() {
-        let want: [(String, String, String)] = [
-            ("athlete", "Athlete", "athlete-workout, athlete-timer, athlete-run, athlete-strength, athlete-rhr, athlete-race (not asked)"),
-            ("writer", "Writer", "writer-daily, writer-log, writer-wpd, writer-words, writer-draft (not asked)"),
-            ("artist", "Artist", "artist-sketch, artist-hours, artist-sketchbook, artist-series (not asked)"),
-            ("engineer", "Engineer", "engineer-ship, engineer-log, engineer-focus-timer, engineer-problems, engineer-side (not asked)"),
-            ("parent", "Parent", "parent-read, parent-dinner, parent-outings, parent-party (not asked)"),
-            ("student", "Student", "student-study, student-hours, student-books, student-paper (not asked)"),
-            ("gardener", "Gardener", "gardener-log, gardener-water, gardener-seedlings, gardener-harvest, gardener-beds (not asked)"),
-            ("farmer", "Farmer", "farmer-chores, farmer-harvest, farmer-rain, farmer-planting (not asked)"),
-            ("cook", "Cook / homesteader", "cook-home, cook-recipes, cook-grocery, cook-preserve (not asked)"),
-            ("musician", "Musician", "musician-practice, musician-timer, musician-songs, musician-ep (not asked)"),
-            ("reader", "Reader", "reader-daily, reader-shelf, reader-progress, reader-books, reader-timer, reader-pages"),
-            ("cinephile", "Film buff", "film-log, film-count, tv-log"),
-            ("musiclover", "Music lover", "music-scrobbles (not asked), music-artists (not asked), music-albums"),
-            ("taster", "Food & drink", "wine-journal, coffee-log"),
-            ("gamer", "Gamer", "games-backlog, games-score, games-playtime"),
-        ]
         let groups = FirstRunIdeas.ideaGroups()
-        #expect(groups.map(\.id) == want.map(\.0) && groups.map(\.label) == want.map(\.1))
-        for (group, row) in zip(groups, want) {
-            #expect(group.ideas.map { $0.preset.id + ($0.asked ? "" : " (not asked)") }.joined(separator: ", ") == row.2, "\(row.0)")
-        }
+        #expect(groups.map(\.label) == [
+            "Fitness", "Health and body", "Mind", "Reading", "Film and TV", "Listening", "Writing", "Art and making", "Playing music",
+            "Learning", "Work and focus", "Money", "Home", "Family and friends", "Garden", "Farm and land", "Kitchen", "Food and drink",
+            "Outdoors", "Pets", "Games", "Online", "Cutting back",
+        ])
+        #expect(groups.map(\.id) == OnboardingPresets.personas.map(\.id))
+        // Whole: every preset of its group, in the group's order.
+        #expect(groups.map { $0.ideas.compactMap(\.presetId) } == OnboardingPresets.personas.map(\.presetIds))
+        #expect(groups.allSatisfy { !$0.emoji.isEmpty && TrackerGlyph.emoji(of: $0.emoji) == $0.emoji })
+        // A preset a chip stands for is the chip's idea, and one two groups
+        // name is one idea in both: the same thing is never two picks.
+        let fitness = groups[0].ideas.map(\.id)
+        #expect(fitness.prefix(4) == ["idea:running", "idea:strength", "preset:athlete-timer", "idea:steps"])
         let ideas = groups.flatMap(\.ideas)
-        #expect(Set(ideas.map(\.id)).count == ideas.count)
-        // Each keeps its preset's emoji (the web's 62, none without one).
-        #expect(ideas.count == 62)
-        #expect(ideas.allSatisfy { $0.id == "preset:\($0.preset.id)" && !TrackerGlyph.emoji(of: $0.preset.icon).isEmpty && $0.slot == .evening })
-        #expect(ideas.filter { $0.note == "counts itself" }.map(\.preset.id) == ["music-scrobbles", "music-artists"])
+        #expect(ideas.count == 148 && Set(ideas.map(\.id)).count == 145)
+        for id in ["mind-outside", "music-scrobbles", "money-nospend"] {
+            #expect(groups.count { $0.ideas.contains { $0.presetId == id } } == 2, "\(id)")
+        }
+        #expect(ideas.allSatisfy { !TrackerGlyph.emoji(of: $0.preset.icon).isEmpty })
+        #expect(ideas.allSatisfy { $0.id == "preset:\($0.preset.id)" || FirstRunIdeas.ideas.contains($0) })
+        // What a check-in can't ask: what counts itself, and a project.
+        #expect(ideas.filter { !$0.asked }.allSatisfy { $0.preset.substrate == .project || $0.preset.raw["connection"] != nil })
         #expect(ideas.filter { $0.preset.substrate == .project }.allSatisfy { !$0.asked })
+        #expect(ideas.filter { $0.slot == .morning }.compactMap(\.presetId)
+            == ["gen-sleep", "health-weight", "athlete-rhr", "health-pressure", "health-medication", "health-vitamins", "gen-meditate",
+                "mind-dreams"])
+        #expect(ideas.first { $0.presetId == "online-likes" }?.note(system: .metric, locale: Self.us) == "counts itself")
+    }
+
+    @Test func howManyOfAGroupArePicked() {
+        let groups = FirstRunIdeas.ideaGroups()
+        let picked = ["idea:running", "preset:fit-ride", "idea:books", "custom:knitting"]
+        #expect(groups[0].pickedCount(picked) == 2 && groups[3].pickedCount(picked) == 1 && groups[2].pickedCount(picked) == 0)
+        #expect(groups[0].pickedCount([]) == 0)
     }
 
     // MARK: Typed

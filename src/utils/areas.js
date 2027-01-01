@@ -478,10 +478,12 @@ export function existingForPreset(preset, trackers) {
 
 /**
  * A template's checklist, in its order: `[{ presetId, name, substrate,
- * existing, checked, description }]`, every row checked. A tracker you
- * already have (existingForPreset) joins the area instead of a second one
- * being made: `existing` is it, and `description` says so ("You have Water:
- * it joins the area."). A preset the catalogue doesn't hold is left out.
+ * existing, checked, description }]`. The template's first `starter` rows
+ * are checked (D-60: a few to begin with; all of them where it names no
+ * starter), and so is a tracker you already have (existingForPreset), which
+ * joins the area instead of a second one being made: `existing` is it, and
+ * `description` says so ("You have Water: it joins the area."). A preset the
+ * catalogue doesn't hold is left out.
  * `template` is a template or its id. One to be made that is about health, or
  * a workout with heart rate that would start Public (`starts`, the account's
  * default), carries what has to be picked for it first (`asks`, D-35:
@@ -490,7 +492,9 @@ export function existingForPreset(preset, trackers) {
 export function templateDraft(template, { trackers = [], starts = 'public' } = {}) {
   const t = templateOf(template)
   const out = []
-  for (const presetId of t?.presetIds || NO_URIS) {
+  const ids = t?.presetIds || NO_URIS
+  const starter = new Set(ids.slice(0, Number.isInteger(t?.starter) ? t.starter : ids.length))
+  for (const presetId of ids) {
     const preset = getPreset(presetId)
     if (!preset || out.some((r) => r.presetId === presetId)) continue
     const existing = existingForPreset(preset, trackers)
@@ -500,7 +504,7 @@ export function templateDraft(template, { trackers = [], starts = 'public' } = {
       name: preset.name,
       substrate: preset.substrate,
       existing,
-      checked: true,
+      checked: starter.has(presetId) || !!existing,
       description: existing ? `You have ${have}: it joins the area.` : null,
       asks: existing ? { tracker: false, heart: false } : healthAsks(preset, starts),
       visibility: null,
@@ -568,15 +572,24 @@ export function templateFolderMembers(draft, created = {}) {
 // ---- first run -------------------------------------------------------------------------------------
 
 // The catalogue presets first run's chips stand for (utils/firstRunIdeas.js
-// IDEAS; "More ideas" leaves these out because the chips cover them). A chip
-// not here (Running, Reading, Workouts…) stands for no preset.
+// IDEAS, each of which is one: scripts/check-areas.mjs holds this list to
+// theirs), for a caller that has only the idea's id.
 const IDEA_PRESETS = Object.freeze({
+  'idea:running': 'fit-run',
   'idea:water': 'gen-water',
-  'idea:sleep': 'gen-sleep',
   'idea:mood': 'gen-mood',
+  'idea:books': 'reader-books',
+  'idea:sleep': 'gen-sleep',
   'idea:meditation': 'gen-meditate',
+  'idea:strength': 'athlete-strength',
   'idea:steps': 'gen-steps',
+  'idea:weight': 'health-weight',
+  'idea:journal': 'mind-journal',
+  'idea:reading': 'reader-timer',
+  'idea:films': 'film-count',
+  'idea:guitar': 'musician-timer',
   'idea:coffee': 'coffee-cups',
+  'idea:bluesky': 'online-posts',
 })
 
 /** The catalogue preset a first-run idea (or its id) stands for: a chip's, a "More ideas" preset's; null for a typed one. */

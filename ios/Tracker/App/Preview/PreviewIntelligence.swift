@@ -84,7 +84,7 @@ import TrackerKit
     }
 
     private static let ideas: KeyValuePairs<String, IdeaShape> = [
-        "language": IdeaShape(name: "Language practice", kind: .timer, unit: "min", question: "How long did you practise today?"),
+        "language": IdeaShape(name: "Language drills", kind: .timer, unit: "min", question: "How long did you practise today?"),
         "water": IdeaShape(name: "Drink water", kind: .count, unit: "glasses", goal: .total(amount: 8, per: .day),
                            question: "How many glasses did you drink today?"),
         "piano": IdeaShape(name: "Piano practice", kind: .timer, unit: "hours", options: ["Scales", "Pieces"],
