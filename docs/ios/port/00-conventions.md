@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-162; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-162 and I-166; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -36,8 +36,9 @@ tracker is on the web, I-156 that of the web's list of people with full
 access, I-157 that of the web's Friends and Bluesky follows, I-158
 that of the web's challenges of nearly any kind, I-159 that of picking
 how a tile is drawn there, I-160 that of the consistency pass's Low
-findings, I-161 that of the web's feedback board and I-162 that of the
-web's New artists and New albums (all twenty-one
+findings, I-161 that of the web's feedback board, I-162 that of the
+web's New artists and New albums and I-166 that of the web's You as your
+profile (all twenty-two
 2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
@@ -912,6 +913,13 @@ someone on Bluesky who isn't here (Greta Lindqvist, `socialFixture.mjs`'s
 the app's sample account: `fixture-people.json` lists her,
 `fixture-no-follows.json` is new, and `fixture-default.json` and
 `preview-worlds-london.json` name the variant.
+
+**You is your profile (2027-01-01; web D-63, web plan P37.1, web spec
+§10.73).** Not carried (I-166). The web's You is no longer D16: it is
+someone's profile (13 §5) pointed at yourself, with Trackers, Check-ins and
+Badges, and the settings rows 13 §13.2 lists on it are on Settings alone, a
+button beside the picture. The app's `YouView` is still 13 §13.2's. No rule
+or word the two share changed, and the exporters wrote nothing.
 
 **The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
 §10.66).** Not carried (I-160). The 22 Low findings of the audit behind
@@ -4169,6 +4177,9 @@ I-160**, under "The consistency pass's Low findings" at the end.
 **Raised by the web's New artists and New albums (2027-01-01): I-162**,
 under "New artists and New albums" at the end.
 
+**Raised by the web's You as your profile (2027-01-01): I-166**, under "You is
+your profile" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5682,6 +5693,22 @@ under "New artists and New albums" at the end.
   (a)** when a session next carries the web's changes, built and seen on a
   Mac; (b) until then. Touches 05, 11, 12.
 
+**You is your profile** (web D-63, web spec §10.73, 2027-01-01)
+
+- **I-166 You as your profile.** The owner found the web's You "mostly
+  settings", with nowhere to see your own profile and feed. On the web it is
+  now your profile as others see it: a profile's head with Edit profile and
+  Share, then your public trackers as tiles, your public check-ins as cards
+  and your badges, with Settings and Notifications as two buttons beside the
+  picture and every settings row on Settings alone. The app's You is still
+  D16's (13 §13.2), and has Your week too, which the web hasn't. Options: (a)
+  left so; (b) the port: `YouView` over the profile's own views, its rows
+  moved to `SettingsView`, Your week kept (on Trackers, or over the tabs).
+  The pieces are in the app already, and its own items are in the store.
+  **Default: (a)**, until it can be built and seen on a Mac; (b) is what the
+  owner asked of the web. Touches 13 §5, §13.2, §13.3, 22. I-162 to I-165
+  were left to the web's branches open that day.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5701,7 +5728,15 @@ No spec is edited: 05 §2.28a describes what the app does,
 which is the web before this. `export-trackerkit-data.mjs` was run and wrote
 nothing (143 files: the first-run oracle's plays name no artist or album),
 and no Swift changed or was compiled. The next free numbers are 325 for a
-ruling (`main` took C-323 and C-324 meanwhile) and 163 for an owner question.
+ruling (`main` took C-323 and C-324 meanwhile) and 167 for an owner
+question (163 to 165 are the open branches' to take).
+
+**You is your profile (2027-01-01; web D-63, web plan P37.1).** The front
+matter says what the web changed and that none of it is carried. §8: I-166
+new. No Swift changed, and no spec: 13 §13.2 describes what the app does.
+`export-trackerkit-data.mjs`, `export-tokens.mjs` and `export-collation.mjs`
+were run and wrote nothing. The next free numbers are 325 for a ruling and
+167 for an owner question (162 to 165 are the open branches' to take).
 
 **The ideas (2027-01-01; web D-60).** The front matter says what the web
 changed; §7: C-324 new. Carried in full, on Linux. The core: `YearGoal`,

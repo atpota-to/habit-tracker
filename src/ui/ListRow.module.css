@@ -179,7 +179,7 @@
   box-shadow: inset 0 0 0 1.5px var(--line);
 }
 
-/* Filled: a reading of your own (You's badges, beside the level card), where
+/* Filled: a reading of your own (You's badges, under the level card), where
    the outline is a way to somewhere else. */
 .card.filled {
   background: var(--sunken);

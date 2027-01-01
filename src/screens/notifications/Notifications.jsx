@@ -120,7 +120,7 @@ function Line({ n, isNew, profile }) {
 }
 
 export default function Notifications() {
-  // You's row and Settings' both open it: Back names the one it pops to
+  // Home's bell, You's and Settings' row all open it: Back names the one it pops to
   // (a cold open is a plain link up to You).
   const back = useYouBack('you')
   const titleId = useId()
