@@ -1932,10 +1932,13 @@ ask)` asks the new name and, where the index answers that there is no such
 view, the older one; the new name is asked for again five minutes on
 (`MISSING_FOR_MS`), and at once where the older name refuses the app's key.
 
-### 3.10a `services/accountDeletionService.js` (Delete account, D-32)
+### 3.10a `services/accountDeletionRunner.js` and `accountDeletionService.js` (Delete account, D-32)
 
 The contract is `docs/design/account-deletion.md`; its §9.1 has the endpoint
-and every answer. `beginDeletion({ did, client, billing, spaces, still })`
+and every answer. The run is `accountDeletionRunner.js`, loaded with the pages
+that draw it; what this device does is `accountDeletionService.js`, in the app's
+first file, so that a launch never waits for it or goes on without it.
+`beginDeletion({ did, client, billing, spaces, still })`
 asks the server afresh, writes the flag, holds the store still and starts the
 run; `deletionOf(did, client)` is the run of an account on this page
 (`subscribe`, `open`, `start`, `again`, `leaveRest`, `withoutSpaces`, `stop`),
