@@ -403,9 +403,10 @@ const namesOf = (list, nameOf = (x) => x) =>
   (Array.isArray(list) ? list : []).map((x) => String(nameOf(x) ?? '').trim()).filter(Boolean)
 
 /**
- * A Discover tile's sheet (spec §10.46): what Track this too would copy, said
- * before you copy it. The tile's colour, emoji and name, the tracker's
- * `description`, and `rows`, each `{ key, label, value, wide? }`:
+ * The sheet a tile opens, on Discover and on a profile (spec §10.46): what
+ * Track this too would copy, said before you copy it. The tile's colour,
+ * emoji and name, the tracker's `description`, and `rows`, each
+ * `{ key, label, value, wide? }`:
  *
  *   kind        "An amount" (kindWords, as the tile says it)
  *   goal        "20 km a week", "No goal" (trackerPage.js#goalRowWords, as
