@@ -108,7 +108,7 @@ const { fromStored } = await import('../src/utils/scale.js')
 const U = await import('../src/utils/units.js')
 const { occurrenceIndex } = await import('../src/utils/friendsFeed.js')
 const { checkinIds, occurrenceCursor, pageFor } = await import('../src/utils/friendsOccurrences.js')
-const { existsSync, readFileSync, statSync } = await import('node:fs')
+const { existsSync, readFileSync, readdirSync, statSync } = await import('node:fs')
 const nodeCrypto = await import('node:crypto')
 
 let failed = 0
@@ -2510,6 +2510,35 @@ addEventListener('popstate', async () => {
           scripts.stop()
           await page.close()
         }
+      })
+      await check('a run with steps holds the other screens’ code off (holdPreloading): a toast a click raises is still up once the step settles; only the preloading asks for idle time', async () => {
+        const page = await browser.newPage()
+        await page.addInitScript(F.holdPreloading)
+        await page.goto(`${origin}/`)
+        const scripts = F.watchScripts(page, origin)
+        try {
+          await page.evaluate(() => {
+            window.requestIdleCallback(() => import('/slow-screen.js'), { timeout: 100 })
+            document.getElementById('stay').addEventListener('click', () => {
+              const toast = document.createElement('p')
+              toast.id = 'toast'
+              document.body.append(toast)
+              setTimeout(() => toast.remove(), 1200)
+            })
+          })
+          await page.waitForTimeout(150)
+          await page.click('#stay')
+          const r = await F.settleScreen(page, scripts)
+          eq([r.settled, r.screen], [true, 'home'], 'settled')
+          ok(await page.evaluate(() => !!document.getElementById('toast')), 'the toast is still there')
+        } finally {
+          scripts.stop()
+          await page.close()
+        }
+        const root = fileURLToPath(new URL('..', import.meta.url))
+        const files = readdirSync(`${root}/src`, { recursive: true }).filter((f) => /\.jsx?$/.test(f))
+        eq(files.filter((f) => readFileSync(`${root}/src/${f}`, 'utf8').includes('requestIdleCallback(')), ['app/screens.jsx'], 'who asks for idle time')
+        ok(/if \(opts\.steps\.length && !opts\.motion\) await context\.addInitScript\(holdPreloading\)/.test(readFileSync(`${root}/scripts/preview/shoot.mjs`, 'utf8')), 'shoot.mjs holds it for steps')
       })
       // --focus-walk (a11y.mjs#focusWalk) on a page with every kind of ring
       // and none: an outline, no ring at all, a box-shadow, a background

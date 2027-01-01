@@ -150,11 +150,13 @@ Gabarito and Rethink Sans with no font cache to fetch.
    `/notifications` gets another second (and quiet again), because it marks
    itself read 800 ms after its read; the reads `--first-load hold` holds
    don't count either. Then `--preload`, `--offline`, the steps, `--wait`,
-   the checks and the shot. Steps start once the app has loaded the other
-   screens' code, which it does a few at a time after the first is drawn
-   (`src/app/screens.jsx#preloadScreens`): a step waits for every script in
-   flight, so the first would wait for all of that, and a toast it raised
-   would be gone by the next. A step that leaves the document (a sign-in
+   the checks and the shot. In a run with steps the app doesn't load the
+   other screens' code in the background, as it does a few at a time once
+   the first is drawn (`src/app/screens.jsx#preloadScreens`;
+   `flags.mjs#holdPreloading`): a step waits for every script in flight, so
+   one would wait for all of that, and a toast it raised, or the launch did,
+   would be gone by the next. With `--motion` the app loads them, and the
+   steps start once it has. A step that leaves the document (a sign-in
    through the fake `/oauth/login`, a reload) waits for all of this again on
    the new page, for `ready` when it came back signed in. Every step but
    `--absent` and `--type` then lets its screen settle
@@ -1350,12 +1352,11 @@ every screen's chunk, but the dev server only serves a lazy screen when it is
 first asked for, so a step that moves offline to a screen not yet loaded would
 meet the route error ("This page didn't load"). Before going offline the run
 imports every lazy module the route table uses (`src/app/screens.jsx`'s
-`LOADERS`, plus `OverlayHost.jsx`'s log and report sheets and
-`AppRoot.jsx`'s landing; `flags.mjs#lazyModuleUrls` reads them off the
-source), into the page's own module map, so the app's `React.lazy()` finds
-them there. Nothing renders differently for it. `--no-preload` shoots the
-route error on purpose; `--preload` alone works online too. A module that
-won't import is a note.
+`LOADERS`, the landing among them, plus `OverlayHost.jsx`'s sheets;
+`flags.mjs#lazyModuleUrls` reads them off the source), into the page's own
+module map, so the app's `React.lazy()` finds them there. Nothing renders
+differently for it. `--no-preload` shoots the route error on purpose;
+`--preload` alone works online too. A module that won't import is a note.
 
 ```
 node scripts/preview/shoot.mjs --offline / /friends --social

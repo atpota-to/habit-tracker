@@ -108,6 +108,7 @@ import {
   flagSuffix,
   foreignRepo,
   gotoPath,
+  holdPreloading,
   isPublicPath,
   isWriteMethod,
   landingAddress,
@@ -2101,6 +2102,9 @@ async function main() {
         accounts: opts.accounts ? deviceAccounts(fixture, clock || now, !scenario.loggedOut, scenario.deletion?.kind === 'deleted' && !scenario.deletion.heard) : null,
       },
     )
+    // Steps, unless --motion: no other screen's code loads in the background,
+    // so a step waits for what it opened and nothing else.
+    if (opts.steps.length && !opts.motion) await context.addInitScript(holdPreloading)
     if (scenario.deletion) await context.addInitScript(deletionPage, { page: scenario.deletion.page, fast: scenario.deletion.fast, did: fixture.did })
 
     // --updating: a service worker that controls the page and whose update
@@ -2421,12 +2425,10 @@ async function main() {
             await page.waitForTimeout(400)
           }
           if (opts.safeArea) await setSafeArea(page, opts.safeArea)
-          // The app goes on loading the other screens' code, a few at a time,
-          // once the first is drawn (src/app/screens.jsx#preloadScreens). Let
-          // that end before the steps: settleScreen waits for every script,
-          // so the first step would wait for all of it, and what that step
-          // showed for a few seconds (a toast) would be gone by the next.
-          if (opts.steps.length) await settleScreen(page, scripts)
+          // --motion: the app's own loading of the other screens goes on, since
+          // a page transition is drawn only to a screen whose code it has; let
+          // that end, so the first frames aren't of a change made at once.
+          if (opts.motion && opts.steps.length) await settleScreen(page, scripts)
           // Where the steps start: a sign-in round trip must come back here.
           const startedAt = opts.steps.length ? await page.evaluate(() => location.pathname + location.search) : null
           if (opts.motion && opts.motionRate !== 1) await slowMotion(page, opts.motionRate)
