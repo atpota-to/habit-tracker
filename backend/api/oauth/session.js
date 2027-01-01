@@ -116,6 +116,27 @@ module.exports = async (req, res) => {
     const userDid = validation.userDid;
     console.log(`🔍 [Session] Checking session for user: ${userDid}`);
 
+    // What needs only the DID is read while the sign-in is restored, since the
+    // app's launch waits for this answer. Each takes its own failure as it
+    // starts: one that failed with nobody waiting for it yet would end the
+    // whole server.
+    //
+    // The profile comes from the public AppView: a sign-in no longer carries
+    // an `rpc:` grant for app.bsky.actor.getProfile (lib/scopes.js), and the
+    // profile is public anyway. A failure leaves the user with just a DID.
+    const readingProfile = publicProfile(userDid).catch((profileError) => {
+      console.warn(`⚠️ [Session] Could not fetch profile for ${userDid}:`, profileError.message);
+      return null;
+    });
+    // Which terms this account accepted (D-40, sql/034) and whether an
+    // address is kept for it (D-41, lib/account-email.js). Unknown (no table,
+    // a failed read) is null, and the app never holds anyone at the terms on
+    // an unknown.
+    const db = getSupabaseClient();
+    const unknown = () => ({ known: false });
+    const readingTerms = db ? acceptedVersion(db, userDid).catch(unknown) : unknown();
+    const readingEmail = db && config.emailEnabled ? emailHeld(userDid).catch(unknown) : unknown();
+
     // Try to restore the OAuth session with retry.
     // Concurrent requests cause refresh token rotation races — a retry after
     // a delay lets us read the winning request's fresh tokens from Supabase.
@@ -141,16 +162,6 @@ module.exports = async (req, res) => {
       }
     }
 
-    // The profile comes from the public AppView: a sign-in no longer carries
-    // an `rpc:` grant for app.bsky.actor.getProfile (lib/scopes.js), and the
-    // profile is public anyway. A failure leaves the user with just a DID.
-    let profile = null;
-    try {
-      profile = await publicProfile(userDid);
-    } catch (profileError) {
-      console.warn(`⚠️ [Session] Could not fetch profile for ${userDid}:`, profileError.message);
-    }
-
     // What this session may write, read from its token (no refresh), so the
     // frontend can ask for more before a write fails rather than after; the
     // server that issued it; and the address of the account's host.
@@ -160,17 +171,7 @@ module.exports = async (req, res) => {
       console.warn(`⚠️ [Session] No OAuth session available for ${userDid} - returning basic session info`);
     }
 
-    // Which terms this account accepted (D-40, sql/034) and whether an
-    // address is kept for it (D-41, lib/account-email.js). Unknown (no table,
-    // a failed read) is null, and the app never holds anyone at the terms on
-    // an unknown.
-    const db = getSupabaseClient();
-    const [accepted, kept] = db
-      ? await Promise.all([
-          acceptedVersion(db, userDid).catch(() => ({ known: false })),
-          config.emailEnabled ? emailHeld(userDid) : { known: false },
-        ])
-      : [{ known: false }, { known: false }];
+    const [profile, accepted, kept] = await Promise.all([readingProfile, readingTerms, readingEmail]);
 
     console.log(`✅ [Session] Session valid for: ${userDid}`);
 
