@@ -70,43 +70,97 @@ extension AtGroupStore {
         }
     }
 
-    /// Who is in it, its roles, rules and spaces: for its members alone.
+    /// Who is in it and who confirmed, its roles, rules and spaces: for its
+    /// members alone. Every member's host is asked, so this is for a screen that
+    /// shows who they are or how many.
     @discardableResult
     public func loadRoster(_ group: String) async -> AtGroupRoster? {
         guard let at = bound(group) else { return nil }
-        if !at.rosters.isReading(group) { edit(group) { $0.rosterState = $0.roster == nil ? .loading : .ready } }
+        markReading(group, with: at.rosters)
         return await at.rosters.value(for: group) { [self] in
             do {
                 let roster = try await fresh(at, group) { try await at.service.roster(group) }
                 guard holds(at) else { return nil }
+                at.timesAsked[group, default: 0] += 1
                 hold(roster, of: group)
                 keepRead(of: group, at)
-                return roster
+                return groups[group]?.roster
             } catch {
-                guard holds(at) else { return nil }
-                let isClosed = Self.isClosed(error, and: "AccountNotAuthorized")
-                edit(group) {
-                    $0.rosterState = isClosed ? .closed : .error
-                    // For its members alone, and this account isn't one, or was
-                    // put out: what is held isn't its to go by any more (C-299).
-                    if isClosed { ($0.roster, $0.trackerSpace) = (nil, nil) }
-                }
-                if isClosed { keepRead(of: group, at) }
-                return nil
+                return rosterFailed(error, of: group, at)
             }
         }
     }
 
-    func hold(_ roster: AtGroupRoster, of group: String) {
-        edit(group) {
-            $0.roster = roster
-            $0.rosterState = .ready
-            $0.trackerSpace = roster.trackerSpace
+    /// The same without who else confirmed: what the group wrote, and whether
+    /// this account did (`groupStore.js#loadRoster`). Enough for its roles, for
+    /// letting people in and for hearing that it was let in, and two hosts are
+    /// asked, however many are in the group.
+    @discardableResult
+    func loadOwnRoster(_ group: String) async -> AtGroupRoster? {
+        guard let at = bound(group) else { return nil }
+        if at.rosters.isReading(group) { return await loadRoster(group) }
+        markReading(group, with: at.ownRosters)
+        return await at.ownRosters.value(for: group) { [self] in
+            let asked = at.timesAsked[group]
+            do {
+                let roster = try await fresh(at, group) { try await at.service.rosterForYou(group) }
+                guard holds(at) else { return nil }
+                if at.timesAsked[group] == asked {
+                    hold(roster, of: group)
+                    keepRead(of: group, at)
+                }
+                return groups[group]?.roster
+            } catch {
+                guard at.timesAsked[group] == asked else { return groups[group]?.roster }
+                return rosterFailed(error, of: group, at)
+            }
         }
     }
 
-    /// What a group's page reads: its profile and roster where they aren't in
-    /// yet, or again with `force`, and for someone who asked to join and still
+    private func markReading(_ group: String, with reads: SharedReads<String, AtGroupRoster?>) {
+        if !reads.isReading(group) { edit(group) { $0.rosterState = $0.roster == nil ? .loading : .ready } }
+    }
+
+    private func rosterFailed(_ error: any Error, of group: String, _ at: Account) -> AtGroupRoster? {
+        guard holds(at) else { return nil }
+        let isClosed = Self.isClosed(error, and: "AccountNotAuthorized")
+        edit(group) {
+            $0.rosterState = isClosed ? .closed : .error
+            // For its members alone, and this account isn't one, or was
+            // put out: what is held isn't its to go by any more (C-299).
+            if isClosed { ($0.roster, $0.trackerSpace, $0.lastCount) = (nil, nil, nil) }
+        }
+        if isClosed {
+            at.timesAsked[group, default: 0] += 1
+            keepRead(of: group, at)
+        }
+        return nil
+    }
+
+    /// Who confirmed is as it was last heard where this read can't say.
+    func hold(_ roster: AtGroupRoster, of group: String) {
+        edit(group) {
+            $0.roster = roster.confirmed(asIn: $0.roster)
+            $0.rosterState = .ready
+            $0.trackerSpace = roster.trackerSpace
+            $0.lastCount = $0.memberCount
+        }
+    }
+
+    /// How many are in each of this account's groups, for a screen that says so
+    /// (`loadMemberCounts`): the members of those not read yet, two groups at a
+    /// time. Nothing while it is at it already.
+    public func loadMemberCounts() async {
+        guard let at = account, holds(at), !at.isCounting else { return }
+        at.isCounting = true
+        defer { at.isCounting = false }
+        await sweep(mine.filter { groups[$0]?.roster?.hasAskedAll != true && groups[$0]?.rosterState != .closed }, at, atOnce: 2) {
+            _ = await $0.loadRoster($1)
+        }
+    }
+
+    /// What a group's page reads: its profile and everyone in it where they
+    /// aren't in yet, or again with `force`, and for someone who asked to join and still
     /// isn't in it, whether their request waits.
     public func loadGroup(_ group: String, force: Bool = false) async {
         guard let at = bound(group) else { return }
@@ -115,7 +169,7 @@ extension AtGroupStore {
             if force || entry?.profile == nil || entry?.profileState == .error { _ = await loadProfile(group) }
         }()
         async let roster: Void = {
-            if force || entry?.roster == nil || entry?.rosterState == .error { _ = await loadRoster(group) }
+            if force || entry?.roster?.hasAskedAll != true || entry?.rosterState == .error { _ = await loadRoster(group) }
         }()
         _ = await (profile, roster)
         guard holds(at), asked[group] != nil, groups[group]?.roster?.member(at.did) == nil else { return }

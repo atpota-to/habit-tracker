@@ -190,9 +190,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 325 rulings (§7, C-1 to C-325). §4 says where
+   concurrency rules (§6) and 326 rulings (§7, C-1 to C-326). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-326, and a new question I-170.
+   free number, C-327, and a new question I-170.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4119,3 +4119,8 @@ What the research could not confirm without Xcode, and what the build found:
     bytes by a writer of its own, byte for byte what it was over the preview's snapshot, every fixture and made-up
     values: 10 ms at three years of entries where it took 73 (a release build on this machine). And a load that
     brought nothing the file doesn't already say writes nothing; a change made here always does.
+  - **A launch's other reads** (C-326; 02 §2.11, §2.23a). A source in your repo is read once for every tracker that
+    counts it: three over one of 1,950 records ask for 21 pages of it where they asked for 63. A count asked for while another runs is made after it, and a book or film saved over records read
+    hours ago changes only its own days. Who is in an Atmosphere Group is read by the screens that show it; a launch
+    reads the group's own repo and your own confirmation, and nobody is said to have not confirmed before their host
+    was asked.

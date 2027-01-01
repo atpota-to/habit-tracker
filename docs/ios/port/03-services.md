@@ -493,7 +493,7 @@ each call; Swift is `AtGroupService`, one account's, and `AtGroupPictures`.
 |---|---|---|
 | `groupsCapable`, `groupGrantHeld` | | `BFFCapabilities.takesGroups`, `.groupGrant` |
 | `myGroupDids`, `ensureInbox`, `confirmMembership`, `removeConfirmation` | the person, at their own host | `myGroups`, `ensureInbox`, `confirmMembership`, `removeConfirmation` |
-| `loadInvites`, `loadProfile`, `loadRoster` | the person, `/spaces/read` | `invites`, `profile`, `roster` |
+| `loadInvites`, `loadProfile`, `loadRoster`, `loadConfirmations` | the person, `/spaces/read` | `invites`, `profile`, `rosterForYou`, `roster` |
 | `requestJoin`, `cancelJoinRequest`, `myJoinRequest`, `leaveGroup`, `createGroup`, `declineInvite`, `hostInvites`, `invitesSent`, `groupDetail`, `deleteGroup` | the person, `/groups/rpc` | the same names; `leave`, `detail` |
 | `groupSession`, `signOutOfGroup`, `signInAsGroup` | the person | `session`, `signOut`; `AuthSession.signInAsGroup` (§2.5) |
 | `saveAbout`, `saveJoinPolicy`, `uploadGroupAvatar`, `listJoinRequests`, `denyJoinRequest`, `putMembership`, `removeMembership`, `sendInvite`, `revokeInvite`, `putRole`, `deleteRole`, `putRule`, `deleteRule`, `createTrackerSpace`, `getSpacePolicy`, `setSpacePolicy`, `getDeclaration`, `setDeclaration` | the group, `/groups/act` and `/groups/upload` | the same names; `uploadAvatar`, `joinRequests`, `policy`, `setPolicy`, `isListed`, `setListed` |
@@ -2656,12 +2656,17 @@ says it can do for this account, nil once the client is in another one.
 - `invites`: `/spaces/read` of the inbox for `org.atgrp.invite`. `partial`:
   someone's host didn't answer, so there may be more.
 - `profile`: `meta`, `[about, config]`, `dids: [<g>]`.
-- `roster`: two reads of `members` at once, `[role, membership, space, rule]`
-  with `dids: [<g>]` and `[confirmation]` of everyone. `partial` when the second
-  is: some members' own side wasn't read. One that throws, throws: 403 is
+- `roster`: two reads of `members` at once, `[role, membership, space, rule,
+  confirmation]` with `dids: [<g>, <my DID>]` and `[confirmation]` of everyone.
+  Mine is asked for by name because everyone's is asked of those the group's host
+  has heard from, and it may not have heard from me yet. `partial` when the second
+  is: some members' own side wasn't read, and those whose host didn't answer are
+  not known rather than not confirmed. One that throws, throws: 403 is
   "closed to you", which the store tells apart. The group's own half cut short,
   here or in `profile`, throws too, with no status: it has one writer, so its
-  host didn't answer (`../web-faults.md` AB). `ownRoster` is the first of the two
+  host didn't answer (`../web-faults.md` AB); my own host's silence alone doesn't,
+  and leaves whether I confirmed not known. `rosterForYou` is the first of the two
+  alone, what a launch reads (00 C-326). `ownRoster` is the group's own repo
   alone, for a write that reads again first (00 C-299): it says nothing of who
   confirmed.
 - `confirmMembership`, `removeConfirmation`: `space.putRecord` and
@@ -3886,7 +3891,8 @@ public struct AtGroupService: Sendable {
   public func invites() async throws -> (invites: [AtGroupInvite], isPartial: Bool)
   public func profile(_ group: String) async throws -> AtGroupProfile
   public func roster(_ group: String) async throws -> AtGroupRoster
-  public func ownRoster(_ group: String) async throws -> AtGroupRoster                    // the group's own repo; nobody has confirmed in it
+  public func rosterForYou(_ group: String) async throws -> AtGroupRoster                 // the group's own repo and my confirmation (00 C-326)
+  public func ownRoster(_ group: String) async throws -> AtGroupRoster                    // the group's own repo: who confirmed isn't known
   public func requestJoin(_ group: String, message: String? = nil, invite: String? = nil) async throws -> AtGroupJoinOutcome
   public func cancelJoinRequest(_ group: String) async throws
   public func myJoinRequest(_ group: String) async -> AtGroupWaiting                      // waiting, gone, unknown

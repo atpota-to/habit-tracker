@@ -2682,7 +2682,9 @@ web is 00 C-294.
   `found` (Find a group: at most 8, never yours, one that invited you or one you
   blocked) stand on their own, and stay up while they are read again.
 - `needsGrant`: the sign-in is from before groups.
-- `start()` reads the groups again; `refresh()` is the pull.
+- `start()` reads the groups again; `refresh()` is the pull. How many are in each
+  is read then too, and after that as it comes: a row says the count last read,
+  or none (00 C-326).
 - Join a group: `isJoining`, `typed`, `problem` (once it was tried) and
   `openTyped()`, the handle to open the page by, or nil with focus back in the
   field.
@@ -2715,8 +2717,10 @@ its challenges too, as being back online does after something failed):
   space's, ordered and folded as §6.2's, each with its board (`GroupBoardModel`,
   §7.3). Anyone in the group may start one.
 - `membersState`, `members` (those who said yes; `mayRoles` and `mayRemove` for
-  whoever is signed in as the group), `unconfirmed` (for whoever lets people in),
-  `isPartial`, `rules`.
+  whoever is signed in as the group), `unconfirmed` (for whoever lets people in;
+  never one whose word wasn't read), `isPartial`, `rules`. The list waits for
+  everyone's to be read, which the page asks for as it opens (00 C-326); its
+  roles, its rules and the button don't.
 - `requests`: nil for whoever may not answer them; `loading`, `failed`, or the
   people waiting. `letIn` and `turnAway`, one of them at a time (`answering`).
 - `run`: nil where your roles run nothing; `loading`, `failed`, `signIn`, or the

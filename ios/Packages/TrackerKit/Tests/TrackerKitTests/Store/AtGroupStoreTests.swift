@@ -574,6 +574,8 @@ import Testing
         let backend = Self.three(members: [Self.alex: ["member"]]), rig = await GroupStoreRig.open(backend), store = rig.store
         func entry(_ group: String) -> AtGroupEntry? { store.groups[group] }
         await store.loadGroup(Self.crew)
+        #expect(backend.takeCalls() == ["alex read", "alex read"], "who confirmed, which the launch left")
+        await store.loadGroup(Self.crew)
         #expect(backend.calls.isEmpty, "read already")
         backend.refuse(Self.read, 502)
         await store.loadGroup(Self.crew, force: true)
@@ -810,7 +812,7 @@ import Testing
         store.keep()
         #expect(rig.kept() == """
         {"mine":["did:plc:crew"],"groups":{"did:plc:crew":{"did":"did:plc:crew","handle":null,"profile":{"about":{"displayName":"The Crew",\
-        "description":"","website":"","avatar":null},"config":{"joinPolicy":"approval"}},"trackerSpace":null}},\
+        "description":"","website":"","avatar":null},"config":{"joinPolicy":"approval"}},"trackerSpace":null,"lastCount":null}},\
         "asked":{"did:plc:club":"2026-10-18T19:20:00.000Z"},"events":[{"type":"group_admitted","group":"did:plc:crew","at":"2026-10-01T09:00:00.000Z"}],\
         "declined":{"did:plc:walkers":"2026-10-18T19:20:00.000Z"}}
         """)

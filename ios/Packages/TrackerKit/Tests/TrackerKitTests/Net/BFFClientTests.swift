@@ -672,11 +672,14 @@ struct BFFClientTests {
             "failures": [["did": "did:plc:z", "error": "fetch failed"], ["did": "did:plc:y", "collection": "d.e.f", "error": "HTTP 500"]],
         ]]), .json(["success": true, "data": ["records": []]]))
         let read = try await rig.client.readSpace(space: space, collections: ["a.b.c", "d.e.f"], dids: ["did:plc:y"])
+        // The row that names no record is a failed read of whose it is.
         #expect(read == SpaceReadResult(
             space: space,
             records: [SpaceReadRecord(did: "did:plc:y", collection: "a.b.c", rkey: "1", cid: "bafy", uri: "\(space)/did:plc:y/a.b.c/1",
                                       value: ["n": 1])],
-            members: ["did:plc:x", "did:plc:y"], partial: true, failures: [.init(did: "did:plc:z", error: "fetch failed"), .init(did: "did:plc:y", collection: "d.e.f", error: "HTTP 500")]))
+            members: ["did:plc:x", "did:plc:y"], partial: true,
+            failures: [.init(did: "did:plc:z", error: "fetch failed"), .init(did: "did:plc:y", collection: "d.e.f", error: "HTTP 500"),
+                       .init(did: "did:plc:y", collection: "a.b.c", error: "unreadable")]))
         #expect(rig.net.requests.last?.bodyText == #"{"space":"\#(space)","collections":["a.b.c","d.e.f"],"dids":["did:plc:y"]}"#)
         #expect(try await rig.client.readSpace(space: space, collections: []) == SpaceReadResult())
         // It survives being kept.

@@ -455,8 +455,9 @@ records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
 
 | JS | Signature | Returns |
 |---|---|---|
-| `syncConnectedTracker` | `async (tracker, { history = false, records = null, capped = false } = {})` | `{ ok, capped?, changed? }` (§2.11). P10: `records`, an array of record values already read, is used in place of the read, with `!!capped` as its cap; anything not an array reads the collection as before |
-| `syncAllConnections` | private `async (trackers)` | sequentially forward-syncs every `hasConnection` tracker that isn't archived |
+| `syncConnectedTracker` | `async (tracker, { history = false, records = null, capped = false } = {})` | `{ ok, capped?, changed? }` (§2.11). P10: `records`, an array of record values already read, is used in place of the read, with `!!capped` as its cap; anything not an array reads the collection as before. Since `c8fe5884` also `was`, the records as a save here found them, and when their read began (Swift: `before:`, `began:`) |
+| `syncAllConnections` | private `async (trackers)` | forward-syncs every `hasConnection` tracker that isn't archived, a source at a time: each source is read once, however many trackers count it (§2.11) |
+| `syncOver` | private `(tracker)` | a tracker's count has ended: what was asked of it meanwhile is counted now (§2.11) |
 | `refreshConnection` | `(tracker)` | `syncConnectedTracker(tracker, { history: false })` |
 | `backfillConnectedTracker` | `async (tracker)` | history sync; if ok, and the tracker is still connected as it was when asked (the same definition and `connectedAt`) → `updateTracker(tracker, { connection: { ...current connection, backfilledAt: nowIso() } })` |
 | `backfillWithFeedback` | `async (tracker)` | archived → its toast, `{ ok: false }`; else toasts the result (§2.11) |
@@ -868,13 +869,13 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
   (`app/effects/Celebration.jsx`). `retracted` is never cleared; it holds the
   last id taken back. Called by `app/effects/GoalWatcher.jsx` (11).
 
-**`groupStore.js`** (D-34; `docs/GROUPS.md`): state `{ status: 'idle'|'off'|'waiting'|'loading'|'ready'|'error', reason: null|'backend'|'pds', grant, mine: [did], invites, invitesState, groups: { did: GroupEntry }, asked: { did: when }, events: [{ type: 'group_admitted', group, at }], declined: { did: when }, host: undefined|null|{…}, handles, discover: { state, list } }`. Private: `client`, `agent`, `did`, `loadedFor`, `gen`, `inboxMade`. Cache key `tracker-groups-<did>` holding `{ mine, groups: { did: { did, handle, profile, trackerSpace } }, asked, events, declined }`: only the groups in `mine`, the newest 20 events, and never a roster, a session, a request or an invite.
+**`groupStore.js`** (D-34; `docs/GROUPS.md`): state `{ status: 'idle'|'off'|'waiting'|'loading'|'ready'|'error', reason: null|'backend'|'pds', grant, mine: [did], invites, invitesState, groups: { did: GroupEntry }, asked: { did: when }, events: [{ type: 'group_admitted', group, at }], declined: { did: when }, host: undefined|null|{…}, handles, discover: { state, list } }`. Private: `client`, `agent`, `did`, `loadedFor`, `gen`, `inboxMade`. Cache key `tracker-groups-<did>` holding `{ mine, groups: { did: { did, handle, profile, trackerSpace, lastCount } }, asked, events, declined }`: only the groups in `mine`, the newest 20 events, and never a roster, a session, a request or an invite.
 
 | Exports | In Swift (`AtGroupStore`, §3.8) |
 |---|---|
 | `useGroupStore`, `getGroupState`, `subscribeGroups(l)`, `knownGroupDids()` | the observed properties, `onChange(_:)`, `isKnown(_:)` |
 | `initGroups`, `resetGroups`, `forgetGroupsCacheOf`, `refreshGroups` | `initialize(did:)` and `start(did:)`, `reset(forgetCache:)`, `forgetCache(of:)`, `refresh()`; `recheck()` and `cameToFront()` have no web counterpart |
-| `resolveGroupRef`, `loadProfile`, `loadRoster`, `loadSession`, `loadRequests`, `loadPolicy`, `loadDeclared`, `loadInvitesSent`, `loadHost`, `loadGroup`, `loadDetail`, `loadDiscover` | `resolve(_:)`, `loadListed(_:)` for `loadDeclared`, the rest by the same names |
+| `resolveGroupRef`, `loadProfile`, `loadRoster`, `loadMembers`, `loadSession`, `loadRequests`, `loadPolicy`, `loadDeclared`, `loadInvitesSent`, `loadHost`, `loadGroup`, `loadDetail`, `loadDiscover` | `resolve(_:)`, `loadListed(_:)` for `loadDeclared`, `loadOwnRoster(_:)` for the web's `loadRoster` and `loadRoster(_:)` for it and `loadMembers` in one; `loadMemberCounts()`; the rest by the same names |
 | `joinGroup`, `withdrawRequest`, `confirmGroup`, `leaveGroup`, `declineGroupInvite`, `startGroup`, `deleteWholeGroup`, `dismissEvent` | `join`, `withdrawRequest`, `confirm`, `leave`, `declineInvite`, `startGroup`, `deleteGroup`, `dismiss` |
 | `signInAsGroup`, `signOutOfGroup`, `saveGroupProfile`, `setJoinPolicy`, `admit`, `deny`, `setRoles`, `removeFromGroup`, `invitePeople`, `revokeInviteSent`, `setUpTracking`, `saveRole`, `removeRole`, `saveRule`, `removeRule`, `setRuleOrder`, `setProfilePublic`, `setTrackingRoles`, `setListed` | `signIn(asGroup:)`, `signOut(ofGroup:)`, `saveProfile`, `remove(_:_:)`, `invite`, `revokeInvite`, the rest by the same names |
 
@@ -2344,8 +2345,16 @@ finally: _syncing.delete(cur.uri); if changedMeanwhile: syncConnectedTracker(cur
   goes with Disconnect, with the tracker, and with the snapshot at sign-out. A
   snapshot without it has nothing to count again.
 
-- Forward mode runs after EVERY landed load for every connected tracker,
-  sequentially (`syncAllConnections`), an archived one left out: it catches up
+- Forward mode runs after EVERY landed load for every connected tracker, a
+  source at a time (`syncAllConnections`, web `c8fe5884`): what three trackers
+  count of one collection is read once, and each counts it, in the order of the
+  sources' first trackers. A tracker that is being counted already, or has come
+  to count something else by the time its source's turn comes, is left out of
+  that read. A source that can't be read stops no other, and its trackers are
+  counted after the next load; the session or the account changing stops them
+  all. While the source was out: a tracker disconnected is left alone, one told
+  to count something else is counted again the new way, one deleted or archived
+  is not written for. An archived one is left out: it catches up
   with the first sync after it is unarchived. An archived tracker isn't synced
   by any other way either, and an import into one is refused with the archived
   toast.
@@ -2374,7 +2383,20 @@ finally: _syncing.delete(cur.uri); if changedMeanwhile: syncConnectedTracker(cur
   `_syncing` de-dupe (a second sync of the same tracker while one runs
   answers `{ ok: false }`), the same derive and diff. `givenCapped` stands
   for the read's cap, so a capped history sync takes no day away.
-- `syncLibraryCount(tracker, records, { capped = false })` (P10): the count
+- **Given while another runs** (`_countNext`, `syncOver`; Swift:
+  `SourceCounts`). It still answers `{ ok: false }` at once, but the records
+  given are kept and counted as that one ends, of what the tracker counts by
+  then: the one running may have read its source before the book was there. The
+  newest given stand; those of a read begun before the one running are
+  older than what it counts, so they are let go.
+- **Given by a save** (`before`, the web's `was`). The records a page holds may
+  have been read hours before, and a load have counted since what the other app
+  added. So a save's count changes only the days the save changed, and of those
+  only the ones whose entry still says what the records came to before it
+  (`AutoEntryDiff.changed`); the whole of it is the read's after the save. It
+  isn't the recount that is owed after what is counted was changed.
+- `syncLibraryCount(tracker, records, { capped = false })` (P10; `before` and
+  `began` passed on as they come): the count
   sync for a Books or Films tracker (14 §2.10 calls it, from the library
   store's read). `cur = currentTracker(tracker?.uri) || tracker`; no `cur`,
   `cur.value.archivedAt` set, or `records` not an array → `{ ok: false }`.
@@ -3134,6 +3156,22 @@ is written and `events` says so), and who is waiting at the groups it runs, five
 at most, where it is signed in as the group. Profiles and rosters are read eight
 groups at a time (`readsAtOnce`; the web asks for all of them at once), each
 shown as it comes, and kept together at the end.
+
+**Who is in a group** (web `c8fe5884`; 00 C-326). Who confirmed is in each
+member's own repo, so a whole roster asks as many hosts as the group has members.
+A launch asks two for each group (`loadOwnRoster`): the group's own, for its roles
+and who was let in, and this account's, for whether it confirmed itself. That is
+all its roles, a request it waits on and the people waiting go by. Everyone's is
+read by what shows them (`loadRoster`): a group's page when it opens, and, for how
+many there are, Groups and Friends' strip (`loadMemberCounts`, two groups at a
+time, those not read yet). Reading again in front reads everyone only where a
+screen had them. Until then a member's `isConfirmed` is nil, **not known**, and
+nothing says of anyone not known that they haven't confirmed
+(`AtGroupEntry`'s `hasAskedAll` is the web's `membersRead`); a member whose host
+didn't answer stays as last heard, else not known. How many there are
+(`memberCount`) goes by who is known to have confirmed and by the count last read,
+which is kept on the device with the group (`lastCount`), and is nothing before
+that. A smaller read that was out while everyone was read is older and isn't held.
 
 - A list that didn't come keeps what was there. `error` is only for "no list,
   and nothing known". An inbox read cut short keeps the invites it had too, and
@@ -4653,10 +4691,12 @@ public final class TrackerStore {
 
   // ---- connections ----
   @discardableResult public func syncConnectedTracker(_ t: RepoRecord, history: Bool = false,
-                                                      records: [JSONValue]? = nil, capped: Bool = false) async -> ConnectionSyncResult
+                                                      records: [JSONValue]? = nil, capped: Bool = false,
+                                                      before: [JSONValue]? = nil, began: Date? = nil) async -> ConnectionSyncResult
       // P10: `records`, the source's values already read, in place of listForeignRecords, `capped` its cap;
-      // nil reads the collection as before (§2.11)
-  @discardableResult public func syncLibraryCount(_ t: RepoRecord, records: [JSONValue]?, capped: Bool = false) async -> ConnectionSyncResult
+      // nil reads the collection as before (§2.11). `before`: as a save here found them; `began`: when their read did
+  @discardableResult public func syncLibraryCount(_ t: RepoRecord, records: [JSONValue]?, capped: Bool = false,
+                                                  before: [JSONValue]? = nil, began: Date? = nil) async -> ConnectionSyncResult
       // P10, D-31 (§2.11; 14 §2.10 calls it): current tracker or `t`; archived or records nil → ok: false, nothing read;
       // an item whose `value` and `uri` are both JS-truthy reads as its value, anything else as itself; then the
       // falsy ones (null, false, 0, "") are dropped (the JS map, then filter(Boolean));
@@ -5484,6 +5524,7 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   // +Reads: nil where there is no answer; the entry's own state says why
   public func resolve(_ ref: String) async throws -> String?        // nil: no such group; throws when nobody could say
   public func loadProfile(_:) async -> AtGroupProfile?; loadRoster(_:) -> AtGroupRoster?; loadSession(_:) -> AtGroupSession?
+  func loadOwnRoster(_:) async -> AtGroupRoster?; public func loadMemberCounts() async   // C-326
   public func loadRequests(_:) async -> [AtGroupRequest]?; loadInvitesSent(_:) -> [AtGroupSentInvite]?; loadListed(_:) -> Bool?
   public func loadPolicy(_:space:quiet: Bool = false) async -> AtGroupPolicy?; loadHost() -> AtGroupHost?
   public func loadGroup(_:force: Bool = false) async; loadDetail(_:); loadDiscover()
@@ -5551,7 +5592,8 @@ its snapshot write is the debounced `persist()` (§3.6), and the drain the
 enqueue asks for runs on `scheduleFlush`'s timer in its own task. So the
 await returns once the diff is in state and in the outbox, with no
 suspension of its own (§5.20's last row), and a sync of the same tracker
-already running (`_syncing`) answers `{ ok: false }` at once.
+already running (`_syncing`) answers `{ ok: false }` at once, and counts what it
+was given as that one ends (§2.11).
 
 ### 3.9 App-target glue
 
@@ -5603,7 +5645,7 @@ already running (`_syncing`) answers `{ ok: false }` at once.
   `client.agent(as: did)` (C-128; nil signed out), `online` the
   `ConnectivityProvider`'s `isOnline`, `list` and `run` 14's
   `LibraryService.listCollections` and `run`, `trackers` `store.trackers`,
-  `count` `await store.syncLibraryCount(t, records:, capped:)` with its
+  `count` `await store.syncLibraryCount(t, records:, capped:, before:, began:)` with its
   result dropped (§3.8), `now` the `StoreClock` the store was built with
   (`clock.now()`). The same instance goes
   to `StoreSignOut(…, libraries:)` (§3.10) and to the views through the
@@ -6519,7 +6561,7 @@ finished `2026-12-03T22:30:00.000Z`. "Puts" are the entry ops queued.
 | an archived Books tracker; `records: nil`; records a JSON object, not an array (JS only: Swift's `[JSONValue]?` can't carry one) | `{ ok: false }`, nothing read or queued |
 | a tracker the store doesn't hold (passed whole) | `{ ok: false }` |
 | a `list` tracker carrying the same connection | `{ ok: false }` (not connectable) |
-| two calls for one tracker, the second made while the first is suspended (the JS's first suspension is the rkey hash) | the first `{ ok: true, capped: false, changed: 1 }`, the second `{ ok: false }` (`_syncing`). In Swift the rkey and the enqueue are synchronous (§3.3, §3.4), so a sync given its records has no suspension of its own: there the second call comes after the first returns and answers as the row "the same again", and `_syncing` guards a sync that reads its source |
+| two calls for one tracker, the second made while the first is suspended (the JS's first suspension is the rkey hash) | the first `{ ok: true, capped: false, changed: 1 }`, the second `{ ok: false }` (`_syncing`). In Swift the rkey and the enqueue are synchronous (§3.3, §3.4), so a sync given its records has no suspension of its own: there the second call comes after the first returns and answers as the row "the same again", and `_syncing` guards a sync that reads its source. What is given while one reads is counted after it (§2.11; `SharedSourceTests`, with one read for several trackers and a save over records grown old) |
 
 `check-library.mjs` L345 ("the count after a read: record values, never
 whole rows"; it pins `America/Los_Angeles`; the same under London):
@@ -8388,3 +8430,11 @@ Web D-46, P21.3; 00 C-305. §1.11 `recordReached`; §2.15 a copy drops `reached`
 one, none beside another as the app comes back to the front, and nothing of a
 load applied once its session was refused. §2.5, and 03 §3.5a: where the public
 records come from. (`ResyncTests`, `OwnReadsOnADeviceTests`)
+
+## Update log (2027-01-01: a launch's other reads)
+
+§1.6, §2.11, §3.4, §5.20: a source read once for every tracker that counts it, what
+is asked for while a count runs made after it, and a save's count changing only the
+days the save changed (web `c8fe5884`; `SharedSourceTests`, `LibraryStoreTests`).
+§1.17, §2.23a: 00 C-326, who is in a group read by what shows them
+(`AtGroupMembersTests`).

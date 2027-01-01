@@ -410,13 +410,17 @@ public struct SpaceReadResult: Sendable, Hashable, Codable {
     init?(json: JSONValue?, reader: String?) {
         guard let o = json?.objectValue, let records = json?.rows("records") else { return nil }
         let read = records.compactMap { SpaceReadRecord(json: $0, reader: reader) }
+        // A row that names no record is a hole in whoever's repo it is from.
+        let unread = read.count == records.count ? [] : records.filter { SpaceReadRecord(json: $0, reader: reader) == nil }.map {
+            Failure(did: $0.objectValue?["did"]?.stringValue ?? "", collection: $0.objectValue?["collection"]?.stringValue, error: "unreadable")
+        }
         self.init(space: o["space"]?.stringValue,
                   records: read,
                   members: o["members"]?.arrayValue?.compactMap(\.stringValue) ?? [],
-                  partial: jsTruthy(o["partial"]) || read.count < records.count,
-                  failures: o["failures"]?.arrayValue?.compactMap { row in
+                  partial: jsTruthy(o["partial"]) || !unread.isEmpty,
+                  failures: (o["failures"]?.arrayValue?.compactMap { row in
                       guard let f = row.objectValue, let did = f["did"]?.stringValue else { return nil }
                       return Failure(did: did, collection: f["collection"]?.stringValue, error: f["error"]?.stringValue ?? "")
-                  } ?? [])
+                  } ?? []) + unread)
     }
 }

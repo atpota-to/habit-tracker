@@ -33,7 +33,11 @@ import Testing
 
     /// The account, the network and the reads, all the test's.
     @MainActor final class Rig {
-        struct Count: Equatable { var rkey: String; var records: [JSONValue]; var capped: Bool }
+        struct Count: Equatable {
+            var rkey: String, records: [JSONValue], capped: Bool
+            var before: [JSONValue]?
+            var began: Date? = LibraryStoreTests.readAt
+        }
 
         var did: String? = "did:plc:a"
         var online = true
@@ -67,8 +71,9 @@ import Testing
                     await self?.run(ops) ?? .ok(written: [])
                 },
                 trackers: { [weak self] in self?.trackers ?? [] },
-                count: { [weak self] tracker, records, capped in
-                    self?.counts.append(Count(rkey: tracker.rkey, records: records, capped: capped))
+                count: { [weak self] tracker, count in
+                    self?.counts.append(Count(rkey: tracker.rkey, records: count.records, capped: count.capped, before: count.before,
+                                              began: count.began))
                     self?.counting()
                 },
                 now: { LibraryStoreTests.readAt }))
@@ -236,6 +241,7 @@ import Testing
         #expect(rig.store.entry(.books).records == [Library.bookhiveBook: [new, Self.a, Self.b]])
         #expect(rig.store.entry(.books).status == .ready && rig.store.entry(.books).error == Self.net)
         #expect(rig.counts.last?.records == [new, Self.a, Self.b].map(\.json) && rig.counts.count == 2)
+        #expect(rig.counts.last?.before == [Self.a, Self.b].map(\.json) && rig.counts.last?.began == nil, "only what it changed is counted")
         // An edit that landed before a failure stays too.
         let edited = LibraryRecord(uri: Self.a.uri, cid: "c2", value: ["title": "Edited"])
         await save(.put, edited, cid: "c2", failing: true)

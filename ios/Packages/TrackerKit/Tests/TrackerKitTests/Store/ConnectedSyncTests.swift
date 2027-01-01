@@ -271,7 +271,7 @@ import Testing
         let gate = world.services.hold { $0.collection == Self.posts }
         async let reading = store.syncConnectedTracker(tracker)
         await world.settle()
-        #expect(gate.isWaiting && store.syncing == [tracker.uri])
+        #expect(gate.isWaiting && store.syncing.contains(tracker.uri))
         #expect(await store.refreshConnection(tracker) == Result(ok: false), "under way already")
         store.trackers = []
         gate.open()

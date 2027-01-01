@@ -60,6 +60,7 @@ public struct FriendsGroup: Sendable, Hashable, Identifiable {
                 if group.mine, spaces.membersBySpace[group.uri] == nil { Task { await spaces.loadMembers(group.uri) } }
             }
         }
+        watch.followMemberCounts(cx)
         feature.start()
     }
 
@@ -95,7 +96,7 @@ public struct FriendsGroup: Sendable, Hashable, Identifiable {
             }
             let entry = cx.groups.groups[did]
             return FriendsGroup(uri: group.uri, mine: group.mine, name: name.isEmpty ? AtGroupsList.nameless : name,
-                                members: entry?.roster?.confirmedCount, did: did, avatarCid: entry?.profile?.avatarCid,
+                                members: entry?.memberCount, did: did, avatarCid: entry?.profile?.avatarCid,
                                 ref: entry?.handle ?? did)
         }
     }

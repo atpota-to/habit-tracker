@@ -88,7 +88,7 @@ public enum AtGroupPage {
                 return
             }
             let me = roster.member(did)
-            self = .known(AtGroupJoinState(member: me != nil, isConfirmed: me?.isConfirmed == true, pending: pending,
+            self = .known(AtGroupJoinState(member: me != nil, isConfirmed: me?.isConfirmed, pending: pending,
                                            invited: invited, joinPolicy: joinPolicy))
         }
 

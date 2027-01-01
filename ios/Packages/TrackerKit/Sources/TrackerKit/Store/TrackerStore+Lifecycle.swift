@@ -172,7 +172,7 @@ public extension TrackerStore {
         areasDeletedHere = []
         areaPartsTaken = [:]
         deletedRows = []
-        syncing = []
+        syncing = SourceCounts()
         otherApps = OtherAppsKept()
         recounts = []
         levelSaid = nil

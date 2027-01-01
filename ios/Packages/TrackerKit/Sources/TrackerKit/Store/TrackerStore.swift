@@ -268,7 +268,7 @@ import Observation
 
     // Actions.
     /// Connected trackers with a sync under way.
-    @ObservationIgnored var syncing: Set<String> = []
+    @ObservationIgnored var syncing = SourceCounts()
     /// What the account's other apps were read to hold, for a few minutes
     /// (`AppSuggestionsModel`).
     @ObservationIgnored var otherApps = OtherAppsKept()
