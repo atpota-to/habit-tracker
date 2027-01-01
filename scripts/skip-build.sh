@@ -16,8 +16,9 @@
 # a push of several commits is seen whole, and so is a change whose own build
 # failed or was skipped. What was changed and put back counts as changed:
 # pushes build side by side, so the change may be building now, and would go
-# live with nothing after it to take it back. scripts/check-build.mjs runs
-# every branch of it.
+# live with nothing after it to take it back. A commit a force push dropped
+# can't be seen from here: take a change back with a revert, or redeploy.
+# scripts/check-build.mjs runs every branch of it.
 # The backend is its own project with its own vercel.json.
 
 build() {

@@ -51,8 +51,9 @@ function appWords() {
 // what will be drawn: at /, on a device no session is known on
 // (hooks/useAuth.js's SESSION_HINT, which decides nothing but how loading
 // looks), and not on the way back from signing in. Every other address and
-// everyone signed in gets nothing from it. Vite finds the links in the page
-// when the landing is imported, and adds none of its own.
+// everyone signed in gets nothing from it. Vite finds the scripts' links in the
+// page when the landing is imported and adds only its stylesheets, which are
+// here by then.
 const LANDING = 'src/screens/landing/Landing.jsx'
 function landingAhead() {
   return {
