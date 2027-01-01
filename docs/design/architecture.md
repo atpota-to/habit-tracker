@@ -276,8 +276,9 @@ script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
 `bootSplash` plugin fills from `ui/splash.js`; its title,
 `apple-mobile-web-app-title` and description are `%APP_NAME%` and
 `%APP_DESCRIPTION%`, which `vite.config.js`'s `appWords` plugin fills in from
-`constants/app.js`), `vite.config.js` (also the PWA manifest),
-`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg` and the PNG
+`constants/app.js`, and its tab icons' addresses carry `%APP_ICON%`, a hash of
+`favicon.svg`, so a new drawing is a new address), `vite.config.js` (also the PWA manifest),
+`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg`, `favicon.ico` and the PNG
 icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
 drawing, `src/ui/brandMark.js`, and `sw-push.js`, `sw-install.js` and
 `sw-pictures.js`, the app's parts of the service worker, which
@@ -610,6 +611,19 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     never a public page. The primitives take a `drawKey`, and a chart draws
     in again only when it changes; all of their motion multiplies by
     `--motion-slide`, so it is still under reduced motion.
+23. **A figure is a whole number before it is written.** atproto has no
+    float, and a host takes only an integer up to 2^53: a decimal is
+    `toStored(real, scale)` with its scale beside it (`utils/scale.js`), and
+    no lexicon may say `float` or `number` (`npm run lint:lexicons`). A store
+    action that puts a figure it was given asks `refuseFigures(record)`
+    before its `set()` and answers as it does for any refusal
+    (`{ ok: false }`, null from a create, `false` from `updateTracker` and
+    `updateChallenge`), so nothing is on screen that isn't saved; whoever
+    calls one stops there, since the toast has said why. Behind them the
+    queue takes no write holding a number a host would refuse
+    (`enqueueOps`). `check-whole-numbers` types fractions into every form
+    that builds a record, and `check-sync`'s fake host refuses what a real
+    one does.
 
 ## Theme
 

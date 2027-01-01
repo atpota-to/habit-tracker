@@ -580,7 +580,8 @@ Added after the recut; `docs/design/decisions.md` D-24 and D-25 are the
 decisions, `src/utils/units.js` the model and `scripts/check-units.mjs` the
 asserted contract.
 
-- **Fields.** `dimension` and `unitOverride` on `app.ethogram.number`
+- **Fields.** `dimension`, `unitOverride` and, since 2027-01-01,
+  `precision` (`{ unit, places }`, D-54) on `app.ethogram.number`
   and on the dataset `#field`; `dimension` alone on `#rollup` and on the
   challenge `#template` (and its `#field`/`#rollup` copies);
   `preferences.units` (`metric` | `imperial`). All optional: absent, a unit
@@ -603,7 +604,7 @@ asserted contract.
   and no `connection`) and a dataset number column. Counters, toggles,
   ratings, durations, time, list, game and project never do, and a
   connected tracker never does (its figures are in the source's own
-  units): connecting one drops its `dimension` and `unitOverride`
+  units): connecting one drops its `dimension`, `unitOverride` and `precision`
   (`utils/measureRecord.js#cleanMeasure`, the store's backstop on every
   create and update). A rollup's `dimension` is inferred on save, never
   chosen (`utils/dataset.js#inferRollupDimension`): one measured column
@@ -626,10 +627,15 @@ asserted contract.
   their system. Text a person wrote is never rewritten; text composed once
   (a post, an OG card, an invite) is in the composer's units.
 - **Locks.** `dimension` locks once entries exist, as `scale` does
-  (`utils/trackerForm.js#locksFor`); `unitOverride` never changes a stored
-  figure, so it stays editable. A free-text amount with entries can't
+  (`utils/trackerForm.js#locksFor`); `unitOverride` and `precision` never
+  change a stored figure, so they stay editable. A free-text amount with entries can't
   become measured.
-- **Challenges.** A template carries `dimension` (never `unitOverride`) and
+- **How precise** (D-54). `precision` names a unit and its places, for
+  whoever reads the tracker in that unit; absent, `units.js#decimalsFor`.
+  It decides how a figure prints, a step's size and what a typed figure is
+  rounded to, never what is stored or computed on.
+- **Challenges.** A template carries `dimension` (never `unitOverride` or
+  `precision`) and
   its goal target in base units. `utils/challenge.js#compatibleTrackers`
   matches on the dimension when the template has one, ignoring pins; a
   measured tracker never matches a free-text template, or the reverse.
@@ -640,7 +646,7 @@ asserted contract.
   the consumer.
 - **Copies.** Track this too (someone else's tracker,
   `utils/trackerPage.js#foreignCopy`) drops `unitOverride`; Duplicate keeps
-  the owner's pin.
+  the owner's pin. Both keep `precision`, as they keep a typed unit's scale.
 - **Parity copies.** The dimension set in `jetstream-consumer/src/collections.js`
   and the factor table in `mcp/src/units.js` copy `src/utils/units.js`: change
   one, change all three. The MCP server's `log` on a measured tracker (and

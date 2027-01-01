@@ -189,7 +189,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 321 rulings (§7, C-1 to C-321). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-322, and a new question I-156.
+   free number, C-322, and a new question I-157.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2189,7 +2189,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 155 (I-1 to I-155), each with its options, the
+`00-conventions.md` §8 lists 156 (I-1 to I-156), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2214,7 +2214,7 @@ stands on its default until you answer. These matter most:
   over Trackers. Not carried: each is a view's drawing, to be built and
   seen on a Mac. What it changed in rules and words is carried, in the
   package.
-- **I-155 What the consistency pass's Low findings changed in how things
+- **I-156 What the consistency pass's Low findings changed in how things
   are drawn** (web plan P7.11, 2027-01-01): the audit's 22 Low findings,
   mended on the web. Thirteen drawings the app doesn't have, among them
   first run's top row and foot on a phone, `No category` in the log sheet's
@@ -2230,6 +2230,11 @@ stands on its default until you answer. These matter most:
   your profile, not a deleted entry's, so its card should stand until the
   feed is read again (not run). Left so until the rule and the motion can
   be built and seen together on a Mac.
+- **I-155 How precise, on a tracker that measures** (web D-54, plan P8.8,
+  2027-01-01): on the web a measured tracker has How precise beside its Unit,
+  so water can be kept in whole fl oz. Not carried: the app reads such a
+  tracker at its unit's own places ("13.0 fl oz"), and editing a form's
+  columns in the app should lose a column's choice (by reading, not run).
 - **I-151 This year in a goal's Counts** (web plan P9.4, D-30's 14,
   2027-01-01): on the web a goal's Counts reads `Everything` · `This year` ·
   `From a date`, and This year is a yearly goal with no date to pick, from
@@ -3857,12 +3862,35 @@ What the research could not confirm without Xcode, and what the build found:
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by
     hand; C-320, Trackers grouped by area; I-153 and C-321, first run's check-in row): C-322 and I-155.
+- 2027-01-01 (Linux cloud session, no Xcode), today on a board tile (web spec §10.60):
+  - The owner, from a phone shot of the web's board: "0 days running" read as a tracker for running, a name of two
+    lines was set too far apart, and the dashed box for today had about four dashes. The app had all three, its
+    dashes a fixed 4 and 3.
+  - Carried, as `00-conventions.md`'s front matter says: `5 day streak` by the goal's cadence
+    (`TrackerPage.streakPeriod`), a tile's name on 17pt lines, and a counted, finer "still to come" outline
+    (`DashedOutlineGeometry`, `dashedOutline(_:in:)`).
+  - Checked: the package's whole suite on Linux (the four `TypedNumberTests` checks fail there, as they always do,
+    and nothing else). `Tile.swift`, `MiniLine.swift`, `Shapes.swift`, the gallery's two files and
+    `PrimitivesTests.swift` were only parsed (`swiftc -frontend -parse`): not built, not run, not seen. To look at
+    on a Mac: the gallery's Data and Tiles sections, and `/trackers/board` with a yes or no whose name takes two
+    lines, in both themes.
+  - The next free numbers are still C-322 and I-155.
+- 2027-01-01 (Linux cloud session, no Xcode), how precise a measured tracker is, and whole numbers, on the web (web D-54,
+  web plan P8.8 and P7.15):
+  - The owner, from a phone shot of the web's New tracker (Water, fl oz, "0.0"): a way to keep it in whole fl oz. On the
+    web a measured amount or column has How precise beside its Unit, in the record as `precision: { unit, places }`.
+    And the web's store and queue refuse a number atproto can't hold.
+  - Not carried: `00-conventions.md`'s front matter says what changed and what the app should do with such a record (by
+    reading its code, not run), and I-155 is the owner's question (default: left so until a session takes it up; the
+    part that keeps a column's choice through a save can be built on Linux).
+  - `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed, and nothing was compiled or run.
+  - The next free numbers, with what `main` had taken meanwhile (I-152 to I-154, C-320 and C-321): C-322 and I-156.
 - 2027-01-01 (Linux cloud session, no Xcode), the consistency pass's Low findings on the web (web plan P7.11, web
-  spec §10.60):
+  spec §10.62):
   - The owner asked for the audit's 22 Low findings to be mended after its High and Medium ones. They are, on the web.
   - Not carried: all of it is how the web draws things. `00-conventions.md`'s front matter says what the specs quote
     that changed there (first run's phone top row and foot, the log sheet's category picks, a tracker foot's second
-    action, Track this too, the tab bar on pages further in), 11 §9 says it where it describes the row, and I-155 is
+    action, Track this too, the tab bar on pages further in), 11 §9 says it where it describes the row, and I-156 is
     the owner's question with thirteen drawings (default: left so until they can be built and seen on a Mac).
   - One token is new on the web, `--checkin-ring`; no Swift table reads its group. `export-tokens.mjs`,
     `export-trackerkit-data.mjs` and `export-collation.mjs` were run and wrote nothing.
@@ -3870,4 +3898,5 @@ What the research could not confirm without Xcode, and what the build found:
     plan's session log). `FirstRunBar.swift`, where a comment changed, was only parsed (`swiftc -frontend -parse`):
     nothing of the app was built, run or seen.
   - The next free numbers, with what `main` had taken meanwhile (I-153 and C-321, first run's check-in row; I-154, a
-    card leaving the feed; C-320, Trackers grouped by area): C-322 and I-156.
+    card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area): C-322 and
+    I-157.

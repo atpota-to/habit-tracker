@@ -192,7 +192,7 @@ export function Section() {
                 className={s.push}
                 size="sm"
                 days={['missed', ...Array(13).fill('done')]}
-                label="13 days running, every day since Monday last week"
+                label="13 days in a row, every day since Monday last week"
               />
             </div>
           </Spec>

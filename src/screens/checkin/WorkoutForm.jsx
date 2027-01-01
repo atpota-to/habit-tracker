@@ -23,6 +23,7 @@ import { AlertIcon, Button, Checkbox, IconButton, Icons } from '../../ui'
 import { blankDraft, draftInSystem, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft, unheldFigures, unheldWords } from '../../utils/dataset.js'
 import { countWords, isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
 import { figureUnit } from '../../utils/figures.js'
+import { typedInputMode } from '../../utils/figureHelpers.js'
 import { viewerLocale } from '../../utils/format.js'
 import { viewerSystem } from '../../utils/units.js'
 import { heldDraft, lockedKeys, unlockedDefs } from '../../utils/rowLocks.js'
@@ -289,7 +290,7 @@ export default function WorkoutForm({
                         name={f.key}
                         className={s.wInput}
                         type="text"
-                        inputMode={f.type === 'text' ? undefined : 'decimal'}
+                        inputMode={f.type === 'text' ? undefined : tracker ? typedInputMode(tracker, { field: f.key }) : 'decimal'}
                         autoComplete="off"
                         value={v ?? ''}
                         aria-required={f.required || undefined}
