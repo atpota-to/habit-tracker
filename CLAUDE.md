@@ -352,7 +352,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `utils/palette.js` and `utils/shortcuts.js`: what is listed before a search
   and on a tracker's page, what a search finds and in which order, people
   only when asked, nothing destructive, every key listed once and each
-  place's key going to a path), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea and a pick kept in a private space); units `check-units`
+  place's key going to a path), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea, a pick kept in a private space, who can see each check-in it makes and Books’ reason); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -2094,7 +2094,7 @@ the store holds off your profile, or one whose tracker is gone or off it, leaves
 the feed at once, whatever the index still answers, and Undo brings it back. Its
 card closes up and the cards under it move up (`ui/Presence`, `usePresence`, over
 the pure `utils/listPresence.js`; spec §3.5, §10.59; web only, iOS spec 00's
-I-153): a list that keeps a row drawn while it leaves draws each row under its
+I-154): a list that keeps a row drawn while it leaves draws each row under its
 `id`, never its key. Discover lists other people's public trackers, each a Track this too
 away (`trackToo.js` → `copyTracker`). One entry and its thread is
 `/activity/:did/:rkey` (`Activity.jsx`, `hooks/useActivityItem.js`).
@@ -2332,7 +2332,13 @@ work a pick can be kept in A private space, never Books or Films,
 `SPACE_MEANS`; such a pick makes its check-in private, or joins none where that
 can't be kept, and the step's sentence says which, `planCheckins`, `joinSentence`; on iOS
 it always joins none, iOS spec 00's C-315;
-spec §10.48). Finish makes the personal space first when a pick asks for it
+spec §10.48). What others see of check-ins is said there only for the check-ins the
+step really makes or adds to (`checkinsLine`: nothing with Books alone), and where a
+private check-in can be kept each one it makes has a row of its own, first in the list,
+Public or A private space (`checkinRows`, `planCheckins`' `chosen`; fixed with a lock when
+a private pick decides it; web only, iOS spec 00's I-153); Books and Films say once why
+they have no such choice (`libraryLockLine`). Finish makes the personal space first when a
+pick or a check-in asks for it
 (`ensurePersonalSpace`, over the network: offline, or when it can't be made,
 the step stays and nothing is written, and such a pick is never made public
 instead), then writes the
