@@ -701,8 +701,8 @@ agent's `applyWrites` returns `{ data, limit }`; the same on iOS.
   whenever the sign-in was: a session's own date is fixed at sign-in, and
   could be tomorrow.
 - **The cache is for the calls that go to a host.** `validateWithDetails`
-  takes `{ cached: true }`, passed by `/oauth/proxy`, `/oauth/upload-blob` and
-  `/spaces/read` alone, which can do nothing without the OAuth row. Everything
+  takes `{ cached: true }`, passed by `/oauth/proxy`, `/oauth/upload-blob`,
+  `/spaces/read` and `/spaces/blob` alone, which can do nothing without the OAuth row. Everything
   that writes our own tables (reminders, reports, the App Store ID, the wanted
   scopes, logout) reads the session from the table, so a device whose session
   has just ended can't put a row back. It also means `/oauth/logout` with an

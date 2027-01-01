@@ -24,8 +24,6 @@ const { TtlCache } = require('./ttl-cache');
 const { didDocument, ownHostFetch, pdsIn } = require('./hosts');
 const { saysNoRecord } = require('./record-not-found');
 const { isSupabaseAvailable } = require('./supabase');
-const appConfig = require('./config');
-const { rawXrpc } = require('./spaces');
 const store = require('./push-store');
 const {
   STALE_MS,
@@ -164,8 +162,10 @@ async function readPublicRecord(did, collection, rkey) {
  * record, or no sign-in kept, is null.
  */
 async function readPrivateRecord(did, collection, rkey, deps = {}) {
-  const on = deps.spacesEnabled ?? appConfig.spacesEnabled === true;
+  // Loaded here, not above: /push/send must run where sign-in isn't set up.
+  const on = deps.spacesEnabled ?? require('./config').spacesEnabled === true;
   if (!on) return { found: false };
+  const { rawXrpc } = require('./spaces');
   const restore = deps.restoreSession || ((d) => require('./oauth-client').restoreSession(d));
   try {
     const session = await restore(did);
