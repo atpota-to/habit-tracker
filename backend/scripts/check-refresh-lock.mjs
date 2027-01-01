@@ -11,7 +11,8 @@
  *
  * What it holds to: reads at once take no lock, and each still reads the row
  * itself; tokens near their end, past it or refused by the host are refreshed
- * once and every read is answered; no refresh token is ever spent twice; a
+ * once and every read is answered, and those of a refresh or a sign-in that came
+ * meanwhile are left alone; no refresh token is ever spent twice; a
  * sign-out and a deletion wait for a refresh under way and give back what it
  * got; a group's sessions go by the same rules; /oauth/session says where the
  * account's writes go as the row has it now; and the library is the version
@@ -62,7 +63,7 @@ const NEW_DPOP = (await JoseKey.generate(['ES256'])).privateJwk;
 
 /** Accounts signed in at the host, by the key of the row that holds their tokens: { [key]: { sub, left } }, `left` in ms. */
 function world(accounts) {
-  const w = { rows: new Map(), locks: new Map(), took: 0, gave: 0, reads: 0, writes: 0, grants: new Map(), refreshed: 0, spentAgain: 0, asked: 0, refused: 0, revoked: [], gate: null };
+  const w = { rows: new Map(), locks: new Map(), took: 0, gave: 0, reads: 0, writes: 0, grants: new Map(), refreshed: 0, spentAgain: 0, asked: 0, refused: 0, revoked: [], gate: null, late: null };
   for (const [key, { sub, left }] of Object.entries(accounts)) {
     w.grants.set(key, { n: 0, good: true });
     w.rows.set(key, { authMethod: { method: 'none' }, dpopJwk: DPOP, tokenSet: { iss: HOST, sub, aud: `${HOST}/`, scope: 'atproto', token_type: 'DPoP', access_token: `at/${key}/0`, refresh_token: `rt/${key}/0`, ...(left === null ? {} : { expires_at: new Date(Date.now() + left).toISOString() }) } });
@@ -137,8 +138,10 @@ function world(accounts) {
     w.asked++;
     const [, key, n] = (request.headers.get('authorization') || '').split(' ')[1].split('/');
     const grant = w.grants.get(key);
-    if (grant.good && Number(n) === grant.n) return json(200, { records: [], cursor: undefined });
-    w.refused++;
+    const proof = JSON.parse(Buffer.from(request.headers.get('dpop').split('.')[0], 'base64url').toString());
+    if (grant.good && Number(n) === grant.n && (!grant.key || proof.jwk.x === grant.key)) return json(200, { records: [], cursor: undefined });
+    const late = w.refused++ === 0 && w.late;
+    if (late) await late;
     return json(401, { error: 'invalid_token', message: 'Invalid token' }, { 'WWW-Authenticate': 'DPoP error="invalid_token"' });
   };
   w.hosts = { ...require('../lib/hosts.js'), publicFetch: ask, ownHostFetch: ask };
@@ -266,6 +269,31 @@ await group('tokens the host refuses though they have time left: one refresh bet
   ok(await readAll(servers) === READS && w.refreshed > 1 && w.spentAgain === 0, 'the new tokens refused in their turn are replaced too');
 });
 
+await group('refused, and the answer comes back once another copy has refreshed: what it got is used, not replaced', async () => {
+  const w = world({ [ANN]: { sub: ANN, left: 50 * MINUTE } });
+  const [here, there] = copies(w);
+  await Promise.all([read(here), read(there)]);
+  w.grants.get(ANN).good = false;
+  let answer;
+  w.late = new Promise((resolve) => { answer = resolve; });
+  const slow = read(here);
+  ok(await until(() => w.refused === 1), 'one is refused, and its answer is on its way');
+  ok((await read(there)).statusCode === 200 && w.refreshed === 1, 'another copy refreshes meanwhile');
+  const took = w.took;
+  answer();
+  ok((await slow).statusCode === 200 && w.refreshed === 1 && w.took === took, `the first is answered with those tokens, no lock taken (${w.refreshed} refreshes)`);
+});
+
+await group('a session held from before a new sign-in: refused for its key, and the new tokens are left alone', async () => {
+  const w = world({ [ANN]: { sub: ANN, left: 50 * MINUTE } });
+  const servers = copies(w);
+  await readAll(servers);
+  w.rows.get(ANN).dpopJwk = NEW_DPOP;
+  w.grants.get(ANN).key = NEW_DPOP.x;
+  ok(await readAll(servers) === READS && w.refused > 0, 'every read is answered');
+  ok(w.refreshed === 0 && w.took === 0, `nothing is refreshed, and no lock taken (${w.refreshed}, ${w.took})`);
+});
+
 await group('the library never refreshes on its own with as long left as we read without the lock', async () => {
   const { FRESH_MS } = require('../lib/refresh-lock.js');
   const { sessionGetter } = await copy(world({})).client.ensureInitialized();
@@ -349,11 +377,11 @@ await group('a new sign-in waits for a refresh under way too, and its own tokens
 /* ── The library ─────────────────────────────────────────────────────────── */
 
 await group('a library without what this stands in for: the server says so and doesn\'t start', async () => {
-  for (const missing of ['getSession', 'getStored', 'options', 'sessionGetter']) {
+  for (const missing of ['getSession', 'getStored', 'options', 'sessionGetter', 'fetch']) {
     class Other extends oauthNode.NodeOAuthClient {
       constructor(options) {
         super(options);
-        if (missing === 'sessionGetter') delete this.sessionGetter;
+        if (missing === 'sessionGetter' || missing === 'fetch') delete this[missing];
         else this.sessionGetter[missing] = undefined;
       }
     }

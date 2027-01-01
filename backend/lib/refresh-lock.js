@@ -17,12 +17,16 @@
  * the new tokens there and refreshes nothing.
  *
  * Tokens the host refuses though they have time left are refreshed by whoever
- * is refused, and every copy of the server with a call under way is, at once.
- * One after another under the lock, each would end the tokens the last had just
- * been given, and the ones at the back would wait past the lock's limit and go
- * ahead without it, on a refresh token another is spending: the host takes that
- * for a stolen one and ends the sign-in. So the lock is waited for as above,
- * and only the tokens that were there to begin with are replaced.
+ * is refused, and every copy of the server with a call under way is. One after
+ * another under the lock, each would end the tokens the last had just been
+ * given, and the ones at the back would wait past the lock's limit and go ahead
+ * without it, on a refresh token another is spending: the host takes that for a
+ * stolen one and ends the sign-in. So what is replaced is what was refused and
+ * nothing else. A call waits for the lock as above, and one whose answer comes
+ * back after the new tokens are in the row just uses them. A session held from
+ * before a new sign-in signs with the old key and is refused whatever tokens it
+ * carries: the new ones are good and are left alone, and its caller restores
+ * the account (api/oauth/proxy.js).
  *
  * The row is still read for every call, never kept and never shared between
  * two: it is what stops a request for an account whose row has just gone
@@ -34,6 +38,7 @@
  */
 
 const { AsyncLocalStorage } = require('node:async_hooks');
+const { TtlCache } = require('./ttl-cache');
 
 /** More than the library's 40 seconds, with room for a call already on its way. */
 const FRESH_MS = 45 * 1000;
@@ -52,6 +57,16 @@ function afterAnyRefresh(fn) {
   return signingOut.run(true, fn);
 }
 
+/** A token with the key it goes with, as one word: with any other it is refused. */
+const pair = (token, jwk) => `${token} ${(jwk && (jwk.x || jwk.n)) || ''}`;
+
+/** The pair a request went out with: its Authorization, and the key in its DPoP proof. */
+function sentWith({ headers }) {
+  const given = new Headers(headers);
+  const [proof] = (given.get('dpop') || '').split('.');
+  return pair((given.get('authorization') || '').split(' ')[1], proof && JSON.parse(Buffer.from(proof, 'base64url').toString()).jwk);
+}
+
 /**
  * Have `client` (a NodeOAuthClient) take its lock only as above, and return
  * it. Throws when the library no longer has what this stands in for: a server
@@ -60,38 +75,38 @@ function afterAnyRefresh(fn) {
  */
 function lockOnlyToRefresh(client) {
   const getter = client && client.sessionGetter;
-  if (!getter || typeof getter.getSession !== 'function' || typeof getter.getStored !== 'function' || typeof getter.options?.isStale !== 'function') {
-    throw new Error('@atproto/oauth-client has no sessionGetter with getSession, getStored and options.isStale: lib/refresh-lock.js needs them all');
+  if (!getter || typeof getter.getSession !== 'function' || typeof getter.getStored !== 'function' || typeof getter.options?.isStale !== 'function' || typeof client.fetch !== 'function') {
+    throw new Error('@atproto/oauth-client has no fetch, or no sessionGetter with getSession, getStored and options.isStale: lib/refresh-lock.js needs them all');
   }
-  const locked = getter.getSession.bind(getter);
-  const { isStale } = getter.options;
-  const refused = new Map(); // sub -> the access token to replace, time left or not
-  getter.options.isStale = (sub, stored) => (refused.has(sub) && refused.get(sub) === stored.tokenSet.access_token) || isStale(sub, stored);
-  const replace = async (sub) => {
-    const stored = await getter.getStored(sub);
-    const token = stored && stored.tokenSet && stored.tokenSet.access_token;
-    if (!token) return locked(sub, true);
-    refused.set(sub, token);
-    try {
-      return await locked(sub, 'auto');
-    } finally {
-      refused.delete(sub);
-    }
+
+  // What a host has refused here, told as the library tells it. Kept for the
+  // hour tokens last, or so: one that is forgotten is refused again.
+  const refused = new TtlCache({ ttlMs: 60 * 60 * 1000, max: 1000 });
+  const ask = client.fetch;
+  client.fetch = async (request, init) => {
+    const answer = await ask(request, init);
+    if (answer.status === 401 && (answer.headers.get('www-authenticate') || '').includes('error="invalid_token"')) refused.set(sentWith(request), true);
+    return answer;
   };
-  const forced = new Map();
-  getter.getSession = async (sub, refresh = 'auto') => {
-    // The host refused tokens that have time left. Every call under way here
-    // shares one answer; between copies, the first to hold the lock refreshes.
-    if (refresh === true) {
-      if (!forced.has(sub)) forced.set(sub, replace(sub).finally(() => forced.delete(sub)));
-      return forced.get(sub);
-    }
+  const wasRefused = ({ tokenSet, dpopKey }) => refused.get(pair(tokenSet.access_token, dpopKey && dpopKey.bareJwk)) === true;
+  const waiting = new Map(); // sub -> what every call refused here meanwhile gets
+  const { isStale } = getter.options;
+  getter.options.isStale = (sub, stored) => (waiting.has(sub) && wasRefused(stored)) || isStale(sub, stored);
+
+  const locked = getter.getSession.bind(getter);
+  const read = async (sub, refresh) => {
     if (!signingOut.getStore()) {
       const stored = await getter.getStored(sub); // undefined when it can't be read
       const tokens = stored && stored.tokenSet;
-      if (tokens && tokens.sub === sub && Date.parse(tokens.expires_at) - Date.now() > FRESH_MS) return stored;
+      const hasTime = tokens && tokens.sub === sub && Date.parse(tokens.expires_at) - Date.now() > FRESH_MS;
+      if (hasTime && !(refresh === true && wasRefused(stored))) return stored;
     }
-    return locked(sub, refresh);
+    return locked(sub, refresh === true ? 'auto' : refresh);
+  };
+  getter.getSession = async (sub, refresh = 'auto') => {
+    if (refresh !== true) return read(sub, refresh);
+    if (!waiting.has(sub)) waiting.set(sub, read(sub, true).finally(() => waiting.delete(sub)));
+    return waiting.get(sub);
   };
   return client;
 }
