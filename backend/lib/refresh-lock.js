@@ -16,6 +16,14 @@
  * call, which reads the row again once it holds the lock: whoever waited finds
  * the new tokens there and refreshes nothing.
  *
+ * Tokens the host refuses though they have time left are refreshed by whoever
+ * is refused, and every copy of the server with a call under way is, at once.
+ * One after another under the lock, each would end the tokens the last had just
+ * been given, and the ones at the back would wait past the lock's limit and go
+ * ahead without it, on a refresh token another is spending: the host takes that
+ * for a stolen one and ends the sign-in. So the lock is waited for as above,
+ * and only the tokens that were there to begin with are replaced.
+ *
  * The row is still read for every call, never kept and never shared between
  * two: it is what stops a request for an account whose row has just gone
  * (docs/design/account-deletion.md §9.3).
@@ -52,17 +60,30 @@ function afterAnyRefresh(fn) {
  */
 function lockOnlyToRefresh(client) {
   const getter = client && client.sessionGetter;
-  if (!getter || typeof getter.getSession !== 'function' || typeof getter.getStored !== 'function') {
-    throw new Error('@atproto/oauth-client has no sessionGetter with getSession and getStored: lib/refresh-lock.js needs both');
+  if (!getter || typeof getter.getSession !== 'function' || typeof getter.getStored !== 'function' || typeof getter.options?.isStale !== 'function') {
+    throw new Error('@atproto/oauth-client has no sessionGetter with getSession, getStored and options.isStale: lib/refresh-lock.js needs them all');
   }
   const locked = getter.getSession.bind(getter);
+  const { isStale } = getter.options;
+  const refused = new Map(); // sub -> the access token to replace, time left or not
+  getter.options.isStale = (sub, stored) => (refused.has(sub) && refused.get(sub) === stored.tokenSet.access_token) || isStale(sub, stored);
+  const replace = async (sub) => {
+    const stored = await getter.getStored(sub);
+    const token = stored && stored.tokenSet && stored.tokenSet.access_token;
+    if (!token) return locked(sub, true);
+    refused.set(sub, token);
+    try {
+      return await locked(sub, 'auto');
+    } finally {
+      refused.delete(sub);
+    }
+  };
   const forced = new Map();
   getter.getSession = async (sub, refresh = 'auto') => {
-    // The host refused tokens that have time left. Every call under way is
-    // refused with them, and would refresh in its turn, each ending the tokens
-    // the one before had just been given. One does, and they all use what it got.
+    // The host refused tokens that have time left. Every call under way here
+    // shares one answer; between copies, the first to hold the lock refreshes.
     if (refresh === true) {
-      if (!forced.has(sub)) forced.set(sub, locked(sub, true).finally(() => forced.delete(sub)));
+      if (!forced.has(sub)) forced.set(sub, replace(sub).finally(() => forced.delete(sub)));
       return forced.get(sub);
     }
     if (!signingOut.getStore()) {

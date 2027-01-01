@@ -639,7 +639,7 @@ await group('a session as a group: kept by its sign-in alone, and given back on 
   const rows = () => db.tables.get('trackerapp_oauth_sessions').map((r) => r.sub).sort();
   const said = [];
   class Client {
-    constructor(options) { this.sessions = options.sessionStore; this.fetch = options.fetch; this.sessionGetter = { getSession: async () => {}, getStored: async () => {} }; }
+    constructor(options) { this.sessions = options.sessionStore; this.fetch = options.fetch; this.sessionGetter = { getSession: async () => {}, getStored: async () => {}, options: { isStale: () => false } }; }
 
     session(did) { return { did, sub: did, getTokenInfo: async () => ({ scope: 'atproto' }), signOut: async () => { said.push(`out ${did}`); if (did === CLUB) await new Promise(() => {}); } }; }
 

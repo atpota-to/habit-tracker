@@ -249,13 +249,21 @@ await group('tokens near their end, or past it: one refresh between all the copi
   ok((await read(copy(undated))).statusCode === 200 && undated.took > 0, 'tokens that don\'t say when they end: the library\'s own way');
 });
 
-await group('tokens the host refuses though they have time left: one refresh a copy, and every read answered', async () => {
+await group('tokens the host refuses though they have time left: one refresh between all the copies, and every read answered', async () => {
   const w = world({ [ANN]: { sub: ANN, left: 50 * MINUTE } });
   const servers = copies(w);
   await readAll(servers);
   w.grants.get(ANN).good = false;
-  ok(await readAll(servers) === READS, 'every one is answered');
-  ok(w.refreshed >= 1 && w.refreshed <= COPIES && w.spentAgain === 0, `${w.refreshed} refreshes, no token spent again (${w.spentAgain})`);
+  let open;
+  w.gate = new Promise((resolve) => { open = resolve; });
+  const reading = readAll(servers);
+  ok(await until(() => w.refused === READS && w.refreshed === 1), `every copy is refused before the first refresh ends (${w.refused})`);
+  await wait(60);
+  open();
+  ok(await reading === READS, 'every one is answered');
+  ok(w.refreshed === 1 && w.spentAgain === 0, `${w.refreshed} refreshes, no token spent again (${w.spentAgain})`);
+  w.grants.get(ANN).good = false;
+  ok(await readAll(servers) === READS && w.refreshed > 1 && w.spentAgain === 0, 'the new tokens refused in their turn are replaced too');
 });
 
 await group('the library never refreshes on its own with as long left as we read without the lock', async () => {
@@ -341,7 +349,7 @@ await group('a new sign-in waits for a refresh under way too, and its own tokens
 /* ── The library ─────────────────────────────────────────────────────────── */
 
 await group('a library without what this stands in for: the server says so and doesn\'t start', async () => {
-  for (const missing of ['getSession', 'getStored', 'sessionGetter']) {
+  for (const missing of ['getSession', 'getStored', 'options', 'sessionGetter']) {
     class Other extends oauthNode.NodeOAuthClient {
       constructor(options) {
         super(options);
