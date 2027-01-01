@@ -1045,7 +1045,7 @@ cards apart).
     `FriendCard.choosable`). The page the feed already held of that tracker
     goes at once too, as does a deleted tracker's (`FriendsFeedModel.goneFromProfile`):
     the app keeps the tab where the web reads the feed again on the way back.
-    (The web since 2027-01-01, not carried, 00's I-152: the row of one
+    (The web since 2027-01-01, not carried, 00's I-153: the row of one
     entry deleted here or taken off your profile goes at once too,
     `feedItem.js#ownRowGone`; its card closes up; and the off-your-profile
     toast carries `Undo`.)

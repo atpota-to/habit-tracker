@@ -344,7 +344,7 @@ name and your own on You. Only a sheet takes the sheet title.
   its place closes up, the cards under it moving up with it, and one that
   arrives among the cards shown, or comes back (Undo), has its place open
   before it shows (240ms, `--dur-sheet`, as the toast that says so rises;
-  `ui/Presence`, §10.57); a page of older cards simply stands, and a card
+  `ui/Presence`, §10.58); a page of older cards simply stands, and a card
   that lost one of several entries stays where it is. None of these runs on
   a first draw. A one-tap action turning done (a row's or a tile's check) gives a
   small pop as its check draws in from the left, once, over 300ms; a
@@ -674,6 +674,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Home | D1, DD1 | `/` | Hero + still to come; ledger and rails on desktop |
 | Home, next morning | D1b | `/` | A check-in not finished last night stays open until noon |
 | Home, nothing due or no check-ins | not drawn | `/` | Today's trackers, each logged in one tap; the next check-in if there is one, else a quiet "Set up a check-in" |
+| Home, trackers and none to log day by day | not drawn | `/` | Your trackers, each with its own button, over the card "Nothing to log each day yet" with New tracker (§10.57) |
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
@@ -2098,7 +2099,7 @@ Just you).
 - **Friends.** Pull down on a phone to read the feed again. A check-in of
   your own that you delete, or take off your profile, from its card's More
   leaves the feed at once, whatever the index still answers, and its card
-  closes up where that was its only entry (§3.5, §10.57); each says so in a
+  closes up where that was its only entry (§3.5, §10.58); each says so in a
   toast with Undo, which brings it back. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. A tile leads with the tracker's emoji and name, then
@@ -4243,7 +4244,47 @@ accessibility, product and privacy, a first-time user) led to:
       Home's button word are carried, and the new sentence over Trackers is
       in its core with nothing drawing it yet; the rest is web only (iOS
       spec 00, I-150).
-57. **A card that leaves the feed** (the owner, 2027-01-01, with two
+57. **Home with trackers and none to log day by day** (the owner, 2027-01-01,
+    with two phone shots: one tracker, Books, on Trackers' board, and Home
+    blank but for the friends strip; "should we have an empty state that
+    directs people to create a tracker or track stuff"). Not drawn.
+    - **What was wrong.** Home lists a tracker as "Still to log today" only
+      when it is logged from a row by hand. One that counts itself from
+      another app, Books and Films (added through their own sheet), a
+      project and one past the free limit are left out until they hold
+      something today, and a check-in never asks about them. An account
+      whose trackers are all of those kinds fell through every state Home
+      had: no hero, no rows, and with check-ins set up not even "Set up a
+      check-in". Only projects had a row of their own ("Your projects",
+      which pointed to Trackers).
+    - **Now** (`utils/homeModel.js#nothingByHand`, `NOTHING_BY_HAND`;
+      `check-home`). Where no live tracker is logged by hand, Home lists
+      every live one under **Your trackers**, in check-in order then the
+      store's, each the row Trackers draws with its own button: Books' Add
+      and Films' Log (their sheet), a project's Open, none for one that
+      counts itself ("2 posts today · automatic"). On desktop the list is
+      today's card, over the week's ledger. Under it, at the foot of the
+      day, one card: **Nothing to log each day yet**, "Make a tracker for
+      something you do most days. Then log it here in one tap, or let a
+      check-in ask you about it.", and New tracker, the screen's one primary
+      button (its words follow Nothing to track yet's).
+    - **What it replaces.** "Your projects" is gone: an account with only
+      projects is this state, its rows saying "5 of 9 steps" and opening the
+      project where the old row opened Trackers. "Set up a check-in" isn't
+      shown beside the card: a check-in has none of these to ask.
+    - **The list holds still.** It is every live tracker, not the ones with
+      nothing today, so a post counted at noon moves no row, and it ends
+      only when a tracker logged by hand is made, which today's two lists
+      then hold.
+    - **What it leaves open.** With one tracker logged by hand, Books and
+      the ones that count themselves are still off Home until they hold
+      something today: Home is the day's list, and Trackers has them. The
+      card stays for as long as the account is only these kinds, for
+      someone who wants nothing else too; it can't be put away. Web only:
+      the iOS app still draws "Your projects" and a blank day here (iOS
+      spec 00, I-152). Preview: `--variant library,only:Books`,
+      `"connected,only:Posts+Kitchen reno"`, `"only:Kitchen reno"`.
+58. **A card that leaves the feed** (the owner, 2027-01-01, with two
     screenshots of Friends' All: "When I delete an item in a feed like
     this, the item doesn't optimistically go away. It should animate away,
     and the feed should reorder nicely"). Not drawn. The toast said "Entry
@@ -4294,6 +4335,6 @@ accessibility, product and privacy, a first-time user) led to:
     - **Other lists that lose a row** (a tracker's history, an area's Edit,
       the journal) keep their own behaviour; `ui/Presence` is there for
       them.
-    - **Not in the iOS app** (iOS spec 00, I-151): its feed drops the rows
+    - **Not in the iOS app** (iOS spec 00, I-153): its feed drops the rows
       of a tracker that is gone or off your profile, not a deleted entry's,
       and a check-in taken off by itself keeps its card there.

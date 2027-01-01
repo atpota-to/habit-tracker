@@ -282,7 +282,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `src/constants/emojis.js` after bumping its data packages.
 - Check scripts, `node scripts/<name>.mjs`, each asserting pure models (run the
   ones covering what you touched): check-ins `check-checkin`, `check-checkin-flow`,
-  `check-checkin-setup`, `check-reminders`, `check-home`; trackers
+  `check-checkin-setup`, `check-reminders`, `check-home` (also Home with
+  trackers and none to log day by day); trackers
   `check-trackers`, `check-tracker-form`, `check-tracker-models` (also the
   store bundled for a workout's clone, Duplicate, create and its `entryMode`
   lock, and a workout's XP; a workout's routes setting through create,
@@ -482,7 +483,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   space's own rows keeping them on, the first-run row as it is):
   `--all --variant routes --spaces` and `--all --variant routes --spaces off`.
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
-  `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
+  `no-trackers`, `only:<names>` (the account keeps only the trackers named,
+  joined by `+`, and their entries, as `library,only:Books`: Home with none
+  to log day by day; an unknown name fails the run, and `--all` refuses it),
+  `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
   a near-white and a near-black among them, and one with no emoji; D-37),
   `private-fields` (brings metrics; needs `--spaces` or
@@ -1090,7 +1094,7 @@ Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
 its Low ones are P7.11, not started), and a card that leaves Friends' feed
-(P7.12, spec §10.57).
+(P7.13, spec §10.58).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
@@ -1196,7 +1200,11 @@ setups as one (`state.checkins`, `private: true` on a private one), and what oth
 see is made of `publicOccurrences`. The consumer ignores both collections.
 Check-ins are optional (D-15): everything can be done from Trackers. UI: Home
 (`screens/home/`, `utils/homeModel.js`: the hero for the next one, the rest as rows,
-today and the week, the bell and `+ Log`), the check-in `/check-in/:id` and its
+today and the week, the bell and `+ Log`; where the account has trackers and none
+is logged by hand day by day, each counting itself, Books or Films, a project or
+past the free limit, which today's lists leave out, `nothingByHand` lists them as
+Your trackers over a card that leads to New tracker, spec §10.57, web only, iOS
+spec 00's I-152), the check-in `/check-in/:id` and its
 summary (`screens/checkin/`, `hooks/useCheckinFlow.js`, `utils/checkinFlow.js`),
 the list `/check-ins` and a setup `/check-ins/:id` (`screens/checkins/`,
 `utils/checkinSetup.js`). **Reminders** are web push, per check-in and per device
@@ -2078,8 +2086,8 @@ tracker's), and the index's rows of your own entries yield to the store
 the store holds off your profile, or one whose tracker is gone or off it, leaves
 the feed at once, whatever the index still answers, and Undo brings it back. Its
 card closes up and the cards under it move up (`ui/Presence`, `usePresence`, over
-the pure `utils/listPresence.js`; spec §3.5, §10.57; web only, iOS spec 00's
-I-152): a list that keeps a row drawn while it leaves draws each row under its
+the pure `utils/listPresence.js`; spec §3.5, §10.58; web only, iOS spec 00's
+I-153): a list that keeps a row drawn while it leaves draws each row under its
 `id`, never its key. Discover lists other people's public trackers, each a Track this too
 away (`trackToo.js` → `copyTracker`). One entry and its thread is
 `/activity/:did/:rkey` (`Activity.jsx`, `hooks/useActivityItem.js`).
