@@ -584,7 +584,9 @@ artboard.
 - `ProgressBar`: a bar toward a target. The label's solid on its tint (D6's
   head, DD3's inspector), ink (the level), white on a solid hero, and the
   tint tone for a bar on a tile: the label's mark on its soft track, no ring
-  (a metric's target, P8.2). D6, DD3, D16.
+  (a metric's target, P8.2). D6, DD3, D16. A `partial` is what is under way
+  and not yet counted, a lighter stretch after the fill (the books in
+  progress toward a goal that counts finished ones, P10.4; not drawn).
 - `Ledger`: the week as a real `<table>`, one row per tracker grouped by
   check-in, days across, a "This week" summary column. Cells are 32px: the
   value on the tint, a check, a note icon, an empty outline (nothing), or a
@@ -2027,11 +2029,19 @@ Just you).
     whatever this tracker says.
   - **The page.** The head with no goal reads the year: "This year", "5",
     "books", "1 this month." ("Nothing finished yet.", "None finished this
-    month."; Films' "watched"); a goal's head is a number tracker's. The
+    month."; Films' "watched"); a goal's head is a number tracker's. On
+    your own Books page, once the shelf is read, the head also shows the
+    books in progress (P10.4): the figure stays the books finished ("0",
+    "of 24 books"), the bar carries what is read of the others as a
+    lighter stretch after its fill (ProgressBar's `partial`; a book 35%
+    read is 0.35 of a book, one with no place adds nothing, never past
+    the goal), and the note adds "1 in progress, 35% read." for one book
+    with a place, else "1 in progress." or "3 in progress.", with no goal
+    too ("Nothing finished yet. 1 in progress, 35% read."). The
     foot is "Add a book" or "Log a film". Under it, read from the app's
     records each time the page opens (never the outbox or the snapshot):
-    Books' shelf, Reading now (each row with "Page 120 of 272" and a bar, or
-    "Started 15 Oct"), Want to read, Finished ("Finished 7 Oct · 3½ stars"),
+    Books' shelf, Reading now (each row with "Page 120 of 272" or "35%
+    read" and a bar, or "Started 15 Oct"), Want to read, Finished ("Finished 7 Oct · 3½ stars"),
     Didn’t finish, then any other shelf as On your shelf, each heading with
     its count but Reading now; Films' Want to watch, then the diary by month
     ("16 Oct · Reviewed", "Seen before", the year and the director), its
@@ -2053,7 +2063,12 @@ Just you).
     cover, title and authors) over: Shelf (chip radios Reading, Want to
     read, Finished, Didn’t finish), Started and Finished (date fields,
     today at most, each shown by the shelf; moving a book to Finished fills
-    Finished with today), On page and Pages while reading, Your stars
+    Finished with today), while reading "Keep your place by" (chip radios
+    Percent and Page, P10.4: Percent is a Stepper, "Percent read", 0 to
+    100 in steps of 5, a typed figure kept as typed; Page is On page and
+    Pages; a new book and one with no page open by Percent, one with a
+    page by Page, and going to Percent with none fills it from the page),
+    Your stars
     (StarRating, with Clear), Review, "I own a copy", "Open in Bookhive",
     and the privacy sentence. The foot is Back and "Add to your shelf"; an
     open book's is Remove (asking "Remove Piranesi from your shelf?", "It
@@ -2061,8 +2076,11 @@ Just you).
     and Save. A book already on your shelf opens as yours, never a second
     record. Toasts: "Piranesi is on your shelf.", "Saved.", "Removed from
     your shelf." What stops a save is one line above the foot ("Choose a
-    shelf for it.", "The page is past the last one, 272.", "It finishes
-    before it starts.").
+    shelf for it.", "The page is past the last one, 272.", "The percent is
+    a whole number from 0 to 100.", "It finishes before it starts."). A
+    percent is saved as Bookhive's own `percent`; the book's pages stay,
+    and its page number goes only when its place moves from Page to
+    Percent.
   - **Logging a film.** "Log a film" opens the search ("Find a film", "A
     film’s title") over Wikidata's films with a TMDB id, rows "2016 · Denis
     Villeneuve" with "In your diary" or "On your watchlist". A film's form:
@@ -2824,6 +2842,15 @@ Just you).
   round its hit area: round the name alone it would cut into the meta line).
 - Text colours no lighter than `--faint` (5.1:1). `--icon-dim` is for icons only.
   Control boundaries at least 3:1 (§10.1).
+- A field's text is 16px or more on a phone. iOS Safari zooms the page in
+  when a field under 16px takes focus and leaves it zoomed, cut off at both
+  sides; the viewport tag is left alone, so pinch zoom stays. Fields are
+  `--fs-row` (16px) or larger as drawn. The three that aren't are 16px where
+  the main pointer is a finger (`@media (pointer: coarse)`), and as drawn
+  with a mouse: a feed card's reply field (15px), the small SearchField
+  (15px), and the amount a long figure shrinks to fit, which stops at 16px
+  everywhere. `scripts/design/check-field-zoom.mjs` reads every field's
+  size; not yet seen on an iPhone.
 - One `h1` per screen; a `main` landmark; labelled `nav`s; lists are lists;
   tabular data is a `table`; `aria-current` for the current page, step and row
   (in the tab bar and the sidebar `"page"` on a place's own page, `"true"` on

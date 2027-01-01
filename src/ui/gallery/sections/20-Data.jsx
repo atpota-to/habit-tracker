@@ -411,6 +411,24 @@ export function Section() {
               <span className={s.solidTitle}>17 books to go, 3 books behind the pace for 31 Dec.</span>
             </div>
           </Spec>
+          <Spec caption="With a partial: what is read of the books in progress (P10.4)">
+            <div className={s.solid} data-label="kraft" data-surface="solid">
+              <div className={s.big}>
+                <span className={s.bigNum}>0</span>
+                <span className={`${s.bigUnit} ${s.onSolidUnit}`}>of 24 books</span>
+              </div>
+              <ProgressBar value={0} max={24} partial={0.35} mark={0.01} tone="on-solid" />
+              <span className={s.solidTitle}>24 books to go, on pace for 31 Dec. 1 in progress, 35% read.</span>
+            </div>
+          </Spec>
+          <Spec caption="A partial after the fill, on a panel">
+            <div className={s.surface} data-label="slate">
+              <div className={s.surfaceTitle}>
+                <span>So far</span>
+              </div>
+              <ProgressBar value={7} max={24} partial={1.4} />
+            </div>
+          </Spec>
           <Spec caption="A mark inside the fill, on a panel: ahead of the pace">
             <div className={s.surface} data-label="slate">
               <div className={s.surfaceTitle}>
