@@ -455,6 +455,17 @@ await check('a space is read in one listing; where a page of it fails, a collect
       eq([sizes(again), asked.filter((q) => !q.collection).length], [WHOLE, 0], `${what}: not asked for everything again`)
     }
   }
+  // The backend never heard of a page of it: the line, not the host.
+  for (const nth of [1, 2]) {
+    const one = await load('src/services/spaceService.js')
+    let pages = 0
+    const agent = agentThrough((...a) => from(mine)('', Object.fromEntries(new URL(a[0]).searchParams)))
+    const { listRecords } = agent.com.atproto.space
+    agent.com.atproto.space.listRecords = async (q) => (!q.collection && ++pages === nth ? Promise.reject(new TypeError('Failed to fetch')) : listRecords(q))
+    eq(sizes(await one.loadSpaceBundle(agent, ME, PERSONAL)), WHOLE, `a line lost at page ${nth}`)
+    pages = 2
+    eq([sizes(await one.loadSpaceBundle(agent, ME, PERSONAL)), pages], [WHOLE, 4], 'and the next load asks for everything again')
+  }
   // One collection fails however it is asked: it alone is named.
   const without = (c) => (nsid, q) => (!q.collection || q.collection === col(c) ? json({ error: 'InternalServerError' }, 500) : from(mine)(nsid, q))
   for (const c of ['entry', 'entryPart', 'number', 'folder']) eq((await bundle(without(c))).failed, [col(c)], c)

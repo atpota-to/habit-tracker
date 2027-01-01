@@ -433,8 +433,9 @@ async function spaceListing(agent, did, space, type, held) {
       if (!rows.has(r.collection)) rows.set(r.collection, [])
       rows.get(r.collection).push(r)
     }
-  } catch {
-    _listedByCollection.add(space)
+  } catch (e) {
+    // With no answer at all (a phone waking, say) the host said nothing of it.
+    if (e?.name !== 'TypeError') _listedByCollection.add(space)
     return each
   }
   return async (collection) => {

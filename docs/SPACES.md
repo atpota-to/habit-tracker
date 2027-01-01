@@ -132,7 +132,8 @@ as optional, so a space is read in one listing of everything the account keeps
 there, 400 records a page, sorted by the collection each row names; only
 collections the space's type declares are taken. Where a page of that fails
 (or a row doesn't say its collection) the space is read a collection at a time,
-for the rest of the session, so `failed` still names just what didn't read. A
+for the rest of the session (the next load asks for everything again when the
+backend was never reached), so `failed` still names just what didn't read. A
 collection the store holds records of and the listing had none of is asked
 about by itself before it is believed.
 

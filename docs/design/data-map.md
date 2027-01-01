@@ -1610,7 +1610,7 @@ Called through `spaceStore` (§2.20), the store's `load()`
 from a screen.
 `loadSpaceBundle(agent, did, space, { held })` reads a space in one listing
 of everything the account keeps there (400 a page), or a collection at a time
-for the rest of the session once a page of that fails; `held` is the
+for the rest of the session once the host fails a page of that; `held` is the
 collections the store holds records of in it, each asked about by itself when
 the listing had none of it. `failed` names the collections that weren't read.
 It also returns `parts` (the
