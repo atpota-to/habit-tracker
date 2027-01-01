@@ -23,8 +23,8 @@
  *     and at every other, for no more than the page then asks itself, by the
  *     same addresses; nothing where an account has been on the device, one is
  *     being deleted or a sign-in is coming back
- *   utils/earlyFetch.js       its answers taken once, and one that failed, is
- *     late or is old costs nothing: the page asks itself
+ *   utils/earlyFetch.js       its answers taken once, and one that failed,
+ *     broke off, is late or is old costs nothing: the page asks itself
  *
  *   node scripts/check-page-reads.mjs     → exits 0, prints a line per check
  */
@@ -663,6 +663,25 @@ await check('one that was refused or never came is asked for again, and so is ea
   }
 })
 
+await check('one that broke off, or whose end never comes, is asked for again', async () => {
+  for (const [what, ends] of Object.entries({ 'broke off': (c) => c.error(new TypeError('network error')), 'never ends': () => {} })) {
+    device()
+    let first = true
+    const asked = hosts((url) => {
+      if (!first || !url.pathname.endsWith('getRecord')) return undefined
+      first = false
+      return new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode('{"uri":"at://x')), setTimeout(ends, 1, c)) }))
+    })
+    await opened(`/profile/${MIRA}/app.ethogram.number/run`)
+    await tick(5)
+    const { R } = await load(PAGE)
+    late = 2950
+    eq((await R.getRecordFromPds(MIRA, 'app.ethogram.number', 'run')).value, { tracker: TRACKER_URI }, what)
+    late = 0
+    eq(asked.filter((u) => u.includes('getRecord')).length, 2, what)
+  }
+})
+
 await check('one still out after a while is asked for beside it, and an old one is left', async () => {
   device()
   const { E: early } = await load({ E: 'src/utils/earlyFetch.js' })
@@ -674,17 +693,16 @@ await check('one still out after a while is asked for beside it, and an old one 
   const begun = (age, answer) => (globalThis.__early = { got: { u: { at: Date.now() - age, answer } } })
   begun(early.SLOW_MS, new Promise(() => {}))
   eq([await early.earlyFetch('u'), asked.length], ['the page’s own', 1], 'stuck')
-  const good = { ok: true }
-  begun(early.SLOW_MS - 30, tick(10).then(() => good))
-  eq([(await early.earlyFetch('u')) === good, asked.length], [true, 1], 'nearly here')
+  begun(early.SLOW_MS - 30, tick(10).then(() => 'early'))
+  eq([await (await early.earlyFetch('u')).text(), asked.length], ['early', 1], 'nearly here')
   await tick(40)
   eq(asked.length, 1, 'and nothing is asked after it')
-  begun(early.SLOW_MS, tick(1).then(() => good))
+  begun(early.SLOW_MS, tick(1).then(() => 'early'))
   globalThis.fetch = () => new Promise(() => {})
-  eq((await early.earlyFetch('u')) === good, true, 'whichever is first')
+  eq(await (await early.earlyFetch('u')).text(), 'early', 'whichever is first')
   globalThis.fetch = async () => 'the page’s own'
   for (const age of [early.LIFE_MS + 1, -5000]) {
-    begun(age, Promise.resolve(good))
+    begun(age, Promise.resolve('early'))
     eq([await early.earlyFetch('u'), Object.keys(globalThis.__early.got)], ['the page’s own', []], `${age} ms old`)
   }
   delete globalThis.__early

@@ -2,11 +2,12 @@
 // the script index.html carries), for whoever asks for the same address
 // first; for anyone after them, and for any other address, a fetch.
 //
-// Only an answer is handed over. One that was refused or never came is as if
-// it had not been asked, so whoever asks hears what the network says to them
-// and a Try again is never given the same failure. One still on its way is
-// waited for, until it has been out for SLOW_MS: then the question is put
-// again beside it, and whichever answers first is the answer.
+// Only a whole answer is handed over. One that was refused, never came or
+// broke off is as if it had not been asked, so whoever asks hears what the
+// network says to them and a Try again is never given the same failure. One
+// still on its way, its last byte included, is waited for, until it has been
+// out for SLOW_MS: then the question is put again beside it, and whichever
+// answers first is the answer.
 export const SLOW_MS = 3000
 /** An answer this old is asked for again. */
 export const LIFE_MS = 60_000
@@ -29,10 +30,9 @@ export function earlyFetch(url) {
       fetch(url).then(answer, fail)
     }
     const timer = setTimeout(ask, Math.max(0, SLOW_MS - age))
-    early.answer.then((res) => {
-      if (!res.ok) return ask()
+    early.answer.then((body) => {
       clearTimeout(timer)
-      answer(res)
+      answer(new Response(body))
     }, ask)
   })
 }

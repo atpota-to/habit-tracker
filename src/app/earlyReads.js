@@ -31,7 +31,8 @@
 // `window.__early` is what it leaves: `page`, the screen the address draws
 // ('profile' | 'tracker' | 'challenge' | 'activity'), which the line the build
 // writes under it goes by (vite.config.js#screenAhead); `got`, address →
-// `{ at, answer }`; and `taken`, set by the page's first read to take one.
+// `{ at, answer }`, the answer a promise of its text, once all of it is here;
+// and `taken`, set by the page's first read to take one.
 // From then on the page asks for what is left itself, so the script begins
 // nothing more: an app that was on the device already can be here before the
 // script has finished, and both would ask.
@@ -50,9 +51,9 @@ const LINES = [
   String.raw`else if(p==='profile'&&s.length===4&&/^app\.ethogram\.(number|time|list|dataset|game|project|challenge|entry)$/.test(s[2])){c=s[2];k=s[3];p=c===N+'challenge'?'challenge':c===N+'entry'?'activity':'tracker'}`,
   String.raw`else return;`,
   String.raw`a=a.replace(/^@/,'');if(!k||/^(edit)?$|\//i.test(a)||/\//.test(k))return;`,
-  // h: a host this device has chosen, or the default. g: ask once, and read a copy; nothing once the page is here.
+  // h: a host this device has chosen, or the default. g: ask once, for the whole of an answer; nothing once the page is here.
   String.raw`var G={},W=window.__early={page:p,got:G},h=function(x){return x.replace(/\/+$/,'')},P=h(L.getItem('tracker-plc-directory-url')||'https://plc.directory')+'/',A=h(L.getItem('tracker-appview-url')||'https://public.api.bsky.app')+'/xrpc/',`,
-  String.raw`g=function(u){if(W.taken)throw 0;if(!G[u])G[u]={at:Date.now(),answer:fetch(u)};return G[u].answer.then(function(r){return r.ok?r.clone().json():Promise.reject()})},`,
+  String.raw`g=function(u){if(W.taken)throw 0;if(!G[u])G[u]={at:Date.now(),answer:fetch(u).then(function(r){return r.ok?r.text():Promise.reject()})};return G[u].answer.then(JSON.parse)},`,
   // r: a record, off the host the directory names (did:web has no directory: left to the page).
   String.raw`r=function(d,c,k){return d.indexOf('did:plc:')?0:g(P+e(d)).then(function(o){return g(o.service.find(function(s){return s.id==='#atproto_pds'||s.type==='AtprotoPersonalDataServer'}).serviceEndpoint+'/xrpc/com.atproto.repo.getRecord?repo='+e(d)+'&collection='+e(c)+'&rkey='+e(k))})};`,
   String.raw`(a.indexOf('did:')?g(A+'com.atproto.identity.resolveHandle?handle='+e(a)).then(function(o){return o.did}):Promise.resolve(a))`,

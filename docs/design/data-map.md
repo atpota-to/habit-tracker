@@ -2727,11 +2727,11 @@ viewer DID. What makes it work:
   page's own reads (`resolveHandleToDid`, `fetchFromPlcDirectory`,
   `getRecordFromPds`, `getProfiles`) go through
   `utils/earlyFetch.js#earlyFetch`, which hands an answer begun for exactly
-  that address over once. A refusal, a read that never came or one over a
-  minute old is not handed over, and one still out after three seconds is
-  asked for again beside it, so a page works the same without the script, and
-  a Try again always asks. Once the page has taken one the script begins
-  nothing more, so nothing is asked twice. Nothing for a device with an
+  that address over once. A refusal, an answer that never came or broke off, or
+  one over a minute old is not handed over, and one still out after three
+  seconds is asked for again beside it, so a page works the same without the
+  script, and a Try again always asks. Once the page has taken one the script
+  begins nothing more, so nothing is asked twice. Nothing for a device with an
   account, one being deleted or a sign-in coming back; a profile's tabs, a
   tracker's history and a did:web account wait for the app.
   `scripts/check-page-reads.mjs` holds the copy in `index.html`, the addresses
