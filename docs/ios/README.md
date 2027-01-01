@@ -122,7 +122,10 @@ an iPad:
    Area first, By check-in kept by the scene, and `/trackers?group=checkin`
    opened as a link. `TrackersTests`, `TrackerPageTests` and `ShellTests` were
    changed blind: the ones written against the check-in grouping now open
-   `?group=checkin`, and `testAreas` a plain `/trackers`.
+   `?group=checkin`, and `testAreas` a plain `/trackers`. By check-in, in an
+   account whose check-ins ask no live tracker (no fixture is one: the
+   exporter leaves the harness's `only:<names>` out), the list and the board
+   have no `Not in a check-in` heading (C-323): only the core changed for it.
 
 **The first TestFlight build waits on the owner**: 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the app's ids with their
@@ -187,9 +190,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 321 rulings (§7, C-1 to C-321). §4 says where
+   concurrency rules (§6) and 323 rulings (§7, C-1 to C-323). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-323, and a new question I-163 (#258 has I-161).
+   free number, C-325, and a new question I-163 (#258 and #260 have I-161).
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -3913,7 +3916,7 @@ What the research could not confirm without Xcode, and what the build found:
   - Not carried (I-156): the admin's page.
   - Checked: TrackerKit's suite on Linux. No file of the app's own changed, so nothing was left to parse; the sheet has
     not been seen on a Mac with either source.
-  - The next free numbers, with what `main` had taken meanwhile (I-155, how precise): C-323 and I-157.
+  - The next free numbers, with what `main` had taken meanwhile (I-155, how precise): C-324 and I-157.
 - 2027-01-01 (Linux cloud session, no Xcode), Bluesky follows from Friends and a profile that isn't here yet on the
   web (web plan P29.1 to P29.3, D-56):
   - The owner asked for an easier way, from Friends, to bring in your Bluesky follows or find who of them is already
@@ -3933,7 +3936,7 @@ What the research could not confirm without Xcode, and what the build found:
     the same four `TypedNumberTests` issues. Nothing of the app was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
     hand; I-153, first run's check-in row; I-154, a card that leaves the feed; I-155, how precise a tracker is;
-    C-322 and I-156, full access without paying): C-323 and I-158.
+    C-322 and I-156, full access without paying): C-324 and I-158.
 - 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-57, web plan Phase 31):
   - Not carried (I-158): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
     `00-conventions.md`'s front matter says what a challenge made that way on the web does in the app.
@@ -3942,7 +3945,7 @@ What the research could not confirm without Xcode, and what the build found:
     `preview-worlds-new-york.json`, `models-fixture.json` and `fixture-catalogues.json`.
     `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
   - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
-  - The next free numbers: C-323 and I-159.
+  - The next free numbers: C-324 and I-159.
 - 2027-01-01 (Linux cloud session, no Xcode), the consistency pass's Low findings on the web (web plan P7.11, web
   spec §10.66):
   - The owner asked for the audit's 22 Low findings to be mended after its High and Medium ones. They are, on the web.
@@ -3958,7 +3961,7 @@ What the research could not confirm without Xcode, and what the build found:
   - The next free numbers, with what `main` had taken meanwhile (I-153 and C-321, first run's check-in row; I-154, a
     card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area; C-322 and I-156,
     full access without paying; I-157, Friends and Bluesky follows; I-158, challenges of nearly any kind; I-159, how a
-    tile is drawn): C-323 and I-161.
+    tile is drawn): C-324 and I-161.
 - 2027-01-01 (Linux cloud session, no Xcode), a friend's card is one sitting (web D-59, web plan P33.2):
   - The owner, from a phone shot of a friend's profile on the web: one line of reading had become two. The friend's repo
     held two records of one yes, the second another app's. The app had the same rules, so the same card.
@@ -3971,7 +3974,7 @@ What the research could not confirm without Xcode, and what the build found:
     have `precision` (D-54, I-155) and `tile` (D-58, I-159), and the model knows neither. Nothing else fails. No view
     changed; the app, its widgets and its tests were only parsed (`swiftc -frontend -parse`): not built, not run, not
     seen. To look at on a Mac: Friends and a profile with two sessions of one timer a few minutes apart.
-  - The next free numbers are still C-323 and I-161.
+  - The next free numbers are still C-324 and I-161.
 - 2027-01-01 (Linux cloud session, no Xcode), finding people asks an index of every account first (web data-map §3.7):
   - `BskyService.searchActorsTypeahead` asks `typeahead.waow.tech`, then Bluesky where that fails, is late (2 s) or
     finds nobody, and leaves a host that failed alone for a minute. `HostSettings.peopleSearchHosts()` says whom; an
@@ -3984,3 +3987,63 @@ What the research could not confirm without Xcode, and what the build found:
     touches neither. #252, merged in after that, was not built with it.
   - For a Mac: type a handle at the sign-in and a name in Find people over a real connection, then with
     `typeahead.waow.tech` blocked.
+- 2027-01-01 (Linux cloud session, no Xcode), “Not in a check-in” alone has no heading (web spec §10.68, web plan P28.4):
+  - The owner, from a phone shot of the web's board by check-in with every tracker under that one heading, asked
+    whether it needs one. On the web `boardGroups.js#checkinGroups` now titles the trackers no check-in asks only
+    under another group.
+  - Carried (C-323; 05's `checkinGroups`, 12 §1.3): `BoardGroups.checkinGroups` gives that group no title where it is
+    the only one, as it did with no check-ins; the list and the board already draw an untitled group with no heading.
+  - No exporter reads `checkinGroups`: `export-trackerkit-data.mjs` was run and wrote nothing (144 files).
+  - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite, 6,258 tests in 519 suites,
+    passing but the four `TypedNumberTests` checks that fail on Linux only; `BoardGroupsTests` has the new case,
+    `theRestAloneIsUntitled`.
+  - **`main`'s core tests fail since, and not for this**: with `main` merged in, the suite has 30 more issues, all in
+    `LexiconFixtureTests` and `LensRoundTripTests`, and they fail the same with `main`'s own copies of the two files
+    this changed. It is what the entry above this one found: the lexicons' new keys (`precision`, `tile` and the
+    others it names) have no place in the Swift lenses or `Kinds.allowedKeys` yet. Not mended here.
+  - Not checked: the app was never built. No file of the app changed, so nothing was parsed either; what to look at
+    on a Mac is in item 9 of [Next session](#next-session-start-here).
+  - Not carried, and nothing to carry: the web's repair of a screen's file that didn't come (web spec §10.69). It is
+    about the web's build and its loader.
+  - The next free numbers, with what `main` had taken meanwhile (C-322, full access without paying; I-154 to I-160):
+    C-324 and I-161.
+- 2027-01-01 (Linux cloud session, no Xcode), the ideas (web D-60, web plan Phase 34; C-324):
+  - The owner asked for the tracker ideas to be reworked on first run and in New tracker: more of them in more groups,
+    showing what the app can do, many starting with a goal for the year, and a chip that says what it is. Built on the
+    web and carried here the same day. Every detail is a default the owner hasn't reviewed (web D-60).
+  - The core, tested on Linux. New: `Util/Goals/YearGoal.swift` and `PresetGoal.swift` (a goal for the year, built on
+    the day the tracker is made), `Util/FirstRun/PresetNotes.swift` (a chip's second line). Changed: the catalogue
+    (`onboarding-presets.json`: 159 presets, 23 groups, each with a `starter`), `FirstRunIdeas` (the fifteen chips are
+    catalogue presets), `TrackerForm` (`ideaLine`, `ideasForKind`, `kindIdeasTitle`, the kinds' examples),
+    `AreaTemplates` and `Areas+Templates` (25 templates, the starter few ticked, a chip counting toward an area),
+    `HealthData` (therapy, vitamins and smoking words), `FirstRunState` (`topIdeas`). 05 §2.33.0 has the rules.
+  - `export-trackerkit-data.mjs` writes one new fixture, `ideas.json` (the web's `yearGoal.js`, `presetGoal.js`,
+    `presetNotes.js`, `firstRunIdeas.js`, `firstRun.js#seedItemsFor`, `trackerForm.js` and `areas.js` over the new
+    catalogue), and wrote `onboarding-presets.json`, `preset-fields-london-2026-10-18T2020.json`, `first-run.json` and
+    `tracker-marks.json` again. Every expectation in the tests that changed came from a fixture or from a run of the
+    web's modules, never from what Swift printed.
+  - The app, written and only parsed (`swiftc -frontend -parse`, 15 files, no failures): `ChipToggle`'s `sub` and
+    `tall`, `ChipRadio`'s emoji and spoken name, `IdeasStepView`'s More ideas as group chips, `FirstRunViewModel`'s
+    `note` and `line`, `SetupStepView`'s line under each pick, `NewTrackerViewModel`'s `kindIdeas` and
+    `NewTrackerSteps`' `IdeaRow` and `KindIdeas`, the gallery and the two previews. None of it has been built, run
+    or seen.
+  - `ios/TrackerTests/Fixtures/first-run-writes.json` (4 runs) and `new-tracker-writes.json` (9 runs) were pressed
+    through the web's harness again: first run's picks are the new chips, New tracker's yes or no run is named Dishes
+    (Vitamins is a health word now), and its searched Sleep is the new one.
+  - The typed idea in the tests and the previews is "Language drills": "Language practice" is one of the catalogue's
+    now, so typing it presses that chip.
+  - Checked on Linux: TrackerKit's whole suite. Before `main` was merged in, 6268 tests with the four
+    `TypedNumberTests` issues Linux always has and no other. Over `main` merged in, 6274 tests with 34 issues: those
+    four, and 30 that `main` brought and this change has no part in, all in `LexiconFixtureTests` and
+    `LensRoundTripTests`. 13 are about `precision`, the key the web's D-54 added to the number and dataset lexicons
+    with no Swift beside it (I-155; that session's entry above says nothing was compiled or run), and 17 about
+    `tile`, the key the web's D-58 added to the six tracker lexicons the same way (I-159). `main` was merged in twice
+    more after that (a friend's card as one sitting, finding people, speed), and the suite was not run over those:
+    the run begun over the third was stopped when the fourth arrived. Whoever takes I-155 or
+    I-159 up mends them: the lens needs `precision` on a number tracker and on a form's `#field` with its
+    `#precision` def, and `tile` on every tracker with its list of values.
+  - **First on a Mac:** build the app, run `FirstRunViewModelTests`, `NewTrackerViewModelTests`, `ChoosingTests`,
+    `SuggestionTests`, `IntelligenceServiceTests` and `SuggestionsUITests`, then look at first run (the chips' second
+    line in both themes and at the largest text size, More ideas on iPhone and iPad, the last step's lines) and New
+    tracker's first step with a kind picked.
+  - The next free numbers: C-325 and I-161.

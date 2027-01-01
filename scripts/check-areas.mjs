@@ -324,7 +324,12 @@ group('readings and lines', () => {
 // ---- templates ------------------------------------------------------------------------------------------
 
 group('area templates: every persona, named for what it holds', () => {
-  const NAMES = { athlete: 'Training', writer: 'Writing', artist: 'Art', engineer: 'Engineering', parent: 'Family', student: 'Study', gardener: 'Garden', farmer: 'Farm', cook: 'Kitchen', musician: 'Music', reader: 'Reading', cinephile: 'Film and TV', musiclover: 'Listening', taster: 'Tasting', gamer: 'Games' }
+  // One per group of the ideas catalogue (D-60: 23 of them), in its order.
+  const NAMES = {
+    athlete: 'Training', health: 'Health', mind: 'Mind', reader: 'Reading', cinephile: 'Film and TV', musiclover: 'Listening', writer: 'Writing',
+    artist: 'Art', musician: 'Music', student: 'Study', engineer: 'Work', money: 'Money', home: 'Home', parent: 'Family', gardener: 'Garden',
+    farmer: 'Farm', cook: 'Kitchen', taster: 'Tasting', outdoors: 'Outdoors', pets: 'Pets', gamer: 'Games', online: 'Online', less: 'Cutting back',
+  }
   const fromPersonas = AREA_TEMPLATES.filter((t) => t.persona)
   eq(fromPersonas.map((t) => t.id), PERSONAS.map((p) => p.id), 'one per persona, in their order')
   eq(Object.fromEntries(fromPersonas.map((t) => [t.id, t.name])), NAMES, 'each named for what it holds')
@@ -332,6 +337,10 @@ group('area templates: every persona, named for what it holds', () => {
     eq(t.presetIds, getPreset && PERSONAS.find((p) => p.id === t.id).presetIds, `${t.id}: the persona's presets in its order`)
     eq(t.persona, t.id, `${t.id}: from its persona`)
     ok(t.presetIds.every((id) => PRESETS[id]), `${t.id}: every preset exists`)
+    // What its checklist starts ticked (D-60): the group's first few, never
+    // the whole list of one that runs to ten, the free limit (D-43).
+    eq(t.starter, PERSONAS.find((p) => p.id === t.id).starter, `${t.id}: the group's starter count`)
+    ok(Number.isInteger(t.starter) && t.starter >= 2 && t.starter <= 4 && t.starter < t.presetIds.length, `${t.id}: two to four of its ${t.presetIds.length} start ticked (${t.starter})`)
     ok(typeof t.blurb === 'string' && t.blurb && !/&|—/.test(t.blurb), `${t.id}: a plain blurb (${t.blurb})`)
     // Spec §7: a row is never restated, so a blurb never repeats a word of its name.
     const nameWords = t.name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && w !== 'and')
@@ -373,7 +382,8 @@ group('area templates from no persona (P8.7): Running and Cycling, after the per
   // First run never makes them, whatever is kept: they come from no persona.
   const everything = Object.keys(PRESETS).map((id) => `preset:${id}`)
   ok(!A.firstRunAreas(everything).some((a) => a.templateId === 'running' || a.templateId === 'cycling'), 'first run never makes Running or Cycling')
-  eq(A.presetIdOfIdea('idea:running'), null, 'and its Running chip still stands for no preset')
+  eq(A.presetIdOfIdea('idea:running'), 'fit-run', 'its Running chip stands for Fitness’s run, never this template’s workout')
+  eq(extra.map((t) => [t.starter, t.presetIds.length]), [[4, 4], [4, 4]], 'each ticks all four of its own')
   // You have Running: a workout named Running joins; a number Run never does.
   const mine = [tracker('dataset', '3krun', 'Running'), tracker('number', '3kr2', 'Run')]
   const rows = A.templateDraft('running', { trackers: mine })
@@ -407,39 +417,48 @@ group('area templates from no persona (P8.7): Running and Cycling, after the per
 
 group('a template’s checklist: a tracker you already have joins', () => {
   const mine = [
-    tracker('number', '3kw', 'water'), // the farm's Water, by name, case aside
-    tracker('list', '3kh', 'Harvest 500 kg'), // a different kind: no match
-    tracker('number', '3kc', 'Morning livestock check', { archivedAt: '2026-10-01T00:00:00Z' }), // archived: no match
+    tracker('number', '3ke', 'eggs'), // the farm's Eggs, by name, case aside
+    tracker('list', '3kh', 'Crop yield'), // a different kind: no match
+    tracker('number', '3kc', 'Livestock check', { archivedAt: '2026-10-01T00:00:00Z' }), // archived: no match
     spaced(PERSONAL, 'number', '3kr', 'Rainfall'), // in a space: never matched by name
   ]
   const farm = getAreaTemplate('farmer')
   const rows = A.templateDraft(farm, { trackers: mine })
   eq(rows.map((r) => r.presetId), farm.presetIds, "the template's order")
-  ok(rows.every((r) => r.checked), 'every row starts checked')
+  eq(farm.presetIds, ['farmer-chores', 'farmer-rain', 'farmer-harvest', 'farmer-eggs', 'farmer-notes', 'farmer-planting'], 'the fixture names the presets (a guard), 0')
+  // D-60: the first three (its starter set) start ticked, and the one you
+  // already have, which only joins.
+  eq(rows.map((r) => r.checked), [true, true, true, true, false, false], 'its starter rows start ticked, and a tracker you have')
+  eq(A.templateDraft(farm).map((r) => r.checked), [true, true, true, false, false, false], 'with none of your own: the starter rows alone')
+  eq(A.templateDraft('athlete').filter((r) => r.checked).map((r) => r.presetId), ['fit-run', 'athlete-strength', 'athlete-timer', 'gen-steps'], 'Training: four of its ten')
+  eq(A.templateDraft({ id: 'x', name: 'X', presetIds: ['farmer-eggs', 'farmer-rain'] }).map((r) => r.checked), [true, true], 'a template that names no starter ticks every row')
   const by = Object.fromEntries(rows.map((r) => [r.presetId, r]))
-  eq(by['gen-water'].existing?.uri, mine[0].uri, 'same kind and name, case aside')
-  eq(by['gen-water'].description, 'You have water: it joins the area.', 'and says so, in your own name for it')
-  eq([PRESETS['farmer-harvest'].name, PRESETS['farmer-harvest'].substrate], ['Harvest 500 kg', 'number'], 'the fixture names the presets (a guard)')
-  eq([PRESETS['farmer-chores'].name, PRESETS['farmer-rain'].name], ['Morning livestock check', 'Rainfall'], 'the fixture names the presets (a guard), 2')
+  eq(by['farmer-eggs'].existing?.uri, mine[0].uri, 'same kind and name, case aside')
+  eq(by['farmer-eggs'].description, 'You have eggs: it joins the area.', 'and says so, in your own name for it')
+  eq([PRESETS['farmer-harvest'].name, PRESETS['farmer-harvest'].substrate], ['Crop yield', 'number'], 'the fixture names the presets (a guard)')
+  eq([PRESETS['farmer-chores'].name, PRESETS['farmer-rain'].name], ['Livestock check', 'Rainfall'], 'the fixture names the presets (a guard), 2')
   eq(by['farmer-harvest'].existing, null, 'a different kind never matches')
   eq(by['farmer-chores'].existing, null, 'an archived tracker never matches')
   eq(by['farmer-rain'].existing, null, 'a tracker in a space never matches')
   ok(rows.filter((r) => !r.existing).every((r) => r.description === null), 'a new one has no line')
   eq(A.templateDraft('farmer', { trackers: mine }).length, rows.length, 'by id too')
   eq(A.templateDraft(null), [], 'no template, no rows')
-  eq(A.existingForPreset({ name: '  WATER ', substrate: 'number' }, mine)?.uri, mine[0].uri, 'spacing aside')
-  eq(A.existingForPreset({ name: 'Water', substrate: 'time' }, mine), null, 'the kind must match')
+  eq(A.existingForPreset({ name: '  EGGS ', substrate: 'number' }, mine)?.uri, mine[0].uri, 'spacing aside')
+  eq(A.existingForPreset({ name: 'Eggs', substrate: 'time' }, mine), null, 'the kind must match')
 
-  const draft = rows.map((r) => (r.presetId === 'farmer-planting' ? { ...r, checked: false } : r))
+  // As it opens it makes the starter rows it doesn't already have.
+  eq(A.templateSeedItems(rows, { now: NOW }).map((x) => x.id), ['farmer-chores', 'farmer-rain', 'farmer-harvest'], 'untouched, it makes its starter rows')
+  // Everything ticked but the planting project.
+  const draft = rows.map((r) => ({ ...r, checked: r.presetId !== 'farmer-planting' }))
   const items = A.templateSeedItems(draft, { now: NOW })
-  eq(items.map((x) => x.id), farm.presetIds.filter((id) => id !== 'gen-water' && id !== 'farmer-planting'), 'it makes the checked new ones, in order')
+  eq(items.map((x) => x.id), farm.presetIds.filter((id) => id !== 'farmer-eggs' && id !== 'farmer-planting'), 'it makes the checked new ones, in order')
   for (const x of items) eq(x.fields, presetFields(PRESETS[x.id], { now: NOW }), `${x.id}: the fields New tracker and first run write`)
   ok(items.every((x) => x.substrate === PRESETS[x.id].substrate), 'with each one’s kind')
   const created = new Map(items.map((x) => [x.id, pub(C[x.substrate], `3k${x.id}`)]))
   eq(
     A.templateFolderMembers(draft, created),
-    farm.presetIds.filter((id) => id !== 'farmer-planting').map((id) => (id === 'gen-water' ? mine[0].uri : created.get(id))),
-    "the area's order is the template's, your Water in its place",
+    farm.presetIds.filter((id) => id !== 'farmer-planting').map((id) => (id === 'farmer-eggs' ? mine[0].uri : created.get(id))),
+    "the area's order is the template's, your Eggs in its place",
   )
   eq(A.templateFolderMembers(draft, Object.fromEntries(created)).length, farm.presetIds.length - 1, 'created as an object too')
   eq(A.templateFolderMembers(draft, {}), [mine[0].uri], 'a row with nothing made is left out')
@@ -448,19 +467,21 @@ group('a template’s checklist: a tracker you already have joins', () => {
 // ---- first run ------------------------------------------------------------------------------------------------
 
 group('first run: the presets the chips stand for', () => {
-  for (const idea of IDEAS) {
-    const pid = A.presetIdOfIdea(idea)
-    if (idea.preset?.id) eq(pid, idea.preset.id, `${idea.id} stands for its preset`)
-  }
-  eq(A.presetIdOfIdea('idea:mood'), 'gen-mood', 'Mood stands for gen-mood (its own preset object has no id)')
-  eq(A.presetIdOfIdea('idea:running'), null, 'Running stands for none')
-  eq(A.presetIdOfIdea('preset:athlete-run'), 'athlete-run', 'a More ideas preset')
+  // Every chip is a catalogue preset under the chip's own name (D-60).
+  for (const idea of IDEAS) eq(A.presetIdOfIdea(idea), idea.preset.id, `${idea.id} stands for its preset`)
+  eq(IDEAS.map((i) => A.presetIdOfIdea(i.id)), IDEAS.map((i) => i.presetId), 'by its id alone too')
+  eq(A.presetIdOfIdea('idea:mood'), 'gen-mood', 'Mood stands for gen-mood')
+  eq(A.presetIdOfIdea('idea:running'), 'fit-run', 'Running for Fitness’s run')
+  eq(A.presetIdOfIdea('preset:fit-ride'), 'fit-ride', 'a More ideas preset')
+  eq(A.presetIdOfIdea('preset:athlete-run'), 'athlete-run', 'and one New tracker alone offers')
   eq(A.presetIdOfIdea('preset:nope'), null, 'an unknown preset')
   eq(A.presetIdOfIdea(customIdea('Knitting')), null, 'a typed idea')
-  const offered = new Set(ideaGroups().flatMap((g) => g.ideas.map((i) => i.id.slice(7))))
+  // More ideas shows a group whole, so a chip's preset is there as the chip
+  // itself: one idea, one pick, wherever it is pressed.
+  const groups = ideaGroups()
   for (const idea of IDEAS) {
-    const pid = A.presetIdOfIdea(idea)
-    if (pid) ok(!offered.has(pid), `${pid}: More ideas never offers what ${idea.label} stands for`)
+    const found = groups.flatMap((g) => g.ideas.filter((i) => A.presetIdOfIdea(i) === idea.presetId))
+    ok(found.length > 0 && found.every((i) => i === idea), `${idea.presetId}: More ideas offers it as the ${idea.label} chip itself`)
   }
   ok(ideaIndex().has('idea:coffee') && A.presetIdOfIdea('idea:coffee') === 'coffee-cups', "Coffee stands for taster's own preset")
 })
@@ -468,25 +489,28 @@ group('first run: the presets the chips stand for', () => {
 group('first run: the areas it makes', () => {
   const ids = (...xs) => xs
   eq(A.firstRunAreas([]), [], 'nothing kept, no area')
-  eq(A.firstRunAreas(ids('preset:athlete-run')), [], "one of a template's own: no area")
+  eq(A.firstRunAreas(ids('preset:fit-ride')), [], "one of a template's own: no area")
   eq(
-    A.firstRunAreas(ids('preset:athlete-run', 'idea:water', 'preset:athlete-rhr')),
-    [{ templateId: 'athlete', name: 'Training', presetIds: ['athlete-run', 'athlete-rhr'], ideaIds: ['preset:athlete-run', 'preset:athlete-rhr'] }],
+    A.firstRunAreas(ids('preset:fit-swim', 'idea:water', 'preset:fit-ride')),
+    [{ templateId: 'athlete', name: 'Training', presetIds: ['fit-ride', 'fit-swim'], ideaIds: ['preset:fit-ride', 'preset:fit-swim'] }],
     "two of its own: an area in the template's order (Water is no Training preset)",
   )
-  const both = A.firstRunAreas(ids('idea:sleep', 'preset:parent-read', 'preset:athlete-rhr', 'preset:parent-dinner', 'preset:athlete-run', 'idea:running', 'custom:knitting'))
+  const both = A.firstRunAreas(ids('idea:steps', 'preset:parent-read', 'preset:fit-swim', 'preset:parent-dinner', 'preset:fit-ride', 'idea:running', 'custom:knitting'))
   eq(both.map((a) => a.name), ['Training', 'Family'], 'one per template, in their order')
-  eq(both[0].presetIds, ['athlete-run', 'athlete-rhr', 'gen-sleep'], 'a kept shared preset joins Training…')
-  eq(both[1].presetIds, ['parent-read', 'parent-dinner', 'gen-sleep'], '…and Family, both list it')
-  eq(both[0].ideaIds, ['preset:athlete-run', 'preset:athlete-rhr', 'idea:sleep'], 'with the ideas behind them')
-  ok(!both.some((a) => a.ideaIds.includes('idea:running') || a.ideaIds.includes('custom:knitting')), 'a typed idea and a chip that stands for no preset join none')
-  eq(A.firstRunAreas(ids('preset:student-study', 'idea:sleep', 'idea:water')), [], 'a shared preset never counts toward two')
+  eq(both[0].presetIds, ['fit-run', 'gen-steps', 'fit-ride', 'fit-swim'], 'a kept shared preset joins Training, which lists it…')
+  eq(both[1].presetIds, ['parent-read', 'parent-dinner'], '…and not Family, which doesn’t')
+  eq(both[0].ideaIds, ['idea:running', 'idea:steps', 'preset:fit-ride', 'preset:fit-swim'], 'with the ideas behind them, the Running chip among them')
+  ok(!both.some((a) => a.ideaIds.includes('custom:knitting')), 'a typed idea joins none')
+  eq(A.firstRunAreas(ids('idea:running', 'idea:strength')).map((a) => [a.name, a.presetIds]), [['Training', ['fit-run', 'athlete-strength']]], 'two chips of one group make its area')
+  eq(A.firstRunAreas(ids('preset:health-energy', 'idea:sleep', 'idea:water')), [], 'a shared preset never counts toward two')
   eq(A.firstRunAreas(ESSENTIALS.presetIds.map((p) => IDEAS.find((i) => A.presetIdOfIdea(i) === p)?.id).filter(Boolean)), [], 'Essentials alone make no area')
-  eq(A.firstRunAreas(ids('idea:coffee', 'preset:wine-journal')).map((a) => [a.name, a.presetIds]), [['Tasting', ['wine-journal', 'coffee-cups']]], "the Coffee chip counts toward Tasting (taster's own preset)")
-  eq(A.firstRunAreas(ids('preset:athlete-run', 'preset:athlete-run')), [], 'the same idea twice is one')
+  eq(A.firstRunAreas(ids('idea:coffee', 'preset:wine-journal')).map((a) => [a.name, a.presetIds]), [['Tasting', ['coffee-cups', 'wine-journal']]], "the Coffee chip counts toward Tasting (taster's own preset)")
+  eq(A.firstRunAreas(ids('preset:fit-ride', 'preset:fit-ride')), [], 'the same idea twice is one')
   const objs = A.firstRunAreas([{ id: 'preset:reader-daily' }, { id: 'preset:reader-pages' }, { id: 'idea:mood' }])
   eq(objs.map((a) => [a.name, a.presetIds]), [['Reading', ['reader-daily', 'reader-pages']]], 'ideas as objects; Mood is no Reading preset')
-  ok(A.firstRunAreas(ids('preset:artist-sketch', 'preset:artist-hours', 'idea:mood'))[0].presetIds.includes('gen-mood'), 'Mood joins Art, which lists it')
+  eq(A.firstRunAreas(ids('preset:mind-gratitude', 'preset:mind-dreams', 'idea:mood'))[0].presetIds, ['gen-mood', 'mind-gratitude', 'mind-dreams'], 'Mood joins Mind, which lists it')
+  // A preset two groups list counts in each.
+  eq(A.firstRunAreas(ids('preset:money-nospend', 'preset:less-sweets', 'preset:money-savings')).map((a) => a.name), ['Money', 'Cutting back'], 'No-spend day is Money’s and Cutting back’s')
 })
 
 group('first run: its one line', () => {

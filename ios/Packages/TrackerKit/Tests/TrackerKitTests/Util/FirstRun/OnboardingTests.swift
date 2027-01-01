@@ -36,13 +36,14 @@ import Testing
         }
         #expect(groups([], false).isEmpty)
         #expect(groups([], true) == ["essentials:5"])
-        #expect(groups(["athlete"], false) == ["athlete:7"])
+        #expect(groups(["athlete"], false) == ["athlete:10"])
         // The catalogue's order, never the order picked.
-        #expect(groups(["athlete", "reader"], true) == ["essentials:5", "athlete:6", "reader:6"])
-        #expect(groups(["musiclover", "cinephile", "gamer"], false) == ["cinephile:4", "musiclover:3", "gamer:3"])
+        #expect(groups(["athlete", "reader"], true) == ["essentials:5", "athlete:9", "reader:7"])
+        #expect(groups(["musiclover", "cinephile", "gamer"], false) == ["cinephile:4", "musiclover:5", "gamer:8"])
         #expect(groups(Set(OnboardingPresets.personas.map(\.id)), true) == [
-            "essentials:5", "athlete:6", "writer:5", "artist:4", "engineer:5", "parent:4", "student:4", "gardener:5", "farmer:4",
-            "cook:4", "musician:4", "reader:6", "cinephile:3", "musiclover:3", "taster:3", "gamer:3",
+            "essentials:5", "athlete:9", "health:8", "mind:5", "reader:7", "cinephile:4", "musiclover:5", "writer:6", "artist:7",
+            "musician:5", "student:7", "engineer:6", "money:5", "home:6", "parent:7", "gardener:6", "farmer:6", "cook:7", "taster:5",
+            "outdoors:5", "pets:4", "gamer:8", "online:6", "less:6",
         ])
         #expect(groups(["nobody"], false).isEmpty)
     }
@@ -50,15 +51,15 @@ import Testing
     @Test func whatIsKeptAndWhichAreasItMakes() {
         let g = Onboarding.buildGroups(["reader", "athlete"], essentials: true)
         let ids = Onboarding.groupPresetIds(g)
-        #expect(Set(ids).count == ids.count && ids.count == 17)
+        #expect(Set(ids).count == ids.count && ids.count == 21)
         #expect(g[0].presets.contains { $0.id == "gen-sleep" } && !g[1].presets.contains { $0.id == "gen-sleep" })
         #expect(Onboarding.defaultFolderIds(g) == ["essentials", "athlete", "reader"])
         #expect(Onboarding.defaultFolderIds([SuggestionGroup(persona: g[1].persona, presets: [g[1].presets[0]])]).isEmpty)
 
         let all = Onboarding.folderDefsFor(g, folders: Onboarding.defaultFolderIds(g), enabled: Set(ids))
-        #expect(all.map(\.name) == ["Essentials", "Athlete", "Reader"])
+        #expect(all.map(\.name) == ["Essentials", "Fitness", "Reading"])
         #expect(all.map(\.ids) == g.map { $0.presets.map(\.id) })
-        #expect(Onboarding.folderDefsFor(g, folders: ["athlete"], enabled: Set(ids)).map(\.name) == ["Athlete"])
+        #expect(Onboarding.folderDefsFor(g, folders: ["athlete"], enabled: Set(ids)).map(\.name) == ["Fitness"])
         // One tracker left is no area.
         #expect(Onboarding.folderDefsFor(g, folders: ["athlete"], enabled: [g[1].presets[0].id]).isEmpty)
         #expect(Onboarding.folderDefsFor(g, folders: [], enabled: Set(ids)).isEmpty)

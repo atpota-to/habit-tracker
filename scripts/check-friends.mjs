@@ -1824,7 +1824,7 @@ check('routes: the AppView\'s rows carry a public route off the record, and no q
   ok(!/e\.route\b/.test(src), 'never the row\'s route column (its polyline has no trimmed beside it)')
 })
 
-/* ---- what a press on a card opens (D-60) ---- */
+/* ---- what a press on a card opens (D-61) ---- */
 
 check('a chip\'s sheet: the log in full, one tracker of the card\'s', () => {
   const at = (t) => `2026-10-18T${t}:00`

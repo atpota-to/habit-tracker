@@ -1,5 +1,7 @@
 // Chips of which any number are on (docs/ios/port/10-design-system.md §9.4;
-// the web's `ChipToggle.jsx`): the ideas of a first run.
+// the web's `ChipToggle.jsx`): the ideas of a first run. A chip may carry a
+// second line under its title saying what it stands for ("8 a day", "counts
+// itself": D-60); it is then 48pt high, and so are the chips beside it.
 
 import SwiftUI
 import TrackerKit
@@ -8,14 +10,26 @@ import TrackerKit
 struct ChipOption<Value: Hashable> {
     var value: Value
     var title: String
-    /// A quieter word after it: "counts itself".
+    /// A second line under it, saying what it stands for: "8 a day". Drawn by
+    /// `ChipToggleGroup`.
+    var sub: String?
+    /// A quieter word after it, on its line.
     var note: String?
+    /// An emoji before the title, drawn by `ChipRadioGroup` and never read out.
+    var emoji: String?
+    /// What VoiceOver reads in place of the title and the note: "Fitness, 2
+    /// picked" for "Fitness 2".
+    var name: String?
     var disabled: Bool
 
-    init(value: Value, title: String, note: String? = nil, disabled: Bool = false) {
+    init(value: Value, title: String, sub: String? = nil, note: String? = nil, emoji: String? = nil, name: String? = nil,
+         disabled: Bool = false) {
         self.value = value
         self.title = title
+        self.sub = sub
         self.note = note
+        self.emoji = emoji
+        self.name = name
         self.disabled = disabled
     }
 }
@@ -32,42 +46,66 @@ nonisolated enum ChipToggleSurface: Sendable {
 
 struct ChipToggle: View {
     private let title: String
+    private let sub: String?
     private let note: String?
     private let name: String?
     private let surface: ChipToggleSurface
+    private let isTall: Bool
     @Binding private var isOn: Bool
 
-    /// - Parameter name: What VoiceOver reads, where the title is cut short:
-    ///   "Monday" for "Mon".
-    init(title: String, note: String? = nil, name: String? = nil, surface: ChipToggleSurface = .page, isOn: Binding<Bool>) {
+    /// - Parameters:
+    ///   - sub: A second line under the title: what the chip stands for.
+    ///   - name: What VoiceOver reads, where the title is cut short: "Monday"
+    ///     for "Mon".
+    ///   - tall: As high as a chip with a second line, for one beside such.
+    init(title: String, sub: String? = nil, note: String? = nil, name: String? = nil, surface: ChipToggleSurface = .page,
+         tall: Bool = false, isOn: Binding<Bool>) {
         self.title = title
+        self.sub = sub
         self.note = note
         self.name = name
         self.surface = surface
+        isTall = tall || sub != nil
         _isOn = isOn
     }
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            Text(verbatim: title)
+            if let sub {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: title)
+                    Text(verbatim: sub).type(.micro, weight: .bold).foregroundStyle(Palette.dim).setsOwnType()
+                }
+                .multilineTextAlignment(.leading)
+            } else {
+                Text(verbatim: title)
+            }
             if let note { Text(verbatim: note).type(.micro).foregroundStyle(Palette.dim).setsOwnType() }
         }
-        .toggleStyle(ChipToggleStyle(surface: surface))
-        .accessibilityLabel(Text(verbatim: FieldLabel.name(name ?? title, note: note)))
+        .toggleStyle(ChipToggleStyle(surface: surface, isTall: isTall))
+        .accessibilityLabel(Text(verbatim: FieldLabel.name(FieldLabel.name(name ?? title, note: sub), note: note)))
     }
+}
+
+extension ChipToggle {
+    /// A chip with a second line: the web's 48px.
+    static let tallHeight: CGFloat = 48
 }
 
 struct ChipToggleStyle: ToggleStyle {
     var surface = ChipToggleSurface.page
+    /// Two lines high (`ChipToggle.tallHeight`).
+    var isTall = false
 
     func makeBody(configuration: Configuration) -> some View {
-        ChipToggleDrawing(configuration: configuration, surface: surface)
+        ChipToggleDrawing(configuration: configuration, surface: surface, isTall: isTall)
     }
 }
 
 private struct ChipToggleDrawing: View {
     let configuration: ToggleStyleConfiguration
     let surface: ChipToggleSurface
+    let isTall: Bool
     @State private var changes = 0
     @State private var isHovered = false
     @Environment(\.isEnabled) private var isEnabled
@@ -85,7 +123,7 @@ private struct ChipToggleDrawing: View {
             }
             .padding(.leading, isOn ? 10 : 14)
             .padding(.trailing, 14)
-            .frame(minHeight: Size.target)
+            .frame(minHeight: isTall ? ChipToggle.tallHeight : Size.target)
             // Under a pointer it darkens a little; held, it does nothing more.
             .background {
                 shape.fill(surface == .page ? Palette.sunken : Palette.surface)
@@ -122,10 +160,12 @@ struct ChipToggleGroup<Value: Hashable>: View {
     }
 
     var body: some View {
+        // One chip with a second line makes the group's rows two lines high.
+        let isTall = options.contains { $0.sub != nil }
         FlowLayout(spacing: Space.s2) {
             ForEach(options, id: \.value) { option in
                 ChipToggle(
-                    title: option.title, note: option.note,
+                    title: option.title, sub: option.sub, note: option.note, tall: isTall,
                     isOn: Binding(
                         get: { selection.contains(option.value) },
                         set: { selection = Self.toggled(option.value, isOn: $0, in: selection, options: options) })
@@ -149,10 +189,10 @@ struct ChipToggleGroup<Value: Hashable>: View {
     ChipToggleGroup(
         label: "What would you like to keep track of?",
         options: [
-            .init(value: "running", title: "Running"), .init(value: "water", title: "Water"),
-            .init(value: "mood", title: "Mood"), .init(value: "guitar", title: "Guitar practice"),
-            .init(value: "bsky", title: "Bluesky posts", note: "counts itself"),
-            .init(value: "off", title: "Coffee", disabled: true),
+            .init(value: "running", title: "Running", sub: "500 km a year"), .init(value: "water", title: "Water", sub: "8 a day"),
+            .init(value: "mood", title: "Mood", sub: "1 to 5"), .init(value: "journal", title: "Journal"),
+            .init(value: "bsky", title: "Bluesky posts", sub: "counts itself"),
+            .init(value: "off", title: "Coffee", sub: "tracking", disabled: true),
         ],
         selection: $picked
     )

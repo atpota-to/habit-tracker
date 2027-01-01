@@ -1,5 +1,5 @@
 {
- "source": "scripts/preview/shoot.mjs --writes, the web's first run pressed through to its end; made:<name> stands for a new tracker's address. Pressed again on 2026-12-28 for the emoji (D-37): each tracker gained only its icon",
+ "source": "scripts/preview/shoot.mjs --writes, the web's first run pressed through to its end; made:<name> stands for a new tracker's address. Pressed again on 2027-01-01 for the new ideas (D-60): the chips are catalogue presets now, Running a workout, Guitar practice a goal for the year",
  "zone": "America/New_York",
  "runs": [
   {
@@ -13,37 +13,93 @@
     "Journal"
    ],
    "opens": true,
+   "unlisted": [
+    "Mood"
+   ],
    "writes": [
     {
-     "collection": "app.ethogram.number",
+     "collection": "app.ethogram.dataset",
      "record": {
-      "$type": "app.ethogram.number",
+      "$type": "app.ethogram.dataset",
       "name": "Running",
       "visibility": "public",
-      "prompt": "How far did you run?",
+      "icon": "🏃",
       "color": "brick",
-      "inputMethod": "value",
-      "dimension": "distance",
-      "unit": "m",
-      "scale": 3,
-      "presets": [
+      "inputMethod": "form",
+      "entryMode": "workout",
+      "sport": "run",
+      "fields": [
        {
-        "id": "easy",
-        "value": 5000000,
-        "op": "set",
-        "label": "5 km"
+        "key": "distance",
+        "label": "Distance",
+        "type": "number",
+        "dimension": "distance",
+        "unit": "m",
+        "scale": 3
        },
        {
-        "id": "long",
-        "value": 10000000,
-        "op": "set",
-        "label": "10 km"
+        "key": "moving",
+        "label": "Moving time",
+        "type": "duration",
+        "unit": "s",
+        "scale": 0
+       },
+       {
+        "key": "elevation",
+        "label": "Elevation gain",
+        "type": "number",
+        "dimension": "elevation",
+        "unit": "m",
+        "scale": 3
+       }
+      ],
+      "goal": {
+       "type": "reach",
+       "basis": "field",
+       "aggregation": "sum",
+       "direction": "increase",
+       "key": "distance",
+       "targetValue": 110000000,
+       "startDate": "2026-10-14T12:00:00.000Z",
+       "deadline": "2026-12-31T12:00:00.000Z"
+      },
+      "metrics": [
+       {
+        "key": "this-weeks-distance",
+        "label": "This week’s distance",
+        "basis": "field",
+        "field": "distance",
+        "aggregation": "sum",
+        "period": "week"
+       },
+       {
+        "key": "pace-this-month",
+        "label": "Pace this month",
+        "basis": "ratio",
+        "field": "moving",
+        "over": "distance",
+        "aggregation": "sum",
+        "period": "month"
+       },
+       {
+        "key": "longest-run",
+        "label": "Longest run",
+        "basis": "field",
+        "field": "distance",
+        "aggregation": "max",
+        "period": "all"
+       },
+       {
+        "key": "runs-this-week",
+        "label": "Runs this week",
+        "basis": "count",
+        "aggregation": "count",
+        "period": "week"
        }
       ],
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "🏃"
+      "engagement": "following"
      }
     },
     {
@@ -53,6 +109,7 @@
       "name": "Water",
       "visibility": "public",
       "prompt": "How many glasses of water today?",
+      "icon": "💧",
       "color": "slate",
       "inputMethod": "counter",
       "scale": 0,
@@ -66,8 +123,7 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "💧"
+      "engagement": "following"
      }
     },
     {
@@ -77,6 +133,7 @@
       "name": "Mood",
       "visibility": "unlisted",
       "prompt": "How was today, overall?",
+      "icon": "🙂",
       "color": "plum",
       "inputMethod": "rating",
       "scale": 0,
@@ -93,8 +150,7 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "🙂"
+      "engagement": "following"
      }
     },
     {
@@ -103,13 +159,14 @@
       "$type": "app.ethogram.list",
       "name": "Journal",
       "visibility": "public",
+      "description": "Whatever is worth writing down today.",
       "prompt": "Anything to write down today?",
+      "icon": "📓",
       "color": "kraft",
       "inputMethod": "composer",
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "📓"
+      "engagement": "following"
      }
     },
     {
@@ -160,9 +217,6 @@
       "updatedAt": "2026-10-14T23:10:00.000Z"
      }
     }
-   ],
-   "unlisted": [
-    "Mood"
    ]
   },
   {
@@ -179,6 +233,10 @@
    "typed": "Practise Spanish",
    "start": "import",
    "mornings": true,
+   "unlisted": [
+    "Weight",
+    "Sleep"
+   ],
    "writes": [
     {
      "collection": "app.ethogram.number",
@@ -187,14 +245,15 @@
       "name": "Weight",
       "visibility": "unlisted",
       "prompt": "What did you weigh this morning?",
+      "icon": "⚖️",
+      "color": "moss",
       "inputMethod": "value",
       "dimension": "mass",
       "unit": "g",
       "scale": 1,
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z",
-      "engagement": "following",
-      "icon": "⚖️"
+      "engagement": "following"
      }
     },
     {
@@ -204,16 +263,24 @@
       "name": "Reading",
       "visibility": "public",
       "prompt": "How long did you read today?",
+      "icon": "📖",
       "color": "mustard",
       "inputMethod": "clock",
       "categories": [
        "Fiction",
-       "Non-fiction"
+       "Non-fiction",
+       "Audiobook",
+       "Comics"
       ],
+      "goal": {
+       "type": "streak",
+       "cadence": {
+        "frequency": "daily"
+       }
+      },
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z",
-      "engagement": "following",
-      "icon": "📖"
+      "engagement": "following"
      }
     },
     {
@@ -223,21 +290,19 @@
       "name": "Sleep",
       "visibility": "unlisted",
       "prompt": "How long did you sleep?",
+      "icon": "😴",
       "color": "slate",
       "inputMethod": "value",
       "unit": "hrs",
       "scale": 1,
       "goal": {
-       "type": "reach",
-       "basis": "value",
-       "aggregation": "mean",
-       "direction": "increase",
-       "targetValue": 80
+       "type": "range",
+       "min": 70,
+       "max": 90
       },
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z",
-      "engagement": "following",
-      "icon": "😴"
+      "engagement": "following"
      }
     },
     {
@@ -246,6 +311,7 @@
       "$type": "app.ethogram.number",
       "name": "Bluesky posts",
       "visibility": "public",
+      "icon": "🦋",
       "color": "slate",
       "inputMethod": "value",
       "connection": {
@@ -257,8 +323,7 @@
       "scale": 0,
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z",
-      "engagement": "following",
-      "icon": "🦋"
+      "engagement": "following"
      }
     },
     {
@@ -269,10 +334,10 @@
       "visibility": "public",
       "inputMethod": "toggle",
       "scale": 0,
+      "icon": "✅",
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z",
-      "engagement": "following",
-      "icon": "✅"
+      "engagement": "following"
      }
     },
     {
@@ -343,10 +408,6 @@
       "updatedAt": "2026-10-14T12:10:00.000Z"
      }
     }
-   ],
-   "unlisted": [
-    "Weight",
-    "Sleep"
    ]
   },
   {
@@ -354,7 +415,7 @@
    "fixture": "default",
    "now": "2026-10-14T19:10",
    "picks": [
-    "Gardening",
+    "Guitar practice",
     "Coffee",
     "Steps",
     "Journal"
@@ -362,18 +423,33 @@
    "opens": true,
    "writes": [
     {
-     "collection": "app.ethogram.list",
+     "collection": "app.ethogram.time",
      "record": {
-      "$type": "app.ethogram.list",
-      "name": "Gardening",
+      "$type": "app.ethogram.time",
+      "name": "Guitar practice",
       "visibility": "unlisted",
-      "prompt": "Anything from the garden today?",
-      "color": "moss",
-      "inputMethod": "note",
+      "prompt": "How long did you play today?",
+      "icon": "🎸",
+      "color": "plum",
+      "inputMethod": "clock",
+      "categories": [
+       "Scales",
+       "Repertoire",
+       "Technique",
+       "Improv"
+      ],
+      "goal": {
+       "type": "reach",
+       "basis": "value",
+       "aggregation": "sum",
+       "direction": "increase",
+       "targetValue": 115200,
+       "startDate": "2026-10-14T12:00:00.000Z",
+       "deadline": "2026-12-31T12:00:00.000Z"
+      },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "🌱"
+      "engagement": "following"
      }
     },
     {
@@ -383,14 +459,14 @@
       "name": "Coffee",
       "visibility": "unlisted",
       "prompt": "How many cups of coffee today?",
+      "icon": "☕",
       "color": "kraft",
       "inputMethod": "counter",
       "scale": 0,
       "unit": "cups",
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "☕"
+      "engagement": "following"
      }
     },
     {
@@ -400,6 +476,7 @@
       "name": "Steps",
       "visibility": "unlisted",
       "prompt": "How many steps today?",
+      "icon": "👟",
       "color": "brick",
       "inputMethod": "value",
       "unit": "steps",
@@ -413,8 +490,7 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "👟"
+      "engagement": "following"
      }
     },
     {
@@ -423,13 +499,14 @@
       "$type": "app.ethogram.list",
       "name": "Journal",
       "visibility": "unlisted",
+      "description": "Whatever is worth writing down today.",
       "prompt": "Anything to write down today?",
+      "icon": "📓",
       "color": "kraft",
       "inputMethod": "composer",
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "📓"
+      "engagement": "following"
      }
     },
     {
@@ -459,7 +536,7 @@
          "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mqrc4ce722k2",
          "at://did:plc:preview7harness7fixturez/app.ethogram.dataset/3mujyiii722k2",
          "at://did:plc:preview7harness7fixturez/app.ethogram.list/3mqytj2qh22k2",
-         "made:Gardening",
+         "made:Guitar practice",
          "made:Coffee",
          "made:Steps",
          "made:Journal"
@@ -518,9 +595,12 @@
    "fixture": "first-run",
    "now": "2026-10-14T19:10",
    "picks": [
-    "Strength log",
+    "Strength training",
     "Workout",
-    "Run 100 km this month",
+    "Running",
+    "Water"
+   ],
+   "unlisted": [
     "Water"
    ],
    "writes": [
@@ -528,9 +608,11 @@
      "collection": "app.ethogram.dataset",
      "record": {
       "$type": "app.ethogram.dataset",
-      "name": "Strength log",
+      "name": "Strength training",
       "visibility": "public",
-      "color": "moss",
+      "prompt": "Did you train today?",
+      "icon": "🏋️",
+      "color": "kraft",
       "inputMethod": "form",
       "fields": [
        {
@@ -563,24 +645,22 @@
       "rollups": [
        {
         "key": "volume",
-        "expr": "reps * weight",
+        "expr": "sets * reps * weight",
         "label": "Volume",
         "dimension": "mass",
         "unit": "g"
        }
       ],
       "goal": {
-       "type": "reach",
-       "basis": "rollup",
-       "aggregation": "sum",
-       "direction": "increase",
-       "key": "volume",
-       "targetValue": 10000000
+       "type": "streak",
+       "cadence": {
+        "frequency": "weekly",
+        "timesPerPeriod": 3
+       }
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "🏋️"
+      "engagement": "following"
      }
     },
     {
@@ -589,45 +669,105 @@
       "$type": "app.ethogram.number",
       "name": "Workout",
       "visibility": "public",
-      "color": "brick",
+      "icon": "💪",
+      "color": "slate",
       "inputMethod": "toggle",
       "scale": 0,
       "goal": {
        "type": "streak",
        "cadence": {
-        "frequency": "daily"
+        "frequency": "weekly",
+        "timesPerPeriod": 4
        }
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "💪"
+      "engagement": "following"
      }
     },
     {
-     "collection": "app.ethogram.number",
+     "collection": "app.ethogram.dataset",
      "record": {
-      "$type": "app.ethogram.number",
-      "name": "Run 100 km this month",
+      "$type": "app.ethogram.dataset",
+      "name": "Running",
       "visibility": "public",
-      "color": "mustard",
-      "inputMethod": "value",
-      "dimension": "distance",
-      "unit": "m",
-      "scale": 3,
+      "icon": "🏃",
+      "color": "brick",
+      "inputMethod": "form",
+      "entryMode": "workout",
+      "sport": "run",
+      "fields": [
+       {
+        "key": "distance",
+        "label": "Distance",
+        "type": "number",
+        "dimension": "distance",
+        "unit": "m",
+        "scale": 3
+       },
+       {
+        "key": "moving",
+        "label": "Moving time",
+        "type": "duration",
+        "unit": "s",
+        "scale": 0
+       },
+       {
+        "key": "elevation",
+        "label": "Elevation gain",
+        "type": "number",
+        "dimension": "elevation",
+        "unit": "m",
+        "scale": 3
+       }
+      ],
       "goal": {
        "type": "reach",
-       "basis": "value",
+       "basis": "field",
        "aggregation": "sum",
        "direction": "increase",
-       "targetValue": 100000000,
-       "period": "month",
-       "scope": "current"
+       "key": "distance",
+       "targetValue": 110000000,
+       "startDate": "2026-10-14T12:00:00.000Z",
+       "deadline": "2026-12-31T12:00:00.000Z"
       },
+      "metrics": [
+       {
+        "key": "this-weeks-distance",
+        "label": "This week’s distance",
+        "basis": "field",
+        "field": "distance",
+        "aggregation": "sum",
+        "period": "week"
+       },
+       {
+        "key": "pace-this-month",
+        "label": "Pace this month",
+        "basis": "ratio",
+        "field": "moving",
+        "over": "distance",
+        "aggregation": "sum",
+        "period": "month"
+       },
+       {
+        "key": "longest-run",
+        "label": "Longest run",
+        "basis": "field",
+        "field": "distance",
+        "aggregation": "max",
+        "period": "all"
+       },
+       {
+        "key": "runs-this-week",
+        "label": "Runs this week",
+        "basis": "count",
+        "aggregation": "count",
+        "period": "week"
+       }
+      ],
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "🏃"
+      "engagement": "following"
      }
     },
     {
@@ -637,6 +777,7 @@
       "name": "Water",
       "visibility": "unlisted",
       "prompt": "How many glasses of water today?",
+      "icon": "💧",
       "color": "slate",
       "inputMethod": "counter",
       "scale": 0,
@@ -650,8 +791,7 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following",
-      "icon": "💧"
+      "engagement": "following"
      }
     },
     {
@@ -660,9 +800,9 @@
       "$type": "app.ethogram.folder",
       "visibility": "unlisted",
       "members": [
-       "made:Workout",
-       "made:Run 100 km this month",
-       "made:Strength log"
+       "made:Running",
+       "made:Strength training",
+       "made:Workout"
       ],
       "name": "Training",
       "createdAt": "2026-10-14T23:10:00.000Z",
@@ -677,9 +817,9 @@
         "id": "evening",
         "name": "Evening",
         "trackers": [
-         "made:Strength log",
+         "made:Strength training",
          "made:Workout",
-         "made:Run 100 km this month",
+         "made:Running",
          "made:Water"
         ],
         "schedule": {
@@ -717,9 +857,6 @@
       "updatedAt": "2026-10-14T23:10:00.000Z"
      }
     }
-   ],
-   "unlisted": [
-    "Water"
    ]
   }
  ]

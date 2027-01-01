@@ -11,71 +11,153 @@
     "gen-mood",
     "gen-meditate",
     "gen-steps",
-    "farmer-chores",
-    "farmer-harvest",
-    "farmer-rain",
-    "farmer-planting",
-    "gardener-log",
-    "gardener-water",
-    "gardener-seedlings",
-    "gardener-harvest",
-    "gardener-beds",
-    "writer-log",
-    "writer-daily",
-    "writer-words",
-    "writer-wpd",
-    "writer-draft",
-    "artist-sketch",
-    "artist-sketchbook",
-    "artist-hours",
-    "artist-series",
-    "engineer-log",
-    "engineer-ship",
-    "engineer-problems",
-    "engineer-focus",
-    "engineer-side",
-    "parent-read",
-    "parent-dinner",
-    "parent-outings",
-    "parent-party",
-    "athlete-workout",
-    "athlete-run",
+    "fit-run",
+    "fit-ride",
+    "fit-swim",
+    "fit-walk",
     "athlete-strength",
-    "athlete-rhr",
+    "athlete-workout",
+    "athlete-timer",
+    "fit-stretch",
     "athlete-race",
-    "student-study",
-    "student-books",
-    "student-hours",
-    "student-paper",
-    "musician-practice",
-    "musician-minutes",
-    "musician-songs",
-    "musician-ep",
-    "cook-home",
-    "cook-recipes",
-    "cook-grocery",
-    "cook-preserve",
-    "reader-daily",
+    "athlete-run",
+    "health-weight",
+    "athlete-rhr",
+    "health-pressure",
+    "health-medication",
+    "health-vitamins",
+    "health-symptoms",
+    "health-energy",
+    "health-floss",
+    "mind-journal",
+    "mind-gratitude",
+    "mind-dreams",
+    "mind-outside",
+    "mind-therapy",
     "reader-books",
-    "reader-pages",
-    "reader-shelf",
-    "reader-progress",
     "reader-timer",
-    "film-log",
+    "reader-daily",
+    "reader-pages",
+    "reader-quotes",
+    "reader-articles",
+    "reader-progress",
+    "reader-shelf",
     "film-count",
     "tv-log",
+    "film-cinema",
+    "tv-time",
+    "film-log",
     "music-scrobbles",
     "music-artists",
     "music-albums",
-    "wine-journal",
+    "music-gigs",
+    "music-podcasts",
+    "writer-daily",
+    "writer-words",
+    "writer-timer",
+    "writer-log",
+    "writer-submissions",
+    "writer-draft",
+    "writer-wpd",
+    "artist-sketch",
+    "artist-timer",
+    "artist-pieces",
+    "artist-sketchbook",
+    "artist-photo",
+    "artist-makes",
+    "artist-series",
+    "musician-practice",
+    "musician-timer",
+    "musician-songs",
+    "musician-shows",
+    "musician-ep",
+    "musician-minutes",
+    "student-study",
+    "student-timer",
+    "learn-language",
+    "learn-words",
+    "learn-courses",
+    "engineer-problems",
+    "student-paper",
+    "student-hours",
+    "engineer-focus-timer",
+    "engineer-ship",
+    "engineer-log",
+    "work-inbox",
+    "work-applications",
+    "engineer-side",
+    "engineer-focus",
+    "money-spending",
+    "money-nospend",
+    "money-savings",
+    "money-subscriptions",
+    "money-worth",
+    "home-tidy",
+    "home-chores",
+    "home-plants",
+    "home-declutter",
+    "home-upkeep",
+    "home-room",
+    "parent-read",
+    "parent-dinner",
+    "parent-outings",
+    "social-call",
+    "social-letters",
+    "family-journal",
+    "parent-party",
+    "gardener-log",
+    "gardener-water",
+    "gardener-harvest",
+    "gardener-seedlings",
+    "gardener-timer",
+    "gardener-beds",
+    "farmer-chores",
+    "farmer-rain",
+    "farmer-harvest",
+    "farmer-eggs",
+    "farmer-notes",
+    "farmer-planting",
+    "cook-home",
+    "cook-recipes",
+    "cook-veg",
+    "cook-prep",
+    "cook-bakes",
+    "cook-grocery",
+    "cook-preserve",
     "coffee-cups",
     "coffee-log",
-    "games-backlog",
+    "wine-journal",
+    "taste-restaurants",
+    "taste-new",
+    "fit-hike",
+    "out-nights",
+    "out-birds",
+    "out-places",
+    "out-trip",
+    "pets-walk",
+    "pets-feed",
+    "pets-training",
+    "pets-vet",
     "games-score",
+    "games-darts",
+    "games-tennis",
+    "games-golf",
+    "games-backlog",
     "games-playtime",
-    "athlete-timer",
-    "musician-timer",
-    "engineer-focus-timer",
+    "games-puzzle",
+    "games-chess",
+    "online-posts",
+    "online-photos",
+    "online-links",
+    "online-replies",
+    "online-likes",
+    "online-follows",
+    "less-alcohol",
+    "less-screen",
+    "less-smoking",
+    "less-takeaway",
+    "less-sweets",
+    "less-phone",
     "workout-run",
     "workout-ride",
     "workout-swim",
@@ -92,7 +174,7 @@
       "metric": {
         "name": "Water",
         "icon": "💧",
-        "color": "plum",
+        "color": "slate",
         "inputMethod": "counter",
         "scale": 0,
         "unit": "glasses",
@@ -101,7 +183,7 @@
       "imperial": {
         "name": "Water",
         "icon": "💧",
-        "color": "plum",
+        "color": "slate",
         "inputMethod": "counter",
         "scale": 0,
         "unit": "glasses",
@@ -115,20 +197,20 @@
       "metric": {
         "name": "Sleep",
         "icon": "😴",
-        "color": "kraft",
+        "color": "brick",
         "inputMethod": "value",
         "unit": "hrs",
         "scale": 1,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":80}
+        "goal": {"type":"range","min":70,"max":90}
       },
       "imperial": {
         "name": "Sleep",
         "icon": "😴",
-        "color": "kraft",
+        "color": "brick",
         "inputMethod": "value",
         "unit": "hrs",
         "scale": 1,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":80}
+        "goal": {"type":"range","min":70,"max":90}
       }
     },
     "gen-mood": {
@@ -138,20 +220,18 @@
       "metric": {
         "name": "Mood",
         "icon": "🙂",
-        "color": "plum",
+        "color": "brick",
         "inputMethod": "rating",
         "scale": 0,
-        "rating": {"min":1,"max":5,"labels":["awful","bad","ok","good","great"]},
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":4}
+        "rating": {"min":1,"max":5,"labels":["Awful","Low","Okay","Good","Great"]}
       },
       "imperial": {
         "name": "Mood",
         "icon": "🙂",
-        "color": "plum",
+        "color": "brick",
         "inputMethod": "rating",
         "scale": 0,
-        "rating": {"min":1,"max":5,"labels":["awful","bad","ok","good","great"]},
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":4}
+        "rating": {"min":1,"max":5,"labels":["Awful","Low","Okay","Good","Great"]}
       }
     },
     "gen-meditate": {
@@ -159,17 +239,17 @@
       "shape": "yesno",
       "glyph": "meditate",
       "metric": {
-        "name": "Meditate",
+        "name": "Meditation",
         "icon": "🧘",
-        "color": "moss",
+        "color": "slate",
         "inputMethod": "toggle",
         "scale": 0,
         "goal": {"type":"streak","cadence":{"frequency":"daily"}}
       },
       "imperial": {
-        "name": "Meditate",
+        "name": "Meditation",
         "icon": "🧘",
-        "color": "moss",
+        "color": "slate",
         "inputMethod": "toggle",
         "scale": 0,
         "goal": {"type":"streak","cadence":{"frequency":"daily"}}
@@ -182,7 +262,7 @@
       "metric": {
         "name": "Steps",
         "icon": "👟",
-        "color": "plum",
+        "color": "moss",
         "inputMethod": "value",
         "unit": "steps",
         "scale": 0,
@@ -191,110 +271,2741 @@
       "imperial": {
         "name": "Steps",
         "icon": "👟",
-        "color": "plum",
+        "color": "moss",
         "inputMethod": "value",
         "unit": "steps",
         "scale": 0,
         "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":8000}
       }
     },
-    "farmer-chores": {
+    "fit-run": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "run",
+      "metric": {
+        "name": "Running",
+        "icon": "🏃",
+        "color": "brick",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "run",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},
+          {"key":"elevation","label":"Elevation gain","type":"number","dimension":"elevation","unit":"m","scale":3}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "field",
+          "aggregation": "sum",
+          "direction": "increase",
+          "key": "distance",
+          "targetValue": 100000000,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        },
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},
+          {"key":"longest-run","label":"Longest run","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"runs-this-week","label":"Runs this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      },
+      "imperial": {
+        "name": "Running",
+        "icon": "🏃",
+        "color": "brick",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "run",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},
+          {"key":"elevation","label":"Elevation gain","type":"number","dimension":"elevation","unit":"m","scale":3}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "field",
+          "aggregation": "sum",
+          "direction": "increase",
+          "key": "distance",
+          "targetValue": 102998016,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        },
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},
+          {"key":"longest-run","label":"Longest run","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"runs-this-week","label":"Runs this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      }
+    },
+    "fit-ride": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "run",
+      "metric": {
+        "name": "Cycling",
+        "icon": "🚴",
+        "color": "plum",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "ride",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},
+          {"key":"elevation","label":"Elevation gain","type":"number","dimension":"elevation","unit":"m","scale":3}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "field",
+          "aggregation": "sum",
+          "direction": "increase",
+          "key": "distance",
+          "targetValue": 410000000,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        },
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"speed-this-month","label":"Speed this month","basis":"ratio","field":"distance","over":"moving","aggregation":"sum","period":"month"},
+          {"key":"longest-ride","label":"Longest ride","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"rides-this-week","label":"Rides this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      },
+      "imperial": {
+        "name": "Cycling",
+        "icon": "🚴",
+        "color": "plum",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "ride",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},
+          {"key":"elevation","label":"Elevation gain","type":"number","dimension":"elevation","unit":"m","scale":3}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "field",
+          "aggregation": "sum",
+          "direction": "increase",
+          "key": "distance",
+          "targetValue": 418429440,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        },
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"speed-this-month","label":"Speed this month","basis":"ratio","field":"distance","over":"moving","aggregation":"sum","period":"month"},
+          {"key":"longest-ride","label":"Longest ride","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"rides-this-week","label":"Rides this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      }
+    },
+    "fit-swim": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "run",
+      "metric": {
+        "name": "Swimming",
+        "icon": "🏊",
+        "color": "kraft",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "swim",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0}
+        ],
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":2}},
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},
+          {"key":"longest-swim","label":"Longest swim","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"swims-this-week","label":"Swims this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      },
+      "imperial": {
+        "name": "Swimming",
+        "icon": "🏊",
+        "color": "kraft",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "swim",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0}
+        ],
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":2}},
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},
+          {"key":"longest-swim","label":"Longest swim","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"swims-this-week","label":"Swims this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      }
+    },
+    "fit-walk": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "run",
+      "metric": {
+        "name": "Walking",
+        "icon": "🚶",
+        "color": "brick",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "walk",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0}
+        ],
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}},
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},
+          {"key":"longest-walk","label":"Longest walk","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"walks-this-week","label":"Walks this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      },
+      "imperial": {
+        "name": "Walking",
+        "icon": "🚶",
+        "color": "brick",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "walk",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0}
+        ],
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}},
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},
+          {"key":"longest-walk","label":"Longest walk","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"walks-this-week","label":"Walks this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      }
+    },
+    "athlete-strength": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "strength",
+      "metric": {
+        "name": "Strength log",
+        "icon": "🏋️",
+        "color": "slate",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"exercise","label":"Exercise","type":"text","required":true},
+          {"key":"sets","label":"Sets","type":"number","scale":0},
+          {"key":"reps","label":"Reps","type":"number","scale":0},
+          {"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1}
+        ],
+        "rollups": [{"key":"volume","expr":"sets * reps * weight","label":"Volume","dimension":"mass","unit":"g"}],
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}
+      },
+      "imperial": {
+        "name": "Strength log",
+        "icon": "🏋️",
+        "color": "slate",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"exercise","label":"Exercise","type":"text","required":true},
+          {"key":"sets","label":"Sets","type":"number","scale":0},
+          {"key":"reps","label":"Reps","type":"number","scale":0},
+          {"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1}
+        ],
+        "rollups": [{"key":"volume","expr":"sets * reps * weight","label":"Volume","dimension":"mass","unit":"g"}],
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}
+      }
+    },
+    "athlete-workout": {
       "substrate": "number",
       "shape": "yesno",
-      "glyph": "yesNo",
+      "glyph": "strength",
       "metric": {
-        "name": "Morning livestock check",
-        "icon": "🐄",
-        "color": "brick",
+        "name": "Workout",
+        "icon": "💪",
+        "color": "slate",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":4}}
+      },
+      "imperial": {
+        "name": "Workout",
+        "icon": "💪",
+        "color": "slate",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":4}}
+      }
+    },
+    "athlete-timer": {
+      "substrate": "time",
+      "shape": "clips",
+      "glyph": "time",
+      "metric": {
+        "name": "Training time",
+        "icon": "⏱️",
+        "color": "mustard",
+        "inputMethod": "clock",
+        "categories": ["Strength","Cardio","Mobility","Sport"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 111600,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Training time",
+        "icon": "⏱️",
+        "color": "mustard",
+        "inputMethod": "clock",
+        "categories": ["Strength","Cardio","Mobility","Sport"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 111600,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "fit-stretch": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "stretch",
+      "metric": {
+        "name": "Stretching",
+        "icon": "🤸",
+        "color": "mustard",
         "inputMethod": "toggle",
         "scale": 0,
         "goal": {"type":"streak","cadence":{"frequency":"daily"}}
       },
       "imperial": {
-        "name": "Morning livestock check",
-        "icon": "🐄",
-        "color": "brick",
+        "name": "Stretching",
+        "icon": "🤸",
+        "color": "mustard",
         "inputMethod": "toggle",
         "scale": 0,
         "goal": {"type":"streak","cadence":{"frequency":"daily"}}
       }
     },
-    "farmer-harvest": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "Harvest 500 kg",
-        "icon": "🧺",
-        "color": "slate",
-        "inputMethod": "value",
-        "dimension": "mass",
-        "unit": "g",
-        "scale": 1,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5000000}
-      },
-      "imperial": {
-        "name": "Harvest 500 kg",
-        "icon": "🧺",
-        "color": "slate",
-        "inputMethod": "value",
-        "dimension": "mass",
-        "unit": "g",
-        "scale": 1,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5000000}
-      }
-    },
-    "farmer-rain": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "Rainfall",
-        "icon": "🌧️",
-        "color": "mustard",
-        "inputMethod": "value",
-        "dimension": "length",
-        "unit": "m",
-        "scale": 4,
-        "unitOverride": "mm"
-      },
-      "imperial": {
-        "name": "Rainfall",
-        "icon": "🌧️",
-        "color": "mustard",
-        "inputMethod": "value",
-        "dimension": "length",
-        "unit": "m",
-        "scale": 4
-      }
-    },
-    "farmer-planting": {
+    "athlete-race": {
       "substrate": "project",
       "shape": "project",
-      "glyph": "garden",
+      "glyph": "trophy",
       "metric": {
-        "name": "Spring planting",
-        "icon": "🌱",
+        "name": "Race training plan",
+        "icon": "🏅",
         "color": "moss",
         "milestones": [
-          {"title":"Prep the soil","order":0,"done":false},
-          {"title":"Order seed","order":1,"done":false},
-          {"title":"Plant the field","order":2,"done":false},
-          {"title":"First irrigation","order":3,"done":false},
-          {"title":"First sprouts","order":4,"done":false}
+          {"title":"Base building","order":0,"done":false},
+          {"title":"Build phase","order":1,"done":false},
+          {"title":"Peak week","order":2,"done":false},
+          {"title":"Taper","order":3,"done":false},
+          {"title":"Race day","order":4,"done":false}
         ],
         "startDate": "2026-10-18T19:20:00.000Z"
       },
       "imperial": {
-        "name": "Spring planting",
-        "icon": "🌱",
+        "name": "Race training plan",
+        "icon": "🏅",
         "color": "moss",
         "milestones": [
-          {"title":"Prep the soil","order":0,"done":false},
-          {"title":"Order seed","order":1,"done":false},
-          {"title":"Plant the field","order":2,"done":false},
-          {"title":"First irrigation","order":3,"done":false},
-          {"title":"First sprouts","order":4,"done":false}
+          {"title":"Base building","order":0,"done":false},
+          {"title":"Build phase","order":1,"done":false},
+          {"title":"Peak week","order":2,"done":false},
+          {"title":"Taper","order":3,"done":false},
+          {"title":"Race day","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      }
+    },
+    "athlete-run": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "run",
+      "metric": {
+        "name": "Distance run",
+        "icon": "🏃",
+        "color": "mustard",
+        "inputMethod": "value",
+        "dimension": "distance",
+        "unit": "m",
+        "scale": 3,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 100000000,
+          "period": "month",
+          "scope": "current"
+        }
+      },
+      "imperial": {
+        "name": "Distance run",
+        "icon": "🏃",
+        "color": "mustard",
+        "inputMethod": "value",
+        "dimension": "distance",
+        "unit": "m",
+        "scale": 3,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 100000000,
+          "period": "month",
+          "scope": "current"
+        }
+      }
+    },
+    "health-weight": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "weight",
+      "metric": {
+        "name": "Weight",
+        "icon": "⚖️",
+        "color": "mustard",
+        "inputMethod": "value",
+        "dimension": "mass",
+        "unit": "g",
+        "scale": 1
+      },
+      "imperial": {
+        "name": "Weight",
+        "icon": "⚖️",
+        "color": "mustard",
+        "inputMethod": "value",
+        "dimension": "mass",
+        "unit": "g",
+        "scale": 1
+      }
+    },
+    "athlete-rhr": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Resting heart rate",
+        "icon": "❤️",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "bpm",
+        "scale": 0
+      },
+      "imperial": {
+        "name": "Resting heart rate",
+        "icon": "❤️",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "bpm",
+        "scale": 0
+      }
+    },
+    "health-pressure": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "form",
+      "metric": {
+        "name": "Blood pressure",
+        "icon": "🩺",
+        "color": "kraft",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"systolic","label":"Systolic","type":"number","unit":"mmHg","scale":0},
+          {"key":"diastolic","label":"Diastolic","type":"number","unit":"mmHg","scale":0},
+          {"key":"pulse","label":"Pulse","type":"number","unit":"bpm","scale":0}
+        ]
+      },
+      "imperial": {
+        "name": "Blood pressure",
+        "icon": "🩺",
+        "color": "kraft",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"systolic","label":"Systolic","type":"number","unit":"mmHg","scale":0},
+          {"key":"diastolic","label":"Diastolic","type":"number","unit":"mmHg","scale":0},
+          {"key":"pulse","label":"Pulse","type":"number","unit":"bpm","scale":0}
+        ]
+      }
+    },
+    "health-medication": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Medication",
+        "icon": "💊",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Medication",
+        "icon": "💊",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "health-vitamins": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Vitamins",
+        "icon": "🍊",
+        "color": "slate",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Vitamins",
+        "icon": "🍊",
+        "color": "slate",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "health-symptoms": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "form",
+      "metric": {
+        "name": "Symptoms",
+        "icon": "🤒",
+        "color": "mustard",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"symptom","label":"Symptom","type":"choice","vocabulary":["Headache","Tiredness","Nausea","Pain","Other"]},
+          {"key":"severity","label":"How bad","type":"rating","min":1,"max":5},
+          {"key":"note","label":"Note","type":"text"}
+        ]
+      },
+      "imperial": {
+        "name": "Symptoms",
+        "icon": "🤒",
+        "color": "mustard",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"symptom","label":"Symptom","type":"choice","vocabulary":["Headache","Tiredness","Nausea","Pain","Other"]},
+          {"key":"severity","label":"How bad","type":"rating","min":1,"max":5},
+          {"key":"note","label":"Note","type":"text"}
+        ]
+      }
+    },
+    "health-energy": {
+      "substrate": "number",
+      "shape": "steps",
+      "glyph": "rating",
+      "metric": {
+        "name": "Energy",
+        "icon": "⚡",
+        "color": "moss",
+        "inputMethod": "rating",
+        "scale": 0,
+        "rating": {"min":1,"max":5,"labels":["Drained","Low","Okay","Good","Full"]}
+      },
+      "imperial": {
+        "name": "Energy",
+        "icon": "⚡",
+        "color": "moss",
+        "inputMethod": "rating",
+        "scale": 0,
+        "rating": {"min":1,"max":5,"labels":["Drained","Low","Okay","Good","Full"]}
+      }
+    },
+    "health-floss": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Floss",
+        "icon": "🦷",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Floss",
+        "icon": "🦷",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "mind-journal": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "notes",
+      "metric": {
+        "name": "Journal",
+        "description": "Whatever is worth writing down today.",
+        "icon": "📓",
+        "color": "mustard",
+        "inputMethod": "composer"
+      },
+      "imperial": {
+        "name": "Journal",
+        "description": "Whatever is worth writing down today.",
+        "icon": "📓",
+        "color": "mustard",
+        "inputMethod": "composer"
+      }
+    },
+    "mind-gratitude": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "notes",
+      "metric": {
+        "name": "Gratitude",
+        "icon": "🙏",
+        "color": "moss",
+        "inputMethod": "note",
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Gratitude",
+        "icon": "🙏",
+        "color": "moss",
+        "inputMethod": "note",
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "mind-dreams": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "sleep",
+      "metric": {
+        "name": "Dream journal",
+        "description": "What you remember, before it goes.",
+        "icon": "🌙",
+        "color": "plum",
+        "inputMethod": "composer"
+      },
+      "imperial": {
+        "name": "Dream journal",
+        "description": "What you remember, before it goes.",
+        "icon": "🌙",
+        "color": "plum",
+        "inputMethod": "composer"
+      }
+    },
+    "mind-outside": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Time outside",
+        "icon": "🌳",
+        "color": "kraft",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Time outside",
+        "icon": "🌳",
+        "color": "kraft",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "mind-therapy": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "notes",
+      "metric": {
+        "name": "Therapy notes",
+        "description": "What came up, and what to take into the week.",
+        "icon": "💭",
+        "color": "brick",
+        "inputMethod": "composer"
+      },
+      "imperial": {
+        "name": "Therapy notes",
+        "description": "What came up, and what to take into the week.",
+        "icon": "💭",
+        "color": "brick",
+        "inputMethod": "composer"
+      }
+    },
+    "reader-books": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "book",
+      "metric": {
+        "name": "Books",
+        "icon": "📚",
+        "color": "brick",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "buzz.bookhive.book",
+          "metric": "count",
+          "dateField": "finishedAt",
+          "filters": [{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "books",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 5,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z",
+          "countFrom": "start"
+        }
+      },
+      "imperial": {
+        "name": "Books",
+        "icon": "📚",
+        "color": "brick",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "buzz.bookhive.book",
+          "metric": "count",
+          "dateField": "finishedAt",
+          "filters": [{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "books",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 5,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z",
+          "countFrom": "start"
+        }
+      }
+    },
+    "reader-timer": {
+      "substrate": "time",
+      "shape": "clips",
+      "glyph": "book",
+      "metric": {
+        "name": "Reading time",
+        "icon": "⏳",
+        "color": "slate",
+        "inputMethod": "clock",
+        "categories": ["Fiction","Non-fiction","Audiobook","Comics"],
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Reading time",
+        "icon": "⏳",
+        "color": "slate",
+        "inputMethod": "clock",
+        "categories": ["Fiction","Non-fiction","Audiobook","Comics"],
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "reader-daily": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "book",
+      "metric": {
+        "name": "Read 20 minutes",
+        "icon": "📖",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Read 20 minutes",
+        "icon": "📖",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "reader-pages": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "book",
+      "metric": {
+        "name": "Pages read",
+        "icon": "📄",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "pages",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2100,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Pages read",
+        "icon": "📄",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "pages",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2100,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "reader-quotes": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "book",
+      "metric": {"name":"Quotes","icon":"🔖","color":"mustard","inputMethod":"note"},
+      "imperial": {"name":"Quotes","icon":"🔖","color":"mustard","inputMethod":"note"}
+    },
+    "reader-articles": {
+      "substrate": "number",
+      "shape": "ticks",
+      "glyph": "book",
+      "metric": {
+        "name": "Articles read",
+        "icon": "📰",
+        "color": "kraft",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "articles"
+      },
+      "imperial": {
+        "name": "Articles read",
+        "icon": "📰",
+        "color": "kraft",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "articles"
+      }
+    },
+    "reader-progress": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "book",
+      "metric": {
+        "name": "Reading progress",
+        "icon": "📑",
+        "color": "brick",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"book","label":"Book","type":"text","required":true},
+          {"key":"page","label":"Current page","type":"number","scale":0},
+          {"key":"total","label":"Total pages","type":"number","scale":0}
+        ],
+        "rollups": [{"key":"percent","expr":"page / total * 100","label":"% complete"}]
+      },
+      "imperial": {
+        "name": "Reading progress",
+        "icon": "📑",
+        "color": "brick",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"book","label":"Book","type":"text","required":true},
+          {"key":"page","label":"Current page","type":"number","scale":0},
+          {"key":"total","label":"Total pages","type":"number","scale":0}
+        ],
+        "rollups": [{"key":"percent","expr":"page / total * 100","label":"% complete"}]
+      }
+    },
+    "reader-shelf": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "book",
+      "metric": {
+        "name": "Bookshelf",
+        "icon": "📚",
+        "color": "kraft",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"title","label":"Title","type":"text","required":true},
+          {"key":"author","label":"Author","type":"text"},
+          {"key":"status","label":"Status","type":"choice","vocabulary":["Reading","Finished","Did not finish","Want to read"]},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5},
+          {"key":"pages","label":"Pages","type":"number","scale":0}
+        ]
+      },
+      "imperial": {
+        "name": "Bookshelf",
+        "icon": "📚",
+        "color": "kraft",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"title","label":"Title","type":"text","required":true},
+          {"key":"author","label":"Author","type":"text"},
+          {"key":"status","label":"Status","type":"choice","vocabulary":["Reading","Finished","Did not finish","Want to read"]},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5},
+          {"key":"pages","label":"Pages","type":"number","scale":0}
+        ]
+      }
+    },
+    "film-count": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "film",
+      "metric": {
+        "name": "Films",
+        "icon": "🎬",
+        "color": "brick",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "social.popfeed.feed.log",
+          "metric": "count",
+          "dateField": "experiencedOn",
+          "filters": [{"path":"creativeWorkType","op":"eq","equals":"movie"}],
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "films",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 11,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z",
+          "countFrom": "start"
+        }
+      },
+      "imperial": {
+        "name": "Films",
+        "icon": "🎬",
+        "color": "brick",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "social.popfeed.feed.log",
+          "metric": "count",
+          "dateField": "experiencedOn",
+          "filters": [{"path":"creativeWorkType","op":"eq","equals":"movie"}],
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "films",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 11,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z",
+          "countFrom": "start"
+        }
+      }
+    },
+    "tv-log": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "form",
+      "metric": {
+        "name": "TV shows",
+        "icon": "📺",
+        "color": "slate",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"title","label":"Show","type":"text","required":true},
+          {"key":"status","label":"Status","type":"choice","vocabulary":["Watching","Finished","Dropped","Want to watch"]},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
+        ]
+      },
+      "imperial": {
+        "name": "TV shows",
+        "icon": "📺",
+        "color": "slate",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"title","label":"Show","type":"text","required":true},
+          {"key":"status","label":"Status","type":"choice","vocabulary":["Watching","Finished","Dropped","Want to watch"]},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
+        ]
+      }
+    },
+    "film-cinema": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "film",
+      "metric": {
+        "name": "Cinema trips",
+        "icon": "🎟️",
+        "color": "mustard",
+        "inputMethod": "value",
+        "unit": "trips",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Cinema trips",
+        "icon": "🎟️",
+        "color": "mustard",
+        "inputMethod": "value",
+        "unit": "trips",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "tv-time": {
+      "substrate": "time",
+      "shape": "clips",
+      "glyph": "film",
+      "metric": {
+        "name": "Watching time",
+        "icon": "🍿",
+        "color": "moss",
+        "inputMethod": "clock",
+        "categories": ["Films","Series","Sport","Video"]
+      },
+      "imperial": {
+        "name": "Watching time",
+        "icon": "🍿",
+        "color": "moss",
+        "inputMethod": "clock",
+        "categories": ["Films","Series","Sport","Video"]
+      }
+    },
+    "film-log": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "film",
+      "metric": {
+        "name": "Film log",
+        "icon": "🎞️",
+        "color": "plum",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"title","label":"Title","type":"text","required":true},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5},
+          {"key":"year","label":"Year","type":"number","scale":0},
+          {"key":"format","label":"Watched on","type":"choice","vocabulary":["Cinema","Streaming","Blu-ray / DVD","TV"]}
+        ]
+      },
+      "imperial": {
+        "name": "Film log",
+        "icon": "🎞️",
+        "color": "plum",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"title","label":"Title","type":"text","required":true},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5},
+          {"key":"year","label":"Year","type":"number","scale":0},
+          {"key":"format","label":"Watched on","type":"choice","vocabulary":["Cinema","Streaming","Blu-ray / DVD","TV"]}
+        ]
+      }
+    },
+    "music-scrobbles": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "plug",
+      "metric": {
+        "name": "Songs played",
+        "icon": "🎵",
+        "color": "brick",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "fm.teal.feed.play",
+          "metric": "count",
+          "dateField": "playedTime",
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "plays",
+        "scale": 0
+      },
+      "imperial": {
+        "name": "Songs played",
+        "icon": "🎵",
+        "color": "brick",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "fm.teal.feed.play",
+          "metric": "count",
+          "dateField": "playedTime",
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "plays",
+        "scale": 0
+      }
+    },
+    "music-artists": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "plug",
+      "metric": {
+        "name": "New artists",
+        "icon": "🎧",
+        "color": "slate",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "fm.teal.feed.play",
+          "metric": "distinct",
+          "field": "artists.artistName",
+          "dateField": "playedTime",
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "artists",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 21,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z",
+          "countFrom": "start"
+        }
+      },
+      "imperial": {
+        "name": "New artists",
+        "icon": "🎧",
+        "color": "slate",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "fm.teal.feed.play",
+          "metric": "distinct",
+          "field": "artists.artistName",
+          "dateField": "playedTime",
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "artists",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 21,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z",
+          "countFrom": "start"
+        }
+      }
+    },
+    "music-albums": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "form",
+      "metric": {
+        "name": "Albums heard",
+        "icon": "💿",
+        "color": "mustard",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"album","label":"Album","type":"text","required":true},
+          {"key":"artist","label":"Artist","type":"text"},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 11,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Albums heard",
+        "icon": "💿",
+        "color": "mustard",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"album","label":"Album","type":"text","required":true},
+          {"key":"artist","label":"Artist","type":"text"},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 11,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "music-gigs": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "form",
+      "metric": {
+        "name": "Gigs",
+        "icon": "🎤",
+        "color": "moss",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"artist","label":"Artist","type":"text","required":true},
+          {"key":"venue","label":"Venue","type":"text"},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Gigs",
+        "icon": "🎤",
+        "color": "moss",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"artist","label":"Artist","type":"text","required":true},
+          {"key":"venue","label":"Venue","type":"text"},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "music-podcasts": {
+      "substrate": "number",
+      "shape": "ticks",
+      "glyph": "count",
+      "metric": {
+        "name": "Podcast episodes",
+        "icon": "🎙️",
+        "color": "plum",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "episodes"
+      },
+      "imperial": {
+        "name": "Podcast episodes",
+        "icon": "🎙️",
+        "color": "plum",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "episodes"
+      }
+    },
+    "writer-daily": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Writing",
+        "icon": "✍️",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Writing",
+        "icon": "✍️",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "writer-words": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "notes",
+      "metric": {
+        "name": "Words written",
+        "icon": "📝",
+        "color": "slate",
+        "inputMethod": "value",
+        "unit": "words",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 21000,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Words written",
+        "icon": "📝",
+        "color": "slate",
+        "inputMethod": "value",
+        "unit": "words",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 21000,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "writer-timer": {
+      "substrate": "time",
+      "shape": "clips",
+      "glyph": "time",
+      "metric": {
+        "name": "Writing time",
+        "icon": "⏱️",
+        "color": "mustard",
+        "inputMethod": "clock",
+        "categories": ["Drafting","Editing","Research","Admin"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 147600,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Writing time",
+        "icon": "⏱️",
+        "color": "mustard",
+        "inputMethod": "clock",
+        "categories": ["Drafting","Editing","Research","Admin"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 147600,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "writer-log": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "notes",
+      "metric": {
+        "name": "Writing log",
+        "description": "What you worked on, ideas, snags: a page per session.",
+        "icon": "📓",
+        "color": "moss",
+        "inputMethod": "composer"
+      },
+      "imperial": {
+        "name": "Writing log",
+        "description": "What you worked on, ideas, snags: a page per session.",
+        "icon": "📓",
+        "color": "moss",
+        "inputMethod": "composer"
+      }
+    },
+    "writer-submissions": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "form",
+      "metric": {
+        "name": "Submissions",
+        "icon": "📮",
+        "color": "plum",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"piece","label":"Piece","type":"text","required":true},
+          {"key":"to","label":"Sent to","type":"text"},
+          {"key":"status","label":"Status","type":"choice","vocabulary":["Sent","Accepted","Declined","No reply"]}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 5,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Submissions",
+        "icon": "📮",
+        "color": "plum",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"piece","label":"Piece","type":"text","required":true},
+          {"key":"to","label":"Sent to","type":"text"},
+          {"key":"status","label":"Status","type":"choice","vocabulary":["Sent","Accepted","Declined","No reply"]}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 5,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "writer-draft": {
+      "substrate": "project",
+      "shape": "project",
+      "glyph": "book",
+      "metric": {
+        "name": "First draft",
+        "icon": "📖",
+        "color": "kraft",
+        "milestones": [
+          {"title":"Outline","order":0,"done":false},
+          {"title":"Act I","order":1,"done":false},
+          {"title":"Act II","order":2,"done":false},
+          {"title":"Act III","order":3,"done":false},
+          {"title":"Type \"The End\"","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      },
+      "imperial": {
+        "name": "First draft",
+        "icon": "📖",
+        "color": "kraft",
+        "milestones": [
+          {"title":"Outline","order":0,"done":false},
+          {"title":"Act I","order":1,"done":false},
+          {"title":"Act II","order":2,"done":false},
+          {"title":"Act III","order":3,"done":false},
+          {"title":"Type \"The End\"","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      }
+    },
+    "writer-wpd": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Words per day",
+        "icon": "📈",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "words",
+        "scale": 0,
+        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":1000}
+      },
+      "imperial": {
+        "name": "Words per day",
+        "icon": "📈",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "words",
+        "scale": 0,
+        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":1000}
+      }
+    },
+    "artist-sketch": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "notes",
+      "metric": {
+        "name": "Sketching",
+        "icon": "✏️",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Sketching",
+        "icon": "✏️",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "artist-timer": {
+      "substrate": "time",
+      "shape": "clips",
+      "glyph": "time",
+      "metric": {
+        "name": "Studio time",
+        "icon": "🖌️",
+        "color": "slate",
+        "inputMethod": "clock",
+        "categories": ["Drawing","Painting","Digital","Admin"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 147600,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Studio time",
+        "icon": "🖌️",
+        "color": "slate",
+        "inputMethod": "clock",
+        "categories": ["Drawing","Painting","Digital","Admin"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 147600,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "artist-pieces": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Finished pieces",
+        "icon": "🖼️",
+        "color": "mustard",
+        "inputMethod": "value",
+        "unit": "pieces",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 5,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Finished pieces",
+        "icon": "🖼️",
+        "color": "mustard",
+        "inputMethod": "value",
+        "unit": "pieces",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 5,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "artist-sketchbook": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Sketchbook",
+        "icon": "📒",
+        "color": "moss",
+        "inputMethod": "value",
+        "unit": "pages",
+        "scale": 0,
+        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}
+      },
+      "imperial": {
+        "name": "Sketchbook",
+        "icon": "📒",
+        "color": "moss",
+        "inputMethod": "value",
+        "unit": "pages",
+        "scale": 0,
+        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}
+      }
+    },
+    "artist-photo": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Photo a day",
+        "icon": "📷",
+        "color": "plum",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Photo a day",
+        "icon": "📷",
+        "color": "plum",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "artist-makes": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "notes",
+      "metric": {
+        "name": "Making log",
+        "description": "What you made and how it went, with a photo.",
+        "icon": "🧶",
+        "color": "kraft",
+        "inputMethod": "composer"
+      },
+      "imperial": {
+        "name": "Making log",
+        "description": "What you made and how it went, with a photo.",
+        "icon": "🧶",
+        "color": "kraft",
+        "inputMethod": "composer"
+      }
+    },
+    "artist-series": {
+      "substrate": "project",
+      "shape": "project",
+      "glyph": "project",
+      "metric": {
+        "name": "Finish a series",
+        "icon": "🎨",
+        "color": "brick",
+        "milestones": [
+          {"title":"Concept","order":0,"done":false},
+          {"title":"Studies","order":1,"done":false},
+          {"title":"Piece 1","order":2,"done":false},
+          {"title":"Piece 2","order":3,"done":false},
+          {"title":"Piece 3","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      },
+      "imperial": {
+        "name": "Finish a series",
+        "icon": "🎨",
+        "color": "brick",
+        "milestones": [
+          {"title":"Concept","order":0,"done":false},
+          {"title":"Studies","order":1,"done":false},
+          {"title":"Piece 1","order":2,"done":false},
+          {"title":"Piece 2","order":3,"done":false},
+          {"title":"Piece 3","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      }
+    },
+    "musician-practice": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Practice",
+        "icon": "🎸",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Practice",
+        "icon": "🎸",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "musician-timer": {
+      "substrate": "time",
+      "shape": "clips",
+      "glyph": "time",
+      "metric": {
+        "name": "Practice time",
+        "icon": "🎹",
+        "color": "slate",
+        "inputMethod": "clock",
+        "categories": ["Scales","Repertoire","Technique","Improv"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 111600,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Practice time",
+        "icon": "🎹",
+        "color": "slate",
+        "inputMethod": "clock",
+        "categories": ["Scales","Repertoire","Technique","Improv"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 111600,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "musician-songs": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Songs learned",
+        "icon": "🎵",
+        "color": "mustard",
+        "inputMethod": "value",
+        "unit": "songs",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Songs learned",
+        "icon": "🎵",
+        "color": "mustard",
+        "inputMethod": "value",
+        "unit": "songs",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "musician-shows": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Shows played",
+        "icon": "🎷",
+        "color": "moss",
+        "inputMethod": "value",
+        "unit": "shows",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 1,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Shows played",
+        "icon": "🎷",
+        "color": "moss",
+        "inputMethod": "value",
+        "unit": "shows",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 1,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "musician-ep": {
+      "substrate": "project",
+      "shape": "project",
+      "glyph": "project",
+      "metric": {
+        "name": "Record an EP",
+        "icon": "🎚️",
+        "color": "plum",
+        "milestones": [
+          {"title":"Write the songs","order":0,"done":false},
+          {"title":"Demo","order":1,"done":false},
+          {"title":"Track","order":2,"done":false},
+          {"title":"Mix","order":3,"done":false},
+          {"title":"Master","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      },
+      "imperial": {
+        "name": "Record an EP",
+        "icon": "🎚️",
+        "color": "plum",
+        "milestones": [
+          {"title":"Write the songs","order":0,"done":false},
+          {"title":"Demo","order":1,"done":false},
+          {"title":"Track","order":2,"done":false},
+          {"title":"Mix","order":3,"done":false},
+          {"title":"Master","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      }
+    },
+    "musician-minutes": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Practice minutes",
+        "icon": "⏲️",
+        "color": "kraft",
+        "inputMethod": "value",
+        "unit": "min",
+        "scale": 0,
+        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}
+      },
+      "imperial": {
+        "name": "Practice minutes",
+        "icon": "⏲️",
+        "color": "kraft",
+        "inputMethod": "value",
+        "unit": "min",
+        "scale": 0,
+        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}
+      }
+    },
+    "student-study": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "book",
+      "metric": {
+        "name": "Studying",
+        "icon": "📖",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Studying",
+        "icon": "📖",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "student-timer": {
+      "substrate": "time",
+      "shape": "clips",
+      "glyph": "time",
+      "metric": {
+        "name": "Study time",
+        "icon": "⏱️",
+        "color": "slate",
+        "inputMethod": "clock",
+        "categories": ["Lectures","Reading","Problem sets","Revision"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 36000,
+          "period": "week",
+          "scope": "current"
+        }
+      },
+      "imperial": {
+        "name": "Study time",
+        "icon": "⏱️",
+        "color": "slate",
+        "inputMethod": "clock",
+        "categories": ["Lectures","Reading","Problem sets","Revision"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 36000,
+          "period": "week",
+          "scope": "current"
+        }
+      }
+    },
+    "learn-language": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Language practice",
+        "icon": "🗣️",
+        "color": "mustard",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Language practice",
+        "icon": "🗣️",
+        "color": "mustard",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "learn-words": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "New words",
+        "icon": "🔤",
+        "color": "moss",
+        "inputMethod": "value",
+        "unit": "words",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 210,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "New words",
+        "icon": "🔤",
+        "color": "moss",
+        "inputMethod": "value",
+        "unit": "words",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 210,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "learn-courses": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Courses finished",
+        "icon": "🎓",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "courses",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 1,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Courses finished",
+        "icon": "🎓",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "courses",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 1,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "engineer-problems": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Practice problems",
+        "icon": "🧩",
+        "color": "kraft",
+        "inputMethod": "value",
+        "unit": "problems",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 41,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Practice problems",
+        "icon": "🧩",
+        "color": "kraft",
+        "inputMethod": "value",
+        "unit": "problems",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 41,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "student-paper": {
+      "substrate": "project",
+      "shape": "project",
+      "glyph": "project",
+      "metric": {
+        "name": "Term paper",
+        "icon": "🧾",
+        "color": "brick",
+        "milestones": [
+          {"title":"Pick a topic","order":0,"done":false},
+          {"title":"Research","order":1,"done":false},
+          {"title":"Outline","order":2,"done":false},
+          {"title":"Draft","order":3,"done":false},
+          {"title":"Final edit","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      },
+      "imperial": {
+        "name": "Term paper",
+        "icon": "🧾",
+        "color": "brick",
+        "milestones": [
+          {"title":"Pick a topic","order":0,"done":false},
+          {"title":"Research","order":1,"done":false},
+          {"title":"Outline","order":2,"done":false},
+          {"title":"Draft","order":3,"done":false},
+          {"title":"Final edit","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      }
+    },
+    "student-hours": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Study hours",
+        "icon": "🕰️",
+        "color": "slate",
+        "inputMethod": "value",
+        "unit": "hrs",
+        "scale": 1,
+        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}
+      },
+      "imperial": {
+        "name": "Study hours",
+        "icon": "🕰️",
+        "color": "slate",
+        "inputMethod": "value",
+        "unit": "hrs",
+        "scale": 1,
+        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}
+      }
+    },
+    "engineer-focus-timer": {
+      "substrate": "time",
+      "shape": "clips",
+      "glyph": "time",
+      "metric": {
+        "name": "Focus time",
+        "icon": "🎯",
+        "color": "brick",
+        "inputMethod": "clock",
+        "categories": ["Deep work","Meetings","Admin","Learning"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 72000,
+          "period": "week",
+          "scope": "current"
+        }
+      },
+      "imperial": {
+        "name": "Focus time",
+        "icon": "🎯",
+        "color": "brick",
+        "inputMethod": "clock",
+        "categories": ["Deep work","Meetings","Admin","Learning"],
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 72000,
+          "period": "week",
+          "scope": "current"
+        }
+      }
+    },
+    "engineer-ship": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Ship something",
+        "icon": "🚀",
+        "color": "slate",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Ship something",
+        "icon": "🚀",
+        "color": "slate",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "engineer-log": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "project",
+      "metric": {
+        "name": "Work log",
+        "description": "Decisions, progress and dead ends: a running journal of the work.",
+        "icon": "🛠️",
+        "color": "mustard",
+        "inputMethod": "composer"
+      },
+      "imperial": {
+        "name": "Work log",
+        "description": "Decisions, progress and dead ends: a running journal of the work.",
+        "icon": "🛠️",
+        "color": "mustard",
+        "inputMethod": "composer"
+      }
+    },
+    "work-inbox": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Inbox zero",
+        "icon": "📥",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":5}}
+      },
+      "imperial": {
+        "name": "Inbox zero",
+        "icon": "📥",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":5}}
+      }
+    },
+    "work-applications": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "form",
+      "metric": {
+        "name": "Job applications",
+        "icon": "💼",
+        "color": "plum",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"company","label":"Company","type":"text","required":true},
+          {"key":"role","label":"Role","type":"text"},
+          {"key":"status","label":"Status","type":"choice","vocabulary":["Applied","Interview","Offer","Declined","No reply"]}
+        ]
+      },
+      "imperial": {
+        "name": "Job applications",
+        "icon": "💼",
+        "color": "plum",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"company","label":"Company","type":"text","required":true},
+          {"key":"role","label":"Role","type":"text"},
+          {"key":"status","label":"Status","type":"choice","vocabulary":["Applied","Interview","Offer","Declined","No reply"]}
+        ]
+      }
+    },
+    "engineer-side": {
+      "substrate": "project",
+      "shape": "project",
+      "glyph": "project",
+      "metric": {
+        "name": "Side project",
+        "icon": "💡",
+        "color": "kraft",
+        "milestones": [
+          {"title":"Idea","order":0,"done":false},
+          {"title":"Scope the first version","order":1,"done":false},
+          {"title":"Build it","order":2,"done":false},
+          {"title":"Ship it","order":3,"done":false},
+          {"title":"Tell people","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      },
+      "imperial": {
+        "name": "Side project",
+        "icon": "💡",
+        "color": "kraft",
+        "milestones": [
+          {"title":"Idea","order":0,"done":false},
+          {"title":"Scope the first version","order":1,"done":false},
+          {"title":"Build it","order":2,"done":false},
+          {"title":"Ship it","order":3,"done":false},
+          {"title":"Tell people","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      }
+    },
+    "engineer-focus": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Focus hours",
+        "icon": "🧠",
+        "color": "mustard",
+        "inputMethod": "value",
+        "unit": "hrs",
+        "scale": 1,
+        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":40}
+      },
+      "imperial": {
+        "name": "Focus hours",
+        "icon": "🧠",
+        "color": "mustard",
+        "inputMethod": "value",
+        "unit": "hrs",
+        "scale": 1,
+        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":40}
+      }
+    },
+    "money-spending": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {"name":"Spending","icon":"💸","color":"brick","inputMethod":"value","scale":2},
+      "imperial": {"name":"Spending","icon":"💸","color":"brick","inputMethod":"value","scale":2}
+    },
+    "money-nospend": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "No-spend day",
+        "icon": "🪙",
+        "color": "slate",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}
+      },
+      "imperial": {
+        "name": "No-spend day",
+        "icon": "🪙",
+        "color": "slate",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}
+      }
+    },
+    "money-savings": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Savings",
+        "icon": "🏦",
+        "color": "mustard",
+        "inputMethod": "value",
+        "scale": 2,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 100000,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Savings",
+        "icon": "🏦",
+        "color": "mustard",
+        "inputMethod": "value",
+        "scale": 2,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 100000,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "money-subscriptions": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "form",
+      "metric": {
+        "name": "Subscriptions",
+        "icon": "🔁",
+        "color": "moss",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"name","label":"Name","type":"text","required":true},
+          {"key":"cost","label":"Cost","type":"number","scale":2},
+          {"key":"renews","label":"Renews","type":"choice","vocabulary":["Monthly","Yearly"]}
+        ]
+      },
+      "imperial": {
+        "name": "Subscriptions",
+        "icon": "🔁",
+        "color": "moss",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"name","label":"Name","type":"text","required":true},
+          {"key":"cost","label":"Cost","type":"number","scale":2},
+          {"key":"renews","label":"Renews","type":"choice","vocabulary":["Monthly","Yearly"]}
+        ]
+      }
+    },
+    "money-worth": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {"name":"Net worth","icon":"📈","color":"plum","inputMethod":"value","scale":0},
+      "imperial": {"name":"Net worth","icon":"📈","color":"plum","inputMethod":"value","scale":0}
+    },
+    "home-tidy": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Tidy up",
+        "icon": "🧹",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Tidy up",
+        "icon": "🧹",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "home-chores": {
+      "substrate": "list",
+      "shape": "choice",
+      "glyph": "notes",
+      "metric": {
+        "name": "Chores",
+        "icon": "🧽",
+        "color": "slate",
+        "inputMethod": "choice",
+        "vocabulary": ["Laundry","Dishes","Vacuum","Bathroom","Bins","Bedding"]
+      },
+      "imperial": {
+        "name": "Chores",
+        "icon": "🧽",
+        "color": "slate",
+        "inputMethod": "choice",
+        "vocabulary": ["Laundry","Dishes","Vacuum","Bathroom","Bins","Bedding"]
+      }
+    },
+    "home-plants": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "garden",
+      "metric": {
+        "name": "Water the plants",
+        "icon": "🪴",
+        "color": "mustard",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly"}}
+      },
+      "imperial": {
+        "name": "Water the plants",
+        "icon": "🪴",
+        "color": "mustard",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly"}}
+      }
+    },
+    "home-declutter": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Decluttered",
+        "icon": "📦",
+        "color": "moss",
+        "inputMethod": "value",
+        "unit": "things",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 75,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Decluttered",
+        "icon": "📦",
+        "color": "moss",
+        "inputMethod": "value",
+        "unit": "things",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 75,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "home-upkeep": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "project",
+      "metric": {
+        "name": "Home upkeep",
+        "description": "Filters, boilers, gutters: what was done and when.",
+        "icon": "🔧",
+        "color": "plum",
+        "inputMethod": "composer"
+      },
+      "imperial": {
+        "name": "Home upkeep",
+        "description": "Filters, boilers, gutters: what was done and when.",
+        "icon": "🔧",
+        "color": "plum",
+        "inputMethod": "composer"
+      }
+    },
+    "home-room": {
+      "substrate": "project",
+      "shape": "project",
+      "glyph": "project",
+      "metric": {
+        "name": "Room makeover",
+        "icon": "🛋️",
+        "color": "kraft",
+        "milestones": [
+          {"title":"Plan and budget","order":0,"done":false},
+          {"title":"Clear the room","order":1,"done":false},
+          {"title":"Paint","order":2,"done":false},
+          {"title":"Furnish","order":3,"done":false},
+          {"title":"Finishing touches","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      },
+      "imperial": {
+        "name": "Room makeover",
+        "icon": "🛋️",
+        "color": "kraft",
+        "milestones": [
+          {"title":"Plan and budget","order":0,"done":false},
+          {"title":"Clear the room","order":1,"done":false},
+          {"title":"Paint","order":2,"done":false},
+          {"title":"Furnish","order":3,"done":false},
+          {"title":"Finishing touches","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      }
+    },
+    "parent-read": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "book",
+      "metric": {
+        "name": "Bedtime story",
+        "icon": "📚",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Bedtime story",
+        "icon": "📚",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "parent-dinner": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Family dinner",
+        "icon": "🍽️",
+        "color": "slate",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":5}}
+      },
+      "imperial": {
+        "name": "Family dinner",
+        "icon": "🍽️",
+        "color": "slate",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":5}}
+      }
+    },
+    "parent-outings": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Family outings",
+        "icon": "🎡",
+        "color": "mustard",
+        "inputMethod": "value",
+        "unit": "outings",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Family outings",
+        "icon": "🎡",
+        "color": "mustard",
+        "inputMethod": "value",
+        "unit": "outings",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "social-call": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Call a friend",
+        "icon": "📞",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly"}}
+      },
+      "imperial": {
+        "name": "Call a friend",
+        "icon": "📞",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly"}}
+      }
+    },
+    "social-letters": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Letters sent",
+        "icon": "✉️",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "letters",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Letters sent",
+        "icon": "✉️",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "letters",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "family-journal": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "notes",
+      "metric": {
+        "name": "Family journal",
+        "description": "Firsts, things they said, days out.",
+        "icon": "📸",
+        "color": "kraft",
+        "inputMethod": "composer"
+      },
+      "imperial": {
+        "name": "Family journal",
+        "description": "Firsts, things they said, days out.",
+        "icon": "📸",
+        "color": "kraft",
+        "inputMethod": "composer"
+      }
+    },
+    "parent-party": {
+      "substrate": "project",
+      "shape": "project",
+      "glyph": "project",
+      "metric": {
+        "name": "Birthday party",
+        "icon": "🎉",
+        "color": "brick",
+        "milestones": [
+          {"title":"Guest list","order":0,"done":false},
+          {"title":"Book the venue","order":1,"done":false},
+          {"title":"Order the cake","order":2,"done":false},
+          {"title":"Send invites","order":3,"done":false},
+          {"title":"Decorate","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      },
+      "imperial": {
+        "name": "Birthday party",
+        "icon": "🎉",
+        "color": "brick",
+        "milestones": [
+          {"title":"Guest list","order":0,"done":false},
+          {"title":"Book the venue","order":1,"done":false},
+          {"title":"Order the cake","order":2,"done":false},
+          {"title":"Send invites","order":3,"done":false},
+          {"title":"Decorate","order":4,"done":false}
         ],
         "startDate": "2026-10-18T19:20:00.000Z"
       }
@@ -339,50 +3050,103 @@
         "goal": {"type":"streak","cadence":{"frequency":"daily"}}
       }
     },
-    "gardener-seedlings": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "garden",
-      "metric": {
-        "name": "Plant 50 seedlings",
-        "icon": "🌿",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "seedlings",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":50}
-      },
-      "imperial": {
-        "name": "Plant 50 seedlings",
-        "icon": "🌿",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "seedlings",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":50}
-      }
-    },
     "gardener-harvest": {
       "substrate": "number",
       "shape": "bars",
       "glyph": "garden",
       "metric": {
-        "name": "Daily harvest",
+        "name": "Harvest",
         "icon": "🥕",
-        "color": "moss",
+        "color": "mustard",
         "inputMethod": "value",
         "dimension": "mass",
         "unit": "g",
-        "scale": 1
+        "scale": 1,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 100000,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
       },
       "imperial": {
-        "name": "Daily harvest",
+        "name": "Harvest",
         "icon": "🥕",
-        "color": "moss",
+        "color": "mustard",
         "inputMethod": "value",
         "dimension": "mass",
         "unit": "g",
-        "scale": 1
+        "scale": 1,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 104326,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "gardener-seedlings": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "garden",
+      "metric": {
+        "name": "Seedlings planted",
+        "icon": "🌿",
+        "color": "moss",
+        "inputMethod": "value",
+        "unit": "seedlings",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 10,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Seedlings planted",
+        "icon": "🌿",
+        "color": "moss",
+        "inputMethod": "value",
+        "unit": "seedlings",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 10,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "gardener-timer": {
+      "substrate": "time",
+      "shape": "clips",
+      "glyph": "garden",
+      "metric": {
+        "name": "Garden time",
+        "icon": "🌻",
+        "color": "plum",
+        "inputMethod": "clock",
+        "categories": ["Planting","Weeding","Watering","Harvest"]
+      },
+      "imperial": {
+        "name": "Garden time",
+        "icon": "🌻",
+        "color": "plum",
+        "inputMethod": "clock",
+        "categories": ["Planting","Weeding","Watering","Harvest"]
       }
     },
     "gardener-beds": {
@@ -392,7 +3156,7 @@
       "metric": {
         "name": "Build raised beds",
         "icon": "🪵",
-        "color": "plum",
+        "color": "kraft",
         "milestones": [
           {"title":"Design the layout","order":0,"done":false},
           {"title":"Buy lumber","order":1,"done":false},
@@ -405,7 +3169,7 @@
       "imperial": {
         "name": "Build raised beds",
         "icon": "🪵",
-        "color": "plum",
+        "color": "kraft",
         "milestones": [
           {"title":"Design the layout","order":0,"done":false},
           {"title":"Buy lumber","order":1,"done":false},
@@ -416,815 +3180,145 @@
         "startDate": "2026-10-18T19:20:00.000Z"
       }
     },
-    "writer-log": {
+    "farmer-chores": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Livestock check",
+        "icon": "🐄",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Livestock check",
+        "icon": "🐄",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "farmer-rain": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Rainfall",
+        "icon": "🌧️",
+        "color": "slate",
+        "inputMethod": "value",
+        "dimension": "length",
+        "unit": "m",
+        "scale": 4,
+        "unitOverride": "mm"
+      },
+      "imperial": {
+        "name": "Rainfall",
+        "icon": "🌧️",
+        "color": "slate",
+        "inputMethod": "value",
+        "dimension": "length",
+        "unit": "m",
+        "scale": 4
+      }
+    },
+    "farmer-harvest": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Crop yield",
+        "icon": "🧺",
+        "color": "mustard",
+        "inputMethod": "value",
+        "dimension": "mass",
+        "unit": "g",
+        "scale": 1,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 1000000,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Crop yield",
+        "icon": "🧺",
+        "color": "mustard",
+        "inputMethod": "value",
+        "dimension": "mass",
+        "unit": "g",
+        "scale": 1,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 1043262,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "farmer-eggs": {
+      "substrate": "number",
+      "shape": "ticks",
+      "glyph": "count",
+      "metric": {"name":"Eggs","icon":"🥚","color":"moss","inputMethod":"counter","scale":0,"unit":"eggs"},
+      "imperial": {"name":"Eggs","icon":"🥚","color":"moss","inputMethod":"counter","scale":0,"unit":"eggs"}
+    },
+    "farmer-notes": {
       "substrate": "list",
       "shape": "notes",
       "glyph": "notes",
       "metric": {
-        "name": "Writing log",
-        "description": "What you worked on, ideas, snags: a page per session.",
-        "icon": "📓",
-        "color": "slate",
+        "name": "Field notes",
+        "description": "Fields, stock, weather and what was done.",
+        "icon": "🚜",
+        "color": "plum",
         "inputMethod": "composer"
       },
       "imperial": {
-        "name": "Writing log",
-        "description": "What you worked on, ideas, snags: a page per session.",
-        "icon": "📓",
-        "color": "slate",
+        "name": "Field notes",
+        "description": "Fields, stock, weather and what was done.",
+        "icon": "🚜",
+        "color": "plum",
         "inputMethod": "composer"
       }
     },
-    "writer-daily": {
-      "substrate": "number",
-      "shape": "yesno",
-      "glyph": "yesNo",
-      "metric": {
-        "name": "Write every day",
-        "icon": "✍️",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      },
-      "imperial": {
-        "name": "Write every day",
-        "icon": "✍️",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      }
-    },
-    "writer-words": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "notes",
-      "metric": {
-        "name": "Write 50,000 words",
-        "icon": "📝",
-        "color": "moss",
-        "inputMethod": "value",
-        "unit": "words",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":50000}
-      },
-      "imperial": {
-        "name": "Write 50,000 words",
-        "icon": "📝",
-        "color": "moss",
-        "inputMethod": "value",
-        "unit": "words",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":50000}
-      }
-    },
-    "writer-wpd": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "Words per day",
-        "icon": "📈",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "words",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":1000}
-      },
-      "imperial": {
-        "name": "Words per day",
-        "icon": "📈",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "words",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":1000}
-      }
-    },
-    "writer-draft": {
+    "farmer-planting": {
       "substrate": "project",
       "shape": "project",
-      "glyph": "book",
+      "glyph": "garden",
       "metric": {
-        "name": "Finish the first draft",
-        "icon": "📖",
-        "color": "plum",
+        "name": "Spring planting",
+        "icon": "🌾",
+        "color": "kraft",
         "milestones": [
-          {"title":"Outline","order":0,"done":false},
-          {"title":"Act I","order":1,"done":false},
-          {"title":"Act II","order":2,"done":false},
-          {"title":"Act III","order":3,"done":false},
-          {"title":"Type \"The End\"","order":4,"done":false}
+          {"title":"Prep the soil","order":0,"done":false},
+          {"title":"Order seed","order":1,"done":false},
+          {"title":"Plant the field","order":2,"done":false},
+          {"title":"First irrigation","order":3,"done":false},
+          {"title":"First sprouts","order":4,"done":false}
         ],
         "startDate": "2026-10-18T19:20:00.000Z"
       },
       "imperial": {
-        "name": "Finish the first draft",
-        "icon": "📖",
-        "color": "plum",
+        "name": "Spring planting",
+        "icon": "🌾",
+        "color": "kraft",
         "milestones": [
-          {"title":"Outline","order":0,"done":false},
-          {"title":"Act I","order":1,"done":false},
-          {"title":"Act II","order":2,"done":false},
-          {"title":"Act III","order":3,"done":false},
-          {"title":"Type \"The End\"","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      }
-    },
-    "artist-sketch": {
-      "substrate": "number",
-      "shape": "yesno",
-      "glyph": "notes",
-      "metric": {
-        "name": "Sketch daily",
-        "icon": "✏️",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      },
-      "imperial": {
-        "name": "Sketch daily",
-        "icon": "✏️",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      }
-    },
-    "artist-sketchbook": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "notes",
-      "metric": {
-        "name": "Fill a sketchbook",
-        "icon": "📓",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "pages",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}
-      },
-      "imperial": {
-        "name": "Fill a sketchbook",
-        "icon": "📓",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "pages",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}
-      }
-    },
-    "artist-hours": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "Studio hours",
-        "icon": "🖌️",
-        "color": "slate",
-        "inputMethod": "value",
-        "unit": "hrs",
-        "scale": 1,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":100}
-      },
-      "imperial": {
-        "name": "Studio hours",
-        "icon": "🖌️",
-        "color": "slate",
-        "inputMethod": "value",
-        "unit": "hrs",
-        "scale": 1,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":100}
-      }
-    },
-    "artist-series": {
-      "substrate": "project",
-      "shape": "project",
-      "glyph": "project",
-      "metric": {
-        "name": "Finish a series",
-        "icon": "🖼️",
-        "color": "moss",
-        "milestones": [
-          {"title":"Concept","order":0,"done":false},
-          {"title":"Studies","order":1,"done":false},
-          {"title":"Piece 1","order":2,"done":false},
-          {"title":"Piece 2","order":3,"done":false},
-          {"title":"Piece 3","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      },
-      "imperial": {
-        "name": "Finish a series",
-        "icon": "🖼️",
-        "color": "moss",
-        "milestones": [
-          {"title":"Concept","order":0,"done":false},
-          {"title":"Studies","order":1,"done":false},
-          {"title":"Piece 1","order":2,"done":false},
-          {"title":"Piece 2","order":3,"done":false},
-          {"title":"Piece 3","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      }
-    },
-    "engineer-log": {
-      "substrate": "list",
-      "shape": "notes",
-      "glyph": "project",
-      "metric": {
-        "name": "Build log",
-        "description": "Decisions, progress, and dead ends: a running project journal.",
-        "icon": "🛠️",
-        "color": "slate",
-        "inputMethod": "composer"
-      },
-      "imperial": {
-        "name": "Build log",
-        "description": "Decisions, progress, and dead ends: a running project journal.",
-        "icon": "🛠️",
-        "color": "slate",
-        "inputMethod": "composer"
-      }
-    },
-    "engineer-ship": {
-      "substrate": "number",
-      "shape": "yesno",
-      "glyph": "yesNo",
-      "metric": {
-        "name": "Ship something",
-        "icon": "🚀",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      },
-      "imperial": {
-        "name": "Ship something",
-        "icon": "🚀",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      }
-    },
-    "engineer-problems": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "Solve 100 problems",
-        "icon": "🧩",
-        "color": "moss",
-        "inputMethod": "value",
-        "unit": "problems",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}
-      },
-      "imperial": {
-        "name": "Solve 100 problems",
-        "icon": "🧩",
-        "color": "moss",
-        "inputMethod": "value",
-        "unit": "problems",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}
-      }
-    },
-    "engineer-focus": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "Focus hours",
-        "icon": "🎯",
-        "inputMethod": "value",
-        "unit": "hrs",
-        "scale": 1,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":40}
-      },
-      "imperial": {
-        "name": "Focus hours",
-        "icon": "🎯",
-        "inputMethod": "value",
-        "unit": "hrs",
-        "scale": 1,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":40}
-      }
-    },
-    "engineer-side": {
-      "substrate": "project",
-      "shape": "project",
-      "glyph": "project",
-      "metric": {
-        "name": "Launch a side project",
-        "icon": "💡",
-        "color": "plum",
-        "milestones": [
-          {"title":"Idea","order":0,"done":false},
-          {"title":"Scope the MVP","order":1,"done":false},
-          {"title":"Build it","order":2,"done":false},
-          {"title":"Ship v1","order":3,"done":false},
-          {"title":"Tell people","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      },
-      "imperial": {
-        "name": "Launch a side project",
-        "icon": "💡",
-        "color": "plum",
-        "milestones": [
-          {"title":"Idea","order":0,"done":false},
-          {"title":"Scope the MVP","order":1,"done":false},
-          {"title":"Build it","order":2,"done":false},
-          {"title":"Ship v1","order":3,"done":false},
-          {"title":"Tell people","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      }
-    },
-    "parent-read": {
-      "substrate": "number",
-      "shape": "yesno",
-      "glyph": "book",
-      "metric": {
-        "name": "Read to my kid",
-        "icon": "📚",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      },
-      "imperial": {
-        "name": "Read to my kid",
-        "icon": "📚",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      }
-    },
-    "parent-dinner": {
-      "substrate": "number",
-      "shape": "yesno",
-      "glyph": "yesNo",
-      "metric": {
-        "name": "Family dinner",
-        "icon": "🍽️",
-        "color": "slate",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      },
-      "imperial": {
-        "name": "Family dinner",
-        "icon": "🍽️",
-        "color": "slate",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      }
-    },
-    "parent-outings": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "12 family outings",
-        "icon": "🎡",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "outings",
-        "scale": 0,
-        "goal": {
-          "type": "reach",
-          "basis": "value",
-          "aggregation": "sum",
-          "direction": "increase",
-          "targetValue": 12,
-          "deadline": "2027-10-18T12:00:00.000Z",
-          "startDate": "2026-10-18T12:00:00.000Z"
-        }
-      },
-      "imperial": {
-        "name": "12 family outings",
-        "icon": "🎡",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "outings",
-        "scale": 0,
-        "goal": {
-          "type": "reach",
-          "basis": "value",
-          "aggregation": "sum",
-          "direction": "increase",
-          "targetValue": 12,
-          "deadline": "2027-10-18T12:00:00.000Z",
-          "startDate": "2026-10-18T12:00:00.000Z"
-        }
-      }
-    },
-    "parent-party": {
-      "substrate": "project",
-      "shape": "project",
-      "glyph": "project",
-      "metric": {
-        "name": "Plan a birthday party",
-        "icon": "🎉",
-        "color": "plum",
-        "milestones": [
-          {"title":"Guest list","order":0,"done":false},
-          {"title":"Book the venue","order":1,"done":false},
-          {"title":"Order the cake","order":2,"done":false},
-          {"title":"Send invites","order":3,"done":false},
-          {"title":"Decorate","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      },
-      "imperial": {
-        "name": "Plan a birthday party",
-        "icon": "🎉",
-        "color": "plum",
-        "milestones": [
-          {"title":"Guest list","order":0,"done":false},
-          {"title":"Book the venue","order":1,"done":false},
-          {"title":"Order the cake","order":2,"done":false},
-          {"title":"Send invites","order":3,"done":false},
-          {"title":"Decorate","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      }
-    },
-    "athlete-workout": {
-      "substrate": "number",
-      "shape": "yesno",
-      "glyph": "strength",
-      "metric": {
-        "name": "Workout",
-        "icon": "💪",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      },
-      "imperial": {
-        "name": "Workout",
-        "icon": "💪",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      }
-    },
-    "athlete-run": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "run",
-      "metric": {
-        "name": "Run 100 km this month",
-        "icon": "🏃",
-        "color": "mustard",
-        "inputMethod": "value",
-        "dimension": "distance",
-        "unit": "m",
-        "scale": 3,
-        "goal": {
-          "type": "reach",
-          "basis": "value",
-          "aggregation": "sum",
-          "direction": "increase",
-          "targetValue": 100000000,
-          "period": "month",
-          "scope": "current"
-        }
-      },
-      "imperial": {
-        "name": "Run 100 km this month",
-        "icon": "🏃",
-        "color": "mustard",
-        "inputMethod": "value",
-        "dimension": "distance",
-        "unit": "m",
-        "scale": 3,
-        "goal": {
-          "type": "reach",
-          "basis": "value",
-          "aggregation": "sum",
-          "direction": "increase",
-          "targetValue": 100000000,
-          "period": "month",
-          "scope": "current"
-        }
-      }
-    },
-    "athlete-strength": {
-      "substrate": "dataset",
-      "shape": "rows",
-      "glyph": "strength",
-      "metric": {
-        "name": "Strength log",
-        "icon": "🏋️",
-        "color": "moss",
-        "inputMethod": "form",
-        "fields": [
-          {"key":"exercise","label":"Exercise","type":"text","required":true},
-          {"key":"sets","label":"Sets","type":"number","scale":0},
-          {"key":"reps","label":"Reps","type":"number","scale":0},
-          {"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1}
-        ],
-        "rollups": [{"key":"volume","expr":"reps * weight","label":"Volume","dimension":"mass","unit":"g"}],
-        "goal": {
-          "type": "reach",
-          "basis": "rollup",
-          "aggregation": "sum",
-          "direction": "increase",
-          "key": "volume",
-          "targetValue": 10000000
-        }
-      },
-      "imperial": {
-        "name": "Strength log",
-        "icon": "🏋️",
-        "color": "moss",
-        "inputMethod": "form",
-        "fields": [
-          {"key":"exercise","label":"Exercise","type":"text","required":true},
-          {"key":"sets","label":"Sets","type":"number","scale":0},
-          {"key":"reps","label":"Reps","type":"number","scale":0},
-          {"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1}
-        ],
-        "rollups": [{"key":"volume","expr":"reps * weight","label":"Volume","dimension":"mass","unit":"g"}],
-        "goal": {
-          "type": "reach",
-          "basis": "rollup",
-          "aggregation": "sum",
-          "direction": "increase",
-          "key": "volume",
-          "targetValue": 10000000
-        }
-      }
-    },
-    "athlete-rhr": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "Resting heart rate",
-        "icon": "❤️",
-        "color": "plum",
-        "inputMethod": "value",
-        "unit": "bpm",
-        "scale": 0
-      },
-      "imperial": {
-        "name": "Resting heart rate",
-        "icon": "❤️",
-        "color": "plum",
-        "inputMethod": "value",
-        "unit": "bpm",
-        "scale": 0
-      }
-    },
-    "athlete-race": {
-      "substrate": "project",
-      "shape": "project",
-      "glyph": "trophy",
-      "metric": {
-        "name": "Race training plan",
-        "icon": "🏅",
-        "color": "brick",
-        "milestones": [
-          {"title":"Base building","order":0,"done":false},
-          {"title":"Build phase","order":1,"done":false},
-          {"title":"Peak week","order":2,"done":false},
-          {"title":"Taper","order":3,"done":false},
-          {"title":"Race day","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      },
-      "imperial": {
-        "name": "Race training plan",
-        "icon": "🏅",
-        "color": "brick",
-        "milestones": [
-          {"title":"Base building","order":0,"done":false},
-          {"title":"Build phase","order":1,"done":false},
-          {"title":"Peak week","order":2,"done":false},
-          {"title":"Taper","order":3,"done":false},
-          {"title":"Race day","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      }
-    },
-    "student-study": {
-      "substrate": "number",
-      "shape": "yesno",
-      "glyph": "book",
-      "metric": {
-        "name": "Study session",
-        "icon": "📖",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      },
-      "imperial": {
-        "name": "Study session",
-        "icon": "📖",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      }
-    },
-    "student-books": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "book",
-      "metric": {
-        "name": "Read 30 books in a year",
-        "icon": "📚",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "books",
-        "scale": 0,
-        "goal": {
-          "type": "reach",
-          "basis": "value",
-          "aggregation": "sum",
-          "direction": "increase",
-          "targetValue": 30,
-          "deadline": "2027-10-18T12:00:00.000Z",
-          "startDate": "2026-10-18T12:00:00.000Z"
-        }
-      },
-      "imperial": {
-        "name": "Read 30 books in a year",
-        "icon": "📚",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "books",
-        "scale": 0,
-        "goal": {
-          "type": "reach",
-          "basis": "value",
-          "aggregation": "sum",
-          "direction": "increase",
-          "targetValue": 30,
-          "deadline": "2027-10-18T12:00:00.000Z",
-          "startDate": "2026-10-18T12:00:00.000Z"
-        }
-      }
-    },
-    "student-hours": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "time",
-      "metric": {
-        "name": "Study hours per day",
-        "icon": "⏱️",
-        "color": "slate",
-        "inputMethod": "value",
-        "unit": "hrs",
-        "scale": 1,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}
-      },
-      "imperial": {
-        "name": "Study hours per day",
-        "icon": "⏱️",
-        "color": "slate",
-        "inputMethod": "value",
-        "unit": "hrs",
-        "scale": 1,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}
-      }
-    },
-    "student-paper": {
-      "substrate": "project",
-      "shape": "project",
-      "glyph": "project",
-      "metric": {
-        "name": "Term paper",
-        "icon": "🧾",
-        "color": "moss",
-        "milestones": [
-          {"title":"Pick a topic","order":0,"done":false},
-          {"title":"Research","order":1,"done":false},
-          {"title":"Outline","order":2,"done":false},
-          {"title":"Draft","order":3,"done":false},
-          {"title":"Final edit","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      },
-      "imperial": {
-        "name": "Term paper",
-        "icon": "🧾",
-        "color": "moss",
-        "milestones": [
-          {"title":"Pick a topic","order":0,"done":false},
-          {"title":"Research","order":1,"done":false},
-          {"title":"Outline","order":2,"done":false},
-          {"title":"Draft","order":3,"done":false},
-          {"title":"Final edit","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      }
-    },
-    "musician-practice": {
-      "substrate": "number",
-      "shape": "yesno",
-      "glyph": "yesNo",
-      "metric": {
-        "name": "Practice",
-        "icon": "🎸",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      },
-      "imperial": {
-        "name": "Practice",
-        "icon": "🎸",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      }
-    },
-    "musician-minutes": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "Practice minutes",
-        "icon": "⏲️",
-        "inputMethod": "value",
-        "unit": "min",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}
-      },
-      "imperial": {
-        "name": "Practice minutes",
-        "icon": "⏲️",
-        "inputMethod": "value",
-        "unit": "min",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}
-      }
-    },
-    "musician-songs": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "Learn 12 songs",
-        "icon": "🎵",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "songs",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12}
-      },
-      "imperial": {
-        "name": "Learn 12 songs",
-        "icon": "🎵",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "songs",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12}
-      }
-    },
-    "musician-ep": {
-      "substrate": "project",
-      "shape": "project",
-      "glyph": "project",
-      "metric": {
-        "name": "Record an EP",
-        "icon": "🎚️",
-        "color": "moss",
-        "milestones": [
-          {"title":"Write the songs","order":0,"done":false},
-          {"title":"Demo","order":1,"done":false},
-          {"title":"Track","order":2,"done":false},
-          {"title":"Mix","order":3,"done":false},
-          {"title":"Master","order":4,"done":false}
-        ],
-        "startDate": "2026-10-18T19:20:00.000Z"
-      },
-      "imperial": {
-        "name": "Record an EP",
-        "icon": "🎚️",
-        "color": "moss",
-        "milestones": [
-          {"title":"Write the songs","order":0,"done":false},
-          {"title":"Demo","order":1,"done":false},
-          {"title":"Track","order":2,"done":false},
-          {"title":"Mix","order":3,"done":false},
-          {"title":"Master","order":4,"done":false}
+          {"title":"Prep the soil","order":0,"done":false},
+          {"title":"Order seed","order":1,"done":false},
+          {"title":"Plant the field","order":2,"done":false},
+          {"title":"First irrigation","order":3,"done":false},
+          {"title":"First sprouts","order":4,"done":false}
         ],
         "startDate": "2026-10-18T19:20:00.000Z"
       }
@@ -1239,7 +3333,7 @@
         "color": "brick",
         "inputMethod": "toggle",
         "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":5}}
       },
       "imperial": {
         "name": "Cook at home",
@@ -1247,7 +3341,7 @@
         "color": "brick",
         "inputMethod": "toggle",
         "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":5}}
       }
     },
     "cook-recipes": {
@@ -1255,7 +3349,7 @@
       "shape": "bars",
       "glyph": "amount",
       "metric": {
-        "name": "Try 24 new recipes",
+        "name": "New recipes",
         "icon": "🥘",
         "color": "slate",
         "inputMethod": "value",
@@ -1266,13 +3360,13 @@
           "basis": "value",
           "aggregation": "sum",
           "direction": "increase",
-          "targetValue": 24,
-          "deadline": "2027-10-18T12:00:00.000Z",
-          "startDate": "2026-10-18T12:00:00.000Z"
+          "targetValue": 5,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
         }
       },
       "imperial": {
-        "name": "Try 24 new recipes",
+        "name": "New recipes",
         "icon": "🥘",
         "color": "slate",
         "inputMethod": "value",
@@ -1283,32 +3377,89 @@
           "basis": "value",
           "aggregation": "sum",
           "direction": "increase",
-          "targetValue": 24,
-          "deadline": "2027-10-18T12:00:00.000Z",
-          "startDate": "2026-10-18T12:00:00.000Z"
+          "targetValue": 5,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
         }
+      }
+    },
+    "cook-veg": {
+      "substrate": "number",
+      "shape": "ticks",
+      "glyph": "count",
+      "metric": {
+        "name": "Fruit and veg",
+        "icon": "🥦",
+        "color": "mustard",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "portions",
+        "goal": {"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":5}}
+      },
+      "imperial": {
+        "name": "Fruit and veg",
+        "icon": "🥦",
+        "color": "mustard",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "portions",
+        "goal": {"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":5}}
+      }
+    },
+    "cook-prep": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Meal prep",
+        "icon": "🥗",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly"}}
+      },
+      "imperial": {
+        "name": "Meal prep",
+        "icon": "🥗",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly"}}
+      }
+    },
+    "cook-bakes": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "form",
+      "metric": {
+        "name": "Bakes",
+        "icon": "🍞",
+        "color": "plum",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"bake","label":"What","type":"text","required":true},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5},
+          {"key":"note","label":"Next time","type":"text"}
+        ]
+      },
+      "imperial": {
+        "name": "Bakes",
+        "icon": "🍞",
+        "color": "plum",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"bake","label":"What","type":"text","required":true},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5},
+          {"key":"note","label":"Next time","type":"text"}
+        ]
       }
     },
     "cook-grocery": {
       "substrate": "number",
       "shape": "bars",
       "glyph": "amount",
-      "metric": {
-        "name": "Weekly grocery spend",
-        "icon": "🧾",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "$",
-        "scale": 2
-      },
-      "imperial": {
-        "name": "Weekly grocery spend",
-        "icon": "🧾",
-        "color": "mustard",
-        "inputMethod": "value",
-        "unit": "$",
-        "scale": 2
-      }
+      "metric": {"name":"Grocery spend","icon":"🧾","color":"kraft","inputMethod":"value","scale":2},
+      "imperial": {"name":"Grocery spend","icon":"🧾","color":"kraft","inputMethod":"value","scale":2}
     },
     "cook-preserve": {
       "substrate": "project",
@@ -1317,382 +3468,60 @@
       "metric": {
         "name": "Preserve the harvest",
         "icon": "🫙",
-        "color": "moss",
+        "color": "brick",
         "milestones": [
           {"title":"Plan","order":0,"done":false},
           {"title":"Buy jars","order":1,"done":false},
           {"title":"Can tomatoes","order":2,"done":false},
           {"title":"Make jam","order":3,"done":false},
-          {"title":"Label & store","order":4,"done":false}
+          {"title":"Label and store","order":4,"done":false}
         ],
         "startDate": "2026-10-18T19:20:00.000Z"
       },
       "imperial": {
         "name": "Preserve the harvest",
         "icon": "🫙",
-        "color": "moss",
+        "color": "brick",
         "milestones": [
           {"title":"Plan","order":0,"done":false},
           {"title":"Buy jars","order":1,"done":false},
           {"title":"Can tomatoes","order":2,"done":false},
           {"title":"Make jam","order":3,"done":false},
-          {"title":"Label & store","order":4,"done":false}
+          {"title":"Label and store","order":4,"done":false}
         ],
         "startDate": "2026-10-18T19:20:00.000Z"
       }
     },
-    "reader-daily": {
+    "coffee-cups": {
       "substrate": "number",
-      "shape": "yesno",
-      "glyph": "book",
-      "metric": {
-        "name": "Read 20 minutes",
-        "icon": "📖",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      },
-      "imperial": {
-        "name": "Read 20 minutes",
-        "icon": "📖",
-        "color": "brick",
-        "inputMethod": "toggle",
-        "scale": 0,
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      }
+      "shape": "ticks",
+      "glyph": "count",
+      "metric": {"name":"Coffee","icon":"☕","color":"brick","inputMethod":"counter","scale":0,"unit":"cups"},
+      "imperial": {"name":"Coffee","icon":"☕","color":"brick","inputMethod":"counter","scale":0,"unit":"cups"}
     },
-    "reader-books": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "book",
-      "metric": {
-        "name": "Read 24 books in a year",
-        "icon": "📚",
-        "color": "moss",
-        "inputMethod": "value",
-        "unit": "books",
-        "scale": 0,
-        "goal": {
-          "type": "reach",
-          "basis": "value",
-          "aggregation": "sum",
-          "direction": "increase",
-          "targetValue": 24,
-          "deadline": "2027-10-18T12:00:00.000Z",
-          "startDate": "2026-10-18T12:00:00.000Z"
-        }
-      },
-      "imperial": {
-        "name": "Read 24 books in a year",
-        "icon": "📚",
-        "color": "moss",
-        "inputMethod": "value",
-        "unit": "books",
-        "scale": 0,
-        "goal": {
-          "type": "reach",
-          "basis": "value",
-          "aggregation": "sum",
-          "direction": "increase",
-          "targetValue": 24,
-          "deadline": "2027-10-18T12:00:00.000Z",
-          "startDate": "2026-10-18T12:00:00.000Z"
-        }
-      }
-    },
-    "reader-pages": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "amount",
-      "metric": {
-        "name": "Pages per day",
-        "icon": "📄",
-        "color": "kraft",
-        "inputMethod": "value",
-        "unit": "pages",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}
-      },
-      "imperial": {
-        "name": "Pages per day",
-        "icon": "📄",
-        "color": "kraft",
-        "inputMethod": "value",
-        "unit": "pages",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}
-      }
-    },
-    "reader-shelf": {
-      "substrate": "dataset",
-      "shape": "rows",
-      "glyph": "book",
-      "metric": {
-        "name": "Bookshelf",
-        "icon": "📚",
-        "color": "slate",
-        "inputMethod": "form",
-        "fields": [
-          {"key":"title","label":"Title","type":"text","required":true},
-          {"key":"author","label":"Author","type":"text"},
-          {"key":"status","label":"Status","type":"choice","vocabulary":["Reading","Finished","Did not finish","Want to read"]},
-          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5},
-          {"key":"pages","label":"Pages","type":"number","scale":0}
-        ]
-      },
-      "imperial": {
-        "name": "Bookshelf",
-        "icon": "📚",
-        "color": "slate",
-        "inputMethod": "form",
-        "fields": [
-          {"key":"title","label":"Title","type":"text","required":true},
-          {"key":"author","label":"Author","type":"text"},
-          {"key":"status","label":"Status","type":"choice","vocabulary":["Reading","Finished","Did not finish","Want to read"]},
-          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5},
-          {"key":"pages","label":"Pages","type":"number","scale":0}
-        ]
-      }
-    },
-    "reader-progress": {
-      "substrate": "dataset",
-      "shape": "rows",
-      "glyph": "book",
-      "metric": {
-        "name": "Reading progress",
-        "icon": "🔖",
-        "color": "mustard",
-        "inputMethod": "form",
-        "fields": [
-          {"key":"book","label":"Book","type":"text","required":true},
-          {"key":"page","label":"Current page","type":"number","scale":0},
-          {"key":"total","label":"Total pages","type":"number","scale":0}
-        ],
-        "rollups": [{"key":"percent","expr":"page / total * 100","label":"% complete"}]
-      },
-      "imperial": {
-        "name": "Reading progress",
-        "icon": "🔖",
-        "color": "mustard",
-        "inputMethod": "form",
-        "fields": [
-          {"key":"book","label":"Book","type":"text","required":true},
-          {"key":"page","label":"Current page","type":"number","scale":0},
-          {"key":"total","label":"Total pages","type":"number","scale":0}
-        ],
-        "rollups": [{"key":"percent","expr":"page / total * 100","label":"% complete"}]
-      }
-    },
-    "reader-timer": {
-      "substrate": "time",
-      "shape": "clips",
-      "glyph": "book",
-      "metric": {
-        "name": "Reading time",
-        "icon": "⏳",
-        "color": "plum",
-        "inputMethod": "clock",
-        "categories": ["Fiction","Non-fiction","Audiobook","Comics"],
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      },
-      "imperial": {
-        "name": "Reading time",
-        "icon": "⏳",
-        "color": "plum",
-        "inputMethod": "clock",
-        "categories": ["Fiction","Non-fiction","Audiobook","Comics"],
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
-      }
-    },
-    "film-log": {
-      "substrate": "dataset",
-      "shape": "rows",
-      "glyph": "film",
-      "metric": {
-        "name": "Films watched",
-        "icon": "🎬",
-        "color": "brick",
-        "inputMethod": "form",
-        "fields": [
-          {"key":"title","label":"Title","type":"text","required":true},
-          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5},
-          {"key":"year","label":"Year","type":"number","scale":0},
-          {"key":"format","label":"Watched on","type":"choice","vocabulary":["Cinema","Streaming","Blu-ray / DVD","TV"]}
-        ]
-      },
-      "imperial": {
-        "name": "Films watched",
-        "icon": "🎬",
-        "color": "brick",
-        "inputMethod": "form",
-        "fields": [
-          {"key":"title","label":"Title","type":"text","required":true},
-          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5},
-          {"key":"year","label":"Year","type":"number","scale":0},
-          {"key":"format","label":"Watched on","type":"choice","vocabulary":["Cinema","Streaming","Blu-ray / DVD","TV"]}
-        ]
-      }
-    },
-    "film-count": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "film",
-      "metric": {
-        "name": "Watch 52 films in a year",
-        "icon": "🍿",
-        "color": "slate",
-        "inputMethod": "value",
-        "unit": "films",
-        "scale": 0,
-        "goal": {
-          "type": "reach",
-          "basis": "value",
-          "aggregation": "sum",
-          "direction": "increase",
-          "targetValue": 52,
-          "deadline": "2027-10-18T12:00:00.000Z",
-          "startDate": "2026-10-18T12:00:00.000Z"
-        }
-      },
-      "imperial": {
-        "name": "Watch 52 films in a year",
-        "icon": "🍿",
-        "color": "slate",
-        "inputMethod": "value",
-        "unit": "films",
-        "scale": 0,
-        "goal": {
-          "type": "reach",
-          "basis": "value",
-          "aggregation": "sum",
-          "direction": "increase",
-          "targetValue": 52,
-          "deadline": "2027-10-18T12:00:00.000Z",
-          "startDate": "2026-10-18T12:00:00.000Z"
-        }
-      }
-    },
-    "tv-log": {
+    "coffee-log": {
       "substrate": "dataset",
       "shape": "rows",
       "glyph": "form",
       "metric": {
-        "name": "TV shows",
-        "icon": "📺",
-        "color": "mustard",
-        "inputMethod": "form",
-        "fields": [
-          {"key":"title","label":"Show","type":"text","required":true},
-          {"key":"status","label":"Status","type":"choice","vocabulary":["Watching","Finished","Dropped","Want to watch"]},
-          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
-        ]
-      },
-      "imperial": {
-        "name": "TV shows",
-        "icon": "📺",
-        "color": "mustard",
-        "inputMethod": "form",
-        "fields": [
-          {"key":"title","label":"Show","type":"text","required":true},
-          {"key":"status","label":"Status","type":"choice","vocabulary":["Watching","Finished","Dropped","Want to watch"]},
-          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
-        ]
-      }
-    },
-    "music-scrobbles": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "plug",
-      "metric": {
-        "name": "Songs played",
-        "icon": "🎵",
-        "color": "brick",
-        "inputMethod": "value",
-        "connection": {
-          "collection": "fm.teal.feed.play",
-          "metric": "count",
-          "dateField": "playedTime",
-          "connectedAt": "2026-10-18T19:20:00.000Z"
-        },
-        "unit": "plays",
-        "scale": 0
-      },
-      "imperial": {
-        "name": "Songs played",
-        "icon": "🎵",
-        "color": "brick",
-        "inputMethod": "value",
-        "connection": {
-          "collection": "fm.teal.feed.play",
-          "metric": "count",
-          "dateField": "playedTime",
-          "connectedAt": "2026-10-18T19:20:00.000Z"
-        },
-        "unit": "plays",
-        "scale": 0
-      }
-    },
-    "music-artists": {
-      "substrate": "number",
-      "shape": "bars",
-      "glyph": "plug",
-      "metric": {
-        "name": "Discover 100 new artists",
-        "icon": "🎧",
+        "name": "Coffee log",
+        "icon": "☕",
         "color": "slate",
-        "inputMethod": "value",
-        "connection": {
-          "collection": "fm.teal.feed.play",
-          "metric": "distinct",
-          "field": "artists.artistName",
-          "dateField": "playedTime",
-          "connectedAt": "2026-10-18T19:20:00.000Z"
-        },
-        "unit": "artists",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}
-      },
-      "imperial": {
-        "name": "Discover 100 new artists",
-        "icon": "🎧",
-        "color": "slate",
-        "inputMethod": "value",
-        "connection": {
-          "collection": "fm.teal.feed.play",
-          "metric": "distinct",
-          "field": "artists.artistName",
-          "dateField": "playedTime",
-          "connectedAt": "2026-10-18T19:20:00.000Z"
-        },
-        "unit": "artists",
-        "scale": 0,
-        "goal": {"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}
-      }
-    },
-    "music-albums": {
-      "substrate": "dataset",
-      "shape": "rows",
-      "glyph": "form",
-      "metric": {
-        "name": "Albums heard",
-        "icon": "💿",
-        "color": "mustard",
         "inputMethod": "form",
         "fields": [
-          {"key":"album","label":"Album","type":"text","required":true},
-          {"key":"artist","label":"Artist","type":"text"},
+          {"key":"drink","label":"Drink","type":"choice","vocabulary":["Espresso","Latte","Cappuccino","Pour-over","Cold brew","Drip","Americano"]},
+          {"key":"origin","label":"Beans / origin","type":"text"},
           {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
         ]
       },
       "imperial": {
-        "name": "Albums heard",
-        "icon": "💿",
-        "color": "mustard",
+        "name": "Coffee log",
+        "icon": "☕",
+        "color": "slate",
         "inputMethod": "form",
         "fields": [
-          {"key":"album","label":"Album","type":"text","required":true},
-          {"key":"artist","label":"Artist","type":"text"},
+          {"key":"drink","label":"Drink","type":"choice","vocabulary":["Espresso","Latte","Cappuccino","Pour-over","Cold brew","Drip","Americano"]},
+          {"key":"origin","label":"Beans / origin","type":"text"},
           {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
         ]
       }
@@ -1704,7 +3533,7 @@
       "metric": {
         "name": "Wine journal",
         "icon": "🍷",
-        "color": "brick",
+        "color": "mustard",
         "inputMethod": "form",
         "fields": [
           {"key":"wine","label":"Wine","type":"text","required":true},
@@ -1716,7 +3545,7 @@
       "imperial": {
         "name": "Wine journal",
         "icon": "🍷",
-        "color": "brick",
+        "color": "mustard",
         "inputMethod": "form",
         "fields": [
           {"key":"wine","label":"Wine","type":"text","required":true},
@@ -1726,38 +3555,515 @@
         ]
       }
     },
-    "coffee-cups": {
-      "substrate": "number",
-      "shape": "ticks",
-      "glyph": "count",
-      "metric": {"name":"Coffee","icon":"☕","color":"slate","inputMethod":"counter","scale":0,"unit":"cups"},
-      "imperial": {"name":"Coffee","icon":"☕","color":"slate","inputMethod":"counter","scale":0,"unit":"cups"}
-    },
-    "coffee-log": {
+    "taste-restaurants": {
       "substrate": "dataset",
       "shape": "rows",
       "glyph": "form",
       "metric": {
-        "name": "Coffee log",
-        "icon": "☕",
-        "color": "mustard",
+        "name": "Restaurants",
+        "icon": "🍴",
+        "color": "moss",
         "inputMethod": "form",
         "fields": [
-          {"key":"drink","label":"Drink","type":"choice","vocabulary":["Espresso","Latte","Cappuccino","Pour-over","Cold brew","Drip","Americano"]},
-          {"key":"origin","label":"Beans / origin","type":"text"},
+          {"key":"place","label":"Place","type":"text","required":true},
+          {"key":"dish","label":"What you had","type":"text"},
           {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
         ]
       },
       "imperial": {
-        "name": "Coffee log",
-        "icon": "☕",
-        "color": "mustard",
+        "name": "Restaurants",
+        "icon": "🍴",
+        "color": "moss",
         "inputMethod": "form",
         "fields": [
-          {"key":"drink","label":"Drink","type":"choice","vocabulary":["Espresso","Latte","Cappuccino","Pour-over","Cold brew","Drip","Americano"]},
-          {"key":"origin","label":"Beans / origin","type":"text"},
+          {"key":"place","label":"Place","type":"text","required":true},
+          {"key":"dish","label":"What you had","type":"text"},
           {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
         ]
+      }
+    },
+    "taste-new": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "New foods tried",
+        "icon": "🍜",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "foods",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 5,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "New foods tried",
+        "icon": "🍜",
+        "color": "plum",
+        "inputMethod": "value",
+        "unit": "foods",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 5,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "fit-hike": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "run",
+      "metric": {
+        "name": "Hiking",
+        "icon": "🥾",
+        "color": "brick",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "hike",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},
+          {"key":"elevation","label":"Elevation gain","type":"number","dimension":"elevation","unit":"m","scale":3}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        },
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},
+          {"key":"longest-hike","label":"Longest hike","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"hikes-this-week","label":"Hikes this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      },
+      "imperial": {
+        "name": "Hiking",
+        "icon": "🥾",
+        "color": "brick",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "hike",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},
+          {"key":"elevation","label":"Elevation gain","type":"number","dimension":"elevation","unit":"m","scale":3}
+        ],
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        },
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},
+          {"key":"longest-hike","label":"Longest hike","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"hikes-this-week","label":"Hikes this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      }
+    },
+    "out-nights": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "amount",
+      "metric": {
+        "name": "Nights outdoors",
+        "icon": "⛺",
+        "color": "slate",
+        "inputMethod": "value",
+        "unit": "nights",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Nights outdoors",
+        "icon": "⛺",
+        "color": "slate",
+        "inputMethod": "value",
+        "unit": "nights",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "out-birds": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "notes",
+      "metric": {
+        "name": "Birds seen",
+        "icon": "🐦",
+        "color": "mustard",
+        "inputMethod": "note",
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 21,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Birds seen",
+        "icon": "🐦",
+        "color": "mustard",
+        "inputMethod": "note",
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 21,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    "out-places": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "form",
+      "metric": {
+        "name": "Places visited",
+        "icon": "🗺️",
+        "color": "moss",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"place","label":"Place","type":"text","required":true},
+          {"key":"country","label":"Country","type":"text"},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
+        ]
+      },
+      "imperial": {
+        "name": "Places visited",
+        "icon": "🗺️",
+        "color": "moss",
+        "inputMethod": "form",
+        "fields": [
+          {"key":"place","label":"Place","type":"text","required":true},
+          {"key":"country","label":"Country","type":"text"},
+          {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
+        ]
+      }
+    },
+    "out-trip": {
+      "substrate": "project",
+      "shape": "project",
+      "glyph": "project",
+      "metric": {
+        "name": "Plan a trip",
+        "icon": "✈️",
+        "color": "plum",
+        "milestones": [
+          {"title":"Pick the dates","order":0,"done":false},
+          {"title":"Book travel","order":1,"done":false},
+          {"title":"Book somewhere to stay","order":2,"done":false},
+          {"title":"Plan the days","order":3,"done":false},
+          {"title":"Pack","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      },
+      "imperial": {
+        "name": "Plan a trip",
+        "icon": "✈️",
+        "color": "plum",
+        "milestones": [
+          {"title":"Pick the dates","order":0,"done":false},
+          {"title":"Book travel","order":1,"done":false},
+          {"title":"Book somewhere to stay","order":2,"done":false},
+          {"title":"Plan the days","order":3,"done":false},
+          {"title":"Pack","order":4,"done":false}
+        ],
+        "startDate": "2026-10-18T19:20:00.000Z"
+      }
+    },
+    "pets-walk": {
+      "substrate": "dataset",
+      "shape": "rows",
+      "glyph": "run",
+      "metric": {
+        "name": "Dog walks",
+        "icon": "🐕",
+        "color": "brick",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "walk",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0}
+        ],
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}},
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},
+          {"key":"longest-walk","label":"Longest walk","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"walks-this-week","label":"Walks this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      },
+      "imperial": {
+        "name": "Dog walks",
+        "icon": "🐕",
+        "color": "brick",
+        "inputMethod": "form",
+        "entryMode": "workout",
+        "sport": "walk",
+        "fields": [
+          {"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},
+          {"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0}
+        ],
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}},
+        "metrics": [
+          {"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},
+          {"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},
+          {"key":"longest-walk","label":"Longest walk","basis":"field","field":"distance","aggregation":"max","period":"all"},
+          {"key":"walks-this-week","label":"Walks this week","basis":"count","aggregation":"count","period":"week"}
+        ]
+      }
+    },
+    "pets-feed": {
+      "substrate": "number",
+      "shape": "ticks",
+      "glyph": "count",
+      "metric": {
+        "name": "Pet meals",
+        "icon": "🥣",
+        "color": "slate",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "meals",
+        "goal": {"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":2}}
+      },
+      "imperial": {
+        "name": "Pet meals",
+        "icon": "🥣",
+        "color": "slate",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "meals",
+        "goal": {"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":2}}
+      }
+    },
+    "pets-training": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "strength",
+      "metric": {
+        "name": "Dog training",
+        "icon": "🦴",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Dog training",
+        "icon": "🦴",
+        "color": "moss",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+      }
+    },
+    "pets-vet": {
+      "substrate": "list",
+      "shape": "notes",
+      "glyph": "notes",
+      "metric": {
+        "name": "Vet visits",
+        "description": "Jabs, check-ups and what the vet said.",
+        "icon": "🐾",
+        "color": "mustard",
+        "inputMethod": "composer"
+      },
+      "imperial": {
+        "name": "Vet visits",
+        "description": "Jabs, check-ups and what the vet said.",
+        "icon": "🐾",
+        "color": "mustard",
+        "inputMethod": "composer"
+      }
+    },
+    "games-score": {
+      "substrate": "game",
+      "shape": "game",
+      "glyph": "trophy",
+      "metric": {
+        "name": "Game night",
+        "icon": "🎲",
+        "color": "brick",
+        "inputMethod": "scorecard",
+        "format": "versus",
+        "roundFields": [{"key":"score","label":"Score","type":"number","scale":0}],
+        "scoring": {"key":"score","aggregation":"sum","direction":"high"},
+        "resultMode": "derived"
+      },
+      "imperial": {
+        "name": "Game night",
+        "icon": "🎲",
+        "color": "brick",
+        "inputMethod": "scorecard",
+        "format": "versus",
+        "roundFields": [{"key":"score","label":"Score","type":"number","scale":0}],
+        "scoring": {"key":"score","aggregation":"sum","direction":"high"},
+        "resultMode": "derived"
+      }
+    },
+    "games-darts": {
+      "substrate": "game",
+      "shape": "game",
+      "glyph": "trophy",
+      "metric": {
+        "name": "Darts",
+        "icon": "🎯",
+        "color": "moss",
+        "inputMethod": "scorecard",
+        "format": "versus",
+        "entryMode": "cricket",
+        "roundFields": [
+          {"key":"n20","label":"20","type":"number","scale":0},
+          {"key":"n19","label":"19","type":"number","scale":0},
+          {"key":"n18","label":"18","type":"number","scale":0},
+          {"key":"n17","label":"17","type":"number","scale":0},
+          {"key":"n16","label":"16","type":"number","scale":0},
+          {"key":"n15","label":"15","type":"number","scale":0},
+          {"key":"bull","label":"Bull","type":"number","scale":0}
+        ],
+        "resultMode": "derived"
+      },
+      "imperial": {
+        "name": "Darts",
+        "icon": "🎯",
+        "color": "moss",
+        "inputMethod": "scorecard",
+        "format": "versus",
+        "entryMode": "cricket",
+        "roundFields": [
+          {"key":"n20","label":"20","type":"number","scale":0},
+          {"key":"n19","label":"19","type":"number","scale":0},
+          {"key":"n18","label":"18","type":"number","scale":0},
+          {"key":"n17","label":"17","type":"number","scale":0},
+          {"key":"n16","label":"16","type":"number","scale":0},
+          {"key":"n15","label":"15","type":"number","scale":0},
+          {"key":"bull","label":"Bull","type":"number","scale":0}
+        ],
+        "resultMode": "derived"
+      }
+    },
+    "games-tennis": {
+      "substrate": "game",
+      "shape": "game",
+      "glyph": "trophy",
+      "metric": {
+        "name": "Tennis",
+        "icon": "🎾",
+        "color": "plum",
+        "inputMethod": "scorecard",
+        "format": "versus",
+        "roundFields": [{"key":"games","label":"Games","type":"number","scale":0}],
+        "scoring": {"key":"games","aggregation":"sum","direction":"high"},
+        "resultMode": "derived",
+        "goal": {"type":"streak","cadence":{"frequency":"weekly"}}
+      },
+      "imperial": {
+        "name": "Tennis",
+        "icon": "🎾",
+        "color": "plum",
+        "inputMethod": "scorecard",
+        "format": "versus",
+        "roundFields": [{"key":"games","label":"Games","type":"number","scale":0}],
+        "scoring": {"key":"games","aggregation":"sum","direction":"high"},
+        "resultMode": "derived",
+        "goal": {"type":"streak","cadence":{"frequency":"weekly"}}
+      }
+    },
+    "games-golf": {
+      "substrate": "game",
+      "shape": "game",
+      "glyph": "trophy",
+      "metric": {
+        "name": "Golf",
+        "icon": "⛳",
+        "color": "kraft",
+        "inputMethod": "scorecard",
+        "format": "solo",
+        "roundFields": [
+          {"key":"hole","label":"Hole","type":"number","scale":0},
+          {"key":"strokes","label":"Strokes","type":"number","scale":0},
+          {"key":"par","label":"Par","type":"number","scale":0}
+        ],
+        "rollups": [{"key":"vspar","expr":"strokes - par","label":"vs Par"}],
+        "scoring": {"key":"strokes","aggregation":"sum","direction":"low"},
+        "resultMode": "none",
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
+      },
+      "imperial": {
+        "name": "Golf",
+        "icon": "⛳",
+        "color": "kraft",
+        "inputMethod": "scorecard",
+        "format": "solo",
+        "roundFields": [
+          {"key":"hole","label":"Hole","type":"number","scale":0},
+          {"key":"strokes","label":"Strokes","type":"number","scale":0},
+          {"key":"par","label":"Par","type":"number","scale":0}
+        ],
+        "rollups": [{"key":"vspar","expr":"strokes - par","label":"vs Par"}],
+        "scoring": {"key":"strokes","aggregation":"sum","direction":"low"},
+        "resultMode": "none",
+        "goal": {
+          "type": "reach",
+          "basis": "count",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 2,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z"
+        }
       }
     },
     "games-backlog": {
@@ -1767,7 +4073,7 @@
       "metric": {
         "name": "Games played",
         "icon": "🎮",
-        "color": "brick",
+        "color": "slate",
         "inputMethod": "form",
         "fields": [
           {"key":"title","label":"Title","type":"text","required":true},
@@ -1779,7 +4085,7 @@
       "imperial": {
         "name": "Games played",
         "icon": "🎮",
-        "color": "brick",
+        "color": "slate",
         "inputMethod": "form",
         "fields": [
           {"key":"title","label":"Title","type":"text","required":true},
@@ -1787,31 +4093,6 @@
           {"key":"status","label":"Status","type":"choice","vocabulary":["Playing","Beaten","Completed","Dropped","Backlog"]},
           {"key":"rating","label":"Rating","type":"rating","min":1,"max":5}
         ]
-      }
-    },
-    "games-score": {
-      "substrate": "game",
-      "shape": "game",
-      "glyph": "trophy",
-      "metric": {
-        "name": "Game night scores",
-        "icon": "🎲",
-        "color": "slate",
-        "inputMethod": "scorecard",
-        "format": "versus",
-        "roundFields": [{"key":"score","label":"Score","type":"number","scale":0}],
-        "scoring": {"key":"score","aggregation":"sum","direction":"high"},
-        "resultMode": "derived"
-      },
-      "imperial": {
-        "name": "Game night scores",
-        "icon": "🎲",
-        "color": "slate",
-        "inputMethod": "scorecard",
-        "format": "versus",
-        "roundFields": [{"key":"score","label":"Score","type":"number","scale":0}],
-        "scoring": {"key":"score","aggregation":"sum","direction":"high"},
-        "resultMode": "derived"
       }
     },
     "games-playtime": {
@@ -1833,65 +4114,354 @@
         "categories": ["Solo","Co-op","Multiplayer"]
       }
     },
-    "athlete-timer": {
-      "substrate": "time",
-      "shape": "clips",
-      "glyph": "time",
+    "games-puzzle": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
       "metric": {
-        "name": "Workout timer",
-        "icon": "⏱️",
-        "color": "slate",
-        "inputMethod": "clock",
-        "categories": ["Strength","Cardio","Mobility","Sport"],
+        "name": "Daily puzzle",
+        "icon": "🧩",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
         "goal": {"type":"streak","cadence":{"frequency":"daily"}}
       },
       "imperial": {
-        "name": "Workout timer",
-        "icon": "⏱️",
-        "color": "slate",
-        "inputMethod": "clock",
-        "categories": ["Strength","Cardio","Mobility","Sport"],
+        "name": "Daily puzzle",
+        "icon": "🧩",
+        "color": "brick",
+        "inputMethod": "toggle",
+        "scale": 0,
         "goal": {"type":"streak","cadence":{"frequency":"daily"}}
       }
     },
-    "musician-timer": {
-      "substrate": "time",
-      "shape": "clips",
-      "glyph": "time",
+    "games-chess": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "trophy",
+      "metric": {"name":"Chess rating","icon":"♟️","color":"slate","inputMethod":"value","unit":"Elo","scale":0},
+      "imperial": {"name":"Chess rating","icon":"♟️","color":"slate","inputMethod":"value","unit":"Elo","scale":0}
+    },
+    "online-posts": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "plug",
       "metric": {
-        "name": "Practice timer",
-        "icon": "⏱️",
-        "color": "slate",
-        "inputMethod": "clock",
-        "categories": ["Scales","Repertoire","Technique","Improv"],
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+        "name": "Bluesky posts",
+        "icon": "🦋",
+        "color": "brick",
+        "inputMethod": "value",
+        "connection": {"collection":"app.bsky.feed.post","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},
+        "unit": "posts",
+        "scale": 0
       },
       "imperial": {
-        "name": "Practice timer",
-        "icon": "⏱️",
-        "color": "slate",
-        "inputMethod": "clock",
-        "categories": ["Scales","Repertoire","Technique","Improv"],
-        "goal": {"type":"streak","cadence":{"frequency":"daily"}}
+        "name": "Bluesky posts",
+        "icon": "🦋",
+        "color": "brick",
+        "inputMethod": "value",
+        "connection": {"collection":"app.bsky.feed.post","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},
+        "unit": "posts",
+        "scale": 0
       }
     },
-    "engineer-focus-timer": {
+    "online-photos": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "plug",
+      "metric": {
+        "name": "Photos posted",
+        "icon": "📷",
+        "color": "slate",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "app.bsky.feed.post",
+          "metric": "count",
+          "filters": [{"path":"embed.$type","op":"eq","equals":"app.bsky.embed.images"}],
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "posts",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 21,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z",
+          "countFrom": "start"
+        }
+      },
+      "imperial": {
+        "name": "Photos posted",
+        "icon": "📷",
+        "color": "slate",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "app.bsky.feed.post",
+          "metric": "count",
+          "filters": [{"path":"embed.$type","op":"eq","equals":"app.bsky.embed.images"}],
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "posts",
+        "scale": 0,
+        "goal": {
+          "type": "reach",
+          "basis": "value",
+          "aggregation": "sum",
+          "direction": "increase",
+          "targetValue": 21,
+          "startDate": "2026-10-18T12:00:00.000Z",
+          "deadline": "2026-12-31T12:00:00.000Z",
+          "countFrom": "start"
+        }
+      }
+    },
+    "online-links": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "plug",
+      "metric": {
+        "name": "Links shared",
+        "icon": "🔗",
+        "color": "moss",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "app.bsky.feed.post",
+          "metric": "count",
+          "filters": [{"path":"embed.$type","op":"eq","equals":"app.bsky.embed.external"}],
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "posts",
+        "scale": 0
+      },
+      "imperial": {
+        "name": "Links shared",
+        "icon": "🔗",
+        "color": "moss",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "app.bsky.feed.post",
+          "metric": "count",
+          "filters": [{"path":"embed.$type","op":"eq","equals":"app.bsky.embed.external"}],
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "posts",
+        "scale": 0
+      }
+    },
+    "online-replies": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "plug",
+      "metric": {
+        "name": "Replies",
+        "icon": "💬",
+        "color": "plum",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "app.bsky.feed.post",
+          "metric": "count",
+          "filters": [{"path":"reply","op":"exists"}],
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "replies",
+        "scale": 0
+      },
+      "imperial": {
+        "name": "Replies",
+        "icon": "💬",
+        "color": "plum",
+        "inputMethod": "value",
+        "connection": {
+          "collection": "app.bsky.feed.post",
+          "metric": "count",
+          "filters": [{"path":"reply","op":"exists"}],
+          "connectedAt": "2026-10-18T19:20:00.000Z"
+        },
+        "unit": "replies",
+        "scale": 0
+      }
+    },
+    "online-likes": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "plug",
+      "metric": {
+        "name": "Likes given",
+        "icon": "💙",
+        "color": "mustard",
+        "inputMethod": "value",
+        "connection": {"collection":"app.bsky.feed.like","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},
+        "unit": "likes",
+        "scale": 0
+      },
+      "imperial": {
+        "name": "Likes given",
+        "icon": "💙",
+        "color": "mustard",
+        "inputMethod": "value",
+        "connection": {"collection":"app.bsky.feed.like","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},
+        "unit": "likes",
+        "scale": 0
+      }
+    },
+    "online-follows": {
+      "substrate": "number",
+      "shape": "bars",
+      "glyph": "plug",
+      "metric": {
+        "name": "New follows",
+        "icon": "👥",
+        "color": "kraft",
+        "inputMethod": "value",
+        "connection": {"collection":"app.bsky.graph.follow","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},
+        "unit": "follows",
+        "scale": 0
+      },
+      "imperial": {
+        "name": "New follows",
+        "icon": "👥",
+        "color": "kraft",
+        "inputMethod": "value",
+        "connection": {"collection":"app.bsky.graph.follow","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},
+        "unit": "follows",
+        "scale": 0
+      }
+    },
+    "less-alcohol": {
+      "substrate": "number",
+      "shape": "ticks",
+      "glyph": "count",
+      "metric": {
+        "name": "Alcohol",
+        "icon": "🍺",
+        "color": "brick",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "drinks",
+        "goal": {"type":"limit","targetValue":7,"direction":"decrease","cadence":{"frequency":"weekly"}}
+      },
+      "imperial": {
+        "name": "Alcohol",
+        "icon": "🍺",
+        "color": "brick",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "drinks",
+        "goal": {"type":"limit","targetValue":7,"direction":"decrease","cadence":{"frequency":"weekly"}}
+      }
+    },
+    "less-screen": {
       "substrate": "time",
       "shape": "clips",
       "glyph": "time",
       "metric": {
-        "name": "Focus timer",
-        "icon": "⏱️",
-        "color": "mustard",
+        "name": "Screen time",
+        "icon": "📱",
+        "color": "slate",
         "inputMethod": "clock",
-        "categories": ["Deep work","Meetings","Admin","Learning"]
+        "categories": ["Social","Video","Games"],
+        "goal": {"type":"limit","targetValue":7200,"direction":"decrease","cadence":{"frequency":"daily"}}
       },
       "imperial": {
-        "name": "Focus timer",
-        "icon": "⏱️",
-        "color": "mustard",
+        "name": "Screen time",
+        "icon": "📱",
+        "color": "slate",
         "inputMethod": "clock",
-        "categories": ["Deep work","Meetings","Admin","Learning"]
+        "categories": ["Social","Video","Games"],
+        "goal": {"type":"limit","targetValue":7200,"direction":"decrease","cadence":{"frequency":"daily"}}
+      }
+    },
+    "less-smoking": {
+      "substrate": "number",
+      "shape": "ticks",
+      "glyph": "count",
+      "metric": {
+        "name": "Cigarettes",
+        "icon": "🚬",
+        "color": "plum",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "cigarettes",
+        "goal": {"type":"limit","targetValue":0,"direction":"decrease","cadence":{"frequency":"daily"}}
+      },
+      "imperial": {
+        "name": "Cigarettes",
+        "icon": "🚬",
+        "color": "plum",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "cigarettes",
+        "goal": {"type":"limit","targetValue":0,"direction":"decrease","cadence":{"frequency":"daily"}}
+      }
+    },
+    "less-takeaway": {
+      "substrate": "number",
+      "shape": "ticks",
+      "glyph": "count",
+      "metric": {
+        "name": "Takeaways",
+        "icon": "🥡",
+        "color": "moss",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "orders",
+        "goal": {"type":"limit","targetValue":2,"direction":"decrease","cadence":{"frequency":"weekly"}}
+      },
+      "imperial": {
+        "name": "Takeaways",
+        "icon": "🥡",
+        "color": "moss",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "orders",
+        "goal": {"type":"limit","targetValue":2,"direction":"decrease","cadence":{"frequency":"weekly"}}
+      }
+    },
+    "less-sweets": {
+      "substrate": "number",
+      "shape": "ticks",
+      "glyph": "count",
+      "metric": {
+        "name": "Sweets",
+        "icon": "🍬",
+        "color": "mustard",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "treats",
+        "goal": {"type":"limit","targetValue":3,"direction":"decrease","cadence":{"frequency":"weekly"}}
+      },
+      "imperial": {
+        "name": "Sweets",
+        "icon": "🍬",
+        "color": "mustard",
+        "inputMethod": "counter",
+        "scale": 0,
+        "unit": "treats",
+        "goal": {"type":"limit","targetValue":3,"direction":"decrease","cadence":{"frequency":"weekly"}}
+      }
+    },
+    "less-phone": {
+      "substrate": "number",
+      "shape": "yesno",
+      "glyph": "yesNo",
+      "metric": {
+        "name": "Phone-free evening",
+        "icon": "📵",
+        "color": "kraft",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":5}}
+      },
+      "imperial": {
+        "name": "Phone-free evening",
+        "icon": "📵",
+        "color": "kraft",
+        "inputMethod": "toggle",
+        "scale": 0,
+        "goal": {"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":5}}
       }
     },
     "workout-run": {

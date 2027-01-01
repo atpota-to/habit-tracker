@@ -4967,7 +4967,12 @@ before). Swift: `EmojiSearch.emojiForWords(_:)`,
 `new-tracker-writes.json`, 9 runs) were pressed through the web again on
 2026-12-28: every tracker gained its `icon` and nothing else changed,
 except that first run's sample account no longer holds a
-`defaultVisibility` (D-35), which the fixture had kept. A New tracker run
+`defaultVisibility` (D-35), which the fixture had kept. They were pressed
+again on 2027-01-01 for D-60 (2.33.0): first run's four runs pick the new
+chips (Running is a workout with a goal for the year, as the day of the run
+makes it), the yes or no run of New tracker is named Dishes (Vitamins is a
+health word now and would ask who can see it), and the searched Sleep is
+the new one, a range of 7 to 9 hours. A New tracker run
 that picks an emoji names it in its `emoji` key. A space address in that
 fixture is in the live form, as this app writes it (C-290).
 
@@ -5835,8 +5840,12 @@ groups: claimed Set; for r: mine = r.checkin.trackers live & unclaimed → claim
             toGo = p.toGo; when = whenWords(next, today) || scheduleWords(checkin)
             meta = [when, toGo ? `${toGo} to go` : 'Nothing left to ask'].filter(Boolean).join(' · ')
    push { key: id, kind: 'checkin', checkinId: id, title, state, meta, doneAt, toGo, trackers: mine }
-rest = pool unclaimed → { key: 'none', kind: 'none', checkinId: null, title: 'Not in a check-in', state: 'none', meta: '', doneAt: '', toGo: 0, trackers: rest }
+rest = pool unclaimed → { key: 'none', kind: 'none', checkinId: null, title: groups.length ? 'Not in a check-in' : null, state: 'none', meta: '', doneAt: '', toGo: 0, trackers: rest }
 ```
+
+The rest is titled only under another group (web spec §10.68, 2027-01-01;
+C-323): check-ins that ask no live tracker leave one group with `title null`,
+as no check-ins do.
 
 Gotchas: records are NOT let-go-filtered here; `nextOccurrence` (04) not
 `rankCheckins`; the sort's time key compares `Date` numbers (`NaN` from
@@ -8378,6 +8387,58 @@ and a difference of 720 s can come out a hair under. A rating is a
 Vectors in section 5.13.6.
 
 ### 2.33 `constants/onboardingPresets.js` (the full catalogue)
+
+#### 2.33.0 Since D-60 (2027-01-01): read this first
+
+The web rewrote the catalogue (web D-60, web plan Phase 34): 159 presets, 23
+personas each with a `starter`, and Essentials. Sections 2.33.1 to 2.33.4
+below describe the catalogue of before (77 presets, 15 personas). Their
+rules hold but where this section says otherwise; their lists of ids, names
+and figures do not, and no spec quotes the catalogue any more. It is the
+resource `onboarding-presets.json`, which `export-trackerkit-data.mjs` writes
+from the web's module, and what the presets build is held by
+`preset-fields-london-2026-10-18T2020.json` and `ideas.json`, written by the
+web's own code. Carried into the app (00, C-324).
+
+- **A preset's colour** is still its position in its group,
+  `LABEL_IDS[i % 6]`, so the colours moved with the order.
+- **A goal for the year.** A preset's goal may be `{ perYear }` (35 of
+  them), with `fromStart: true` where the preset counts another app's
+  records (Books, Films). It is built when the tracker is, into 04's pace
+  goal: `YearGoal.plan(now:cal:)` is the plan (today to 31 December, the
+  share of the year left with today counted; in December, `next`, the whole
+  of next year), `YearGoal.figure(_:plan:inOwner:)` the year's figure times
+  that share, through `roundFigure` (whole; from 100 up two significant
+  figures; never below 1) in the maker's own unit (`inOwner`, for a
+  measured figure, so 500 km a year on 1 July is 250 km or 160 mi), and
+  `YearGoal.stamps` the `startDate` and `deadline` day stamps.
+  `Drafts.presetGoal` (`Util/Goals/PresetGoal.swift`, `presetGoal.js`) turns
+  every goal descriptor a preset may write into the stored goal, and
+  `TrackerDraft+Sources` calls it. No preset carries `dueInDays` any more.
+  So a preset's built goal depends on the day and the unit system.
+- **A chip's second line.** `PresetNotes.note(_:system:locale:)`
+  (`presetNotes.js#presetNote`): the year's rate ("500 km a year", "24 a
+  year"), a daily or weekly rate, a scale, a range, a unit, or
+  `PresetNotes.countsItself`; empty for a journal. A catalogue idea's note
+  is worked out (`FirstRunIdea.note(system:locale:)`), since it is in the
+  reader's units; the stored `note` is a typed idea's own.
+- **First run's chips are catalogue presets.** `FirstRunIdea.presetId`, and
+  `Areas.presetIdOfIdea` (`areas.js#presetIdOfIdea`, `IDEA_PRESETS`): a chip
+  counts toward an area as its preset does.
+- **The line under a pick and New tracker's ideas.**
+  `TrackerForm.ideaLine(_:now:kind:viewer:cal:)` ("A workout · 250 km in
+  all by Dec 31"), `ideasForKind(_:_:)`, `kindIdeasTitle(_:)`,
+  `ideasShown` (5) and `moreIdeasWords(_:)`; a workout, Books and Films
+  list none. The search covers 152 presets.
+- **An area template's starter.** `Persona.starter` and
+  `AreaTemplate.starter`: `Areas.templateDraft` ticks the first `starter`
+  rows, and any the account already has. 25 templates.
+- **Health words** (`HealthData`): therapy, vitamins and smoking words
+  joined D-35's list, since the catalogue names them.
+- **`ideas.json`** holds all of it as the web works it out: the plan on 15
+  days, `roundFigure` over 22 figures, the 35 yearly goals on four days in
+  both systems, every note and line, the chips and what `seedItemsFor`
+  makes of each, each kind's ideas, the 25 templates and what each ticks.
 
 #### 2.33.1 Rules
 
@@ -12462,7 +12523,9 @@ Groups: `checkinGroups(...)` titles
 `Water,Stretch,Mood,Run,Strength,Garden log`; the rest
 `Reading,Kitchen reno`; `countTrackers` 10 (Mood in two counts once).
 `checkinGroups({ checkins: null })` → one group, `title null`, 10
-trackers. `filterGroups(groups, 'garlic')` → 0; `'slugs'` → 1 (Garden
+trackers; the same with check-ins that ask nothing, or only trackers that
+are gone (C-323), and `Morning check-in | Not in a check-in` once one asks
+a tracker. `filterGroups(groups, 'garlic')` → 0; `'slugs'` → 1 (Garden
 log's description). `folderGroups(trackers, folders)` →
 `Body:7,Home:3`; a space descriptor folder never groups.
 

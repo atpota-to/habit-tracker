@@ -220,31 +220,68 @@
   margin-right: -10px;
 }
 
+/* "More ideas" (D-60): a heading, the groups as chips, the chosen group's
+   ideas. */
 .more {
   margin-top: var(--s-2);
-}
-
-.groups {
   display: flex;
   flex-direction: column;
-  gap: var(--s-5);
-  padding: var(--s-4) 0 0;
+  gap: var(--s-3);
 }
 
-.group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.groupTitle {
-  margin: 0;
+.more .h2 {
   padding: 0 6px;
-  font-size: var(--fs-secondary);
-  line-height: var(--lh-secondary);
-  font-weight: var(--fw-heavy);
-  color: var(--ink-2);
 }
+
+.groupSet {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* One row that scrolls sideways on a phone, so the ideas a chip opens are
+   directly under it; its edges fade while more is hidden (base.css,
+   [data-scroll-edges]). The padding is room for a chip's focus ring (its
+   width and its offset, and a pixel), which a box that scrolls would cut. */
+.groupRow {
+  --ring-room: calc(var(--focus-w) + var(--focus-offset) + 1px);
+  display: flex;
+  gap: var(--s-2);
+  margin: calc(-1 * var(--ring-room));
+  padding: var(--ring-room);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.groupRow::-webkit-scrollbar {
+  display: none;
+}
+
+.groupChip {
+  flex: none;
+}
+
+.groupChip > span:first-of-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.groupCount {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-heavy);
+  color: var(--dim);
+}
+
+@media (min-width: 1000px) {
+  .groupRow {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
 
 /* ---- the profile step -------------------------------------------------- */
 
@@ -404,6 +441,15 @@
   font-size: var(--fs-row);
   line-height: var(--lh-row);
   font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
+/* What the pick will be (D-60): its kind and its goal. */
+.whoLine {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
   overflow-wrap: anywhere;
 }
 

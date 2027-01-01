@@ -610,8 +610,10 @@ Top to bottom, 16 pt gutters:
      `.isHeader`) with its meta beside it (13/18 at 600 `dim`), then the
      rows. Titles and metas from `checkinGroups` (§2.4): `Evening check-in`
      `20:30 · 6 to go`; `Not in a check-in` (no meta).
-   - With **no check-ins at all**, one group with no heading
-     (accessibility label `Your trackers`).
+   - With **no check-ins at all**, or none that asks a live tracker, one
+     group with no heading (accessibility label `Your trackers`):
+     `Not in a check-in` heads the rest only under a check-in's group
+     (C-323, web spec §10.68).
    - Grouped by **area** (no artboard: spec §6 "Areas", "Grouped by
      area"): each area's heading is its name (`Area` for a nameless one,
      08's `AREA_WORDS.one`) **as a link to the area's

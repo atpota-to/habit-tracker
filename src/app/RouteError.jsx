@@ -15,7 +15,9 @@
 // that answers every other address with the app's HTML). So when a new build is
 // waiting (versionService) or the import failed while online, the page
 // reloads at once, at most once per address in 30 seconds so a chunk that is
-// really missing can't loop.
+// really missing can't loop. A file that only failed once never gets this
+// far: utils/chunkFiles.js asks for it again, past what the browser kept,
+// before the screen's import is given up on.
 //
 // Offline, a screen that has never loaded on this device can't load at all,
 // and a reload could leave the app for the browser's offline page. So the

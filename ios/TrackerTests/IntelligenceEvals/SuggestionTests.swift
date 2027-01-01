@@ -240,25 +240,25 @@ import TrackerKit
 
     @Test func aTypedIdeaIsShapedInPlace() async throws {
         let app = try await launch("-fixture first-run"), page = firstRun(app), shaping = try #require(page.shaping)
-        type("Language practice", page)
+        type("Language drills", page)
         // It is there at once, as a yes or no.
-        #expect(page.state.ideas.map(\.label) == ["Language practice"] && page.state.ideas.first?.preset.inputMethod == .toggle)
+        #expect(page.state.ideas.map(\.label) == ["Language drills"] && page.state.ideas.first?.preset.inputMethod == .toggle)
         try await wait { shaping.hasShaped }
         let idea = try #require(page.state.ideas.first)
-        #expect(idea.label == "Language practice" && idea.note == "time spent" && idea.preset.substrate == .time)
+        #expect(idea.label == "Language drills" && idea.note == "time spent" && idea.preset.substrate == .time)
         #expect(idea.prompt == "How long did you practise today?")
         // One of the page's own is never asked about, nor a typed one twice.
         type("water", page)
-        type("language practice", page)
+        type("language drills", page)
         try await Task.sleep(for: .milliseconds(50))
-        #expect(app.model.typed == ["Language practice"])
+        #expect(app.model.typed == ["Language drills"])
     }
 
     /// Next never waits, and what comes after it changes nothing.
     @Test func nextLeavesItAsItIs() async throws {
         let app = try await launch("-fixture first-run"), page = firstRun(app)
         app.model.holds = true
-        type("Language practice", page)
+        type("Language drills", page)
         try await wait { app.model.isHolding }
         let moved = page.state.next()
         #expect(moved)
@@ -276,7 +276,7 @@ import TrackerKit
     @Test func aFailureLeavesTheYesOrNo() async throws {
         let app = try await launch("-fixture first-run"), page = firstRun(app)
         app.model.failure = IntelligenceFailure.cantRead
-        type("Language practice", page)
+        type("Language drills", page)
         try await wait { app.model.typed.count == 1 }
         try await Task.sleep(for: .milliseconds(50))
         #expect(page.state.ideas.first?.preset.inputMethod == .toggle && page.shaping?.hasShaped == false && page.state.notice.isEmpty)
