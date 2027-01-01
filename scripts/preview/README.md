@@ -369,6 +369,9 @@ accessibility tree).
                      cancelled, not over yet), patreon or ended (over ten days ago)
 --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
                      and custom boards (5/1, 5, -/1); brings --stripe configured
+--prices <set>       what the plans cost in that answer (D-47): usd ($5, $50; the default with
+                     --stripe), cents ($4.50, $45.99), jpy (¥600, ¥6,000, tax included),
+                     monthly (one plan), failed (Stripe didn't answer: null for each) or none
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
 --terms <mode>       what the fake BFF says about the terms (D-40, below): accepted | due |
@@ -1290,6 +1293,25 @@ is `check-limits`' to assert; this is for looking.
 ```
 node scripts/preview/shoot.mjs --limits 5/1 --variant dashboards detail:Run /trackers/board /trackers/new
 node scripts/preview/shoot.mjs --limits 5/1 --stripe ended /settings --click "Support the app" --tag sheet
+```
+
+## `--prices <usd|cents|jpy|monthly|failed|none>`
+
+What the plans cost in the same answer (D-47; `flags.mjs#PRICE_SETS`), which
+the Support card and sheet print. The figures are made up: the real ones are
+read from Stripe by the backend. `usd` ($5 a month, $50 a year, so "2 months
+free") is what `--stripe` brings; `cents` has odd amounts and a yearly price
+that saves under a month, `jpy` a currency with no minor unit and tax
+included, `monthly` one plan, `failed` a null for each plan (Stripe didn't
+answer: the plans by name, as before D-47) and `none` no prices at all.
+`--social` has supporters to look at: Priya is one, and `--stripe supporter`
+makes the sample account one, so a press on the mark after a name opens its
+sheet. What a run says is `check-support`'s to assert; this is for looking.
+
+```
+node scripts/preview/shoot.mjs --stripe configured --limits 12/2 /profile /settings
+node scripts/preview/shoot.mjs --stripe configured --limits 12/2 --prices jpy /profile --click "Support the app" --tag sheet
+node scripts/preview/shoot.mjs --social --stripe configured person:Priya --click "Supporter" --tag badge
 ```
 
 ## `--report <sent|not-set-up|signed-out|rate-limited|error|hold>`

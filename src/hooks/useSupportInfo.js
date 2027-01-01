@@ -31,12 +31,16 @@ import {
  *   portal. Both ask first when the trip would lose a change (useAuth.js#
  *   mayLeave) and toast an error rather than throw. Coming back to the page
  *   from the browser's cache (Back from Stripe) clears `starting`.
+ * - `useSupportReading()` is the same reading with no read of its own and no
+ *   actions, for the shell.
  * - `recheckSupportAfterCheckout()` (exported, for hooks/useSupportReturn)
  *   reads the status again a few times after a successful checkout, until it
  *   says active, since the webhook may land after the first read.
  *
  * Returns `{ supporter, isSupporter, stripeConfigured, showStripe, billing,
- * patreonUrl, starting, support, manage }`. `billing` is every support that
+ * prices, patreonUrl, starting, support, manage }`. `prices` is what the plans
+ * cost at Stripe (utils/supportPitch.js#cleanPrices), null until a read says,
+ * held in memory only, so a price shown was read this launch. `billing` is every support that
  * isn't over (what Delete account names), null when it couldn't be read, and
  * undefined until a read has come back. `supporter` is `{ active, tier,
  * source, sources }` or null: `source` the provider of the newest support
@@ -44,7 +48,7 @@ import {
  * support counts now (docs/SUPPORTERS.md).
  */
 
-let shared = { did: null, supporter: null, stripeConfigured: null, billing: undefined }
+let shared = { did: null, supporter: null, stripeConfigured: null, billing: undefined, prices: null }
 let inflight = null
 let lastRead = 0
 let client = null
@@ -86,6 +90,9 @@ function readStatus(oauthClient, { force = false } = {}) {
         supporter: info.ok ? info.supporter : same ? shared.supporter : null,
         stripeConfigured: info.stripeConfigured != null ? info.stripeConfigured : same ? shared.stripeConfigured : null,
         billing: info.billing || (same && shared.billing) || null,
+        // The plans cost everyone the same, so a read that failed keeps the
+        // last prices heard; an answer without any (Stripe switched off) clears them.
+        prices: info.ok ? info.prices : shared.prices,
       })
       return shared
     })
@@ -147,15 +154,40 @@ export function recheckSupportAfterCheckout(delays = [3000, 8000, 15000]) {
   }
 }
 
-export function useSupportInfo() {
-  const { oauthClient, isAuthenticated, session, mayLeave } = useAuth()
+/**
+ * The shared reading as this account may see it, with no read of its own: for
+ * what is drawn on every page (the shell's Support link), which must not add a
+ * request to each launch. app/effects/LimitsWatcher.jsx asks at sign-in, so
+ * the reading arrives all the same. Returns `{ supporter, isSupporter,
+ * stripeConfigured, showStripe, billing, prices, patreonUrl }`.
+ */
+export function useSupportReading() {
+  const { isAuthenticated, session } = useAuth()
   const state = useSyncExternalStore(subscribe, snapshot, snapshot)
-  const [starting, setStarting] = useState(false)
   const did = session?.did || null
+  // Another account's reading never shows for this one.
+  const mine = isAuthenticated && (!state.did || state.did === did)
+  const supporter = mine ? state.supporter : null
+  const stripeConfigured = state.stripeConfigured
+  return {
+    supporter,
+    isSupporter: !!supporter?.active,
+    stripeConfigured,
+    showStripe: stripeEnabled && stripeConfigured !== false,
+    billing: mine && state.did === did ? state.billing : undefined,
+    prices: state.prices,
+    patreonUrl: PATREON_URL,
+  }
+}
+
+export function useSupportInfo() {
+  const { oauthClient, isAuthenticated, mayLeave } = useAuth()
+  const reading = useSupportReading()
+  const [starting, setStarting] = useState(false)
 
   useEffect(() => {
     if (!isAuthenticated) {
-      if (shared.supporter) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured, billing: undefined })
+      if (shared.supporter) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured, billing: undefined, prices: shared.prices })
       return undefined
     }
     readStatus(oauthClient)
@@ -199,19 +231,5 @@ export function useSupportInfo() {
     }
   }, [oauthClient, mayLeave])
 
-  // Another account's reading never shows for this one.
-  const mine = isAuthenticated && (!state.did || state.did === did)
-  const supporter = mine ? state.supporter : null
-  const stripeConfigured = state.stripeConfigured
-  return {
-    supporter,
-    isSupporter: !!supporter?.active,
-    stripeConfigured,
-    showStripe: stripeEnabled && stripeConfigured !== false,
-    billing: mine && state.did === did ? state.billing : undefined,
-    patreonUrl: PATREON_URL,
-    starting,
-    support,
-    manage,
-  }
+  return { ...reading, starting, support, manage }
 }

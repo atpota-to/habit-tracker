@@ -28,6 +28,7 @@ const ImportSheet = lazy(() => import('../screens/tracker/workout/ImportSheet.js
 const AccountsSheet = lazy(() => import('../screens/accounts/AccountsSheet.jsx'))
 const LibrarySheet = lazy(() => import('../screens/library/LibrarySheet.jsx'))
 const SupportSheet = lazy(() => import('../screens/settings/SupportSheet.jsx'))
+const SupporterSheet = lazy(() => import('../screens/you/SupporterSheet.jsx'))
 const WhoCanSeeSheet = lazy(() => import('../screens/shared/WhoCanSeeSheet.jsx'))
 
 // Long enough for the sheet's exit (--dur-sink, 280ms) before it unmounts.
@@ -84,6 +85,11 @@ const KINDS = {
   support: ({ open, onClose }) => (
     <Suspense fallback={null}>
       <SupportSheet open={open} onClose={onClose} />
+    </Suspense>
+  ),
+  supporter: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <SupporterSheet open={open} name={payload?.name ?? ''} own={!!payload?.own} onClose={onClose} />
     </Suspense>
   ),
   library: ({ open, payload, onClose }) => (
