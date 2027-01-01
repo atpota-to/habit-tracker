@@ -22,7 +22,7 @@
 //
 // A page is its path and its query: a group's page is /friends/groups?group=
 // on the Groups screen. A query that changes in place (REPLACE: Trackers'
-// ?group=folder) is the same page, and focus stays where it is.
+// ?group=checkin) is the same page, and focus stays where it is.
 import { useEffect } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 

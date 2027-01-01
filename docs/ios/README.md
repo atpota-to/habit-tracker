@@ -117,6 +117,12 @@ an iPad:
 7. Log in your own words, and Your week, **with the real model**: no model has
    answered either. Read what it writes before a release.
 8. Shortcuts: Log a Form, with a form that has a private column.
+9. Trackers, grouped by area until you choose (web D-53, C-320; the same day,
+   another Linux session): a new scene's list and board by area, Group by with
+   Area first, By check-in kept by the scene, and `/trackers?group=checkin`
+   opened as a link. `TrackersTests`, `TrackerPageTests` and `ShellTests` were
+   changed blind: the ones written against the check-in grouping now open
+   `?group=checkin`, and `testAreas` a plain `/trackers`.
 
 **The first TestFlight build waits on the owner**: 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the app's ids with their
@@ -181,9 +187,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 319 rulings (§7, C-1 to C-319). §4 says where
+   concurrency rules (§6) and 320 rulings (§7, C-1 to C-320). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-320, and a new question I-154.
+   free number, C-321, and a new question I-154.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2209,7 +2215,7 @@ stands on its default until you answer. These matter most:
   seen on a Mac. What it changed in rules and words is carried, in the
   package.
 - **I-153 Your own check-in deleted, or taken off your profile, in the
-  feed** (web plan P7.13, web spec §10.58, 2027-01-01): on the web the
+  feed** (web plan P7.13, web spec §10.59, 2027-01-01): on the web the
   card leaves Friends' feed at once, whatever the index still answers,
   closing up as the cards under it move up, and Undo brings it back. Not
   carried: the app's feed drops the rows of a tracker that is gone or off
@@ -3787,7 +3793,27 @@ What the research could not confirm without Xcode, and what the build found:
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files; again over the merge with `main`, 140 files).
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-150, the consistency pass): C-320 and I-152.
-- 2027-01-01 (Linux cloud session, no Xcode), a card that leaves the web's feed (web plan P7.13, web spec §10.58):
+- 2027-01-01 (Linux cloud session, no Xcode), Trackers grouped by area until you choose (web D-53, web plan Phase 28):
+  - The owner asked that the web's Trackers not be grouped by check-in by default. On the web the list and the board
+    are now by area unless the address says `?group=checkin` (`utils/boardGroups.js#groupFrom`, `groupQuery`,
+    `GROUP_CHOICES`).
+  - Carried (C-320; 12 §1.2, §1.3, §2.2): `TrackersViewState.Grouping` starts by area (`start`), reads an address as
+    the web does (`init(address:)`, `query`) and gives the select its order and words (`choices`, `label`, `phrase`);
+    `DeepLink` reads through it; `GroupSelect` draws `choices`; the preview journey's two grouping steps swapped. A
+    scene still keeps the grouping it last showed.
+  - `export-trackerkit-data.mjs` reads `boardGroups.js` since and writes `Fixtures/trackers-grouping.json`; it and
+    the fixtures' README are all the exporters wrote (141 files, 2 written).
+  - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite, 6,256 tests in 519 suites,
+    passing but the four `TypedNumberTests` checks that fail on Linux only; `TrackersViewStateTests` has the new
+    case, `groupedByAreaUntilYouChoose`, over the fixture.
+  - Not checked: the app was never built. `DeepLink.swift`, `GroupSelect.swift`, `PreviewJourney.swift`,
+    `DeepLinkTests`, `AppRouterTests`, `TrackersViewModelTests` and the UI tests `TrackersTests`, `TrackerPageTests`
+    and `ShellTests` were only parsed (`swiftc -frontend -parse`): not built, not run, not seen. The UI tests that
+    were written against the check-in grouping now open `?group=checkin`; `testAreas` opens a plain `/trackers`. What
+    to look at on a Mac is item 9 of [Next session](#next-session-start-here).
+  - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by hand):
+    C-321 and I-153.
+- 2027-01-01 (Linux cloud session, no Xcode), a card that leaves the web's feed (web plan P7.13, web spec §10.59):
   - The owner, with two phone shots of the web's Friends feed: a check-in deleted from its card's More stayed in the
     feed under "Entry deleted". The index's row of it stood on after the store had let go of the entry. On the web your
     own rows now ask the store (`feedItem.js#ownRowGone` over `state/deletedHere.js`), so one deleted here or taken off
@@ -3799,5 +3825,5 @@ What the research could not confirm without Xcode, and what the build found:
     together on a Mac).
   - `export-trackerkit-data.mjs` was run and wrote nothing.
   - No Swift changed, and nothing was compiled or run.
-  - The next free numbers, with what `main` had taken meanwhile (I-151, This year, then I-152, Home with none to log
-    by hand, #237, which wrote no line here): C-320 and I-154.
+  - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by
+    hand; C-320, Trackers grouped by area): C-321 and I-154.

@@ -247,7 +247,7 @@ src/
                         as last answered, rule 19), deletedHere (the public
                         records this page deleted this session, in memory,
                         so the index's copy of one doesn't stand on in a
-                        feed, spec §10.58); router.js (the
+                        feed, spec §10.59); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
   services/             the PDS, AppView and backend calls (data-map §3);
                         ownRepo.js (your own public records read straight
