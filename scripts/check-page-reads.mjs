@@ -17,9 +17,18 @@
  *     replies asked for beside the record, handed out once, never after a
  *     failure, a Try again, a block, or for somebody else, and never for
  *     anything in a private space
+ *   app/earlyReads.js         the script index.html carries, which begins a
+ *     public page's first reads before the app's code is here: index.html has
+ *     it word for word; it asks, at every address nav.js#publicPageOf knows
+ *     and at every other, for no more than the page then asks itself, by the
+ *     same addresses; nothing where an account has been on the device, one is
+ *     being deleted or a sign-in is coming back
+ *   utils/earlyFetch.js       its answers taken once, and one that failed, is
+ *     late or is old costs nothing: the page asks itself
  *
  *   node scripts/check-page-reads.mjs     → exits 0, prints a line per check
  */
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
@@ -420,6 +429,227 @@ await check('a page lets go of what it began when it goes or turns to another ad
   eq(said, ['begin a', 'let go of a', 'begin b'])
   h.unmount()
   eq(said.slice(3), ['let go of b'])
+})
+
+/* ------------------------------------------ before the app's code is here */
+
+const { EARLY_READS_SCRIPT } = await import('../src/app/earlyReads.js')
+
+let out = 0 // questions still out
+/** Until the network has been quiet for a moment, however slow this machine is. */
+async function quiet() {
+  for (let still = 0; still < 3; still = out ? 0 : still + 1) await tick(1)
+}
+/** A page just opened at `address`: its script run over this device and network, and what it left once it was done, or after `wait` ms. */
+async function opened(address, { local = {}, session = {}, wait = null } = {}) {
+  const { pathname, search } = new URL(address, 'https://app.example')
+  const storage = (held) => Object.defineProperty({ ...held }, 'getItem', { value: (k) => held[k] ?? null })
+  const window = {}
+  new Function('location', 'localStorage', 'sessionStorage', 'fetch', 'window', EARLY_READS_SCRIPT)({ pathname, search }, local === null ? null : storage(local), storage(session), globalThis.fetch, window)
+  if (wait === null) await quiet()
+  else if (wait) await tick(wait)
+  globalThis.__early = window.__early
+  return window.__early || null
+}
+/** The same without the wait: what it says of the address, and whether it asks at once. */
+const openedAt = (address) => opened(address, { wait: 0 })
+/** The network, by whole addresses. `answers(url)` may say what comes back in place of the usual. */
+const TRACKER_URI = `at://${MIRA}/app.ethogram.number/run`
+function hosts(answers = () => undefined) {
+  const asked = []
+  globalThis.fetch = async (at) => {
+    const url = new URL(String(at))
+    asked.push(url.href)
+    out++
+    await tick(1).finally(() => out--)
+    const given = await answers(url)
+    if (given) return given
+    if (url.pathname.endsWith('resolveHandle')) return json({ did: MIRA })
+    if (url.pathname.endsWith('getProfiles')) return json({ profiles: [{ did: MIRA, handle: 'mira.example' }] })
+    if (url.pathname.endsWith('getRecord')) return json({ uri: 'at://x/y/z', cid: 'c', value: { tracker: TRACKER_URI } })
+    return docAt('old.host')
+  }
+  return asked
+}
+const E = encodeURIComponent
+const at = {
+  who: `https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=mira.example`,
+  directory: `https://plc.directory/${E(MIRA)}`,
+  face: `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?actors=${E(MIRA)}`,
+  record: (collection, rkey) => `https://old.host/xrpc/com.atproto.repo.getRecord?repo=${E(MIRA)}&collection=app.ethogram.${collection}&rkey=${E(rkey)}`,
+}
+
+await check('index.html carries the script word for word, before anything a visitor waits for', () => {
+  const html = readFileSync(path.join(ROOT, 'index.html'), 'utf8')
+  const here = html.indexOf(`<script>${EARLY_READS_SCRIPT}</script>`)
+  eq(here > 0 && here < html.indexOf('<!--screen-ahead-->') && here < html.indexOf('</head>') && here < html.indexOf('src="/src/main.jsx"'), true)
+  eq(EARLY_READS_SCRIPT.length < 2000 && !EARLY_READS_SCRIPT.includes('</'), true, 'and it is small')
+})
+
+await check('a public page’s first reads begin from its address, each after the lookups it needs', async () => {
+  const asked = hosts()
+  const at3 = [at.directory, at.face]
+  for (const [address, page, reads] of [
+    [`/profile/${MIRA}`, 'profile', [...at3, at.record('profile', 'self')]],
+    [`/profile/${E(MIRA)}/?ref=sam.example`, 'profile', [...at3, at.record('profile', 'self')]],
+    ['/profile/mira.example', 'profile', [at.who, ...at3, at.record('profile', 'self')]],
+    ['/profile/@mira.example', 'profile', [at.who, ...at3, at.record('profile', 'self')]],
+    [`/profile/${MIRA}/app.ethogram.number/run`, 'tracker', [...at3, at.record('number', 'run')]],
+    [`/profile/${MIRA}/app.ethogram.challenge/3k`, 'challenge', [at.directory, at.record('challenge', '3k')]],
+    [`/challenge/${MIRA}/3k`, 'challenge', [at.directory, at.record('challenge', '3k')]],
+    [`/activity/${MIRA}/3e`, 'activity', [...at3, at.record('entry', '3e'), at.record('number', 'run')]],
+    [`/profile/${MIRA}/app.ethogram.entry/3e`, 'activity', [...at3, at.record('entry', '3e'), at.record('number', 'run')]],
+  ]) {
+    asked.length = 0
+    const early = await opened(address)
+    eq(early?.page, page, address)
+    eq([...asked].sort(), [...reads].sort(), address)
+    eq(Object.keys(early.got).sort(), [...reads].sort(), `${address}: kept by address`)
+  }
+  asked.length = 0
+  await opened(`/profile/${MIRA}`, { local: { 'tracker-plc-directory-url': 'https://other.directory/', 'tracker-appview-url': 'https://other.view' } })
+  eq(asked.slice(0, 2).sort(), [`https://other.directory/${E(MIRA)}`, at.face.replace('public.api.bsky.app', 'other.view')].sort(), 'the hosts this device has chosen')
+})
+
+await check('…and at no address the app doesn’t open to a visitor, nor for anything but a record of the app’s own', async () => {
+  const asked = hosts()
+  const { N } = await load({ N: 'src/app/nav.js' })
+  const { TRACKER_COLLECTIONS: C, TRACKER_SUBSTRATES } = await import('../src/services/trackerService.js')
+  const ACTORS = [MIRA, 'mira.example', 'edit', 'Edit', '%45dit', '', '%E0%A4%A', 'a%2Fb']
+  const ENDS = ['', '/', '/x', '/badges', '/followers', '/app.bsky.feed.post/3k', '/app.ethogram.preferences/self', '/app.ethogram.entryPart/3k', '/app.ethogram.folder/3k', '/app.ethogram.number.x/3k', '/app.ethogram.Number/3k', '/app.ethogram.number/', '/app.ethogram.number/a%2Fb', '/app.ethogram.number//run']
+  const kinds = [...new Set(Object.values(C))]
+  const addresses = ['/', '/privacy', '/sign-in', '/create-account', '/trackers', '/check-in/evening', '/s', '/space/did:plc:mira/app.ethogram.group/3k/did:plc:mira/app.ethogram.challenge/3c', `//profile/${MIRA}`, '/Challenge/did:plc:mira/3k', '/friends/groups']
+  for (const a of ACTORS) {
+    for (const end of ENDS) addresses.push(`/profile/${a}${end}`)
+    for (const nsid of kinds) for (const end of ['', '/history', '/log', '/edit', '/edit/goal', '/x']) addresses.push(`/profile/${a}/${nsid}/3k${end}`)
+    for (const first of ['challenge', 'activity']) for (const end of ['', '/', '/3k', '/3k/', '/3k/x', '//3k']) addresses.push(`/${first}/${a}${end}`)
+  }
+  const all = [...TRACKER_SUBSTRATES.map((s) => C[s]), C.challenge, C.entry, C.profile]
+  const begun = {}
+  for (const address of addresses) {
+    asked.length = 0
+    const page = (await openedAt(address))?.page || null
+    if (page) {
+      begun[page] = (begun[page] || 0) + 1
+      await quiet()
+    }
+    if (page && page !== N.publicPageOf(address)) throw new Error(`${address}: read as ${page}, opens as ${N.publicPageOf(address)}`)
+    if (!page && asked.length) throw new Error(`${address}: asked ${asked}`)
+    for (const u of asked.map((x) => new URL(x)).filter((u) => u.pathname.endsWith('getRecord'))) if (!all.includes(u.searchParams.get('collection'))) throw new Error(`${address}: asked for ${u.searchParams.get('collection')}`)
+  }
+  eq(Object.keys(begun).sort(), ['activity', 'challenge', 'profile', 'tracker'], `${addresses.length} addresses`)
+  for (const nsid of TRACKER_SUBSTRATES.map((s) => C[s])) eq((await openedAt(`/profile/${MIRA}/${nsid}/3k`))?.page, 'tracker', nsid)
+  // What an entry names is a record of the app's own as well, in public.
+  for (const tracker of ['at:space/did:plc:mira/app.ethogram.personal/self/did:plc:mira/app.ethogram.number/run', `at://${MIRA}/app.bsky.feed.post/3k`, 'at://x', undefined, 7]) {
+    const only = hosts((url) => (url.searchParams.get('collection') === C.entry ? json({ value: { tracker } }) : undefined))
+    await opened(`/activity/${MIRA}/3e`)
+    eq(only.filter((u) => u.includes('getRecord')).length, 1, String(tracker))
+  }
+})
+
+await check('nothing for a device with an account, one being deleted, or a sign-in coming back', async () => {
+  const asked = hosts()
+  const key = (file, name) => new RegExp(`const ${name} = '([^']+)'`).exec(readFileSync(path.join(ROOT, file), 'utf8'))[1]
+  const CLIENT = 'oauth-client-backend.js'
+  const FLAGS = 'src/state/deletionStore.js'
+  const address = `/profile/${MIRA}`
+  for (const k of [key(CLIENT, 'ACTIVE_DID_KEY'), `${key(CLIENT, 'SESSION_PREFIX')}${ME}`, `${key(CLIENT, 'PROFILE_PREFIX')}${ME}`, key('src/hooks/useAuth.js', 'SESSION_HINT'), key('src/utils/accounts.js', 'ACCOUNTS_KEY'), `${key(FLAGS, 'FLAG_PREFIX')}${ME}`, key(FLAGS, 'NOTE_KEY'), 'tracker-backend-signin']) eq(await opened(address, { local: { 'ui-theme': 'dark', [k]: '1' } }), null, k)
+  for (const k of [key(FLAGS, 'ERASED_KEY'), 'tracker-backend-signin']) eq(await opened(address, { session: { [k]: '1' } }), null, `${k}, for the session`)
+  for (const q of ['?session=s&did=did:plc:me&signin=n', '?signin=n', '?ref=a&error=access_denied']) eq(await opened(address + q), null, q)
+  eq(await opened(address, { local: null }), null, 'where storage is refused')
+  eq(asked, [], 'asked')
+  eq((await opened(address, { local: { 'ui-theme': 'dark', 'tracker-pending-ref': 'sam.example', 'tracker-keyboard-shortcuts': '1' }, session: { 'tracker-update-reveal': '{}' } }))?.page, 'profile', 'a visitor’s own settings are no account')
+})
+
+const PAGE = { R: 'src/utils/didResolver.js', B: 'src/services/bskyService.js' }
+
+await check('the page’s own reads take every one of them, and ask nothing twice', async () => {
+  device()
+  const asked = hosts()
+  const C = { entry: 'app.ethogram.entry', number: 'app.ethogram.number' }
+  await opened('/activity/mira.example/3e')
+  const begun = [...asked]
+  eq(begun.length, 5)
+  const { R, B } = await load(PAGE)
+  const did = await R.resolveHandleToDid('mira.example')
+  const [entry, faces] = await Promise.all([R.getRecordFromPds(did, C.entry, '3e'), B.getProfiles([did])])
+  eq([entry.value, entry.did, faces.get(MIRA).handle], [{ tracker: TRACKER_URI }, MIRA, 'mira.example'])
+  await R.getRecordFromPds(MIRA, C.number, 'run')
+  eq(asked, begun, 'the page asked')
+  eq(Object.keys(globalThis.__early.got), [], 'none is left')
+  await R.getRecordFromPds(MIRA, C.entry, '3e')
+  eq(asked.slice(begun.length), [at.record('entry', '3e')], 'a second look is at the network')
+})
+
+await check('a page that is here before the script is done goes on from where it was, and nothing is asked twice', async () => {
+  for (const wait of [0, 2, 4, 6, 8, 10, 12, 14]) {
+    device()
+    const { R, B } = await load(PAGE)
+    const asked = hosts()
+    await opened('/activity/mira.example/3e', { wait })
+    const did = await R.resolveHandleToDid('mira.example')
+    const [entry] = await Promise.all([R.getRecordFromPds(did, 'app.ethogram.entry', '3e'), B.getProfiles([did])])
+    eq((await R.getRecordFromPds(MIRA, 'app.ethogram.number', 'run')).did, entry.did, `${wait} ms`)
+    await quiet()
+    eq([...asked].sort(), [at.who, at.directory, at.face, at.record('entry', '3e'), at.record('number', 'run')].sort(), `here after ${wait} ms`)
+  }
+})
+
+await check('one that was refused or never came is asked for again, and so is each Try again', async () => {
+  for (const [what, answer] of [['refused', () => json({ error: 'InternalServerError' }, 502)], ['no record', gone], ['lost', () => Promise.reject(new TypeError('Failed to fetch'))]]) {
+    device()
+    let down = true
+    const asked = hosts((url) => (down && url.pathname.endsWith('getRecord') ? answer() : undefined))
+    await opened(`/profile/${MIRA}/app.ethogram.number/run`)
+    const { R } = await load(PAGE)
+    asked.length = 0
+    const e = await thrown(() => R.getRecordFromPds(MIRA, 'app.ethogram.number', 'run'))
+    eq([!!e, asked[0]], [true, at.record('number', 'run')], what)
+    asked.length = 0
+    down = false
+    eq((await R.getRecordFromPds(MIRA, 'app.ethogram.number', 'run')).value, { tracker: TRACKER_URI }, `${what}, then back`)
+    eq(asked.includes(at.record('number', 'run')), true, `${what}: asked for`)
+  }
+})
+
+await check('one still out after a while is asked for beside it, and an old one is left', async () => {
+  device()
+  const { E: early } = await load({ E: 'src/utils/earlyFetch.js' })
+  const asked = []
+  globalThis.fetch = async (u) => {
+    asked.push(u)
+    return 'the page’s own'
+  }
+  const begun = (age, answer) => (globalThis.__early = { got: { u: { at: Date.now() - age, answer } } })
+  begun(early.SLOW_MS, new Promise(() => {}))
+  eq([await early.earlyFetch('u'), asked.length], ['the page’s own', 1], 'stuck')
+  const good = { ok: true }
+  begun(early.SLOW_MS - 30, tick(10).then(() => good))
+  eq([(await early.earlyFetch('u')) === good, asked.length], [true, 1], 'nearly here')
+  await tick(40)
+  eq(asked.length, 1, 'and nothing is asked after it')
+  begun(early.SLOW_MS, tick(1).then(() => good))
+  globalThis.fetch = () => new Promise(() => {})
+  eq((await early.earlyFetch('u')) === good, true, 'whichever is first')
+  globalThis.fetch = async () => 'the page’s own'
+  for (const age of [early.LIFE_MS + 1, -5000]) {
+    begun(age, Promise.resolve(good))
+    eq([await early.earlyFetch('u'), Object.keys(globalThis.__early.got)], ['the page’s own', []], `${age} ms old`)
+  }
+  delete globalThis.__early
+  eq(await early.earlyFetch('u'), 'the page’s own', 'and where none was begun')
+})
+
+await check('your own record, and a sign-in’s lookup, are never an early one', async () => {
+  device()
+  const asked = hosts()
+  await opened(`/profile/${MIRA}`)
+  const { R, P } = await load({ ...PAGE, P: 'src/utils/plcDirectoryService.js' })
+  asked.length = 0
+  await P.fetchFromPlcDirectory(MIRA, { signal: new AbortController().signal })
+  await R.getRecordFromPds(MIRA, 'app.ethogram.profile', 'self', { own: true })
+  eq(asked.filter((u) => u.includes('getRecord')), [at.record('profile', 'self')])
+  eq(asked.filter((u) => u === at.directory).length, 1)
 })
 
 /* ---------------------------------------------------------------- result */

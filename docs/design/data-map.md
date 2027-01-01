@@ -2242,7 +2242,7 @@ page's and rows' words (`libraryHero`, `libraryRowWords`, `libraryTile`,
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `index.html` | `<html data-app="booting">`; the two `theme-color` metas (light and dark page colours, as `rgb()`); the favicon and apple-touch icon; the iOS metas (`black-translucent`, `viewport-fit=cover`); the title, description and `apple-mobile-web-app-title`, filled from `constants/app.js` by `vite.config.js`'s `appWords` plugin; the pre-paint script (a copy of `app/theme.js#PREPAINT_SCRIPT`, checked by `check-tokens.mjs`), which reads `ui-theme`, resolves System through `prefers-color-scheme` and sets `data-theme`, `color-scheme` and both metas before first paint. The type is self-hosted (`ui/fonts.css`) |
+| 1 | `index.html` | `<html data-app="booting">`; the two `theme-color` metas (light and dark page colours, as `rgb()`); the favicon and apple-touch icon; the iOS metas (`black-translucent`, `viewport-fit=cover`); the title, description and `apple-mobile-web-app-title`, filled from `constants/app.js` by `vite.config.js`'s `appWords` plugin; the pre-paint script (a copy of `app/theme.js#PREPAINT_SCRIPT`, checked by `check-tokens.mjs`), which reads `ui-theme`, resolves System through `prefers-color-scheme` and sets `data-theme`, `color-scheme` and both metas before first paint; `app/earlyReads.js`'s script, which begins a public page's first reads for a visitor (§5.7). The type is self-hosted (`ui/fonts.css`) |
 | 2 | `main.jsx` | `captureRefFromUrl()` first (before the router and before OAuth strips params) |
 | 3 | `main.jsx` | `initTheme()` (the System listener), `initMobileAutofocusGuard()`, `versionService.init()`, `startUpdateGate()` (§5.5) |
 | 4 | `main.jsx` | `createBrowserRouter(routes)` over `app/routes.jsx`, under StrictMode: every `init*` stays idempotent (StrictMode double effects) |
@@ -2475,12 +2475,15 @@ with the legacy CSS.
   hold its device on the bad one, after it was taken back, for as long.
   Everything else, `/app.js`, `index.html` and `sw.js` with it, is checked
   with the server every time.
-- The landing's files are asked for beside the entry instead of after it:
-  the build writes their names into `index.html` with a line that adds them
-  as `modulepreload` links (`vite.config.js`, `landingAhead`), only at `/`, on
-  a device with no session known (`tracker-had-session`) and not on the way
-  back from signing in. `scripts/check-build.mjs` runs that line and holds the
-  list to what the landing imports.
+- The files of the screen a visitor arrives at are asked for beside the entry
+  instead of after it: the build writes their names into `index.html` with a
+  line that adds them as `modulepreload` links (`vite.config.js`,
+  `screenAhead`). The landing's only at `/`, on a device with no session known
+  (`tracker-had-session`) and not on the way back from signing in; a public
+  page's (a tracker, a challenge, a check-in, a profile) where the script
+  above it has begun that page's reads (§5.7), with a connection to the
+  AppView's host. `scripts/check-build.mjs` runs that line and holds each
+  list to what the screen imports.
 - The launch update gate (`utils/updateGate.js`, started in `main.jsx`): on
   a cold open the worker serves the last build this device saw, so the gate
   forces `registration.update()` beside the session check, and AppRoot keeps
@@ -2715,6 +2718,23 @@ viewer DID. What makes it work:
   `screens/auth/authWords.js`, which `nav.js` can import in plain Node, and
   by `screens/auth/Brand.jsx`). Signed in the same pages pass null, and the
   shell's `useHeadingTitle()` names the tab from their h1 (§1.3).
+- **The first reads are begun before the app is here.** `index.html` carries
+  `app/earlyReads.js#EARLY_READS_SCRIPT` word for word, above the stylesheet.
+  On a device that has had no account it asks, from the address alone, for the
+  handle's DID, the DID document, the record (an entry's tracker after it) and
+  whose it is on Bluesky, and leaves the answers in `window.__early`. The
+  page's own reads (`resolveHandleToDid`, `fetchFromPlcDirectory`,
+  `getRecordFromPds`, `getProfiles`) go through
+  `utils/earlyFetch.js#earlyFetch`, which hands an answer begun for exactly
+  that address over once. A refusal, a read that never came or one over a
+  minute old is not handed over, and one still out after three seconds is
+  asked for again beside it, so a page works the same without the script, and
+  a Try again always asks. Once the page has taken one the script begins
+  nothing more, so nothing is asked twice. Nothing for a device with an
+  account, one being deleted or a sign-in coming back; a profile's tabs, a
+  tracker's history and a did:web account wait for the app.
+  `scripts/check-page-reads.mjs` holds the copy in `index.html`, the addresses
+  to `publicPageOf` and what it asks to what the page asks.
 - **Nothing writes.** The pages draw no control that writes (the "Signed
   out" rows in §6). Behind them:
   - `state/trackerStore.js#noAccount()` (no DID bound: `initTrackers` never

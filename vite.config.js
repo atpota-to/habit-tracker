@@ -48,39 +48,65 @@ function appWords() {
   }
 }
 
-// The landing's code is a file of its own, which the browser only hears of once
-// the entry has come and run. So the build writes the landing's files into the
-// page with a line that asks for them beside the entry, where the landing is
-// what will be drawn: at /, on a device no session is known on
-// (hooks/useAuth.js's SESSION_HINT, which decides nothing but how loading
-// looks), and not on the way back from signing in. Every other address and
-// everyone signed in gets nothing from it. Vite finds the scripts' links in the
-// page when the landing is imported and adds only its stylesheets, which are
-// here by then.
-const LANDING = 'src/screens/landing/Landing.jsx'
-function landingAhead() {
+// A screen's code is a file of its own, which the browser only hears of once
+// the entry has come and run. So the build writes the files of the screens a
+// visitor arrives at into the page, with a line that asks for the one the
+// address draws beside the entry:
+//   /                 the landing, on a device no session is known on
+//                     (hooks/useAuth.js's SESSION_HINT, which decides nothing
+//                     but how loading looks), and not on the way back from
+//                     signing in
+//   a public page     the screen src/app/earlyReads.js's script above it names,
+//                     which it does only on a device that has had no account.
+//                     Its index (the AppView) is another host, so the page
+//                     also starts connecting to it
+// Every other address and everyone signed in gets nothing from it. Vite finds
+// the scripts' links in the page when the screen is imported and adds only its
+// stylesheets, which are here by then.
+const AHEAD = {
+  landing: 'src/screens/landing/Landing.jsx',
+  tracker: 'src/screens/tracker/Tracker.jsx',
+  challenge: 'src/screens/challenge/Challenge.jsx',
+  activity: 'src/screens/friends/Activity.jsx',
+  profile: 'src/screens/profile/Profile.jsx',
+}
+const AHEAD_SLOT = '<!--screen-ahead-->'
+function screenAhead() {
+  let index = ''
   return {
-    name: 'landing-ahead',
+    name: 'screen-ahead',
     apply: 'build',
+    configResolved(c) {
+      try {
+        index = new URL(c.env.VITE_SUPABASE_URL.trim()).origin
+      } catch {
+        index = ''
+      }
+    },
     transformIndexHtml: {
       order: 'post',
       handler(html, { bundle }) {
         const chunks = Object.values(bundle || {}).filter((f) => f.type === 'chunk')
-        const landing = chunks.find((f) => f.facadeModuleId?.endsWith(`/${LANDING}`))
-        if (!landing) throw new Error(`landing-ahead: ${LANDING} is not a file of its own in this build`)
-        const files = new Set()
-        const styles = new Set()
-        const visit = (chunk) => {
-          if (!chunk || chunk.isEntry || files.has(chunk.fileName)) return
-          files.add(chunk.fileName)
-          for (const css of chunk.viteMetadata?.importedCss || []) styles.add(css)
-          for (const name of chunk.imports) visit(bundle[name])
+        const all = [] // each file once: many are several screens'
+        const at = (f) => (all.includes(f) ? all.indexOf(f) : all.push(f) - 1)
+        const screens = {}
+        for (const [page, file] of Object.entries(AHEAD)) {
+          const screen = chunks.find((f) => f.facadeModuleId?.endsWith(`/${file}`))
+          if (!screen) throw new Error(`screen-ahead: ${file} is not a file of its own in this build`)
+          const files = new Set()
+          const styles = new Set()
+          const visit = (chunk) => {
+            if (!chunk || chunk.isEntry || files.has(chunk.fileName)) return
+            files.add(chunk.fileName)
+            for (const css of chunk.viteMetadata?.importedCss || []) styles.add(css)
+            for (const name of chunk.imports) visit(bundle[name])
+          }
+          visit(screen)
+          screens[page] = [...files, ...styles].map((f) => at(f.replace(/^assets\//, '')))
         }
-        visit(landing)
-        const list = [...files, ...styles].map((f) => `/${f}`)
-        const script = `(function(){try{if(location.pathname!=='/'||/[?&]session=/.test(location.search)||localStorage.getItem('tracker-had-session')==='1')return;${JSON.stringify(list)}.forEach(function(f){var l=document.createElement('link');if(/css$/.test(f)){l.rel='preload';l.as='style'}else l.rel='modulepreload';l.crossOrigin='';l.href=f;document.head.appendChild(l)})}catch(e){}})();`
-        if (!html.includes('<!--landing-ahead-->')) throw new Error('landing-ahead: index.html has no place for it')
-        return html.replace('<!--landing-ahead-->', () => `<script>${script}</script>`)
+        const script = `(function(){try{var p=window.__early?__early.page:location.pathname==='/'&&!/[?&]session=/.test(location.search)&&localStorage.getItem('tracker-had-session')!=='1'&&'landing',f=${JSON.stringify(all)},s=${JSON.stringify(screens)}[p],a=function(r,h,c){var l=document.createElement('link');l.rel=r;if(c)l.as='style';l.crossOrigin='';l.href=h;document.head.appendChild(l)};if(!s)return;${index ? `if(p!=='landing')a('preconnect',${JSON.stringify(index)});` : ''}s.forEach(function(i){var c=/css$/.test(f[i]);a(c?'preload':'modulepreload','/assets/'+f[i],c)})}catch(e){}})();`
+        if (!html.includes(AHEAD_SLOT)) throw new Error('screen-ahead: index.html has no place for it')
+        return html.replace(AHEAD_SLOT, () => `<script>${script}</script>`)
       },
     },
   }
@@ -143,7 +169,7 @@ export default defineConfig({
   plugins: [
     react(),
     appWords(),
-    landingAhead(),
+    screenAhead(),
     bootSplash(),
     outDirOf(),
     VitePWA({

@@ -13,9 +13,10 @@
 //                     has its hash in its name, so a change always reaches
 //                     the people who have the app; and the entry, whose name
 //                     is the same in every build, is listed with its hash
-//                     And the line it writes into index.html: the landing's
-//                     own files, asked for at / with nobody signed in and
-//                     nowhere else
+//                     And the line it writes into index.html: the files of
+//                     the screen a visitor arrives at, the landing's at / with
+//                     nobody signed in, a public page's where the script above
+//                     it names one, and nowhere else
 //   versionService.js getVersionInfo reads the commit and the time out of the
 //                     page that build wrote
 //   skip-build.sh     through vercel.json's ignoreCommand as Vercel runs it,
@@ -219,38 +220,47 @@ await group('a build', () => {
   ok(asked.includes('app.js') && asked.every((f) => one.precache.has(f)), `what the page asks for is in the precache: ${asked}`)
 })
 
-await group('the landing’s files, asked for by the page', () => {
-  // What the landing needs, read off the built files: the imports at the top
-  // of each, and the styles the entry names beside it.
-  const js = new Set()
-  const visit = (f) => {
-    if (f === 'app.js' || js.has(f)) return
-    js.add(f)
-    for (const m of readFileSync(path.join(one.dir, f), 'utf8').matchAll(/(?:^|;|\})import(?:[^"'();]*from)?["'](\.{1,2}\/[^"']+)["']/g)) visit(path.join(path.dirname(f), m[1]))
+await group('a visitor’s screen, asked for by the page', () => {
+  // What a screen needs, read off the built files: the imports at the top of
+  // each.
+  const needs = (screen) => {
+    const js = new Set()
+    const visit = (f) => {
+      if (f === 'app.js' || js.has(f)) return
+      js.add(f)
+      for (const m of readFileSync(path.join(one.dir, f), 'utf8').matchAll(/(?:^|;|\})import(?:[^"'();]*from)?["'](\.{1,2}\/[^"']+)["']/g)) visit(path.join(path.dirname(f), m[1]))
+    }
+    visit([...one.files.keys()].find((f) => new RegExp(`^assets/${screen}-[\\w-]{8}\\.js$`).test(f)))
+    return js
   }
-  const landing = [...one.files.keys()].find((f) => /^assets\/Landing-[\w-]{8}\.js$/.test(f))
-  visit(landing)
   const scripts = [...one.page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   const line = scripts.find((x) => x.includes('modulepreload'))
-  ok(line && !one.page.includes('landing-ahead-->'), 'the line is there, in its place')
+  ok(line && !one.page.includes('screen-ahead-->'), 'the line is there, in its place')
   ok(one.page.indexOf(line) < one.page.indexOf('rel="stylesheet"') && one.page.indexOf('<meta charset') < 1000, 'above the stylesheet, and under the charset')
-  /** The links it puts in the page, as [rel, as, href]. */
-  const links = (address, stored = {}) => {
+  ok(scripts.indexOf(line) > scripts.findIndex((x) => x.includes('window.__early={')), 'and under the script that says which public page this is')
+  /** The links it puts in the page, as [rel, as, href]. `early`: what that script left. */
+  const links = (address, stored = {}, early) => {
     const added = []
     const { pathname, search } = new URL(address, 'https://app.example')
     const localStorage = { getItem: (k) => (stored === null ? (() => { throw new Error('no storage') })() : (stored[k] ?? null)) }
     const document = { createElement: () => ({}), head: { appendChild: (l) => added.push(l) } }
-    new Function('location', 'localStorage', 'document', line)({ pathname, search }, localStorage, document)
-    return added
+    new Function('window', '__early', 'location', 'localStorage', 'document', line)({ __early: early }, early, { pathname, search }, localStorage, document)
+    return added.filter((l) => l.rel !== 'preconnect')
   }
-  const asked = links('/')
-  const of = (rel) => asked.filter((l) => l.rel === rel).map((l) => l.href.slice(1))
-  ok(js.size > 3 && of('modulepreload').sort().join() === [...js].sort().join(), `each script it needs and no other: ${of('modulepreload').length} of ${js.size}`)
-  const css = of('preload')
-  ok(css.some((f) => /^assets\/Landing-/.test(f)) && css.every((f) => f.endsWith('.css')) && asked.filter((l) => l.rel === 'preload').every((l) => l.as === 'style'), `and its styles: ${css.length}`)
-  ok(asked.length === js.size + css.length && asked.every((l) => l.crossOrigin === '' && one.precache.has(l.href.slice(1))), 'as Vite asks for them itself, and every one is in the build')
-  ok(links('/?ref=mira.example').length === asked.length, 'with a shared link’s ?ref= too')
-  for (const a of ['/sign-in', '/trackers', '/profile/mira.example', '/privacy', '/check-in/evening', '/?signin=n&session=s&did=did:plc:x', '/?session=s']) ok(!links(a).length, `nothing at ${a}`)
+  const PUBLIC = { tracker: 'Tracker', challenge: 'Challenge', activity: 'Activity', profile: 'Profile' }
+  for (const [page, screen] of [[null, 'Landing'], ...Object.entries(PUBLIC)]) {
+    const js = needs(screen)
+    const asked = page ? links('/x/y', {}, { page }) : links('/')
+    const of = (rel) => asked.filter((l) => l.rel === rel).map((l) => l.href.slice(1))
+    ok(js.size > 3 && of('modulepreload').sort().join() === [...js].sort().join(), `${screen}: each script it needs and no other: ${of('modulepreload').length} of ${js.size}`)
+    const css = of('preload')
+    ok(css.length > 1 && css.every((f) => f.endsWith('.css')) && asked.filter((l) => l.rel === 'preload').every((l) => l.as === 'style'), `${screen}: and its styles: ${css.length}`)
+    ok(asked.length === js.size + css.length && asked.every((l) => l.crossOrigin === '' && one.precache.has(l.href.slice(1))), `${screen}: as Vite asks for them itself, and every one is in the build`)
+  }
+  ok(links('/').some((l) => /^\/assets\/Landing-.*css$/.test(l.href)), 'the landing’s own styles')
+  ok(links('/?ref=mira.example').length === links('/').length, 'with a shared link’s ?ref= too')
+  for (const a of ['/sign-in', '/trackers', '/profile/mira.example', '/privacy', '/check-in/evening', '/?signin=n&session=s&did=did:plc:x', '/?session=s']) ok(!links(a).length, `nothing at ${a}, unless the script above it names a page`)
+  ok(!links('/x', {}, { page: 'settings' }).length, 'nor for a page that isn’t one of these')
   const hint = read('src/hooks/useAuth.js').match(/const SESSION_HINT = '([^']+)'/)?.[1]
   ok(!!hint && !links('/', { [hint]: '1' }).length, `nothing on a device that had a session (${hint})`)
   ok(!links('/', null).length, 'nor, and no error, where storage is refused')

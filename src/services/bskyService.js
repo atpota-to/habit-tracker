@@ -4,6 +4,7 @@
 
 import { buildXrpcUrl, getAppViewUrl } from '../utils/appViewService.js'
 import { briefMemory } from '../utils/briefMemory.js'
+import { earlyFetch } from '../utils/earlyFetch.js'
 import { foreign } from '../utils/foreign.js'
 
 // Typeahead search as the user types a handle/name. Returns a small list of
@@ -40,7 +41,7 @@ async function askProfiles(base, dids) {
   const out = new Map()
   const qs = dids.map((d) => `actors=${encodeURIComponent(d)}`).join('&')
   try {
-    const res = await fetch(`${base}/xrpc/app.bsky.actor.getProfiles?${qs}`)
+    const res = await earlyFetch(`${base}/xrpc/app.bsky.actor.getProfiles?${qs}`)
     if (!res.ok) return out
     const data = foreign(await res.json())
     for (const p of data?.profiles || []) {

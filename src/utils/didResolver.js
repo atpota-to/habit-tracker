@@ -13,6 +13,7 @@
 import { buildPlcDirectoryUrl, fetchFromPlcDirectory } from './plcDirectoryService.js'
 import { buildXrpcUrl } from './appViewService.js'
 import { briefMemory } from './briefMemory.js'
+import { earlyFetch } from './earlyFetch.js'
 import { foreign } from './foreign.js'
 import { isRecordMissing, isRecordNotFound } from './recordNotFound.js'
 
@@ -41,7 +42,7 @@ export async function resolveDidToHandle(did) {
 
 // handle -> DID (always via the public Bluesky identity host).
 export async function resolveHandleToDid(handle) {
-  const response = await fetch(buildXrpcUrl('com.atproto.identity.resolveHandle', { handle }))
+  const response = await earlyFetch(buildXrpcUrl('com.atproto.identity.resolveHandle', { handle }))
   if (!response.ok) throw new Error(`Failed to resolve handle ${handle}: HTTP ${response.status}`)
   const data = await response.json()
   return data.did
@@ -156,7 +157,7 @@ async function recordAt(pdsEndpoint, did, collection, rkey, own) {
   const url = `${pdsEndpoint}/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(
     did,
   )}&collection=${encodeURIComponent(collection)}&rkey=${encodeURIComponent(rkey)}`
-  const res = await fetch(url)
+  const res = await (own ? fetch(url) : earlyFetch(url))
   if (!res.ok) {
     const err = new Error(`getRecord ${res.status} for ${did}/${collection}/${rkey}`)
     err.status = res.status
