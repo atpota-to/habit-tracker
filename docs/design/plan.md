@@ -52,9 +52,10 @@ notices to everyone and onboarding mail aren't built (P17.5).
 supporters. Decided and built 2026-12-31 on the server, the web and iOS (P18.1
 to P18.5; the iOS app's screens compile and `TrackerTests` passes over them on
 a Mac since that day's merge of `claude/discover-tiles`, and nobody has opened
-them). It changes nothing until
-Stripe is set up and the numbers are in the backend's environment (P18.7);
-group size (P18.6) waits for the owner.
+them). Stripe is
+set up and the numbers are in the backend's environment since 2027-01-01
+(P18.7, which still wants one real subscription); group size (P18.6) waits for
+the owner.
 **Phase 20** is D-45: trackers suggested from the other apps an account
 already uses (teal.fm, Rocksky, Bookhive, Popfeed, Semble, standard.site), in
 first run's first step and in New tracker's From another app. Built 2026-12-31
@@ -762,10 +763,10 @@ each item can merge on its own.
   (`docs/SUPPORTERS.md`, "Setup"), the App Store products approved, one real
   purchase on each, then the limits in the backend's environment. Since
   2026-12-31 Stripe has the product, both prices ($2.99, $24.99) and this app's
-  portal, and the backend has their ids and the limits (10 and 2). Left on the
-  web: `STRIPE_SECRET_KEY` (the owner's), then the webhook and its secret, a
-  redeploy and one real subscription, refunded. Until the first two are set
-  nothing can be paid and nothing is limited.
+  portal, and the backend has their ids and the limits (10 and 2). Since
+  2027-01-01 it also has the owner's key and the webhook's secret, so the web
+  offers support and applies the limits. Left on the web: one real
+  subscription, refunded.
 
 ## Phase 19 · Link previews (D-44)
 

@@ -35,8 +35,10 @@ on a server of its own) — plus **Supabase**.
   through Stripe and the App Store), minutes after the backend from PR #174
   went live, as its order asks. Never run a backend from before 027 again
   (§1, `docs/SUPPORTERS.md`). Stripe, the App Store (`APPSTORE_*`) and
-  Patreon are each optional, and none was set up when 027 went in, so
-  Support the app stays hidden until one is (§3).
+  Patreon are each optional, and none was set up when 027 went in. Stripe is
+  since 2027-01-01, with the free limits at 10 trackers and 2 boards (D-43,
+  `docs/SUPPORTERS.md`, "Stripe dashboard"), so Support the app shows on the
+  web (§3).
 - ✅ **`sql/027_account_email.sql` is applied** (Dec 14, on
   `zdzjtziydmwkxbzlkwxv`; a separate file from `027_supporters_apple.sql`,
   the two are unrelated, like the two 025s; likewise `028_email_sending.sql` and `028_account_deletion.sql`), so sign-in keeps the account's email address and

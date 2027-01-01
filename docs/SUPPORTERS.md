@@ -284,8 +284,10 @@ Made on 2026-12-31, in live mode, on the account shared with Anisota: the produc
 Ethogram Supporter (`prod_VugAbJfuWAsJZv`, "ETHOGRAM" on a card statement), its
 prices (`price_1UsqoNDee6LQZN2bB7WyCups`, $2.99 a month, and
 `price_1UsqoQDee6LQZN2bamlAkFUY`, $24.99 a year) and the portal
-(`bpc_1UsqocDee6LQZN2bMjIoFsED`). The webhook waits for the backend's key (step
-2 below says why). Their ids are in the backend's production environment.
+(`bpc_1UsqocDee6LQZN2bMjIoFsED`). On 2027-01-01 the owner set the backend's
+restricted key, and the webhook was made (`we_1UsvJGDee6LQZN2bB89QKJzj`, the API
+version the backend's `stripe` package is pinned to). All of it is in the
+backend's production environment, with the limits at 10 and 2.
 
 1. Create two **recurring** prices (monthly, yearly) under a "Supporter" product,
    with a tax code (`txcd_10103000`, software as a service for personal use, as
