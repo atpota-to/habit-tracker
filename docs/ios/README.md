@@ -2215,6 +2215,16 @@ stands on its default until you answer. These matter most:
   Not carried: the app's Counts is the two, and a year's goal there is From
   a date with its two dates picked. Left so until three segments can be
   built and seen on a Mac.
+- **I-154 The people you follow on Bluesky, from Friends, and a profile
+  that isn't here yet** (web plan P29.1 to P29.3, D-54, 2027-01-01): on the
+  web Friends' "You follow them on Bluesky" reads your whole Bluesky follow
+  list, lists whoever is here (a public tracker or not), shows on a phone as
+  a row that opens a sheet and has Follow all, which turns on the Bluesky
+  follows setting; and a profile of an account that has never used the app
+  says it isn't on Ethogram yet, with Invite them. Not carried: the app's
+  card is the earlier one (iPad rail, the newest 200 follows, three people
+  with a public tracker), and such a profile draws three empty tabs. Left so
+  until it can be built and seen on a Mac.
 - **I-146 The Support card, the sheet's pitch and a badge that is a mark**
   (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
   supporter has a Support card on You and Settings, the sheet shows what is
@@ -3779,3 +3789,21 @@ What the research could not confirm without Xcode, and what the build found:
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files; again over the merge with `main`, 140 files).
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-150, the consistency pass): C-320 and I-152.
+- 2027-01-01 (Linux cloud session, no Xcode), Bluesky follows from Friends and a profile that isn't here yet on the
+  web (web plan P29.1 to P29.3, D-54):
+  - The owner asked for an easier way, from Friends, to bring in your Bluesky follows or find who of them is already
+    here, and for a sign on the profile of an account that has never used the app. On the web the card now reads the
+    whole follow list and who is here (as 27's setting does), shows on a phone, and has Follow all; such a profile
+    says `{Name} isn’t on Ethogram yet` in place of its tabs.
+  - Not carried: the app's card is 13 §2.11's, and a profile that isn't here draws three empty tabs.
+    `00-conventions.md`'s front matter says what changed (`friendsService.loadBskyFollows` is gone from the web;
+    `utils/friendsBluesky.js` keeps what `FriendsBluesky.swift` ports), and I-154 is the owner's question (default:
+    left so, until it can be built and seen on a Mac).
+  - `export-trackerkit-data.mjs` was run (141 files, 4 written): the harness gained someone on Bluesky who isn't
+    here (Greta Lindqvist) and the variant `no-follows`, so `fixture-people.json` lists her, `fixture-no-follows.json`
+    is new, and `fixture-default.json` and `preview-worlds-london.json` name the variant.
+  - One Swift line changed: `PreviewWorldTests.thereAreChecks` counts the worlds (94, with `no-follows` in London).
+    The package's whole suite was run on Linux (6,255 tests): it passes but for the same four `TypedNumberTests`
+    issues. Nothing of the app was compiled or run.
+  - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
+    hand; I-153, first run's check-in row): C-322 and I-155.

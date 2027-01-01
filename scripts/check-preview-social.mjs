@@ -2247,6 +2247,28 @@ await check('bluesky: the edge views over both sources, who is here, an AppView 
   eq(A.accountsHere(new Map(), asked), null, 'no settings row yet: it can’t say')
 })
 
+await check('someone on Bluesky who isn’t here, and an account that follows nobody (D-54)', async () => {
+  const BSKY_FOLLOW = 'app.bsky.graph.follow'
+  const bskyFollows = (sf) => sf.own.filter((r) => r.collection === BSKY_FOLLOW).map((r) => r.value.subject)
+  // Greta: in the directory by name, a Bluesky profile, a repo with nothing of the app's.
+  const greta = S.findPerson(social.directory, 'Greta')
+  eq([greta?.did, greta?.handle, greta?.displayName], [S.ELSEWHERE.did, S.ELSEWHERE.handle, 'Greta Lindqvist'])
+  eq(Object.values(social.repos[greta.did] || {}).flat().length, 0, 'her repo holds nothing')
+  const get = (u) => net.handle(new URL(u), 'fetch')
+  eq(JSON.parse(get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.describeRepo?repo=${greta.did}`).body).collections, [], 'her host lists no collection')
+  ok(JSON.parse(get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.describeRepo?repo=${MIRA}`).body).collections.some((c) => c.startsWith('app.ethogram.')), 'Mira’s lists ours')
+  eq(JSON.parse(get(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${greta.did}`).body).displayName, 'Greta Lindqvist', 'Bluesky knows her')
+  eq(A.accountsHere(av.tables, [greta.did, MIRA]), [MIRA], 'the index has never seen her')
+  // The default account doesn't follow her; `bluesky` does, and `no-follows` follows only her, and nobody here.
+  ok(!bskyFollows(social).includes(greta.did), 'not followed by default')
+  const lonely = buildFixture(PREVIEW_DID, now, { variant: 'no-follows' })
+  eq((lonely.records[FC.follow] || []).length, 0, 'no-follows: no follow here')
+  const lonelySocial = S.buildSocialFixture(lonely, now)
+  eq(bskyFollows(lonelySocial), [greta.did], 'no-follows: on Bluesky, only someone who isn’t here')
+  const both = S.buildSocialFixture(buildFixture(PREVIEW_DID, now, { variant: 'no-follows,bluesky' }), now)
+  eq(bskyFollows(both).filter((d) => d === greta.did).length, 1, 'with bluesky too, she is followed once')
+})
+
 // The default fakes as they were before P8.3 (the digests of their JSON, at
 // the artboards' moment in Europe/London): the snapshot gained only
 // `entryParts: []`, (P8.6) every AppView entry row `route: null`, and each
