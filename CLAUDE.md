@@ -222,7 +222,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `icons/` (`render-icons.mjs`, and `lib.mjs`: the
   tokens read from `tokens.css`, an SVG drawn to a PNG); `brand/`
   (`render-brand.mjs`, `banners.mjs`);
-  `design/` (`check-tokens.mjs`, `check-selectors.mjs`, `check-controls.mjs`,
+  `design/` (`check-tokens.mjs`, `check-selectors.mjs`, `check-field-zoom.mjs`, `check-controls.mjs`,
   `shoot-gallery.mjs`,
   `shoot-artboards.mjs`); `preview/`, the headless harness (`shoot.mjs` boots the
   app against a fake BFF and PDS with the artboards' sample account, `fixture.mjs`;
@@ -457,6 +457,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-selectors.mjs`
   (no `:has()` rule whose last part names nothing, which restyles the whole page
   at nearly every tap: put the state on the element as a class),
+  `scripts/design/check-field-zoom.mjs` (no field under 16px on a phone,
+  where iOS Safari would zoom the page in when it takes focus, spec §8: every
+  `<input>`, `<textarea>` and `<select>` and the rules that size it; run it
+  after adding a field or changing one's size),
   `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery; a sheet's fill under a
   simulated iOS keyboard) and `cd backend && npm run check`
@@ -1117,7 +1121,7 @@ sign-in and several accounts on one device, anisota's pattern; and P9.2
 (D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
 checkpoints, counting from a date and Start again; and P9.4, This year, a
 yearly goal with no date to pick (web only).
-Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
+Phase 10 is Books and films (P10.1 to P10.4, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
@@ -1946,7 +1950,16 @@ Health Connect) is planned, not built: `docs/design/companion-app.md`.
 rest. Preview: `--variant routes` (with `--spaces` or `--spaces off`;
 `detail:Running`, `detail:Cycling`) and `--upload`.
 
-**Books and films** (P10.1 to P10.3, D-31). Two kinds that keep their
+**Books and films** (P10.1 to P10.4, D-31). A book's place is kept by
+percent or by page (P10.4, D-31 §7, web only: the sheet's "Keep your place
+by", `library.js#setBookMeasure`; a percent is Bookhive's own
+`bookProgress.percent`, the pages kept, the page number gone only on a
+switch from Page, nothing of ours added to the record), and your own Books
+page shows the books in progress on its head: the figure stays the books
+finished, `heroModel`'s `progress.partial` (from `ctx.underWay`,
+`libraryStore.js#useBooksUnderWay`) is drawn by ProgressBar's `partial`,
+and the note says "1 in progress, 35% read.". No log of each update yet
+(plan P10.6), and not in the iOS app (P10.5). Two kinds that keep their
 records in another app: **Books** in Bookhive (`buzz.bookhive.book`) and
 **Films** in Popfeed (`social.popfeed.feed.log`, `…review`, `…list` and
 `…listItem`: the diary, and the Watched Movies and Movie Watchlist lists).
