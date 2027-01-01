@@ -155,11 +155,6 @@ export function atClock(day, clock) {
   return new Date(p[0], p[1], p[2], 0, Math.trunc(mins))
 }
 
-/** 'HH:MM' (24-hour, local) for a Date, as the artboards print it ("It asks at 20:30"); null otherwise. */
-export function hhmm(date) {
-  return validDate(date) ? `${pad(date.getHours())}:${pad(date.getMinutes())}` : null
-}
-
 const CATCH_UP_MINUTES = parseClock(CATCH_UP_UNTIL)
 const startOfNext = (day) => parseDay(addDays(day, 1))
 const ms = (d) => (validDate(d) ? d.getTime() : null)
@@ -657,8 +652,8 @@ const timeKey = (o) => ms(o?.at) ?? ms(o?.opensAt) ?? ms(o?.closesAt) ?? Infinit
  * unfinished catch-up, the next upcoming one (today, else the next 14 days),
  * then an open slot. A random window past midnight keeps last night's late
  * moments in the running (waiting or in progress, dated yesterday) until the
- * window ends. Its `at` is the hero's time ("It asks at 20:30":
- * hhmm(next.at)); `rank` is 0..5 in that order. Paused: only an occurrence
+ * window ends. Its `at` is the hero's time ("It asks at 8:30 PM":
+ * timeOfDay.js#clockTime(next.at)); `rank` is 0..5 in that order. Paused: only an occurrence
  * already in progress. anytime: only one in progress.
  */
 export function nextOccurrence(checkin, device, records, now, opts = {}) {

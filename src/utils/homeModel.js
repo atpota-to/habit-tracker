@@ -32,7 +32,6 @@ import {
   addDays,
   catchUpFor,
   dayKey,
-  hhmm,
   isoWeekday,
   isPaused,
   normalizeSchedule,
@@ -57,6 +56,8 @@ import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { formatFixed, formatNum, formatReading } from './format.js'
 import { weekWindow, dayName, isDayOnly, isDayStamp } from './dates.js'
+import { fmtMin } from './timeEntry.js'
+import { clockSpan, clockTime } from './timeOfDay.js'
 import { gapWords, whenWords } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
@@ -85,8 +86,8 @@ const validDate = (d) => d instanceof Date && !Number.isNaN(d.getTime())
 
 /**
  * Does an upcoming occurrence read as due now? A set time later today
- * within SOON_MINUTES (D1 at 20:20, asking at 20:30: "6 to go", "It asks at
- * 20:30, or start now"); a random moment never does. `next` is
+ * within SOON_MINUTES (D1 at 8:20 PM, asking at 8:30 PM: "6 to go", "It asks at
+ * 8:30 PM, or start now"); a random moment never does. `next` is
  * utils/checkin.js#nextOccurrence's. Home's hero and the sidebar's chip
  * (hooks/useNextCheckin) both ask this, so they say the same at 20:20.
  */
@@ -167,10 +168,10 @@ export function weekdayOf(day) {
   return d ? DAY_LONG[d.getDay()] : ''
 }
 
-/** "noon" for 12:00, else "07:00". */
+/** "noon" for 12:00, else "7:00 AM". */
 function untilWords(d) {
   if (!validDate(d)) return 'noon'
-  return d.getHours() === 12 && d.getMinutes() === 0 ? 'noon' : hhmm(d)
+  return d.getHours() === 12 && d.getMinutes() === 0 ? 'noon' : clockTime(d)
 }
 
 /** "Water", "Water and Run", "Water, Run and Mood". */
@@ -180,14 +181,9 @@ export function listWords(names) {
   return `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`
 }
 
-const clockOf = (mins) => {
-  const m = ((Math.round(mins) % 1440) + 1440) % 1440
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-}
-
 /**
  * The stretch of the day a random check-in's slot `k` (1-based) of `count`
- * falls in, as clock words { from, to } ("15:00", "20:00"): the device window
+ * falls in, as clock words { from, to } ("3:00", "8:00 PM"): the device window
  * cut into equal parts, as utils/checkin.js#randomMinutes draws them. Telling
  * the stretch, never the moment, keeps the sampling a surprise.
  */
@@ -202,7 +198,7 @@ export function randomStretch(window, count, k) {
   const n = Math.max(1, Number(count) || 1)
   const i = Math.min(n, Math.max(1, Number(k) || 1))
   const w = (end - start) / n
-  return { from: clockOf(start + w * (i - 1)), to: clockOf(start + w * i) }
+  return clockSpan(fmtMin(start + w * (i - 1)), fmtMin(start + w * i))
 }
 
 /* ==========================================================================
@@ -305,7 +301,7 @@ function describe(r, ctx) {
       break
     case 'waiting': {
       state = 'waiting'
-      line = at ? `A moment came at ${hhmm(at)}. ${words}.` : `${words}.`
+      line = at ? `A moment came at ${clockTime(at)}. ${words}.` : `${words}.`
       subtitle = (slots?.waiting || 1) > 1 ? `${slots.waiting} are waiting` : 'One is waiting'
       break
     }
@@ -343,12 +339,12 @@ function describe(r, ctx) {
         state = 'due'
         soon = true
         line = words
-        lineDesktop = `${words}. It asks at ${hhmm(at)}, or start now.`
-        subtitle = `At ${hhmm(at)} · ${progress.toGo} to go`
+        lineDesktop = `${words}. It asks at ${clockTime(at)}, or start now.`
+        subtitle = `At ${clockTime(at)} · ${progress.toGo} to go`
       } else {
         actionable = false
         state = 'upcoming'
-        const when = at ? hhmm(at) : null
+        const when = at ? clockTime(at) : null
         if (isToday) headline = when ? `Next at ${when}` : 'Later today'
         else if (next.date === addDays(today, 1)) headline = when ? `Tomorrow at ${when}` : 'Tomorrow'
         else headline = when ? `${weekdayOf(next.date)} at ${when}` : weekdayOf(next.date)
@@ -537,7 +533,7 @@ export function homeCheckins({ config, deviceFor = () => null, records = [], tra
         n: best.n,
         rkey: best.rkey,
         title: 'Last night',
-        subtitle: `${checkinTitle(checkin)} · ${best.answered.length} answered · ${hhmm(fin)}`,
+        subtitle: `${checkinTitle(checkin)} · ${best.answered.length} answered · ${clockTime(fin)}`,
       }
     }
   }
@@ -673,7 +669,7 @@ function inCheckinOrder(trackers, config) {
  * "So far today" (D1): what was logged today, in check-in order then the rest,
  * leaving out what a check-in will still ask (`pending`), projects and
  * archived trackers: [{ uri, name, color, emoji, value }] where value is
- * "Done · 07:12", "71.4 kg · 07:05", "1h 06m".
+ * "Done · 7:12 AM", "71.4 kg · 7:05 AM", "1h 06m".
  */
 export function soFarToday({ trackers = [], entriesByTracker = {}, config = null, pending = new Set(), now, partsState }) {
   if (!validDate(now)) return []
@@ -685,7 +681,7 @@ export function soFarToday({ trackers = [], entriesByTracker = {}, config = null
     const w = dayWords(t, entries, key, { partsState })
     if (!w) continue
     const last = onDay(entries, key).map(stampOf).filter((s) => Number.isFinite(Date.parse(s))).sort().pop()
-    const clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null
+    const clock = w.clock && last ? clockTime(new Date(Date.parse(last))) : null
     out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), emoji: emojiFor(t), value: clock ? `${w.text} · ${clock}` : w.text })
   }
   return out
@@ -1109,7 +1105,7 @@ export function friendsToday(items, now, myDid = null) {
     const latest = sorted[sorted.length - 1]
     const t = Date.parse(latest?.createdAt || '')
     const at = Date.parse(sorted.filter((x) => !isDayOnly(x)).pop()?.createdAt || '')
-    out.push({ did: p.did, name: p.name, handle: p.handle, avatar: p.avatar, what, time: Number.isFinite(at) ? hhmm(new Date(at)) : '', count: sorted.length, latest: Number.isFinite(t) ? t : 0 })
+    out.push({ did: p.did, name: p.name, handle: p.handle, avatar: p.avatar, what, time: Number.isFinite(at) ? clockTime(new Date(at)) : '', count: sorted.length, latest: Number.isFinite(t) ? t : 0 })
   }
   return out.sort((a, b) => b.latest - a.latest)
 }

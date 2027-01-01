@@ -2,7 +2,7 @@
 // newest first, grouped by day (Today, Yesterday, then the date), each line
 // saying who did what ("Sam Lee replied": their name, as every other screen
 // names people, else their handle), a reply's own words under it at body
-// weight, then when ("New · 18:50"), and opening it: a profile for a follow
+// weight, then when ("New · 6:50 PM"), and opening it: a profile for a follow
 // or an invite that worked, the challenge for an invite or a join, the
 // entry's thread for a like or a reply (utils/notifications.js#targetFor,
 // utils/youNotifications.js for the words). Avatars are the actors' own

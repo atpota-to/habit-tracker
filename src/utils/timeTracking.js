@@ -2,18 +2,19 @@
 // clock strip read (plan P6.4; data-map §2.8, §6.6, §6.7).
 //
 //   - the week by category, with the running session counted as it runs;
-//   - today's sessions as rows ("17:30 to 18:07", "Fiction · note", "37m");
+//   - today's sessions as rows ("5:30 to 6:07 PM", "Fiction · note", "37m");
 //   - a double stop (one clock stopped on two devices) as a choice of stops;
 //   - the category editor's rules: rename, remove, move, put back, and what
 //     is wrong with a row (blank, said twice, too long), at the store's limits
 //     (64 categories, 40 characters each; utils/trackerDraft.js).
 //
-// No store, no DOM. Copy follows spec §7 (durations "1h 06m", 24-hour times
-// in the user's locale through utils/dates.js#hhmm).
+// No store, no DOM. Copy follows spec §7 (durations "1h 06m", times as the
+// reader has them, utils/timeOfDay.js).
 
 import { durationByCategory, findSessionConflicts, sessionsForDay } from './analytics.js'
 import { formatDurationPadded } from './duration.js'
-import { dayKey, hhmm, weekWindow } from './dates.js'
+import { clockSpan, clockTime } from './timeOfDay.js'
+import { dayKey, weekWindow } from './dates.js'
 import { elapsedSeconds } from './clock.js'
 import { CATEGORY_MAX_CHARS, MAX_CATEGORIES, clampCategory } from './trackerDraft.js'
 
@@ -61,19 +62,19 @@ export function weekByCategory(entries = [], now = new Date(), { running = null,
 /**
  * Today's sessions as rows, in the order they started:
  * `[{ id, rkey, entry, title, subtitle, value, seconds, label }]`. `title` is
- * "17:30 to 18:07", `subtitle` the category and the note, `value` "37m",
- * `label` the words a menu button is named by ("the 17:30 session").
+ * "5:30 to 6:07 PM", `subtitle` the category and the note, `value` "37m",
+ * `label` the words a menu button is named by ("the 5:30 PM session").
  */
 export function todaySessions(entries = [], now = new Date()) {
   return sessionsForDay(entries, dayKey(now)).map((x, i) => {
-    const from = hhmm(x.startedAt)
-    const to = hhmm(x.endedAt)
+    const from = clockTime(x.startedAt)
+    const span = clockSpan(x.startedAt, x.endedAt)
     return {
       id: x.rkey || `${x.startedAt}-${i}`,
       rkey: x.rkey,
       entry: x.entry,
       seconds: x.seconds,
-      title: from && to ? `${from} to ${to}` : from || 'A session',
+      title: from && span.to ? `${span.from} to ${span.to}` : from || 'A session',
       subtitle: [x.category, x.note].filter(Boolean).join(' · ') || undefined,
       value: formatDurationPadded(x.seconds),
       label: from ? `the ${from} session` : 'this session',
@@ -101,7 +102,7 @@ export function clockModel(running, trackers = [], { trackerUri = null, nowMs = 
     category: running.category || null,
     categories: t?.value?.categories || [],
     seconds: elapsedSeconds(running.startedAt, nowMs),
-    since: hhmm(running.startedAt),
+    since: clockTime(running.startedAt),
     mine: !!trackerUri && running.trackerUri === trackerUri,
     known: !!t,
   }
@@ -174,21 +175,21 @@ export function liveConflicts(stored = [], trackerUri, entries = []) {
 /**
  * A double stop (store.timerConflicts row) as a choice: `{ id, startText,
  * text, options: [{ value: rkey, title, description }], dropFor(rkey) }`.
- * Each option is one stop, "Stopped at 20:30" with its length "1h 06m";
+ * Each option is one stop, "Stopped at 8:30 PM" with its length "1h 06m";
  * `dropFor(keep)` lists the other sessions' rkeys, the ones to delete.
  *
  * @param {{ trackerUri, startedAt, sessions: [{ rkey, endedAt, seconds }] }} conflict
  */
 export function conflictChoice(conflict) {
   const sessions = conflict?.sessions || []
-  const startText = hhmm(conflict?.startedAt) || 'the same time'
+  const startText = clockTime(conflict?.startedAt) || 'the same time'
   return {
     id: `${conflict?.trackerUri || ''}::${conflict?.startedAt || ''}`,
     startText,
     text: `The session that started at ${startText} was stopped on ${sessions.length === 2 ? 'two' : sessions.length} devices. Keep the stop that's right; the other ${sessions.length === 2 ? 'goes' : 'ones go'}.`,
     options: sessions.map((x) => ({
       value: x.rkey,
-      title: `Stopped at ${hhmm(x.endedAt) || 'an unknown time'}`,
+      title: `Stopped at ${clockTime(x.endedAt) || 'an unknown time'}`,
       description: formatDurationPadded(x.seconds),
     })),
     dropFor: (keep) => sessions.filter((x) => x.rkey !== keep).map((x) => x.rkey),

@@ -56,7 +56,6 @@ import { broadcastFields, broadcastRoute, broadcastValue } from './fieldPrivacy.
 import { isWorkout, rowFigure, sportOf } from './workout.js'
 
 const pad2 = (n) => String(n).padStart(2, '0')
-const hhmm = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 const dayKeyOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 
 function timeOf(iso) {

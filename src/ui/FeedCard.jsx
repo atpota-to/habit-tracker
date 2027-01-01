@@ -8,7 +8,7 @@ import s from './FeedCard.module.css'
 
 /**
  * FeedCard: a friend's check-in in the feed (spec 5, D11, DD5). A neutral
- * avatar, the name (a link to their profile), "Evening check-in · 20:12",
+ * avatar, the name (a link to their profile), "Evening check-in · 8:12 PM",
  * what they logged as chips on each tracker's tint (only what was logged,
  * only what is public), each note attached to its tracker ("On Run"), and
  * like and reply counts. No scores on people: never "3 of 4".
@@ -22,7 +22,7 @@ import s from './FeedCard.module.css'
  *                     avatar and the name (at least 44px tall), and so
  *                     does the ring (round the name alone it cut into the
  *                     meta line).
- *   meta              "Evening check-in · 20:12"
+ *   meta              "Evening check-in · 8:12 PM"
  *   items             [{ id, text: "Run 8.4 km", color: "brick" }]
  *   notes             [{ id, tracker: "Run", color, text }]; notePrefix ("On");
  *                     a note reads "On Run Canal loop, finally dry."

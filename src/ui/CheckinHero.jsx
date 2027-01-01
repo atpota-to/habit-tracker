@@ -30,10 +30,10 @@ const START = { due: 'Start', upcoming: 'Start now', waiting: 'Answer now', part
  *                 "catchup" (a times check-in left open from last night)
  *   remaining     how many are still to ask (due, waiting, catchup)
  *   done, total   for "partial"
- *   nextTime      for "upcoming": "20:30" (the caller formats it)
+ *   nextTime      for "upcoming": "8:30 PM" (the caller formats it)
  *   headline      overrides the big line; `line`: the time line under it
  *                 ("About 2 minutes", or on desktop "About 2 minutes. It
- *                 asks at 20:30, or start now."). The caller writes it;
+ *                 asks at 8:30 PM, or start now."). The caller writes it;
  *                 copy for times and random schedules mentions a reminder
  *                 only when this device has one on (spec 10.10).
  *   streak        "23-day streak"; streakHref / onStreak make it a link

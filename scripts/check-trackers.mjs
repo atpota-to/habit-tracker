@@ -42,6 +42,11 @@ const { buildSpaceUri, buildSpaceRecordUri } = await import('../src/utils/spaceU
 const { TRACKER_COLLECTIONS: COLL } = await import('../src/services/trackerService.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { sheetWord } = await import('../src/utils/oneTap.js')
+const { setTimeFormatViewer } = await import('../src/utils/timeOfDay.js')
+
+// The times below are written as the artboards write them (20:30); how each reads
+// by default, 8:30 PM, is check-time-format's (D-60).
+setTimeFormatViewer('24h')
 
 let failures = 0
 let checks = 0

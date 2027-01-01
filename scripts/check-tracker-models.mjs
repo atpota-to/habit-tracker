@@ -328,7 +328,6 @@ group('dates', () => {
   ok(dates.isoWeek(NOW) === 38 && dates.isoWeek(new Date(2027, 0, 1)) === 53, 'isoWeek, a 53-week year included')
   ok(dates.parseDayKey('2026-09-19').getTime() === new Date(2026, 8, 19).getTime(), 'parseDayKey is local midnight')
   ok(same([-1, 0, 2].map((n) => dates.dayKey(dates.shiftWeek(NOW, n))), ['2026-09-12', '2026-09-19', '2026-10-03']), 'shiftWeek moves whole weeks')
-  ok(dates.hhmm(at(0, 9, 5)) === '09:05' && ['', null, 'nonsense'].every((x) => dates.hhmm(x) === ''), 'hhmm of a stamp, and of nothing')
   ok(dates.shortDate(at(0, 9, 5)) === 'Sep 19' && dates.shortDate('') === '' && dates.shortDate('2026-08-20') === 'Aug 20', 'shortDate')
   ok(WEEK.cols.length === 7 && WEEK.cols[0].short === 'Mon', 'a week runs Monday to Sunday')
   ok(WEEK.cols.filter((c) => c.today).length === 1 && WEEK.cols[5].today, 'Saturday is today in the pinned week')
@@ -343,8 +342,6 @@ group('dates', () => {
   ok(dates.weekDays(NOW)[6].today && dates.weekDays(NOW)[0].key === day(-6), 'weekDays: today last, six days back first')
 
   ok(same(dates.groupByDay(eOf(water), NOW).map((g) => g.sub), ['', '', 'today']), 'groupByDay marks today')
-
-  ok(dates.hhmm(new Date(2026, 0, 1, 7, 3)) === '07:03', 'hhmm takes a Date')
 
   ok(dates.dateToIso('2026-10-31') === new Date(2026, 9, 31).toISOString(), 'dateToIso is local midnight')
   ok(dates.dateToIso('2026-1-31') === undefined && dates.dateToIso('') === undefined && dates.dateToIso('2026-02-31x') === undefined, 'dateToIso refuses what is not a date')

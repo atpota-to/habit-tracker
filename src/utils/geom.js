@@ -1,8 +1,8 @@
 /**
  * The last of the presentation-layer pure helpers that used to live in two
  * legacy utils. Both files are gone: the geometry/format helpers (clamp,
- * snapToStep, pctStr, initials) live in `src/utils/num.js` and `hhmm` in
- * `src/utils/dates.js`. What is left is the
+ * snapToStep, pctStr, initials) live in `src/utils/num.js` and `hhmm` is
+ * `src/utils/timeOfDay.js#clockTime`. What is left is the
  * one helper a store or a util — not a component — has to be able to ask
  * for, so it cannot be a React hook.
  *

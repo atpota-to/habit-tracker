@@ -6,11 +6,11 @@
 // - Your own entries name the check-in occurrence that asked for them
 //   (`occurrenceIndex` over your `app.ethogram.checkin` records: the
 //   answered trackers that day, and the exact entry URIs list, time and
-//   dataset answers carry, D-19), so a card reads "Evening check-in · 20:12".
+//   dataset answers carry, D-19), so a card reads "Evening check-in · 8:12 PM".
 // - Anyone else's are grouped by time, because the AppView doesn't index
 //   check-in occurrences (D-2): a person's entries logged within the same
 //   hour of one day are one card. A card from a single tracker reads
-//   "Run · 20:12", otherwise just the time.
+//   "Run · 8:12 PM", otherwise just the time.
 //
 // What a card prints follows spec §2.5 and §7: only what was logged, each
 // item as a chip on its tracker's colour ("Run 8.4 km", "Water 8 of 8",
@@ -64,6 +64,7 @@ import { isSpaceUri } from './spaceUri.js'
 import { broadcastFields, fieldOnBroadcast } from './fieldPrivacy.js'
 import { isWorkout, routeLabel, rowFigure, rowReading } from './workout.js'
 import { isDayOnly, routeDayWords } from './dates.js'
+import { clockTime } from './timeOfDay.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A person's entries this close together (minutes, same day) share a card. */
@@ -76,7 +77,6 @@ const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 const pad2 = (n) => String(n).padStart(2, '0')
-const hhmm = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 const dayOf = (ms) => {
   const d = new Date(ms)
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
@@ -101,13 +101,12 @@ export function itemTime(item) {
 }
 
 /**
- * "20:12" today, "Yesterday 20:12", "Sat 20:12" within the week, else
- * "12 Oct 20:12" (with the year when it differs). Times are 24-hour, as the
- * artboards draw them (spec §7).
+ * "8:12 PM" today, "Yesterday 8:12 PM", "Sat 8:12 PM" within the week, else
+ * "12 Oct 8:12 PM" (with the year when it differs).
  */
 export function whenWords(ms, now = new Date()) {
   if (!Number.isFinite(ms)) return ''
-  return [dayBefore(ms, now), hhmm(new Date(ms))].filter(Boolean).join(' ')
+  return [dayBefore(ms, now), clockTime(new Date(ms))].filter(Boolean).join(' ')
 }
 
 // The day of `ms` as whenWords says it: '' today, "Yesterday", "Sat", "12 Oct".
@@ -561,7 +560,7 @@ export function cardRoute(card, now = new Date()) {
 /**
  * What a card prints: `{ meta, chips: [{ id, text, color }], notes: [{ id,
  * tracker, color, text }], shown, route? }`. `meta` is "Evening check-in ·
- * 20:12", "Run · 20:12" (one tracker) or "20:12"; "Songs · Today" for
+ * 8:12 PM", "Run · 8:12 PM" (one tracker) or "8:12 PM"; "Songs · Today" for
  * automatic figures, which have no time. Chips are in the order
  * things were logged, one per tracker (a tracker's timed sessions add up);
  * `shown` is false when nothing on the card is worth showing (only recorded

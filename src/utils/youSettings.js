@@ -13,6 +13,7 @@ import { BADGES, TITLES, XP, XP_CAPS } from './leveling.js'
 import { levelWords } from './levelText.js'
 import { VISIBILITY } from './trackerForm.js'
 import { SYSTEM_WORDS, systemFromPreference } from './units.js'
+import { DEFAULT_TIME_FORMAT, TIME_FORMATS, clockTime } from './timeOfDay.js'
 import { carryOnWords, pendingWords } from './accounts.js'
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -157,6 +158,17 @@ export function unitsChoices() {
     { value: 'metric', title: 'Metric', description: 'km, kg, °C' },
     { value: 'imperial', title: 'Imperial', description: 'mi, lb, °F' },
   ]
+}
+
+/**
+ * Time format (D-60): 12-hour until the account picks, synced (`timeFormat`).
+ * Each choice shows one time of day, written its way.
+ */
+export const timeFormatOf = (preferences) => (TIME_FORMATS.includes(preferences?.timeFormat) ? preferences.timeFormat : DEFAULT_TIME_FORMAT)
+export const TIME_FORMAT_WORDS = { '12h': '12-hour', '24h': '24-hour' }
+export const timeFormatWord = (format) => TIME_FORMAT_WORDS[format] || TIME_FORMAT_WORDS[DEFAULT_TIME_FORMAT]
+export function timeFormatChoices() {
+  return TIME_FORMATS.map((f) => ({ value: f, title: TIME_FORMAT_WORDS[f], description: clockTime('20:30', f) }))
 }
 
 /** Keyboard shortcuts (spec §8, D-17, D-49), on this device only: the single keys. The whole list is the shortcuts sheet's (utils/shortcuts.js). */

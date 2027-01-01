@@ -30,6 +30,11 @@ import { previewFile } from '../src/services/routeParse.worker.js'
 import { ROUTES_UNAVAILABLE_NOTE, routePublicWords } from '../src/utils/trackerForm.js'
 import { SPACE_COPY } from '../src/constants/spaces.js'
 import { setUnitsViewer } from '../src/utils/units.js'
+import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
+
+// The times below are written as the artboards write them (20:30); how each reads
+// by default, 8:30 PM, is check-time-format's (D-60).
+setTimeFormatViewer('24h')
 
 // The reader's system (the store keeps it current in the app): metric, then imperial in one group.
 setUnitsViewer({ system: 'metric', did: 'did:plc:me' })

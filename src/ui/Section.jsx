@@ -4,7 +4,7 @@
 //   <Section title="Groups and challenges" action={{ label: 'See all', href: '/friends/groups' }}>
 //     ...
 //   </Section>
-//   <Section title="Evening check-in" meta="20:30 · 6 to go">...</Section>
+//   <Section title="Evening check-in" meta="8:30 PM · 6 to go">...</Section>
 //
 // The <section> is labelled by its heading. The heading is display 19 at
 // 800, inset 6px so it sits at the 22px title line inside a 16px gutter.

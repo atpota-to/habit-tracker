@@ -30,6 +30,7 @@ import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } fro
 import { fromStored, numberFault, numberFaultWords, toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { DIMENSIONS, SYSTEMS, isDimension, setUnitsViewer, systemFromPreference } from '../utils/units.js'
+import { TIME_FORMATS, setTimeFormatViewer } from '../utils/timeOfDay.js'
 import { cleanMeasure } from '../utils/measureRecord.js'
 import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
@@ -173,6 +174,7 @@ function set(patch) {
   syncJoined()
   syncGraph()
   syncUnitsViewer()
+  setTimeFormatViewer(state.settings?.value?.timeFormat)
   syncLimits()
   listeners.forEach((l) => l())
 }
@@ -3818,6 +3820,13 @@ export function setHaptics(enabled) {
 export function setUnits(system) {
   if (!SYSTEMS.includes(system)) return Promise.resolve()
   return savePreferences({ units: system })
+}
+// 12-hour or 24-hour times (D-60; synced, in the private settings where they
+// can be kept). set() says it to utils/timeOfDay.js before listeners run, as it
+// does the units. Absent, 12-hour.
+export function setTimeFormat(format) {
+  if (!TIME_FORMATS.includes(format)) return Promise.resolve()
+  return savePreferences({ timeFormat: format })
 }
 // Open the composer with a sample accountability post for this tracker (so the
 // user can see/tweak/publish it now). Doesn't touch the auto-post cadence or

@@ -1214,6 +1214,7 @@ await check('--units: the account’s choice on preferences (and the cold paint)
   }
   eq([F.flagSuffix({ units: { system: 'imperial' } }), F.flagSuffix({ units: F.parseUnits('device:imperial') }), F.flagSuffix({ units: F.parseUnits('metric') })], ['-units-imperial', '-units-device-imperial', '-units-metric'])
   eq(F.flagSuffix({ social: true, offline: true, share: { name: 'Run', trigger: 'cadence' }, units: { system: 'imperial' } }), '-social-offline-share-run-units-imperial', 'last, so every other suffix reads as it did')
+  eq(F.flagSuffix({ units: { system: 'metric' }, timeFormat: '24h' }), '-units-metric-24h', '--time-format after it')
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const shoot = readFileSync(fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), 'utf8')
   ok(readme.includes('## `--units') && readme.includes('| `measured` |'), 'the README has --units and the measured row')

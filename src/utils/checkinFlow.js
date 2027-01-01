@@ -70,6 +70,7 @@ import {
 } from './checkin.js'
 import { paceClause, paceReading } from './trackerPage.js'
 import { isReadOnly } from './limits.js'
+import { clockTime } from './timeOfDay.js'
 
 // Noon on a day key, local: "now" for a card's day.
 const dayNoon = (key) => {
@@ -1238,7 +1239,7 @@ export function raceTitle(name, rank) {
 /** How long a Later card stays open (D3 "Later, open till noon"). */
 export function laterWords(checkin) {
   const kind = normalizeSchedule(checkin?.schedule).kind
-  if (kind === 'times') return CATCH_UP_UNTIL === '12:00' ? 'Later, open till noon' : `Later, open till ${CATCH_UP_UNTIL}`
+  if (kind === 'times') return CATCH_UP_UNTIL === '12:00' ? 'Later, open till noon' : `Later, open till ${clockTime(CATCH_UP_UNTIL)}`
   if (kind === 'count' && normalizeSchedule(checkin?.schedule).period === 'week') return 'Later, open this week'
   return 'Later, open today'
 }

@@ -34,7 +34,7 @@ function spoken(seconds) {
  *   running              whether the clock is going
  *   elapsed              seconds since it started (or today's total when
  *                        stopped, with `line` saying so)
- *   line                 "Since 19:24", "1h 06m today"
+ *   line                 "Since 7:24 PM", "1h 06m today"
  *   onStart / onStop     startLabel ("Start"), stopLabel ("Stop")
  *   categories           [{ value, label }]; category, onCategory: picked
  *                        with PickGroup; locked while running

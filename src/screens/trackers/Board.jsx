@@ -268,7 +268,7 @@ export default function Board() {
       <div className={s.boardGroups}>
         {shown.map((g) => {
           const headId = `${titleId}-${g.key}`
-          // A finished check-in says when, as the list's fold does ("Done 07:12"),
+          // A finished check-in says when, as the list's fold does ("Done 7:12 AM"),
           // without the fold's count: its tiles are all here.
           const meta = g.state === 'done' ? `Done ${g.doneAt || ''}`.trim() : g.meta
           return (

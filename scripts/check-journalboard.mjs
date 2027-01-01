@@ -22,6 +22,11 @@ import * as C from '../src/utils/charts.js'
 import * as B from '../src/utils/boardTiles.js'
 import * as RT from '../src/utils/route.js'
 import * as WO from '../src/utils/workout.js'
+import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
+
+// The times below are written as the artboards write them (20:30); how each reads
+// by default, 8:30 PM, is check-time-format's (D-60).
+setTimeFormatViewer('24h')
 
 let failures = 0
 let checks = 0

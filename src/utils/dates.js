@@ -192,14 +192,6 @@ export function dayBefore(d) {
   return dayKey(x) === dayKey(d) ? addDays(d, -2) : x
 }
 
-/** 'HH:MM' local wall clock of a Date or an ISO stamp; '' when there is none. */
-export function hhmm(x) {
-  if (x == null || x === '') return ''
-  const d = x instanceof Date ? x : new Date(x)
-  if (Number.isNaN(d.getTime())) return ''
-  return `${two(d.getHours())}:${two(d.getMinutes())}`
-}
-
 /**
  * 'Aug 20': a date in the user's locale. A bare 'YYYY-MM-DD' is read as a
  * LOCAL day, so it never slips a day west of Greenwich.

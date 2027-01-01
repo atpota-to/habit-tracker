@@ -116,7 +116,7 @@ export function ownEntryOf(item, trackers, entriesByTracker) {
  * read (hooks/useFriendsCounts). `metaInHeading`: where every card is the
  * same person's (a profile's Check-ins), the heading and the card's name
  * also carry the line under the name in hidden text ("Mira Okafor · Evening
- * check-in · 20:12"), so skimming by heading tells the cards apart.
+ * check-in · 8:12 PM"), so skimming by heading tells the cards apart.
  */
 export default function FriendCard({ card, viewerDid, now, layout = 'phone', headingLevel = 2, thread, expanded = false, onToggleThread, threadCount, onThreadCount, mod, onDeleted, countsReady = true, metaInHeading = false }) {
   const { likes, trackers, entriesByTracker } = useTrackers()
