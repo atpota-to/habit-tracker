@@ -2,7 +2,9 @@
 // (src/utils/pagePreview.js), from what anyone can read with no session.
 //
 //   the account's host    its records (com.atproto.repo.getRecord), found
-//                         through the handle and the DID document
+//                         through the handle and the DID document, and for
+//                         whoever an invite names, whether it holds any of
+//                         this app's (describeRepo)
 //   Bluesky's AppView     the handle → DID lookup, a profile, a face
 //   this app's AppView    public trackers, public entries, a challenge's
 //                         board, a level (the views the app's own public
@@ -31,7 +33,7 @@ import { buildXrpcUrl } from '../src/utils/appViewService.js'
 import { buildPlcDirectoryUrl } from '../src/utils/plcDirectoryService.js'
 import { extractPdsEndpoint } from '../src/utils/didResolver.js'
 import { foreign } from '../src/utils/foreign.js'
-import { TRACKER_COLLECTIONS as C, TRACKER_SUBSTRATES } from '../src/services/trackerService.js'
+import { NS, NS_BEFORE, TRACKER_COLLECTIONS as C, TRACKER_SUBSTRATES } from '../src/services/trackerService.js'
 import { ATGRP } from '../src/constants/groups.js'
 import { NEWS_OWNER_DID, STANDARD } from '../src/constants/news.js'
 import { FEEDBACK_INDEX_URL, FEEDBACK_OWNER_DID, FEEDBACK_PAGE, FEEDBACK_RECORDS_URL, FEEDBACK_SPACE_RKEY, FEEDBACK_SPACE_URI, USERINPUT } from '../src/constants/feedback.js'
@@ -45,7 +47,7 @@ import { decodePolyline } from '../src/utils/route.js'
 import { dayKey } from '../src/utils/dates.js'
 import { boardMeasure, newerBoard, rankOrder } from '../src/utils/groups.js'
 import {
-  challengeCard, challengeLeaders, entriesFromRows, entryCard, feedbackCard, feedbackItemCard, feedbackLeaders, groupCard, homeCard, newsCard, personOf, plainCard, previewTarget,
+  challengeCard, challengeInviteCard, challengeLeaders, entriesFromRows, entryCard, feedbackCard, feedbackItemCard, feedbackLeaders, groupCard, groupInviteCard, homeCard, inviteCard, newsCard, personOf, plainCard, previewTarget,
   profileCard, trackerCard, updateCard,
 } from '../src/utils/pagePreview.js'
 
@@ -511,7 +513,7 @@ async function challengePage(target, ctx) {
     }
   }
   readAs(id, prefs)
-  return { card: challengeCard({ challenge, standings, names, people, now: ctx.now }), avatar: null }
+  return { card: challengeCard({ challenge, standings, names, people, now: ctx.now }), avatar: null, uri: challenge.uri }
 }
 
 async function entryPage(target, ctx) {
@@ -554,6 +556,50 @@ async function groupPage(target, ctx) {
   }
   if (!handle) throw nothing('no handle to say')
   return { card: groupCard({ handle }), avatar: null }
+}
+
+// Whoever an invite says is asking, or Nothing: an address anyone can type, so
+// only an account that uses the app (its host lists records of ours, as
+// services/friendsService.js#loadAccountHere asks) and that no moderator took
+// down is ever named.
+async function inviterOf(actor, ctx) {
+  const id = await identify(actor, ctx)
+  const [who, said] = await Promise.all([
+    whoIs(id, ctx),
+    json(`${id.pds}/xrpc/com.atproto.repo.describeRepo?repo=${q(id.did)}`, ctx),
+    standing(id.did, [], ctx),
+  ])
+  const held = Array.isArray(said?.collections) ? said.collections : []
+  if (!held.some((c) => typeof c === 'string' && (c.startsWith(`${NS}.`) || c.startsWith(`${NS_BEFORE}.`)))) throw nothing('not here')
+  return { did: id.did, ...who }
+}
+
+// Is this account in a challenge, or its maker? Either is public on its page.
+// An index that didn't say is no: the card then names nobody.
+async function isIn(did, challenge, ctx) {
+  const made = splitAtUri(challenge)?.did === did
+  return made || (await count('trackerapp_challenge_participant_records', { select: 'challenge_uri', challenge_uri: `eq.${challenge}`, did: `eq.${did}` }, ctx)) > 0
+}
+
+async function invitePage(target, ctx) {
+  const { to } = target
+  if (to?.kind === 'group') return { card: groupInviteCard(await groupPage(to, ctx)), avatar: null }
+  // Who it is, where there is a challenge to show without them too: null when
+  // nobody can be named, which is settled only where that is the answer.
+  const asking = inviterOf(target.actor, ctx)
+  if (!to) {
+    const who = await asking
+    return { card: inviteCard(who), avatar: await picture(who.face, ctx) }
+  }
+  const [got, who] = await Promise.all([
+    challengePage(to, ctx),
+    asking.catch((e) => {
+      if (!(e instanceof Nothing)) ctx.dim = true
+      return null
+    }),
+  ])
+  const named = who && (await isIn(who.did, got.uri, ctx)) ? who : null
+  return { card: challengeInviteCard({ card: got.card, person: named?.person }), avatar: named ? await picture(named.face, ctx) : null }
 }
 
 // The news about the app (D-68): the app's own account's records, so no
@@ -696,7 +742,7 @@ async function feedbackItemPage(target, ctx) {
 const plainPage = async (target) => ({ card: plainCard(target.page) })
 
 const PAGES = {
-  profile: profilePage, tracker: trackerPage, challenge: challengePage, entry: entryPage, group: groupPage,
+  profile: profilePage, tracker: trackerPage, challenge: challengePage, entry: entryPage, group: groupPage, invite: invitePage,
   news: newsPage, update: updatePage, feedback: feedbackPage, feedbackItem: feedbackItemPage, plain: plainPage,
 }
 

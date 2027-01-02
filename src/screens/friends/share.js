@@ -1,21 +1,18 @@
 // Sharing a link from Friends and a profile: the system share sheet where
-// there is one, else the clipboard. An invite is the app's address with your
-// referral code, so a sign-up through one is credited to you (data-map §3.6).
+// there is one, else the clipboard. An invite has an address of its own that
+// says who is inviting, and to what where it is to a challenge or a group
+// (D-78, utils/inviteLink.js), so a sign-up through one can be credited to you
+// (data-map §3.6).
 // A profile's link is the profile's own address and nothing more: that address
 // has a preview of its own, drawn from the public trackers (D-44, docs/OG.md).
-import { buildAppLink } from '../../utils/appLink.js'
+import { buildAppLink, buildInviteLink } from '../../utils/appLink.js'
 import { profilePath } from '../../app/nav.js'
 import { pushToast } from '../../state/toastStore.js'
 
-const refOf = (session) => session?.handle || session?.did || undefined
-
-/** The app's invite link with your referral code. */
-export function inviteLink(session) {
-  return buildAppLink({ ref: refOf(session) })
+/** Your invite link: to the app, or with `to` to a challenge or a group (utils/inviteLink.js). */
+export function inviteLink(session, to = null) {
+  return buildInviteLink({ handle: session?.handle, did: session?.did, to }) || buildAppLink({})
 }
-
-/** Invite someone: your invite link in the system share sheet, else copied. */
-export const shareInvite = (session) => shareLink({ url: inviteLink(session), title: 'Track with me', text: 'Track habits and goals with me.' }, 'Invite link')
 
 /** A profile's public link: its own address, by handle where there is one. */
 export function profileLink({ did, handle }) {

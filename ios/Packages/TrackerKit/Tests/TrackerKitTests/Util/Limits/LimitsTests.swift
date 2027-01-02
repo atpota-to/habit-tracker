@@ -45,7 +45,7 @@ import Testing
 
     @Test func whenItIsInForce() throws {
         let rows = Self.rows(Self.fixture["readings"])
-        #expect(rows.count == 22)
+        #expect(rows.count == 23)
         for row in rows {
             let reading = SupportReading(json: row["raw"])
             if Self.isNull(row["reading"]) { #expect(reading == nil) } else { #expect(reading?.json == row["reading"]) }

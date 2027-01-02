@@ -54,7 +54,7 @@
 // draws the bar with the way in) the page only reads: the hero, Standings
 // (the public board, as honest about a dark AppView as signed in), the
 // people it invites (and that it is invite only, the one line a visitor's
-// choice turns on), the notes without their More menus. No Share (it posts),
+// choice turns on), the notes without their More menus. No Share (an invite says who is asking),
 // More, foot, Invite or note field, and none of the sheets is mounted. A
 // challenge is the root of a shared link: Back is nav.js#usePublicBack(null),
 // handed to SolidHero as it comes (pushed, it pops; opened cold on a phone it
@@ -105,7 +105,7 @@ import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { usePageFoot } from '../../app/usePageFoot.js'
 import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
-import { openLibrarySheet, openLogSheet, openSupport } from '../../app/overlays.js'
+import { openInvite, openLibrarySheet, openLogSheet, openSupport } from '../../app/overlays.js'
 import {
   deleteChallenge,
   deleteTracker,
@@ -120,7 +120,6 @@ import {
   usePartsState,
   useTrackers,
 } from '../../state/trackerStore.js'
-import { openBskyCompose } from '../../state/uiStore.js'
 import { dismissToast, pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { getProfiles } from '../../services/bskyService.js'
@@ -156,7 +155,7 @@ import { paceStandings } from '../../utils/challengeLines.js'
 import { canInviteToChallenge } from '../../utils/atgroups.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
-import { challengeInvitePayload } from '../../utils/shareText.js'
+import { challengeTarget } from '../../utils/inviteTargets.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { viewerLocale } from '../../utils/format.js'
@@ -785,7 +784,7 @@ function Page({ challenge }) {
   const pace =
     !joined || trackerGone || stopped ? '' : phase === 'ended' ? (board.loading || board.partial ? '' : resultLine(ranked, v, status)) : streakNote(status) || paceLine(v, status, phase, now)
 
-  const share = () => openBskyCompose(challengeInvitePayload({ challenge, session }))
+  const share = () => openInvite(challengeTarget(challenge))
   // You don't report your own; someone else's, where there is a backend to report to.
   const report = owner
     ? null
@@ -863,7 +862,7 @@ function Page({ challenge }) {
     }
   }
 
-  // Signed out there is nothing to share (the composer posts) or choose from More.
+  // Signed out there is nobody to invite as, and nothing to choose from More.
   const backActions = signedOut ? undefined : (
     <>
       {/* The sync status on a phone (spec 10.5); desktop has it in the sidebar. */}
@@ -871,11 +870,10 @@ function Page({ challenge }) {
       {!space && (
         <IconButton
           variant="bare"
-          label={online ? 'Share this challenge' : 'Share this challenge (needs a connection)'}
+          label="Share this challenge"
           icon={<Icons.share size={20} />}
-          // Offline it stays in reach and says why it can't post (architecture rule 8).
-          aria-disabled={!online || undefined}
-          onClick={online ? share : () => pushToast('Sharing to Bluesky needs a connection.', 'info')}
+          aria-haspopup="dialog"
+          onClick={share}
         />
       )}
       {menuItems.length > 0 && <Menu label={menuLabel} items={menuItems} />}

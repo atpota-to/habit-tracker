@@ -1,7 +1,9 @@
 // Boot: no UI of its own (architecture.md). In order:
-//   1. Capture a `?ref=<inviter>` referral code before anything can strip
-//      it (OAuth's initialize() rewrites the address); after sign-in the app
-//      offers an accept or decline, never an automatic attribution.
+//   1. Keep who invited this person (an invite's address, or a `?ref=`)
+//      before anything can strip it (OAuth's initialize() rewrites the
+//      address), and turn an invite's address into the one it opens; after
+//      sign-in the app offers an accept or decline, never an automatic
+//      attribution.
 //   2. The theme: the cached System, Light or Dark choice (index.html's
 //      pre-paint script already set data-theme; this attaches the System
 //      listener). preferences.theme takes over once it loads.
@@ -25,7 +27,7 @@ import { init as initUpdates } from './utils/versionService.js'
 import { startUpdateGate } from './utils/updateGate.js'
 import { clearingDids } from './state/deletionStore.js'
 import { finishClearing } from './services/accountDeletionService.js'
-import { getOAuthClient } from './hooks/useAuth.js'
+import { getOAuthClient, hadSession } from './hooks/useAuth.js'
 import './ui/fonts.css'
 import './ui/tokens.css'
 import './ui/base.css'
@@ -34,7 +36,7 @@ import { routes } from './app/routes.jsx'
 import { withPageTransitions } from './app/viewTransitions.js'
 import { countVisits } from './app/visits.js'
 
-captureRefFromUrl()
+captureRefFromUrl({ known: hadSession() })
 
 initTheme()
 // Keep auto-focused inputs from popping the keyboard on touch devices.

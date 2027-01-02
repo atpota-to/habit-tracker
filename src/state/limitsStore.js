@@ -47,15 +47,24 @@ export function initLimits(didArg) {
   snap = { reading: did ? kept(did) : null, over: NONE }
 }
 
-/** An answer the server gave for `didArg`: `{ limits, active, endedAt, via }`. */
+/**
+ * An answer the server gave for `didArg`: `{ limits, active, endedAt, via,
+ * invites }`.
+ * How many friends counted is kept beside it until `keepInvited` moves it on.
+ */
 export function keepSupportReading(didArg, answer) {
-  const reading = cleanReading(answer)
+  const reading = cleanReading(answer && { ...answer, invited: answer.invited ?? (didArg === did ? snap.reading?.invited : undefined) })
   if (!didArg || !reading || !mayWrite(didArg)) return
   const raw = JSON.stringify(reading)
   try {
     localStorage.setItem(supportKey(didArg), raw)
   } catch {}
   if (didArg === did && raw !== JSON.stringify(snap.reading)) emit({ ...snap, reading })
+}
+
+/** How this account's invited friends stand, once it has been said (app/effects/LimitsWatcher.jsx). */
+export function keepInvited(didArg, invited) {
+  if (didArg === did && snap.reading && invited) keepSupportReading(didArg, { ...snap.reading, invited })
 }
 
 /** Signed out here, or the account taken off this device. */

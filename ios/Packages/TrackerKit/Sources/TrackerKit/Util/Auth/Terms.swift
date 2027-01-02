@@ -17,7 +17,7 @@ public enum Terms {
     /// `TERMS_VERSION`.
     public static let version = 1
     /// `POLICY_DATE`.
-    public static let policyDate = "January 4, 2027"
+    public static let policyDate = "January 5, 2027"
 
     /// `termsDue`. `accepted` is the newest version the account had accepted
     /// when this launch asked, 0 for none; nil isn't known, and never due.

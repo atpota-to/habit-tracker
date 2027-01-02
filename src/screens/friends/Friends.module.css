@@ -100,6 +100,11 @@
   scrollbar-width: none;
 }
 
+/* The Invite card under it (D-78), 14px below the cards it pads. */
+.inviteCard {
+  margin-top: 9px;
+}
+
 .gcRow::-webkit-scrollbar {
   display: none;
 }
