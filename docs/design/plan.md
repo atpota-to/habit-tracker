@@ -1966,6 +1966,30 @@ scopes the backend declares.
   on, the newsletter sent from an update, a schedule, the Bluesky post named in
   the record so its replies can be shown.
 
+## Phase 45 · Admin, and how much the app is used (D-71)
+
+No artboard (spec §6 "Admin", §10.83). No lexicon and no consumer change.
+
+- [x] **P45.1** The counting. `sql/040_usage.sql`: `trackerapp_account_seen` (an
+  account's first and last day) and `trackerapp_usage_opened` (a number for each
+  day, week and month), both private; `trackerapp_seen`, which counts an open once
+  a day; `trackerapp_usage`, every figure the page shows in one answer; and the two
+  deletion functions again. `backend/lib/usage.js`: the open is counted beside
+  `/oauth/session`'s other reads, never in a launch's way. `GET /api/admin/usage`,
+  an admin's alone. `backend/scripts/check-usage.mjs` runs the SQL for real.
+- [x] **P45.2** The page. Settings' Moderation and People with full access rows are
+  one, Admin, and both pages go back to it (`nav.js#YOU_PARENTS`);
+  `screens/settings/Admin.jsx` and `Usage.jsx` over `utils/usage.js` (every word
+  and figure), `services/usageService.js` and `hooks/useUsage.js`. A measure's
+  chart is a tracker's Trends section, with its model. `scripts/check-usage.mjs`,
+  the harness's `--usage <mode>`.
+- [x] **P45.3** The privacy policy says what is kept for it and how long
+  (`POLICY_DATE` January 4, 2027; `TERMS_VERSION` as it was).
+- [ ] **P45.4** The owner's: apply `sql/040` (`docs/SETUP.md` §9c), deploy the
+  backend, look at the page signed in.
+- [ ] **P45.5** To ask for: by kind of tracker, by app, who came back, who joined;
+  the iOS app (iOS spec 00's I-174).
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1973,6 +1997,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | claude/practical-cray-wkf4zl | P45.1 to P45.3: Admin, and how much the app is used (D-71; web and server) | **The owner: "improve the admin side of the app … different sections … a little dashboard of trackers that are basically like internal trackers … usage of the app over time … number of active users … day, week, month … top users".** Built: one Admin row in Settings, its page with a row for each part, and Usage for an admin: eight tiles drawn as the board draws a tracker, each with a page drawn as a tracker's. **Worth knowing**: more than half of the people who opened the app on 2 January had logged nothing in public, so opens are counted apart (a first and a last day for each account and a number for each period, never which days). The figures are the server's, in its own time zone, and distinct people are never added up on the client. A new row for whoever looks after the app goes on Admin, and `check-you` fails on a second one in Settings. Numbered D-71, P45, §10.83 and I-174, since #276 and #278 were open with numbers of their own. Open: P45.4. |
 | 2027-01-02 | claude/blissful-planck-fkdxpd | P42.1 to P42.3: Updates, the news about the app (D-68; web) | **The owner: "some sort of system in place by which I'm able to send out announcements about new features and things added to the app … create those and post them from my account or the brand account from within the app itself … appear maybe in everyone's notifications … a page for all app-related updates and news, and we could use standard site".** Built: `/updates`, writing, editing and deleting one in the app, a row in everyone's Notifications, all as standard.site's records in the brand account's repo; a person's update is signed in the record, since a publication's documents live in one repo. **Worth knowing**: who may write is whoever has `@ethogram.app` signed in on their device, with no list; `oauthClient.agentFor(did)` is new, and the one place the app acts with an account that isn't in use; `utils/graphemes.js` came out of `utils/feedback.js` and `hooks/useRevealField.js` out of Edit profile. **Checked**: `check-news` (new, 244 assertions), every other check script with `check-shell`, `check-palette`, `check-link-previews` and `check-feedback` taught the new pages, the backend's, `check-build`; every new screen read in both themes and sizes, axe and a Tab walk on each (two faults mended: the text box named twice, and Tab landing on it under the Publish bar), and what Set up, Publish, Edit and Delete write. **Not checked**: a real account, a real host's permission, the address that vouches for the publication and the new rule in `vercel.json` once deployed, another app showing one. **The owner's next** (P42.4, `docs/UPDATES.md`): deploy, sign in as `@ethogram.app`, Set up updates. iOS: not carried (I-171). |
 | 2027-01-02 | claude/lucid-ptolemy-bng4ke, after #271 | P41.5, its first step only: the iOS model keeps `winBy` | #271 put `winBy` on the challenge lexicon and nothing in Swift read it, so three of the iOS core's tests failed on `main` (`LexiconFixtureTests`' items 11 and 13, `LensRoundTripTests`' item 14). `ChallengeValue.winBy` is `ChallengeWinBy` now, read and kept as `tile` and `precision` are. No screen and no rule changed: the app still ranks these challenges by days logged (I-170). |
 | 2027-01-02 | #271, claude/lucid-ptolemy-bng4ke | P41.1 to P41.4: challenges won by the longest streak, or by the weeks that count (D-67; web) | **The owner, with a reply to the launch post on Bluesky ("Yes/No but longest streak/number of weeks wins - so you answer every day but the week(/month?) is what gets counted. Could also work nicely with existing trackers"): "can we do this and other engancements to challenges and groups?"** Built: Longest streak and Most weeks or months (a week counts with 3 days, say), counted with any tracker you have; the grid of who made which week; who won, once it is over; Do it again. **Two faults found in what was there**: "Every day" said the longest run wins while the public board ranked by days logged, a No among them; and a private group's streak board fell to 0 for everyone the day after it ended. Both are mended by the same rules. **Checked**: every check script (`check-groups`, `check-insights`, `check-social-models`, `check-sharing` and `check-challenge-board` with new cases, the last holding `sql/039` to the app's figures in PGlite), `check-controls`, the lexicon lint and the build; every screen read in the harness in both themes and sizes, axe and a Tab walk on the new ones, and what New challenge, Do it again and Join write. A second reader scored 401 made-up challenges three ways (the app, `sql/039`, the harness) with no difference, and found eight smaller faults. Six are mended, most with a check of their own: a far end date or a half-typed year froze the page (periods were listed to be counted), dates left behind by a way to win no longer picked, a winner where nobody had logged, and three more. Two are written down instead: an empty board before `sql/039` is in, and someone you blocked left out when a winner is named (D-67, detail 9). **Not checked**: a real account, a real index, a phone. **The owner then: "do the sql and get this live".** `sql/039` applied to production after `038` and before the merge (P41.4; `docs/SETUP.md` has what was checked). **With #227** (merged meanwhile): its `sql/038` closes the board to the app's key and reads it through a view, so `sql/039` puts that view back word for word and keeps the board closed; either may be applied first (`check-challenge-board`, both orders and with a challenge hidden). iOS: only the sample account's board changed (I-170). |

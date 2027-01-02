@@ -107,7 +107,7 @@ Everything a supporter has, for two kinds of people who don't pay (`sql/037`):
 
 | | Who | Where it is | How it starts and ends |
 |---|---|---|---|
-| `grant` | people on a list admins keep | a row each in `trackerapp_supporter_entitlements` (`provider = 'grant'`, `external_id` the DID, `tier` `admin` or `member`) | Settings → **People with full access**, or the statement below |
+| `grant` | people on a list admins keep | a row each in `trackerapp_supporter_entitlements` (`provider = 'grant'`, `external_id` the DID, `tier` `admin` or `member`) | Settings → Admin → **People with full access**, or the statement below |
 | `anisota` | every current member of Anisota | nothing of ours: the private view `trackerapp_anisota_members` reads `public.membership_tiers`, which Anisota's server keeps in the same Supabase project | by itself, with the membership there |
 
 **The first admin** is made by hand, in the Supabase SQL editor:

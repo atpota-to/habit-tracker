@@ -404,6 +404,8 @@ accessibility tree).
                      admin) or anisota-ended (a membership over ten days ago)
 --access <mode>      an admin's list of people with full access (D-55): list, alone (the only
                      admin, and nobody through Anisota), denied or fail; brings --stripe granted
+--usage <mode>       how much the app is used (D-71, below): year | new | off | denied |
+                     fail; brings --access list
 --feedback [mode]    the feedback board over fake hosts (D-61, below): open (the bare flag) |
                      moderator | owner | setup | closed | empty | ask | partial | error
 --news [mode]        the updates about the app over a fake host (D-68, below): open (the bare flag) |
@@ -617,7 +619,7 @@ starts `space-`), and `--spaces off` adds `-spaces-off`
 without it), so a signed-out run with a variant needs its own `--out`. The
 run-wide flags add theirs, in this
 order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referral`, `-referrals-<n>`,
-`-stripe-<mode>`, `-access-<mode>`, `-bsky-profile`, `-pictures`, `-offline`, `-cold` (alone) or
+`-stripe-<mode>`, `-access-<mode>`, `-usage-<mode>`, `-bsky-profile`, `-pictures`, `-offline`, `-cold` (alone) or
 `-first-load-<mode>[-warm]` (`-warm` with `--no-cold`), `-fail-writes-<kind>[-<collection>]`,
 `-report-<mode>`, `-share-<tracker>[-<trigger>]` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
 `friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`, `home-first-load-fail-phone-light.png`).
@@ -1382,7 +1384,7 @@ node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "
 ## `--access <list|alone|denied|fail>`
 
 The account is an admin of People with full access (D-55): Settings has the
-row, and `/settings/access` answers a list (`list`: two admins, two people and
+Admin row with the page behind it (D-71), and `/settings/access` answers a list (`list`: two admins, two people and
 one whose profile can't be found), only Alex with nobody through Anisota
 (`alone`), not an admin after all (`denied`) or nothing (`fail`). A change is
 kept for the run, by the server's rules.
@@ -1430,6 +1432,19 @@ node scripts/preview/shoot.mjs /feedback --feedback --click "Send feedback" --cl
 node scripts/preview/shoot.mjs feedback:clock --feedback ask --click "sel:main button[aria-pressed]" --tag allow
 node scripts/preview/shoot.mjs /feedback --feedback owner --click "More" --click "Moderators" --tag moderators
 node scripts/preview/shoot.mjs /feedback --feedback setup
+```
+
+## `--usage <year|new|off|denied|fail>` (D-71)
+
+The account is an admin, and `/api/admin/usage` answers made-up figures, the same
+ones at every run for a `--now`: most of a year of an app that grew (`year`), a week
+of one that has just begun counting who opens it (`new`), a database without
+`sql/040` (`off`), not an admin after all (`denied`) or nothing (`fail`). Add
+`--moderator` for both rows, or `--moderator` alone for someone who only moderates.
+
+```
+node scripts/preview/shoot.mjs /settings/admin --usage year --moderator --size both --theme both
+node scripts/preview/shoot.mjs "/settings/admin?by=month" /settings/admin/usage/opened --usage year
 ```
 
 ## `--news [open|writer|switch|owner|setup|ask|empty|error]` (D-68)

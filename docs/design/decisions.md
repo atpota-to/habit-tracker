@@ -78,6 +78,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-66 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 | D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-68 | Updates: the news about the app, written in it, in standard.site's records | `/updates`, Notifications, Settings, the landing's foot, the backend's scopes, link previews, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-71 | Admin: one page for the app's own side, and how much the app is used | Settings, Moderation, People with full access, the server's database (`sql/040`), the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -3057,3 +3058,57 @@ records in the brand account's repo, and a row in everyone's Notifications.**
     and the post isn't written back into the record.
 12. **Nothing to like or reply to.** Feedback (D-61) is the place for that.
 13. **Not in the iOS app** (iOS spec 00, I-171).
+
+## D-71 · Admin: one page for the app's own side, and how much the app is used
+
+Moderation (D-66) and People with full access (D-55) each had a row of its
+own in Settings, among rows about the person's own account, and a third was
+on its way (the groups on our host). How many people use the app could only be
+found by asking the database by hand.
+
+**Asked for (2027-01-02, the owner): "improve the admin side of the app …
+maybe it has different sections … a little dashboard of trackers that are
+basically like internal trackers that are basically showing and tracking usage
+of the app over time, so I can check it within the app … number of active users
+over a given period, whether it's like day, week, month … chart visualizations
+of those that are styled in the same way our trackers are … the number of
+unique logs or entries that are being made, top users, that sort of thing".**
+
+**Built: one Admin row in Settings, opening a page with a row for each part and,
+for an admin, Usage: a tile for each thing counted, drawn as the board draws a
+tracker, each opening a page drawn as a tracker's page is.**
+
+- **They look like trackers and aren't any.** No record is written in
+  anyone's repo and nothing is kept on the device: the server counts, and only
+  an admin is answered.
+- **Opening the app is counted apart from logging.** On 2 January 2027 more
+  than half of the people who opened the app that day had logged nothing in
+  public, so "who logged" alone would have said half of how many people use it.
+  The server keeps the first and the last day each account opened the app, and a
+  number for each day, week and month. That is all: which days someone opened it
+  can't be read back.
+- **Everything else is counted from the index**, which already has it, back to
+  27 December 2026, when its records began under these names.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Eight tiles**: Active people (who opened the app), People logging, Logs
+   (made by hand), Automatic logs (a connected app, Apple Health or a file;
+   never past history brought in), New people, New trackers, Interactions
+   (follows, likes, replies) and Challenges (made or joined).
+2. **Day, Week or Month**, one switch for every tile, Week to start. A tile says
+   this one and the one before ("112 last week"), with 7 days, 8 weeks or 6
+   months of bars. Its page goes back 4 weeks, 3 months or a year.
+3. **Weeks start on Monday and days at midnight UTC.** `USAGE_TIME_ZONE` on the
+   backend moves that to another zone.
+4. **Most logs**: who logged the most by hand in the period, five and then up to
+   twenty, each opening their profile. It never says who only opened the app.
+5. **Nothing from a private space is in it**: the server never sees any. The page
+   says so once.
+6. **A period from before something was counted isn't a zero.** Opens are counted
+   from the day `sql/040` is applied, and a chart says "Not counted then" before
+   it.
+7. **For admins, not moderators** (D-55's list, not D-66's). A moderator who isn't
+   an admin sees Admin with Moderation alone.
+8. **Everyone here is counted**, the brand account and whoever runs the app too.
+9. **Web only** (iOS spec 00, I-174). The iOS app's opens are counted.

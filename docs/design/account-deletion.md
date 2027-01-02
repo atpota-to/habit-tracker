@@ -143,6 +143,8 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_appstore_notifications` | none | kept: Apple's log names a purchase, never an account |
 | `…_away_accounts` (§11) | `did` | deleted |
 | `…_terms_acceptances` (sql/034: that they accepted the terms, D-40), `…_account_emails` (sql/027_account_email, 028_email_sending and 034: the account's email address, its two email choices, how far the digest has got, and the mark that an address isn't to be kept, D-41) | `did` | deleted |
+| `…_account_seen` (sql/040: the first and the last day the account opened the app, D-71) | `did` | deleted |
+| `…_usage_opened` (sql/040: how many accounts opened the app in a day, a week, a month) | none | kept: numbers that name nobody |
 
 A table added later and not listed here fails `check-account-delete` (§16).
 
