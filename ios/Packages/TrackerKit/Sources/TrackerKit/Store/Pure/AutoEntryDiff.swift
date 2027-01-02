@@ -160,6 +160,19 @@ public enum AutoEntryDiff {
         return ordered(deletes) + ordered(puts.map(Op.put))
     }
 
+    /// The days a save of the source's records changed, `from` what they came to
+    /// before it `to` what they come to now: only those whose counted entry
+    /// still says what they came to before it. Any other has been counted from
+    /// a newer read.
+    public static func changed(from before: [SyntheticEntry], to after: [SyntheticEntry], counted: [RepoRecord]) -> Set<String> {
+        let was = Dictionary(before.map { ($0.date, Double($0.value)) }) { $1 }, now = Dictionary(after.map { ($0.date, Double($0.value)) }) { $1 }
+        let said = Dictionary(counted.filter { jsTruthy($0.value["auto"]) }.map { ($0.value["date"]?.stringValue ?? "", jsNumber($0.value["value"])) }) { $1 }
+        return Set(was.keys).union(now.keys).filter { day in
+            let before = was[day] ?? 0
+            return before != now[day] ?? 0 && before == said[day] ?? 0
+        }
+    }
+
     /// `value` is compared as JS compares two numbers; anything else as JSON.
     private static func same(_ a: JSONValue?, _ b: JSONValue?, key: String) -> Bool {
         key == "value" && a != nil && b != nil ? jsNumber(a) == jsNumber(b) : a == b

@@ -4,7 +4,8 @@
 // `encoder`/`decoder`.
 //
 // `encode` and `decode` are the JS's `JSON.stringify` and `JSON.parse`, byte
-// for byte where Swift can hold the value (`OrderedJSON`'s writer and reader):
+// for byte where Swift can hold the value (`JSONByteWriter`, whose bytes are
+// those of `OrderedJSON`'s own writer, and `OrderedJSON`'s reader):
 // numbers printed as `Number#toString` prints them, `/` unescaped, non-ASCII
 // raw, a repeated key's last value kept. Two deliberate differences, both
 // where the JS would lose data: an integer literal past 2^53 that fits `Int`
@@ -48,7 +49,7 @@ public enum TrackerJSON {
     /// order for an unordered object (array-index keys ascending, then the
     /// rest in UTF-16 code-unit order), so the bytes are the same on every run.
     public static func encode(_ value: JSONValue) throws -> Data {
-        Data(OrderedJSON(value).stringify().utf8)
+        Data(JSONByteWriter.write(value))
     }
 
     /// JS `JSON.parse` (RFC 8259; a leading UTF-8 byte-order mark is skipped,

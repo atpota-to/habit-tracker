@@ -1,7 +1,8 @@
 // Net/BFF/RepoAgent.swift (owner 03; docs/ios/port/03-services.md §3.5; the
 // web's `oauthClient.agent`): the calls the app makes to the signed-in
-// account's own host. `XRPCAgent` sends them through the backend's proxy;
-// the tests' `FakeRepoAgent` answers from memory.
+// account's own host. `XRPCAgent` sends them through the backend's proxy,
+// `OwnRepoReader` asks the host itself for the public records a load reads,
+// and the tests' `FakeRepoAgent` answers from memory.
 //
 // Records go in and come out as the JSON they are (a typed model would drop
 // what it doesn't know). A put may name the version it replaces
@@ -23,6 +24,14 @@ public protocol RepoAgent: Sendable {
     func limited(_ nsid: String, input: JSONObject) async throws -> (output: JSONValue, limit: RateLimit?)
     /// `{ blob }`. Pass the image's type: the grant covers `image/*` only.
     func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue
+    /// One collection, newest key first, in ranges side by side: the whole of
+    /// it, or its first page with the cursor to go on from, a page at a time.
+    /// nil to read it a page at a time from the start, which is every agent's
+    /// answer but the one that asks the host itself (`OwnRepoReader`).
+    ///
+    /// - Parameter cuts: the keys to start the ranges below, in any order,
+    ///   asked for only when there is more than a page.
+    func listInRanges(repo: String, collection: String, cuts: @escaping @Sendable () async -> [String]) async throws -> ListRecordsOutput?
 }
 
 /// The version a put replaces (`swapRecord`). The host refuses the put when it
@@ -38,6 +47,8 @@ public extension RepoAgent {
     func limited(_ nsid: String, input: JSONObject) async throws -> (output: JSONValue, limit: RateLimit?) {
         (try await procedure(nsid, input: input), nil)
     }
+
+    func listInRanges(repo: String, collection: String, cuts: @escaping @Sendable () async -> [String]) async throws -> ListRecordsOutput? { nil }
 }
 
 // MARK: com.atproto.repo

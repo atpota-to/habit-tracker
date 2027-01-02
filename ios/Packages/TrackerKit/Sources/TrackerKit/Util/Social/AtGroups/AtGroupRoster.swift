@@ -55,15 +55,16 @@ public struct AtGroupMember: Sendable, Hashable, Identifiable {
     public var did: String
     public var roles: [String]
     public var createdAt: String?
-    /// They wrote their side of it. Until then the group let them in and they
-    /// haven't said yes.
-    public var isConfirmed: Bool
+    /// They wrote their side of it, in their own repo. False: the group let them
+    /// in and they haven't said yes. nil: nobody has asked their host, or it
+    /// didn't answer, which is never told as not confirmed.
+    public var isConfirmed: Bool?
     var others: JSONObject = [:]
 
     public var id: String { did }
 
     public init(did: String, roles: [String] = [AtGrp.memberRole], createdAt: String? = nil,
-                isConfirmed: Bool = false) {
+                isConfirmed: Bool? = false) {
         self.did = did
         self.roles = roles
         self.createdAt = createdAt
@@ -118,6 +119,9 @@ public struct AtGroupRoster: Sendable, Hashable {
     public var rules: [AtGroupRule]
     /// Someone's host didn't answer, so this isn't everyone.
     public var isPartial: Bool
+    /// Every member was asked whether they confirmed (`membersRead`). That is
+    /// one more host for each, so only a screen that shows them asks.
+    public var hasAskedAll = true
 
     public init(roles: [AtGroupRole] = [], members: [AtGroupMember] = [], spaces: [AtGroupSpace] = [],
                 rules: [AtGroupRule] = [], isPartial: Bool = false) {
@@ -130,7 +134,11 @@ public struct AtGroupRoster: Sendable, Hashable {
 
     /// `buildRoster`. A DID is told by its bytes: Swift's `==` takes a letter
     /// that only looks like another for the same.
-    public init(records: [SpaceReadRecord], group: String, isPartial: Bool = false) {
+    ///
+    /// - Parameters:
+    ///   - asked: who was asked whether they confirmed; nil for everyone.
+    ///   - unread: whose host didn't answer that.
+    public init(records: [SpaceReadRecord], group: String, isPartial: Bool = false, asked: Set<String>? = nil, unread: Set<String> = []) {
         func own(_ collection: String) -> [(rkey: String, uri: String, value: JSONObject)] {
             records.filter { JSText.utf8Equal($0.did, group) && $0.collection == collection }
                 .map { ($0.rkey, $0.uri, $0.value?.objectValue ?? [:]) }
@@ -149,8 +157,9 @@ public struct AtGroupRoster: Sendable, Hashable {
         var memberships: [String: AtGroupMember] = [:]
         for r in own(AtGrp.membership) where AtGroups.isDID(r.rkey) {
             if memberships[r.rkey] == nil { order.append(r.rkey) }
+            let isHeard = asked?.contains(r.rkey) != false && !unread.contains(r.rkey)
             var member = AtGroupMember(did: r.rkey, roles: AtGroups.texts(r.value["roles"]), createdAt: r.value["createdAt"]?.stringValue,
-                                       isConfirmed: confirmed.contains(r.rkey))
+                                       isConfirmed: confirmed.contains(r.rkey) ? true : isHeard ? false : nil)
             member.others = AtGroups.others(in: r.value, but: "roles", "createdAt")
             memberships[r.rkey] = member
         }
@@ -170,20 +179,29 @@ public struct AtGroupRoster: Sendable, Hashable {
             return x != y ? x < y : jsLocaleCompare(a.rkey, b.rkey) < 0
         }
         self.init(roles: roles, members: members, spaces: spaces, rules: rules, isPartial: isPartial)
+        hasAskedAll = asked == nil
     }
 
     private static func confirmedFirst(_ members: [AtGroupMember]) -> [AtGroupMember] {
-        members.stableSorted { $0.isConfirmed && !$1.isConfirmed }
+        members.stableSorted { $0.isConfirmed == true && $1.isConfirmed != true }
     }
 
-    /// One read from the group's own repo alone, with who had confirmed when the
-    /// whole of it was last read (`held`): that is in each member's repo, not
-    /// here. Partial where `held` is, or doesn't have everyone.
+    /// With what was heard before (`held`) of whoever this read can't say it of.
+    /// Someone who was asked and whose host didn't answer stays confirmed if
+    /// they were; that they weren't may be just what changed. Where nobody, or
+    /// only this account, was asked, the rest are as `held` has them, and it is
+    /// partial where `held` is, or doesn't have everyone.
     func confirmed(asIn held: AtGroupRoster?) -> AtGroupRoster {
+        guard let held else { return self }
         var roster = self
-        for i in members.indices { roster.members[i].isConfirmed = held?.member(members[i].did)?.isConfirmed == true }
+        for i in members.indices where members[i].isConfirmed == nil {
+            let was = held.member(members[i].did)?.isConfirmed
+            roster.members[i].isConfirmed = hasAskedAll && was == false ? nil : was
+        }
         roster.members = Self.confirmedFirst(roster.members)
-        roster.isPartial = held?.isPartial ?? true || members.contains { held?.member($0.did) == nil }
+        guard !hasAskedAll, held.hasAskedAll else { return roster }
+        roster.hasAskedAll = true
+        roster.isPartial = held.isPartial || members.contains { held.member($0.did) == nil }
         return roster
     }
 
@@ -212,5 +230,6 @@ public struct AtGroupRoster: Sendable, Hashable {
         role(id)?.name ?? AtGroupRole.name(id: id)
     }
 
-    public var confirmedCount: Int { members.count(where: \.isConfirmed) }
+    /// Those known to have confirmed.
+    public var confirmedCount: Int { members.count { $0.isConfirmed == true } }
 }

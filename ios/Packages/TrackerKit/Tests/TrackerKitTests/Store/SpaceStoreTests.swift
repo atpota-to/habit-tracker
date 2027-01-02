@@ -242,11 +242,11 @@ import Testing
         #expect(rig.store.status == .ready && rig.store.supported && rig.store.personal == Self.personal)
         #expect(rig.store.error == "Bad gateway" && rig.store.errorStatus == 502)
 
-        // One kept as a no says so until it is asked again, with no reason yet.
+        // One kept as a no is asked about again, and nothing is known until then.
         let off = await Rig()
         off.kv.setString(#"{"supported":false,"personal":null,"groups":[],"labelsBySpace":{}}"#, forKey: Self.cache)
         let again = Task.immediate { await off.store.initialize(did: Self.me) }
-        #expect(off.store.status == .unsupported && off.store.reason == nil)
+        #expect(off.store.status == .checking && !off.store.supported && off.store.reason == nil)
         await again.value
         #expect(off.store.status == .ready)
 

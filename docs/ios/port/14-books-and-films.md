@@ -1934,9 +1934,15 @@ public struct LibraryStoreEnvironment: Sendable {
   public var list: @Sendable (LibraryAccount, [String]) async throws -> [String: LibraryList]
   public var run: @Sendable (LibraryAccount, [LibraryOp]) async -> LibraryRunResult
   public var trackers: @MainActor @Sendable () -> [TrackerRef]                           // the store's trackers
-  public var count: @MainActor @Sendable (TrackerRef, [JSONValue], Bool) async -> Void  // 02's syncLibraryCount
+  public var count: @MainActor @Sendable (TrackerRef, LibraryCount) async -> Void      // 02's syncLibraryCount
   public var now: @Sendable () -> Date                                                  // 02's StoreClock
   public init(account: …, online: …, list: …, run: …, trackers: …, count: …, now: …)
+}
+
+public struct LibraryCount: Sendable, Hashable {   // what it is counted from
+  public var records: [JSONValue]; public var capped: Bool
+  public var before: [JSONValue]?    // as they were, when a save has just changed the ones held (02 §2.11)
+  public var began: Date?            // when the read they came by began; nil for a save's
 }
 
 @MainActor @Observable
@@ -1971,7 +1977,8 @@ public final class LibraryStore {
    `capped` (any), `.ready`, `error: nil`, `loadedAt: now()`,
    `refreshing: false`. Then the count: for each `trackers()` element with
    no space, no `archivedAt`, and `Library.libraryOf(t) == id`, `await
-   count(t, records[info.collection].map(\.json), capped)`, checking the
+   count(t, LibraryCount(records: records[info.collection].map(\.json), capped:
+   capped, began: <when this read began>))`, checking the
    read is still current before each (a reset or switch mid-count stops
    it).
 9. Current and failed: `status` = `.ready` when `cur` held records, else
@@ -2012,7 +2019,7 @@ glue): `account` = the tracker store's `did` with `client.agent(as:
 did)` (no `networkAccount` in Swift: nil signed out gives the empty
 entry, no read, and a save answering `Signed out`; 02 §3.4); `online` = 02's `ConnectivityProvider`; `list` and `run` =
 `LibraryService.listCollections` and `run`; `trackers` = the store's
-trackers; `count` = `store.syncLibraryCount(t, records:, capped:)`, its
+trackers; `count` = `store.syncLibraryCount(t, records:, capped:, before:, began:)`, its
 result dropped; `now` = the store's clock.
 
 ### 3.10 `LibrarySheetState` and the app's `LibrarySheetViewModel`

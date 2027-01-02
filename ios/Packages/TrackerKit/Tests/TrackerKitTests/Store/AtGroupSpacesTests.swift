@@ -93,8 +93,8 @@ private let listMembers = "com.atproto.memberspace.listMembers"
         ])
         // Its members come from its own roster, never from the space.
         #expect(asked(at) == [.string(club)])
-        // Before its profile is read.
-        at.set { ($0.handle, $0.profile, $0.roster) = (nil, nil, nil) }
+        // Before its profile is read, and its members for the first time.
+        at.set { ($0.handle, $0.profile, $0.roster, $0.lastCount) = (nil, nil, nil, nil) }
         let bare = try #require(strip.groups.first { $0.uri == tracking })
         #expect(bare.name == "A group" && bare.members == nil && bare.ref == crew && bare.avatarCid == nil)
         strip.stop()

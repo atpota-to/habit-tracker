@@ -736,7 +736,8 @@ extension HealthSync {
     /// receive all the matching samples"). As built the first anchor is made at link time, from the
     /// samples themselves: a query whose answer is empty gives the anchor of the start, not of the
     /// store's last row, so a type with nothing recent keeps no anchor until something changes.
-    /// An anchor is committed only when what changed was carried through (`healthChanged` true).
+    /// An anchor is committed only when what changed was carried through (`healthChanged` true;
+    /// "What a change waits for", below).
     func drainChanges(for type: HKSampleType, batch: Int = 500) async throws -> (Changes, HKQueryAnchor?) {
         var changes = Changes()
         var anchor = anchors[type.identifier]
@@ -766,6 +767,20 @@ extension HealthSync {
     }
 }
 ```
+
+**What a change waits for (C-333).** A wake gives about thirty seconds, and reading a
+whole account with years of entries takes longer. So where Apple Health starts the app, the
+account is bound and painted from this phone's copy and isn't read (02 §3.9,
+`initialize(did:handle:reading:)`): that waits until the app comes into view.
+`TrackerStore.healthNeedsAccount(metrics, ofRoutes:)` says whether the change has to have it
+all the same. It doesn't where every tracker of this account's that syncs those types here is
+in the store, still reads them, and isn't agreed to be copied **from this phone** (its
+receipt has no copy consent; the record isn't asked, which may have been changed elsewhere).
+Its figures go on the overlay alone, and `healthChanged` answers true without the account once
+they are **in the overlay's file** (`HealthOverlay.persist()`): the anchor moves, and nothing
+says the change again. Anything else is read for first, and waits for the whole load as before:
+a tracker that copies (§7.3, §7.6), one this phone's copy hasn't got, one that reads no more
+(it may again, elsewhere), and an account with nothing saved here.
 
 Anchors are `NSSecureCoding`. Persist them outside iCloud (§8). Keep them readable after first unlock,
 because background deliveries arrive while the screen is locked:
@@ -1496,7 +1511,8 @@ workout in start order:
     for a row with no fields, whatever else it has; C-217).
 
 **Copying.** Copies run only after a whole load this session (rule 9, `state.loadedAt`),
-because `rows`, `held` and the parts must be complete. Before that, a row already on the PDS
+because `rows`, `held` and the parts must be complete. A change for trackers that copy nothing
+needs no load (§5.4, C-333). Before that, a row already on the PDS
 would look absent, and the copy would overwrite its hand-edited fields. For each copy, the
 engine calls `HealthGate.publish(…, day: copy.date, mode:)`: mode `.forward`; 26's job, which
 copies those from before the consent's day, passes `.copyPast` and the `rkey`. A `.hold` copy

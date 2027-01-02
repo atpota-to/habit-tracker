@@ -122,7 +122,7 @@ export const PRIVACY = [
   ['p', 'A backup you make of the device, to iCloud or a computer, holds the app’s settings and a few small things kept with them, such as your check-in times, the names of your private spaces, the accounts listed here, a timer that’s running, a note you’ve just posted on a challenge and a report you haven’t sent. If it includes your Keychain, it also holds your session tokens. It doesn’t hold your entries, or anything read from Apple Health.'],
   ['h', 'Services we rely on'],
   ['ul', [
-    '**Your account host** (for example Bluesky) stores your records. In a browser, the app reads your own public records straight from it, which means it can see your IP address when it does.',
+    '**Your account host** (for example Bluesky) stores your records. The app reads your own public records straight from it, which means it can see your IP address when it does.',
     '**Vercel** hosts the app and our server. In a browser, it also counts visits for us with Vercel Web Analytics, which sets no cookies. For each page you open, it’s told the kind of page, such as “a profile” or “Settings”, and never the page’s address, so not whose profile or which tracker. It also learns the site you came from, roughly where you are (worked out from your IP address) and your kind of device and browser. We don’t give it your account ID. To tell one visitor from another, it uses a code worked out from the request that lasts a day at most, so it can’t follow you from day to day or to other sites. The iPhone and iPad app counts nothing.',
     '**Supabase** hosts our database, including our index of public records.',
     '**DigitalOcean** hosts our group host, with daily backups, and the server that keeps our index of public records up to date.',

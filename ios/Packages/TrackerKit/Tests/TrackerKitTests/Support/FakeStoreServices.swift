@@ -75,6 +75,7 @@ final class FakeStoreServices: StoreServices {
         var lost: Rule = { _ in nil }
         var limit: @Sendable (Call) -> RateLimit? = { _ in nil }
         var holds: [(matches: @Sendable (Call) -> Bool, gate: Gate)] = []
+        var stands: (@Sendable () async -> Bool)?
     }
 
     let host: PreviewStoreServices
@@ -112,6 +113,12 @@ final class FakeStoreServices: StoreServices {
     /// Where the host says the account's limit stands after a put it took.
     func sayLimit(_ limit: @escaping @Sendable (Call) -> RateLimit?) {
         script.withLock { $0.limit = limit }
+    }
+
+    /// Loads read the host itself from now on, and ask this whether the
+    /// session still stands.
+    func sayStands(_ stands: (@Sendable () async -> Bool)?) {
+        script.withLock { $0.stands = stands }
     }
 
     /// Who the AppView says uses this app; nil: it can't say.
@@ -162,6 +169,8 @@ final class FakeStoreServices: StoreServices {
     }
 
     // MARK: StoreServices
+
+    func forOneLoad(of did: String) async -> OneLoad { OneLoad(services: self, stands: script.withLock { $0.stands }) }
 
     func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord] {
         try await read(did, substrate.collection.nsid)

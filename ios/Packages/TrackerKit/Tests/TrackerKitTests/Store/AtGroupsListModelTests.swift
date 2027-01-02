@@ -24,9 +24,13 @@ private let me = Rig.me, crew = Rig.crew, walkers = Rig.walkers
         let backend = Rig.crew()
         backend.invite(me, to: walkers, message: "Come and walk")
         let at = try await Rig.open(backend)
-        at.set { $0.profile?.about?.avatar = ["ref": ["$link": "bafkpic"]] }
         let list = AtGroupsListModel(at.cx)
         #expect(list.isShown && !list.needsGrant)
+        // How many are in it is read as the page opens.
+        #expect(rows(list).map(\.line) == ["Admin"])
+        list.start()
+        await at.settle()
+        at.set { $0.profile?.about?.avatar = ["ref": ["$link": "bafkpic"]] }
         #expect(rows(list) == [.init(did: crew, ref: "crew.groups.test", name: "The Crew", avatarCid: "bafkpic", line: "Admin · 2 members")])
         let invite = try #require(list.invites.first)
         #expect(list.invites.count == 1 && invite.did == walkers && invite.name == "Walkers" && invite.line == "Invited you: Come and walk")
@@ -36,6 +40,7 @@ private let me = Rig.me, crew = Rig.crew, walkers = Rig.walkers
         #expect(rows(list).first?.name == "A group" && rows(list).first?.ref == crew)
         at.groups.update { $0.hasGrant = false }
         #expect(list.needsGrant)
+        list.stop()
     }
 
     @Test func oneYouHaventConfirmed() async throws {

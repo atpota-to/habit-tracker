@@ -895,15 +895,30 @@ extension CheckinModel {
     /// the day `since` on when it is given.
     func occurrences(in records: [OccurrenceRecord], of id: String, since: String? = nil) -> [ReadOccurrence] {
         guard isValidCheckinId(id) else { return [] }
-        let prefix = "\(id)-".utf8
         return Self.inOrder(records.compactMap { r in
             let key = r.rkey ?? r.uri.map(Self.lastSegment) ?? ""
             if let since, Self.isOlder(r.value, key: key, than: since) { return nil }
-            // A cheap look before the full read.
-            guard key.utf8.starts(with: prefix) || r.value["checkin"]?.stringValue.map({ JSText.utf8Equal($0, id) }) ?? false,
-                  let o = readOccurrence(r), o.checkin == id, since.map({ o.date >= $0 }) ?? true else { return nil }
+            guard Self.mayBe(r, key: key, of: id), let o = readOccurrence(r), o.checkin == id,
+                  since.map({ o.date >= $0 }) ?? true else { return nil }
             return o
         })
+    }
+
+    /// The day of each time one check-in was finished, in the records' order:
+    /// all a streak needs of an occurrence. A streak looks at every one there
+    /// has been, each time Home's day is worked out, so nothing else of them is
+    /// read here.
+    func finishedDays(in records: [OccurrenceRecord], of id: String) -> [String] {
+        records.compactMap { r in
+            guard Self.mayBe(r, key: r.rkey ?? r.uri.map(Self.lastSegment) ?? "", of: id), let at = Self.place(r), at.id == id,
+                  JSDate.parseMs(CheckinOccurrenceValue(raw: r.value).finishedAt, cal: cal) != nil else { return nil }
+            return at.date
+        }
+    }
+
+    /// A cheap look before a record is read: whether it can be this check-in's.
+    private static func mayBe(_ r: OccurrenceRecord, key: String, of id: String) -> Bool {
+        key.utf8.starts(with: "\(id)-".utf8) || r.value["checkin"]?.stringValue.map { JSText.utf8Equal($0, id) } ?? false
     }
 
     /// The same for every check-in, by its id.

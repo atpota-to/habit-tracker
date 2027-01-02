@@ -182,11 +182,7 @@ extension TrackerStore {
         if let fields = FieldPrivacy.stripForTemplate(out["fields"]?.arrayValue) {
             // A unit its owner pinned is theirs: each joiner reads their own
             // system (D-25).
-            out["fields"] = .array(fields.map { field in
-                guard var column = field.objectValue, column["unitOverride"] != nil else { return field }
-                column["unitOverride"] = nil
-                return .object(column)
-            })
+            out["fields"] = .array(fields.map(Challenge.unpinned))
         }
         // A measured amount is stored in its dimension's base unit, as the
         // challenge's target already is (D-24).

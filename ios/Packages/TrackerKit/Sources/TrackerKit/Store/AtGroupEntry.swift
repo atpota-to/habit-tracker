@@ -41,9 +41,23 @@ public struct AtGroupEntry: Sendable, Hashable {
     public internal(set) var isListed: Bool?
     /// Where its challenges and trackers are, as its roster last said.
     public internal(set) var trackerSpace: String?
+    /// How many were in it when that was last known.
+    public internal(set) var lastCount: Int?
 
     public init(did: String) {
         self.did = did
+    }
+
+    /// `memberCount`: how many are in it, everyone who confirmed. While some
+    /// aren't known, the count last read stands as far as it can still be true;
+    /// with none, it is how many were found once everyone was asked, and nil
+    /// before that.
+    public var memberCount: Int? {
+        guard let roster else { return lastCount }
+        let found = roster.confirmedCount, unknown = roster.members.count { $0.isConfirmed == nil }
+        guard unknown > 0 else { return found }
+        if let lastCount { return min(max(lastCount, found), found + unknown) }
+        return roster.hasAskedAll ? found : nil
     }
 
     /// Something was read of it that only a group has. An account looked up by
@@ -55,7 +69,8 @@ public struct AtGroupEntry: Sendable, Hashable {
 
 extension AtGroupStore {
     /// `tracker-groups-<did>`: enough for a launch with no signal to show the
-    /// groups there are. Never who is in them, who asked to be, or a session.
+    /// groups there are, and how many are in each. Never who they are, who asked
+    /// to be, or a session.
     struct Kept {
         var mine: [String]
         var groups: [String: AtGroupEntry]
@@ -86,6 +101,7 @@ extension AtGroupStore {
                 entry.profile = AtGroupProfile(kept: row["profile"])
                 entry.profileState = entry.profile == nil ? .idle : .ready
                 entry.trackerSpace = row["trackerSpace"]?.stringValue.flatMap { SpaceURI.isSpace($0) ? $0 : nil }
+                entry.lastCount = row["lastCount"]?.intValue
                 groups[did] = entry
             }
             asked = times("asked")
@@ -108,7 +124,7 @@ extension AtGroupStore {
                 .init("groups", .object(mine.compactMap { groups[$0] }.map { entry in
                     .init(entry.did, .object([
                         .init("did", .string(entry.did)), .init("handle", text(entry.handle)), .init("profile", entry.profile?.kept ?? .null),
-                        .init("trackerSpace", text(entry.trackerSpace)),
+                        .init("trackerSpace", text(entry.trackerSpace)), .init("lastCount", entry.memberCount.map(OrderedJSON.int) ?? .null),
                     ]))
                 })),
                 .init("asked", times(asked)),

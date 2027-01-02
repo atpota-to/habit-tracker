@@ -20,7 +20,7 @@ struct ReportSheet: View {
             ReportForm(
                 form: ReportFormModel(
                     target, service: services.reports, drafts: social.caches.reportDrafts, sync: sync,
-                    token: { [client = services.client] in await client.sessionToken }), close: close)
+                    token: { [client = services.client] in await client.settledToken() }), close: close)
         } else {
             // Nothing this viewer may report: closed at once, so it never holds
             // the next sheet back.

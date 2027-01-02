@@ -102,7 +102,8 @@ public struct TrackersList: Sendable, Equatable {
     /// - Parameters:
     ///   - groups: by check-in, or by area with the empty ones.
     ///   - trackers: every tracker, as the store holds them.
-    public init(groups: [BoardGroup], trackers: [TrackerRef], query: String, facts: LoadFacts, online: Bool) {
+    ///   - isOver: the account's session has ended.
+    public init(groups: [BoardGroup], trackers: [TrackerRef], query: String, facts: LoadFacts, online: Bool, isOver: Bool = false) {
         let all = TrackerList.archivedTracks(trackers)
         let live = BoardGroups.countTrackers(groups), total = live + all.count
         let words = JSText.trim(query), searches = !words.isEmpty
@@ -113,7 +114,7 @@ public struct TrackersList: Sendable, Equatable {
         self.state = state
         self.archived = archived
         isSearching = searches
-        notice = state == nil ? LoadNotice.make(facts, total: total, online: online) : nil
+        notice = state == nil ? LoadNotice.make(facts, total: total, online: online, isOver: isOver) : nil
         count = searches ? JSFormat.pluralize(BoardGroups.countTrackers(shown) + archived.count, "match", "matches")
             : JSFormat.pluralize(live, "tracker", "trackers")
         noMatch = state == nil && searches && shown.isEmpty && archived.isEmpty ? .noMatch(query) : nil
@@ -175,8 +176,9 @@ public struct TrackersBoard: Sendable, Equatable {
     /// - Parameters:
     ///   - groups: the groups without the empty areas.
     ///   - shown: which board (`TrackersViewState.shown`).
+    ///   - isOver: the account's session has ended.
     public init(groups: [BoardGroup], trackers: [TrackerRef], shown board: TrackersViewState.BoardShown, query: String,
-                facts: LoadFacts, online: Bool) {
+                facts: LoadFacts, online: Bool, isOver: Bool = false) {
         let archived = TrackerList.archivedTracks(trackers).count, live = BoardGroups.countTrackers(groups)
         let words = JSText.trim(query), shown = BoardGroups.filterGroups(groups, words)
         onlyPicksBoards = live == 0 && archived > 0 && words.isEmpty
@@ -200,7 +202,7 @@ public struct TrackersBoard: Sendable, Equatable {
                 content = .groups(shown)
             }
         }
-        notice = LoadNotice.make(facts, total: live + archived, online: online)
+        notice = LoadNotice.make(facts, total: live + archived, online: online, isOver: isOver)
     }
 
     /// The trackers with a tile now, which an open inspector must be one of.
