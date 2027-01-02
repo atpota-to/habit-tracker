@@ -5851,9 +5851,9 @@ accessibility, product and privacy, a first-time user) led to:
     artboard: the sheet is built from New tracker's choice cards and the Support
     sheet, the card from the Support card. Every numbered detail of D-78 is a
     default. What it leaves open:
-    - **Nothing is earned yet.** `sql/042` waits for the owner's OK (plan
-      P52.5). Until it is in, the server says nothing about earning and neither
-      does any screen: the sheet, the cards, the links and the questions are all
+    - **Nobody has earned anything yet.** `sql/042` is applied since 2027-01-02.
+      Where the server says nothing about earning (a failed read) neither does
+      any screen: the sheet, the cards, the links and the questions are all
       there without it.
     - **Seen over fakes alone.** The counting was run over the SQL itself, in
       PGlite; nobody real has come by one of these links, and no card of one has

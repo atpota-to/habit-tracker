@@ -3573,7 +3573,7 @@ find; an invite can be to the app, a challenge or a group, each with its card.
     to agree again (`TERMS_VERSION` stands).
 13. **Web first.** Not in the iOS app (iOS spec 00, I-180).
 
-`sql/042` turns it on; until it is applied the sheet, the cards and the links
-all work, and nothing about earning is said. `docs/SUPPORTERS.md`, "Earned by
+`sql/042` turns earning on (applied 2027-01-02); without it the sheet, the cards
+and the links all work, and nothing about earning is said. `docs/SUPPORTERS.md`, "Earned by
 inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.90
 what it leaves open.

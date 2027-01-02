@@ -255,7 +255,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   BEFORE the backend that reads it is deployed), `042` supporter status earned by
   inviting friends (D-78: a private table, the `invites` provider, and `041`'s two
   functions again: after any re-run of `028`, `031`, `032`, `034`, `038`, `040` or
-  `041`, run `042` again; **not applied yet**). All objects live in a dedicated **`trackerapp` Postgres schema**
+  `041`, run `042` again; applied 2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -1395,7 +1395,7 @@ on the web only: Trackers, below.
 Phase 51 is a new tracker's emoji and colour following its name (P51.1 to P51.3,
 D-77), on the web, and in the iOS app for first run alone: "Emoji and any colour", below.
 Phase 52 is inviting friends (P52.1 to P52.4, D-78), on the server and the web:
-"Inviting friends", below; nothing is earned until `sql/042` is applied (P52.5).
+"Inviting friends", below; `sql/042` is applied since 2027-01-02, and nobody has come by an invite yet.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -3096,8 +3096,8 @@ tracker, logged by hand on three days. It is a row of the supporter entitlements
 (`provider` `invites`, always with an end), waits while other support counts, and is
 support like any other. The status's `invites` is read by `utils/invites.js` (pure, every
 word; `check-invites`) and `hooks/useInvites.js`, which asks nothing of its own. **Null
-promises nothing**: no screen mentions earning unless the server said the steps, so the
-code is live without `sql/042`, which waits for the owner (plan P52.5).
+promises nothing**: no screen mentions earning unless the server said the steps, so a
+read that failed, or a server without `sql/042` (applied 2027-01-02), says nothing of it.
 
 UI: the Invite card (`screens/invite/InviteCard.jsx`: a place for each friend on the way)
 on Friends and You, the sidebar's link (`ui/shell/Sidebar`'s `invite`), a public
@@ -3787,8 +3787,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/041` is applied and `sql/042` waits for the owner's OK, plan P52.5; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
-038 to 041 on 2027-01-02;
+through `sql/042` is applied; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
+038 to 042 on 2027-01-02;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
 admin made, the same day; `sql/038` is applied and `MODERATOR_DIDS` set since
