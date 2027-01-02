@@ -111,5 +111,7 @@ import TrackerKit
             #expect(UIImage(systemName: place.symbol) != nil)
             #expect(UIImage(systemName: "\(place.symbol).fill") != nil)
         }
+        // And the plus in the middle of a phone's bar (web D-71).
+        #expect(BarItem.all == [.place(.home), .place(.trackers), .add, .place(.friends), .place(.you)])
     }
 }

@@ -242,6 +242,12 @@ on the web and in the iOS app (P40.1 to P40.3), and on since 2027-01-02
 (P40.4, `docs/SETUP.md` §9b). Left: a first look at it signed in as a
 moderator (P40.6, the owner's), and what it leaves open, spec §10.78.
 
+**Phase 45** (2027-01-02) is D-71: a plus in the middle of a phone's tab bar,
+in both apps, which opens one sheet to log a tracker (a count or a yes or no
+by the press itself) or start something. Built on the web; the iOS app's part
+was written on Linux, its core tested and its screens never built (P45.3).
+What it leaves open is spec §10.83.
+
 **Home with trackers and none to log day by day** (2027-01-01, P7.12). An
 account whose only trackers count themselves, are Books or Films, are
 projects or are past the free limit opened Home on a greeting and nothing
@@ -1921,6 +1927,25 @@ view made again; no table, no consumer or backend change.
 - [ ] **P41.6** To ask for: one target a group reaches together (D-9), a day
   off that doesn't break a run, a notification when a challenge ends.
 
+## Phase 45 · A plus in the middle of the tab bar (D-71)
+
+No artboard: the owner picked from drawings. Nothing server side, no lexicon.
+
+- [x] **P45.1** The web: the bar's `action` (`ui/shell/TabBar`), the sheet
+  (`screens/add/AddSheet.jsx`, `logNow.js`) over `utils/addSheet.js` (pure:
+  the tiles, what a press does, the order, the words, what Undo writes),
+  `openAddSheet` in `app/overlays.js`, the boot chrome's quiet plus, and the
+  phone's headers without + Log and + New. `check-add-sheet` (new),
+  `check-shell`.
+- [x] **P45.2** iOS, written on Linux (iOS spec 00, C-335; 11 §2.20): the
+  core (`Util/Trackers/AddSheet.swift`, `Store/TrackerStore+AddSheet.swift`)
+  held to the web's file by `Fixtures/add-sheet.json`, and the app
+  (`PlaceTabs`, `TabPressGuard`, `Screens/Add/AddSheetView.swift`).
+- [ ] **P45.3** iOS, on a Mac: build it, run its tests, and look at the plus
+  in the system's bar in light, dark and at the largest text sizes.
+- [ ] **P45.4** The owner's look at the defaults (D-71), the order and the
+  seven tiles first, on a phone.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1928,6 +1953,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | claude/practical-brahmagupta-lg45wf | P45.1, P45.2: a plus in the middle of the tab bar (D-71; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,493 tests, all but the four that fail there only); the app was only parsed, never built or seen (P45.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. **Numbers**: D-69, §10.81, Phase 43 and C-334 are #278's, still open. |
 | 2027-01-02 | claude/lucid-ptolemy-bng4ke, after #271 | P41.5, its first step only: the iOS model keeps `winBy` | #271 put `winBy` on the challenge lexicon and nothing in Swift read it, so three of the iOS core's tests failed on `main` (`LexiconFixtureTests`' items 11 and 13, `LensRoundTripTests`' item 14). `ChallengeValue.winBy` is `ChallengeWinBy` now, read and kept as `tile` and `precision` are. No screen and no rule changed: the app still ranks these challenges by days logged (I-170). |
 | 2027-01-02 | #271, claude/lucid-ptolemy-bng4ke | P41.1 to P41.4: challenges won by the longest streak, or by the weeks that count (D-67; web) | **The owner, with a reply to the launch post on Bluesky ("Yes/No but longest streak/number of weeks wins - so you answer every day but the week(/month?) is what gets counted. Could also work nicely with existing trackers"): "can we do this and other engancements to challenges and groups?"** Built: Longest streak and Most weeks or months (a week counts with 3 days, say), counted with any tracker you have; the grid of who made which week; who won, once it is over; Do it again. **Two faults found in what was there**: "Every day" said the longest run wins while the public board ranked by days logged, a No among them; and a private group's streak board fell to 0 for everyone the day after it ended. Both are mended by the same rules. **Checked**: every check script (`check-groups`, `check-insights`, `check-social-models`, `check-sharing` and `check-challenge-board` with new cases, the last holding `sql/039` to the app's figures in PGlite), `check-controls`, the lexicon lint and the build; every screen read in the harness in both themes and sizes, axe and a Tab walk on the new ones, and what New challenge, Do it again and Join write. A second reader scored 401 made-up challenges three ways (the app, `sql/039`, the harness) with no difference, and found eight smaller faults. Six are mended, most with a check of their own: a far end date or a half-typed year froze the page (periods were listed to be counted), dates left behind by a way to win no longer picked, a winner where nobody had logged, and three more. Two are written down instead: an empty board before `sql/039` is in, and someone you blocked left out when a winner is named (D-67, detail 9). **Not checked**: a real account, a real index, a phone. **The owner then: "do the sql and get this live".** `sql/039` applied to production after `038` and before the merge (P41.4; `docs/SETUP.md` has what was checked). **With #227** (merged meanwhile): its `sql/038` closes the board to the app's key and reads it through a view, so `sql/039` puts that view back word for word and keeps the board closed; either may be applied first (`check-challenge-board`, both orders and with a challenge hidden). iOS: only the sample account's board changed (I-170). |
 | 2027-01-02 | #272, claude/sleepy-cannon-xqt8ql | P40.4: moderators' controls are on | **The owner: "two separate lists, go ahead and merge and run the sql and do all the other things to get this live".** #227 merged and deployed, `sql/038` applied as one migration, `MODERATOR_DIDS` set to the brand account and the owner's, the backend redeployed. The people with full access (D-55) stay a list of their own. **Checked** (`docs/SETUP.md` §9b): the project's functions, read rules and views are the repo's, by hash; the app's key reads what it read before and can't see or change the moderators' list; hide, limit, stop and undo each did what they say, in a transaction rolled back; profile previews still draw; no new kind of runtime error on either project. **Not done**: nobody has used it signed in (P40.6), and the iOS screens have never been built. **Found**: the project's `trackerapp_referrals` view leaves out someone who named themselves their own inviter, as `sql/035` does, and `sql/018`'s text doesn't: a re-run of `018` would lose that. |

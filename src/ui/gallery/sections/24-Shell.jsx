@@ -45,7 +45,9 @@ function Spec({ caption, children }) {
   )
 }
 
-function Tabs({ start, items = ITEMS, label }) {
+const PLUS = { label: 'Log or start something', onClick: () => {} }
+
+function Tabs({ start, items = ITEMS, label, action }) {
   const [current, setCurrent] = useState(start)
   return (
     <div className={s.phoneFoot}>
@@ -54,6 +56,7 @@ function Tabs({ start, items = ITEMS, label }) {
         items={items}
         current={current}
         label={label}
+        action={action}
         onNavigate={(id, e) => {
           e.preventDefault()
           setCurrent(id)
@@ -187,13 +190,19 @@ export function Section() {
         </div>
       </Group>
 
-      <Group title="TabBar" note="Phone only: four destinations, the current one on a pill with aria-current. A count rides on the icon and in the link's name.">
+      <Group title="TabBar" note="Phone only: four destinations, the current one on a pill with aria-current. A count rides on the icon and in the link's name. Between the second and the third, the plus, which opens a sheet and is never a place (D-71); quiet while the app loads.">
         <div className={s.phones}>
           <Spec caption="Home (D1)">
-            <Tabs start="home" label="Main, Home example" />
+            <Tabs start="home" label="Main, Home example" action={PLUS} />
           </Spec>
           <Spec caption="Trackers, with 3 new on Friends">
-            <Tabs start="trackers" label="Main, badge example" items={ITEMS.map((it) => (it.id === 'friends' ? { ...it, badge: 3 } : it))} />
+            <Tabs start="trackers" label="Main, badge example" items={ITEMS.map((it) => (it.id === 'friends' ? { ...it, badge: 3 } : it))} action={PLUS} />
+          </Spec>
+          <Spec caption="While the app loads">
+            <Tabs start="you" label="Main, loading example" action={{ label: PLUS.label }} />
+          </Spec>
+          <Spec caption="With no action">
+            <Tabs start="friends" label="Main, four places example" />
           </Spec>
         </div>
       </Group>

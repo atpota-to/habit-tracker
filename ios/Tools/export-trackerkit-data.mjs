@@ -75,6 +75,10 @@
  *   P/Tests/TrackerKitTests/Fixtures/trackers-grouping.json
  *       src/utils/boardGroups.js (D-53): how Trackers is grouped until you
  *       choose, what an address's `group` asks for, and the select's words.
+ *   P/Tests/TrackerKitTests/Fixtures/add-sheet.json
+ *       src/utils/addSheet.js (D-71): the sheet behind the tab bar's plus:
+ *       what a press on each kind of tracker does, the tiles' order, the
+ *       words, what Undo writes. UTC, the global Date pinned, en-US.
  *   P/Tests/TrackerKitTests/Fixtures/moderator.json
  *       src/utils/moderator.js (D-66): what a moderator may do to what, the
  *       words of every control, and the queue as the Moderation page lists it.
@@ -1630,6 +1634,112 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
   }
 }
 
+/**
+ * Fixtures/add-sheet.json: what src/utils/addSheet.js answers (D-71), for
+ * AddSheetTests. In the utc part, since oneTap.js reads the clock.
+ */
+async function addSheet(now, variants) {
+  const A = await mod('src/utils/addSheet.js')
+  const { libraryConnection } = await mod('src/utils/library.js')
+  const today = '2026-10-18'
+  const t = (substrate, name, value = {}, more = {}) => ({ substrate, value: { ...(name === null ? {} : { name }), ...value }, ...more })
+  const trackers = {
+    water: t('number', 'Water', { inputMethod: 'counter', unit: 'glasses' }),
+    millilitres: t('number', 'Water, ml', { inputMethod: 'counter', unit: 'ml', entry: { step: 250 } }),
+    halves: t('number', 'Coffee', { inputMethod: 'counter', scale: 1, entry: { step: 0.5 } }),
+    stretch: t('number', 'Stretch', { inputMethod: 'toggle' }),
+    unnamed: t('number', null, { inputMethod: 'toggle' }),
+    emptyName: t('number', '', { inputMethod: 'counter' }),
+    run: t('number', 'Run', { inputMethod: 'value', unit: 'km', scale: 1 }),
+    mood: t('number', 'Mood', { inputMethod: 'rating' }),
+    reading: t('time', 'Reading', { inputMethod: 'clock' }),
+    readingPast: t('time', 'Reading', { inputMethod: 'clock' }, { overLimit: 10 }),
+    garden: t('list', 'Garden log', { inputMethod: 'note' }),
+    lunch: t('list', 'Lunch', { inputMethod: 'choice', vocabulary: ['Out', 'In'] }),
+    lifts: t('dataset', 'Strength', { inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }] }),
+    darts: t('game', 'Darts', { inputMethod: 'scorecard' }),
+    shed: t('project', 'Shed', { milestones: [] }),
+    songs: t('number', 'Songs', { inputMethod: 'value', connection: { collection: 'fm.teal.feed.play', metric: 'count' } }),
+    books: t('number', 'Books', { inputMethod: 'value', connection: libraryConnection('books') }),
+    films: t('number', 'Films', { inputMethod: 'value', connection: libraryConnection('films') }),
+    old: t('number', 'Old', { inputMethod: 'toggle', archivedAt: '2026-01-01T00:00:00.000Z' }),
+    past: t('number', 'Past', { inputMethod: 'toggle' }, { overLimit: 10 }),
+  }
+  for (const [key, one] of Object.entries(trackers)) Object.assign(one, { uri: `at://did:plc:me/app.ethogram.${one.substrate}/${key}`, rkey: key })
+  const e = (key, date, value) => ({
+    uri: `at://did:plc:me/app.ethogram.entry/${key}-${date}`,
+    rkey: `${key}-${date}`,
+    value: { tracker: trackers[key].uri, date, ...(value === undefined ? {} : { value }) },
+  })
+  const clock = (key) => (key ? { trackerUri: trackers[key].uri, startedAt: '2026-10-18T19:00:00.000Z' } : null)
+
+  // One tracker at a time: with nothing, a 0, a 1 and a 7 today, with
+  // yesterday's alone, and with a clock running here or elsewhere.
+  const presses = []
+  for (const key of Object.keys(trackers)) {
+    const hasValue = !['garden', 'lunch', 'lifts', 'darts', 'shed'].includes(key)
+    const days = [null, ...(hasValue ? [[today, 0], [today, 1], [today, 7]] : [[today]]), ['2026-10-17', 1]]
+    const runs = trackers[key].substrate === 'time' ? [null, key, key === 'reading' ? 'readingPast' : 'reading'] : [null]
+    for (const day of days) {
+      for (const running of runs) {
+        const entries = day ? [e(key, ...day)] : []
+        const [tile = null] = A.addTiles({ trackers: [trackers[key]], entriesByTracker: { [trackers[key].uri]: entries }, running: clock(running), now })
+        presses.push({ tracker: key, entries, running, tile, atOnce: A.logsAtOnce(tile) })
+      }
+    }
+  }
+
+  const list = ['run', 'mood', 'water', 'stretch', 'reading', 'garden', 'shed', 'songs', 'books', 'darts', 'lifts']
+  const config = { checkins: [{ id: 'evening', trackers: ['stretch', 'garden', 'water', 'stretch'].map((k) => trackers[k].uri) }, { id: 'late', trackers: [trackers.water.uri, trackers.mood.uri, 'at://gone'] }] }
+  const logged = ['stretch:1', 'water:5', 'run:30', 'reading:1200', 'darts'].map((w) => w.split(':'))
+  const entriesByTracker = Object.fromEntries(logged.map(([k, v]) => [trackers[k].uri, [e(k, today, v === undefined ? undefined : Number(v))]]))
+  const keyOf = (uri) => Object.keys(trackers).find((k) => trackers[k].uri === uri)
+  const drawn = (input) => {
+    const tiles = A.addTiles({ trackers: list.map((k) => trackers[k]), now, ...input })
+    return { tiles: tiles.map((x) => keyOf(x.uri)), withMore: A.shownTiles(tiles, true).length, without: A.shownTiles(tiles, false).length }
+  }
+  const order = ['stretch', 'garden', 'water', 'run']
+  const orders = [
+    { checkins: false, logged: false, order: [], ...drawn({}) },
+    { checkins: true, logged: false, order: [], ...drawn({ config: { value: config } }) },
+    { checkins: true, logged: true, order: [], ...drawn({ config: { value: config }, entriesByTracker }) },
+    { checkins: false, logged: true, order: [], ...drawn({ entriesByTracker }) },
+    { checkins: true, logged: true, order, ...drawn({ config: { value: config }, entriesByTracker, order: order.map((k) => trackers[k].uri) }) },
+  ]
+
+  const tileOf = (key) => A.addTiles({ trackers: [trackers[key]], now })[0]
+  const words = [
+    ...['water', 'millilitres', 'halves'].flatMap((key) => [0, 1, 5, 10, 15, 1250].map((total) => [key, total])),
+    ['emptyName', 3],
+    ['stretch', null],
+    ['unnamed', null],
+  ].map(([key, total]) => ({ tracker: key, total, words: A.loggedWords(tileOf(key), trackers[key], total) }))
+
+  const undo = []
+  for (const key of ['water', 'millilitres', 'stretch', 'run', 'reading']) {
+    for (const before of [null, 0, 1, 250]) for (const at of [null, 0, 1, 2, 250, 251, 500]) undo.push({ tracker: key, before, now: at, undo: A.undoFor(tileOf(key), { before, now: at }) })
+  }
+
+  const accounts = {}
+  for (const [key, { snapshot: s }] of Object.entries(variants)) {
+    accounts[key] = A.addTiles({ trackers: s.trackers, entriesByTracker: s.entriesByTracker, config: s.checkins, running: s.runningTimer || null, now })
+  }
+  return {
+    generator: GENERATOR,
+    source: 'src/utils/addSheet.js#addTiles, shownTiles, logsAtOnce, loggedWords, undoFor, startItems, ADD_WORDS',
+    zone: 'UTC',
+    now: now.toISOString(),
+    words: A.ADD_WORDS,
+    starts: { groups: A.startItems({ groups: true }).map(({ id, label }) => [id, label]), none: A.startItems().map(({ id, label }) => [id, label]) },
+    trackers,
+    presses,
+    orders: { trackers: list, config, entriesByTracker, rows: orders },
+    logged: words,
+    undo,
+    accounts,
+  }
+}
+
 async function utcPart() {
   const NOW_ISO = '2026-10-18T20:20:00'
   {
@@ -1658,6 +1768,8 @@ async function utcPart() {
   const variants = {}
   for (const [key, opts] of rows) variants[key] = fixtureSlice(F.buildFixture(undefined, now, opts), opts)
   return {
+    // D-71: the tab bar's plus, over made-up trackers and these accounts.
+    [`${FIXTURES}/add-sheet.json`]: await addSheet(now, variants),
     [`${FIXTURES}/preview-utc-${stamp(NOW_ISO)}.json`]: {
       generator: GENERATOR,
       source: `scripts/preview/fixture.mjs#buildFixture(undefined, new Date('${NOW_ISO}'), opts), the global Date pinned (scripts/check-trackers.mjs)`,
@@ -2246,6 +2358,7 @@ const FIXTURE_NOTES = {
   'first-run.json': 'Trackers suggested from the account\'s other apps and a private space on first run\'s last step, by the web\'s own code: what appSuggestions.js reads, suggests, folds away, words and fills in over made-up reads (check-app-suggestions\' moment, 31 December 2026 in London), which tracker already counts one, the idea index with the suggestions first, and firstRun.js\'s planCheckins, joinSentence, checkinsLine, libraryLockLine, whoChoices, visibilityFor and seedItemsFor with picks kept in a space.',
   'terms.json': 'D-40 and D-41: the terms step and the email rows, by the web\'s own code (src/utils/terms.js, src/utils/youSettings.js): the version and date of src/constants/legal.js, when the terms are due, every sentence of the step for each account and server, and the two sheets\' words.',
   'trackers-grouping.json': 'D-53: how Trackers is grouped until you choose, by the web\'s own code (src/utils/boardGroups.js): DEFAULT_GROUP, GROUP_CHOICES in the select\'s order with both sets of words, groupFrom over what an address\'s `group` may say, and groupQuery for each grouping.',
+  'add-sheet.json': 'D-71: the sheet behind the tab bar\'s plus, by the web\'s own code (src/utils/addSheet.js), at 2026-10-18 20:20 UTC, words in en-US: what a press on each kind of tracker does and says with nothing, something or yesterday\'s logged and a clock running here or elsewhere, the tiles\' order with and without check-ins and while the sheet is up, how many there is room for, what a log at once says, what its Undo writes, what can be started, and every tile of preview-utc\'s accounts.',
   'limits.json': 'D-43: what the app lets you use without supporting it, by the web\'s own code (src/utils/limits.js): cleanLimits and cleanReading over what a server may answer, the limits in force on either side of the 30 days with the Support sheet\'s line for each, whose a challenge is, applyLimits and roomOf over lists of trackers, boards and challenges joined (check-limits\' cases), and every sentence.',
   'moderator.json': 'D-66: the moderator\'s controls, by the web\'s own code (src/utils/moderator.js): recordOf over addresses, who may moderate what, what can be hidden (canHide) and what the backend is sent, what a page may ask the index (probeKeys, probeOwner), standingIndex, targetState and standingLists over lists of standing actions, moderatorChoices for every target under each, the confirm, toast (doneWords, and alreadyWords where it had been done already), standing and failure words, and the Moderation page\'s queue: reportGroups, the rows, the report lines, the excerpts and the log. No real account and no real report.',
   'custom-colours.json': 'D-37: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',

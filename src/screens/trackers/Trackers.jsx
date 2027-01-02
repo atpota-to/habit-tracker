@@ -73,11 +73,11 @@ export function GroupSelect({ phone, group, setGroup }) {
  * nothing kept on this device, and nothing made since), nothing yet, nothing
  * matches. An error is said in plain words (spec §10.5), never the
  * exception's: offline, it waits for the connection; online, Try again (busy
- * until the load answers). With nothing yet, on a phone the header's New is
- * the way to make one (one ink button a screen, spec §2.1), so the card
- * offers only the ideas.
+ * until the load answers). With nothing yet, the card offers both ways to
+ * begin: no header has New any more (D-71), so its ink button is the page's
+ * one (spec §2.1).
  */
-export function ListState({ status, total, query, onClear, online = true, phone = false }) {
+export function ListState({ status, total, query, onClear, online = true }) {
   if (status === 'error' && !total) {
     return (
       <Empty
@@ -109,11 +109,9 @@ export function ListState({ status, total, query, onClear, online = true, phone 
         title="No trackers yet"
         action={
           <>
-            {!phone && (
-              <Button href={NEW_TRACKER_PATH} linkAs={Link} icon={<Icons.plus size={18} />}>
-                New tracker
-              </Button>
-            )}
+            <Button href={NEW_TRACKER_PATH} linkAs={Link} icon={<Icons.plus size={18} />}>
+              New tracker
+            </Button>
             <Button variant="secondary" onClick={() => openOnboarding()}>
               Show me ideas
             </Button>
@@ -249,7 +247,7 @@ export default function Trackers() {
   const searching = !!view.query.trim()
   const folds = (g) => g.state === 'done' && !searching
   const ordered = [...shown.filter(folds), ...shown.filter((g) => !folds(g))]
-  const blocked = ListState({ status: store.status, total: have, query: '', onClear: null, online, phone })
+  const blocked = ListState({ status: store.status, total: have, query: '', onClear: null, online })
   const notice = blocked ? null : loadNotice({ ...store, total: have, online, ended: needsSignIn })
   // The failed first load is said by this card, so the app's toast stands aside (one fact, one place).
   useLoadErrorCard(store.status === 'error')

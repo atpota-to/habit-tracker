@@ -77,6 +77,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-65 | Friends opens on All when Following has nothing new | Friends | asked for by the owner 2027-01-02; built on the web; what counts as nothing new and the other numbered details are defaults |
 | D-66 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 | D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-71 | A plus in the middle of the tab bar: log or start something from anywhere | the phone's tab bar in both apps, a new sheet, Home's and Trackers' headers | **decided** by the owner 2027-01-02, from drawings; built on the web and written for the iOS app; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -2992,3 +2993,64 @@ its days are done.
 
 **Not built:** one target a whole group reaches together (D-9's later step),
 and days off that don't break a run. Spec §10.79 has what it leaves open.
+
+---
+
+## D-71 · A plus in the middle of the tab bar
+
+**The owner, 2027-01-02:** "I wonder what it would look like if we updated
+the nav bar, like the mobile nav bar in the iOS app and on the web app, so
+that it actually has basically 5 buttons instead of the 4, and its 5th button
+is added in the middle and is basically an action button, like a plus symbol",
+to "quickly tap to create a new log, or like add data, or start a new tracker,
+or start a new challenge, or create a group, or invite friends."
+
+**Drawn first, then decided.** Three images: the web with the plus inside the
+bar or raised over its edge, the iPhone's system bar with a disc or an
+ordinary tab, and the sheet. The owner's answer: "Okay, let's go ahead and get
+this fully added to the app. I think it's a great move. I think on the web it
+should sit inside in the middle, and then on the iPhone I think it should be
+in the middle as well. And yeah, tapping a simple tracker could log it right
+away."
+
+**Decision.**
+
+1. **Home · Trackers · plus · Friends · You**, on a phone. The plus is an
+   action and not a place: it opens a sheet over the page you are on, and the
+   place you are in stays lit. It sits inside the bar in both apps.
+2. **The sheet is your trackers, then what can be started.** A tracker that
+   needs nothing typed is logged by the press itself.
+3. **Home's + Log and Trackers' + New leave a phone's headers.** Two buttons
+   for one thing, one of them a thumb away on every page.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A press does what the tracker's own button does in a row.** A count goes
+   up by its step and a yes or no is done: the sheet closes, and a toast says
+   what was logged and where the day stands, with Undo ("Added 1 to Water, 6
+   glasses today"). An amount, a rating, a journal, a choice or a form opens
+   the log sheet; a clock starts or stops; a book or a film opens its sheet; a
+   game its page.
+2. **A press never takes a log back.** A yes or no already done opens its
+   sheet, where a row's button would untick it: here nobody was looking at it.
+3. **The corner says what a press does at once** ("+1", a ring to tick, play),
+   or that it is done for today (a filled check). No mark means it opens
+   something.
+4. **The order is the check-ins', then the order the trackers were made**, as
+   Home lists them. What is done for today goes last. A count and a clock keep
+   their place, since they are pressed again, and nothing moves while the
+   sheet is up.
+5. **Seven trackers and More.** More opens the log sheet's own list: every
+   tracker, and another day, so a phone still reaches both.
+6. **New tracker, New challenge, New group, Invite friends.** New group only
+   where the account's host can hold one.
+7. **Undo takes back its own press** and nothing logged since, and a day with
+   nothing before it is left empty again.
+8. **With nothing to log by hand** the sheet is titled Start something and has
+   only those four.
+9. **No plus where there is no tab bar**: a tracker's page has its own Log
+   button there, and its History, its Settings, Groups and a challenge have no
+   bar of places. From 1000px and on iPad the sidebar stays as it was, with
+   New tracker in it, and Home keeps Log something.
+
+Spec §6 "The plus" and §10.83 have the rest, and what it leaves open.

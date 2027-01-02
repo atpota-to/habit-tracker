@@ -86,7 +86,7 @@ ios/Tracker/
     AppRoute.swift              enum AppRoute + enum FlowRoute; DeepLink → (tab, [AppRoute], FlowRoute?)
     RecordRoute.swift           a record permalink's view: RecordUriState (§2.2) + recordTarget (port of RecordRoute.jsx)
     AppShell.swift              the one shell: AppSidebar beside the places where the window is wide (§2.3, C-14)
-    PlaceTabs.swift             TabView (4 tabs, each a NavigationStack) + running-clock accessory; its bar put away beside the sidebar
+    PlaceTabs.swift             TabView (4 tabs and the plus, C-335, each a NavigationStack) + running-clock accessory; its bar put away beside the sidebar
     KeptPlaces.swift            where the app was, for when the system ends it while it is away (§2.8)
     AppSidebar.swift            brand · 4 places · New tracker · next check-in · account · sync
     ScreenScaffold.swift        TabRootHeader / SubPageHeader (port of Screen.jsx Page/ScreenHeader)
@@ -786,8 +786,10 @@ public func encodeURIComponent(_ x: String) -> String {
 One view, `AppShell`, holds both layouts (C-14), so a window that changes size
 keeps every place's pages.
 
-**Phone (`PlaceTabs`)**: a native `TabView(selection: $router.selectedTab)`
-with four `Tab`s, each holding a `NavigationStack(path:)`:
+**Phone (`PlaceTabs`)**: a native `TabView` over `BarItem` (the router's
+`selectedTab`, and the plus) with four `Tab`s, each holding a
+`NavigationStack(path:)`, and the plus between Trackers and Friends (web D-71,
+C-335; its sheet is §2.20):
 
 | Tab | Title | SF Symbol (outline / filled when selected) | Root |
 |---|---|---|---|
@@ -795,6 +797,12 @@ with four `Tab`s, each holding a `NavigationStack(path:)`:
 | `.trackers` | `Trackers` | grid | `TrackersView` (other file) |
 | `.friends` | `Friends` | people | `FriendsView` (other file) |
 | `.you` | `You` | person | `YouView` (other file) |
+
+**The plus** is a tab to the system and never the selected one: a disc
+(`plus.circle.fill`, 36 pt, a template picture) with no word, named `Log or start
+something`. `TabPressGuard` answers a press before the bar moves:
+`router.openAddSheet()` (nothing until the gate is `.ready`), then no. A page that
+hides the bar hides it too, as on the web, and the iPad's sidebar has none.
 
 - Use the DesignSystem's nav glyphs as template images so the tab bar
   matches D1's icons; tint the selected item `--ink` (the system glass tab
@@ -1160,6 +1168,9 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   'at://did:plc:me/buzz.bookhive.book/3k' })` opens one overlay of kind
   `library` with the payload `{ trackerUri: RUNS, uri:
   'at://did:plc:me/buzz.bookhive.book/3k', film: null }`.
+- `openAddSheet()` (web D-71) → kind `.add`, no payload: the sheet behind the tab
+  bar's plus (§2.20). One at a time: a second press answers the one that is open.
+  It is in `OVERLAY_NEEDS_ACCOUNT` too.
 - `findOverlay(kind, same, taken:)` (web): the newest open overlay of a
   kind whose payload `same` accepts and whose id is not in `taken`, else
   nil; the web's import sheet uses it to find its own id for the web's
@@ -2009,6 +2020,38 @@ about first, and before first run.
   opens over the step. Words: TrackerKit's `Terms.words`. Preview: `-terms due|accepted|fail`,
   `-email kept`.
 
+### 2.20 The sheet behind the plus (`screens/add/AddSheet.jsx`, `utils/addSheet.js`; web D-71, C-335)
+
+`AddSheetView`, presented by `OverlayHost` for `.add`, as tall as what is in it.
+What a tile is, its order and every word are TrackerKit's `AddSheet`
+(`Util/Trackers/AddSheet.swift`), held to the web's file by
+`Fixtures/add-sheet.json`; spec §6 "The plus" is the contract.
+
+- **`Log something`**, the title, over the tiles: four to a row (two at the
+  accessibility sizes), a 60 pt square in the tracker's tint (20 pt corners) with
+  its emoji, its name under it in two lines, the whole column its target.
+  `AddSheet.tiles` leaves out projects, archived trackers, ones past the free
+  limit, and ones another app or Apple Health fills in. Seven and `More`
+  (`More trackers, or another day`), which opens the log sheet's picker.
+- **The order** is the check-ins' then age (`HomeModel.inCheckinOrder`), what is
+  settled for today last, held while the sheet is up.
+- **The corner mark**: `+1`, a ring, play; filled, stop and the check. None: the
+  press opens something.
+- **A press closes the sheet, then acts** (`AddPress`): `.step` and `.done` log at
+  once (`TrackerStore.logNow(_:)`, with a toast and its Undo: `Added 1 to
+  Water, 6 glasses today`, `Stretch done`); `.start` and `.stop` its clock;
+  `.sheet` the log sheet; `.library` its own sheet; `.open` its page. A yes
+  already given is `.sheet`: nothing is unticked from here.
+- **Undo** (`AddSheet.undo`) writes back what the day held before: a count's own
+  step back, a No where there was one, else the day cleared of what this app
+  wrote (`own: true`, D-59).
+- **`Start something`**, a section under them, or the title with no tile: `New
+  tracker`, `New challenge`, `New group` (where `spaces.supported`), `Invite
+  friends`, two to a row. Invite friends is a `ShareLink` with the invite's words,
+  over this sheet; a build that names no web app opens the invites page.
+
+Preview: `-sheet add`, over any route.
+
 ---
 
 ## 3. Home (`screens/home`, `useHomeModel`, `utils/homeModel.js`)
@@ -2084,12 +2127,11 @@ the one the snapshot was saved after, which knows the check-ins record:
 1. Header: kicker `dateLine(now)` (`Sunday 18 October`: weekday, day, month
    in the user's locale via `Date.FormatStyle().weekday(.wide).day().month(.wide)`),
    title `greetingFor(now)`: `Good morning` (before 12:00), `Good afternoon`
-   (before 18:00), `Good evening`. Actions on the right: `Log` (secondary
-   pill, plus icon; opens the log sheet's picker, `openLogSheet()`) and the
-   bell (44 pt round `--fill` icon button → `/notifications`, a dot badge
+   (before 18:00), `Good evening`. Action on the right, since web D-71 the
+   bell alone (the tab bar's plus logs, §2.20): a 44 pt round `--fill` icon button → `/notifications`, a dot badge
    while anything is unread, accessibility label `Notifications, {n} new` /
    `Notifications`).
-   The title shrinks to fit beside the two actions on a narrow phone (never
+   The title shrinks to fit beside the bell on a narrow phone (never
    below 26 pt; `.minimumScaleFactor`, one line).
 2. The body for the special states (§3.3), or:
 3. The check-in block (§3.4): catch-up cards, the hero (or the quiet

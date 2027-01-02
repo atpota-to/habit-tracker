@@ -905,8 +905,8 @@ await group('overlays · the import sheet (P8.6)', async () => {
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
   ok(
-    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'feedback', 'import', 'library', 'log', 'moderate', 'newArea', 'newBoard', 'palette', 'report', 'support', 'who']),
-    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, a moderator’s confirm, Search and commands and what it makes, and the feedback form (D-61) too',
+    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'add', 'compose', 'feedback', 'import', 'library', 'log', 'moderate', 'newArea', 'newBoard', 'palette', 'report', 'support', 'who']),
+    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, the plus’s sheet, a moderator’s confirm, Search and commands and what it makes, and the feedback form (D-61) too',
   )
   // The feedback form (D-61): an overlay, so an app update waits for a draft.
   const fbk = overlays.openFeedbackForm()
@@ -950,6 +950,18 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(/lazy\(\(\) => loadChunk\(\(\) => import\('\.\.\/screens\/tracker\/workout\/ImportSheet\.jsx'\)\)\)/.test(host), 'OverlayHost draws it lazily')
   ok(/new Set\(OVERLAY_NEEDS_ACCOUNT\)/.test(host), 'and closes it signed out (OVERLAY_NEEDS_ACCOUNT)')
   ok(/lazy\(\(\) => loadChunk\(\(\) => import\('\.\.\/screens\/library\/LibrarySheet\.jsx'\)\)\)/.test(host), 'and draws the library sheet lazily')
+})
+
+await group('overlays · the plus’s sheet (D-71)', async () => {
+  overlays.closeAllOverlays()
+  const a = overlays.openAddSheet()
+  ok(overlays.getOverlays().open.find((x) => x.id === a)?.kind === 'add', 'openAddSheet opens the sheet')
+  ok(overlays.openAddSheet() === a && overlays.getOverlays().open.length === 1, 'one at a time: two fast presses open one')
+  ok(!overlays.overlaysBusy(), 'it holds no draft: an app update needn’t wait')
+  overlays.closeAllOverlays()
+  const ahead = gate.screensAhead('ready', '/').names
+  ok(ahead[4] === 'AddSheet' && SCREENS.includes('AddSheet'), 'its code comes right after the places’')
+  for (const p of ['/', '/profile/did:plc:mira']) ok(!gate.screensAhead('signed-out', p).names.includes('AddSheet'), `and never for a visitor at ${p}`)
 })
 
 await group('overlays · Search and commands (D-49)', async () => {

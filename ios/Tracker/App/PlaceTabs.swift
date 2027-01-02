@@ -3,9 +3,24 @@
 // it; on iPad the bar is put away, and the sidebar does its work (`AppShell`).
 // Each keeps the pages open in it, and a page is told when its place is left (a
 // read stops, what was new is no longer).
+//
+// In the middle of the bar, between Trackers and Friends, is the plus (web
+// D-71): a tab to the system, and no place. A press on it opens the sheet to log
+// or start something (`AddSheetView`) over the page you are on, and the bar
+// stays where it was: `TabPressGuard` says no to it before it moves.
 
 import SwiftUI
 import TrackerKit
+import UIKit
+
+/// What the tab bar holds, from its leading end.
+nonisolated enum BarItem: Hashable {
+    case place(Place), add
+
+    /// The places either side of the plus.
+    static let before = Array(Place.allCases.prefix(2)), after = Array(Place.allCases.dropFirst(2))
+    static let all = before.map(BarItem.place) + [.add] + after.map(BarItem.place)
+}
 
 struct PlaceTabs: View {
     /// Whether the system's bar is the way about.
@@ -21,15 +36,10 @@ struct PlaceTabs: View {
         // the tab bar there and leaves what stood on it.
         let running = router.hasOwnFoot(router.selectedTab)
             ? nil : RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
-        TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
-            ForEach(Place.allCases, id: \.self) { place in
-                Tab(value: place) {
-                    PlaceStack(place: place).guardsTabBar(bar, isAway: !hasBar).tabBarAway(!hasBar)
-                } label: {
-                    PlaceLabel(place: place, isCurrent: isUp && place == router.selectedTab)
-                }
-                .badge(place == .you ? unread : nil)
-            }
+        TabView(selection: Binding(get: { BarItem.place(router.selectedTab) }, set: { press($0) })) {
+            tabs(BarItem.before)
+            Tab(value: BarItem.add) { Color.clear } label: { AddLabel() }.accessibilityLabel(AddLabel.words)
+            tabs(BarItem.after)
         }
         .tabViewStyle(.tabBarOnly)
         .tint(Palette.ink)
@@ -38,6 +48,25 @@ struct PlaceTabs: View {
         .tabViewBottomAccessory(isEnabled: hasBar && running != nil) {
             // The system fixes the accessory's height, as it does the bar's.
             if let running { RunningClockStrip(running: running).dynamicTypeSize(...DynamicTypeSize.xLarge) }
+        }
+    }
+
+    private func tabs(_ places: [Place]) -> some TabContent<BarItem> {
+        ForEach(places, id: \.self) { place in
+            Tab(value: BarItem.place(place)) {
+                PlaceStack(place: place).guardsTabBar(bar, isAway: !hasBar).tabBarAway(!hasBar)
+            } label: {
+                PlaceLabel(place: place, isCurrent: isUp && place == router.selectedTab)
+            }
+            .badge(place == .you ? unread : nil)
+        }
+    }
+
+    /// The plus comes this way only where the bar's guard isn't asked first.
+    private func press(_ item: BarItem) {
+        switch item {
+        case .place(let place): router.select(place)
+        case .add: router.openAddSheet()
         }
     }
 
@@ -66,6 +95,22 @@ private struct PlaceLabel: View {
     }
 }
 
+/// The plus: a disc with no word under it, as large as the bar has room for. The
+/// system draws a symbol at the size of the places' own whatever size it is asked
+/// for, so this one goes in as a picture, a template the bar colours as it does
+/// theirs.
+private struct AddLabel: View {
+    static let words = LocalizedStringResource(stringLiteral: AddSheet.Words.open)
+
+    private static let disc: UIImage = {
+        let size = UIImage.SymbolConfiguration(pointSize: 36, weight: .semibold)
+        guard let symbol = UIImage(systemName: "plus.circle.fill", withConfiguration: size) else { return UIImage() }
+        return UIGraphicsImageRenderer(size: symbol.size).image { _ in symbol.draw(at: .zero) }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    var body: some View { Image(uiImage: Self.disc) }
+}
+
 /// What VoiceOver says of You's count, in the tab bar and the sidebar.
 enum UnreadWords {
     static func badge(_ count: Int) -> String { "\(count) new \(count == 1 ? "notification" : "notifications")" }
@@ -87,18 +132,26 @@ struct BootingPlaceTabs: View {
 
     private var tabs: some View {
         let place = RouteParser.tabForPath(router.gatePath, me: router.me()) ?? .home
-        return TabView(selection: .constant(place)) {
-            ForEach(Place.allCases, id: \.self) { each in
-                Tab(value: each) {
-                    NavigationStack { BootView(shape: shape) }
-                } label: {
-                    PlaceLabel(place: each, isCurrent: isUp && each == place)
-                }
-            }
+        return TabView(selection: .constant(BarItem.place(place))) {
+            tabs(BarItem.before, at: place)
+            // There from the start, so nothing moves when the app lands, and
+            // with nothing behind it yet.
+            Tab(value: BarItem.add) { NavigationStack { BootView(shape: shape) } } label: { AddLabel() }.accessibilityLabel(AddLabel.words)
+            tabs(BarItem.after, at: place)
         }
         .tabViewStyle(.tabBarOnly)
         .tint(Palette.ink)
         .task { isUp = true }
+    }
+
+    private func tabs(_ places: [Place], at current: Place) -> some TabContent<BarItem> {
+        ForEach(places, id: \.self) { each in
+            Tab(value: BarItem.place(each)) {
+                NavigationStack { BootView(shape: shape) }
+            } label: {
+                PlaceLabel(place: each, isCurrent: isUp && each == current)
+            }
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 /* TabBar (D1): 60px and the inset under it (--tabbar-inset, ui/tokens.css), a
-   rule on top, four equal columns. */
+   rule on top, equal columns: the four places, and the plus between them. */
 .bar {
   height: calc(60px + var(--tabbar-inset));
   padding: 8px 8px var(--tabbar-inset);
@@ -152,4 +152,46 @@
   font-size: 11px;
   line-height: 1;
   font-weight: var(--fw-heavy);
+}
+
+/* The plus in the middle (D-71): an action and not a place, so it has no word
+   and never the places' shape. Solid ink, inside the bar, its whole column the
+   target. */
+.action {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--target);
+  border-radius: var(--r-pick);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.plus {
+  width: 56px;
+  height: 44px;
+  border-radius: var(--r-field);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ink);
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
+}
+
+.action:not([aria-disabled]):active .plus {
+  transform: scale(calc(1 - 0.06 * var(--motion-slide)));
+}
+
+/* While the app loads: there, and not yet awake. */
+.action[aria-disabled] {
+  color: var(--dim);
+  cursor: default;
+}
+
+.action[aria-disabled] .plus {
+  background: var(--fill-on);
 }

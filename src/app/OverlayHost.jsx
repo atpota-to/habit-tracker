@@ -8,7 +8,7 @@
 // on every route change and every overlay change.
 //
 // Signed out (a public page, P6.19) the kinds that need an account (the
-// composer posts, the log sheet logs, a report is sent as you, an import
+// composer posts, the log sheet and the plus's log, a report is sent as you, an import
 // writes workouts, Accounts switches, the library sheet keeps a book or a
 // film, support is yours, a copy is made in your repo, Search and commands
 // lists your account, an area or a board is made in it:
@@ -21,6 +21,7 @@ import { setBskyComposeHandler, setLeaveHandler } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { OVERLAY_NEEDS_ACCOUNT, closeOverlay, composeHandler, getOverlays, holdsCompose, leaveHandler, releaseHeld, useOverlays } from './overlays.js'
 import { boardPath, go } from './nav.js'
+import { S } from './screens.jsx'
 import Composer from './Composer.jsx'
 import LeaveSheet from '../screens/accounts/LeaveSheet.jsx'
 import { loadChunk } from '../utils/chunkFiles.js'
@@ -69,6 +70,12 @@ const KINDS = {
   who: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <WhoCanSeeSheet open={open} {...payload} onClose={onClose} />
+    </Suspense>
+  ),
+  // Loaded ahead with the places (gate.js#screensAhead), so it is up at once.
+  add: ({ open, onClose }) => (
+    <Suspense fallback={null}>
+      <S.AddSheet open={open} onClose={onClose} />
     </Suspense>
   ),
   log: ({ open, payload, onClose }) => (

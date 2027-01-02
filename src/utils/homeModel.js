@@ -648,8 +648,8 @@ export function dayWords(tracker, entries, key, { partsState } = {}) {
   return { text: measuredFigure(tracker, real) ?? `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }
 }
 
-// Trackers in the user's check-in order (each once), then the rest in store order.
-function inCheckinOrder(trackers, config) {
+/** Trackers in the user's check-in order (each once), then the rest in store order. */
+export function inCheckinOrder(trackers, config) {
   const byUri = new Map((trackers || []).map((t) => [t.uri, t]))
   const out = []
   const seen = new Set()

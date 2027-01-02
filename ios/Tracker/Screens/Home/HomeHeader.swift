@@ -1,6 +1,7 @@
 // The top of Home, and the column it stands in (docs/ios/port/
 // 11-screens-home-checkin.md §3.2, D1, DD1): the greeting over the date, with
-// "+ Log" and the bell. The loading page draws the same frame, so nothing moves
+// the bell, and on iPad "+ Log something" before it. A phone logs from the plus
+// in its tab bar (web D-71). The loading page draws the same frame, so nothing moves
 // when the day arrives.
 
 import SwiftUI
@@ -47,8 +48,10 @@ struct HomeActions: View {
     var body: some View {
         let isPhone = layout == .phone
         let unread = NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen)
-        Button(isPhone ? "Log" : "Log something") { router.openLogSheet() }
-            .buttonStyle(.concept(isPhone ? .secondary : .outline, size: .sm, pill: true, icon: .plus))
+        if !isPhone {
+            Button("Log something") { router.openLogSheet() }
+                .buttonStyle(.concept(.outline, size: .sm, pill: true, icon: .plus))
+        }
         IconButton(label: unread > 0 ? "Notifications, \(unread) new" : "Notifications", icon: .bell,
                    variant: isPhone ? .fill : .outline, badge: unread > 0) { router.openNotifications() }
             .opens(.notifications)
