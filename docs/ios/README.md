@@ -4324,4 +4324,5 @@ What the research could not confirm without Xcode, and what the build found:
     typed ideas, whose fixture is the web's own answer: `TrackerMark` over `Resources/tracker-words.json`, and
     `FirstRun.ideaMark`. A typed idea has a colour now, where it had none, and `SetupStepView` draws it (parsed, not
     compiled). `EmojiSearch.emojiForWords` is gone with the web's. New tracker and the one-press sheet are I-174 (new).
+  - The package: 6,489 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
   - The next free numbers: C-335 and I-175.
