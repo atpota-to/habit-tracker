@@ -169,6 +169,19 @@
   min-width: 0;
 }
 
+/* Starts and Ends side by side, one under the other where they don't fit. */
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.dates > * {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
 @media (min-width: 1000px) {
   .page {
     width: 100%;

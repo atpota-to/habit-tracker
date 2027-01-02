@@ -287,7 +287,7 @@ const evens = (per, upTo = 18) => {
 group('challenge lines · what they add up', () => {
   eq([L.linesMeasure(KM), L.linesMeasure(KM, { space: true })], ['total', 'total'], 'a target that sums')
   const streak = { ...KM, goal: { type: 'streak', cadence: { frequency: 'daily' } } }
-  eq([L.linesMeasure(streak), L.linesMeasure(streak, { space: true })], ['days', null], 'a streak: the days logged on a public board, no line in a group')
+  eq([L.linesMeasure(streak), L.linesMeasure(streak, { space: true }), L.linesMeasure({ ...streak, winBy: 'periods' })], ['run', 'run', 'periods'], 'one won on days: the same on a public board and in a group')
   eq(L.linesMeasure({ ...KM, goal: { type: 'reach', aggregation: 'mean', targetValue: 50 } }, { space: true }), null, 'an average has no running total')
   eq(L.linesMeasure({ ...KM, substrate: 'time' }), 'total', 'a public board adds time up too')
   eq(L.linesMeasure({ ...KM, goal: { type: 'reach', aggregation: 'mean', targetValue: 50 } }), null, 'an average on a public board: a board, and no line')
@@ -301,7 +301,8 @@ group('challenge lines · a member’s days', () => {
   const days = L.memberDays(KM, RUN, inWindow, 'total')
   eq([...days.keys()], [day(10, 2), day(10, 4)], 'only the challenge’s days')
   ok(near(days.get(day(10, 2)), 6.2) && near(days.get(day(10, 4)), 3), 'a day’s entries add up, in real numbers')
-  eq([...L.memberDays(KM, RUN, inWindow, 'days').entries()], [[day(10, 2), 1], [day(10, 4), 1]], 'or the days that hold one')
+  const streak = { ...KM, goal: { type: 'streak', cadence: { frequency: 'daily' } } }
+  eq([...L.memberDays(streak, RUN, [...inWindow, entry(day(10, 5), 0)]).entries()], [[day(10, 2), 1], [day(10, 4), 1]], 'won on days: the days done, a No not one')
   eq(L.memberDays(KM, null, inWindow, 'total'), null, 'no tracker: no days')
   eq(L.memberDays(KM, RUN, null, 'total'), null, 'entries not loaded: no days, never an empty month')
   // The index's rows, stored integers, summed as its board sums them.
@@ -379,6 +380,36 @@ group('challenge lines · a group’s week together', () => {
   // Midweek, the days to come are not yet days.
   const wed = L.togetherModel(KM, three, { now: new Date(2026, 9, 14, 9) })
   eq(wed.rows[0].cells.map((c) => c.step), [4, 0, 4, null, null, null, null], 'a day that hasn’t come is neither')
+})
+
+group('challenge lines · won on weeks or months, a square for each', () => {
+  const v = { substrate: 'number', startDate: '2026-09-21T00:00:00.000Z', endDate: '2026-11-01T00:00:00.000Z', winBy: 'periods', goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } }, template: { inputMethod: 'toggle' } }
+  const on = (...days) => new Map(days.map(([m, d]) => [day(m, d), 1]))
+  const you = { id: ME, you: true, days: on([9, 21], [9, 28], [9, 29], [10, 2], [10, 13], [10, 16]) }
+  const g = L.periodGrid(v, [you, { id: 'mira', name: 'Mira', days: null }, { id: 'sam', name: 'Sam', days: on([10, 5], [10, 6], [10, 7], [10, 8]) }], { now: NOW })
+  eq([g.heads, g.corner], [['1', '2', '3', '4', '5', '6'], 'Week'], 'six weeks')
+  eq(g.rows.map((r) => r.name), ['You', 'Sam'], 'whoever could be read')
+  eq(g.rows[0].cells.map((c) => c.step), [1, 4, 0, 2, null, null], '1, 3, 0 and 2 of 3 days, and two weeks still to come')
+  eq(g.rows[1].cells.map((c) => c.step), [0, 0, 4, 0, null, null], 'a fourth day is no more than a full one')
+  eq(g.rows[0].cells[1].text, `Week 2, ${md(9, 28)} to ${md(10, 4)}: 3 of 3 days, counts`, 'read out')
+  eq(g.missing, ['Mira'], 'and who couldn’t be is named')
+  eq(g.sentence, 'A full square is a week that counts. This one ends today.', 'Sunday')
+  eq(L.periodGrid(v, [you], { now: new Date(2026, 9, 13, 9) }).sentence, 'A full square is a week that counts. This one runs to Sunday.', 'Tuesday')
+  eq(L.periodGrid(v, [you], { now: new Date(2026, 10, 9, 9) }).sentence, 'A full square is a week that counts.', 'once it is over')
+  eq(L.periodGrid(v, [you], { now: new Date(2026, 8, 20, 9) }), null, 'nothing before it starts')
+  eq(L.challengeLines(v, [you], { now: NOW }).ready, false, 'and no line')
+  eq(L.togetherModel(v, [you, { id: 'sam', name: 'Sam', days: on([10, 13]) }], { now: NOW }).total, '', 'days don’t add up to a total')
+  eq(L.togetherModel(v, [you, { id: 'sam', name: 'Sam', days: on([10, 13]) }], { now: new Date(2026, 10, 9, 9) }), null, 'and there is no week once it is over')
+})
+
+group('challenge lines · the longest streak so far', () => {
+  const v = { ...october, substrate: 'number', winBy: 'run', goal: { type: 'streak', cadence: { frequency: 'daily' } }, template: { inputMethod: 'toggle' } }
+  const days = new Map([1, 2, 3, 5, 6, 7, 8].map((d) => [day(10, d), 1]))
+  const m = L.challengeLines(v, [{ id: ME, you: true, days }], { now: NOW })
+  eq(m.lines[0].values.slice(0, 9), [1, 2, 3, 3, 3, 3, 3, 4, 4], 'it never drops back: three, a miss, then four')
+  eq(m.axisWords, 'Longest streak, in days', 'the axis')
+  const most = L.challengeLines({ ...v, winBy: 'periods' }, [{ id: ME, you: true, days }], { now: NOW })
+  eq([most.lines[0].values.slice(0, 9), most.axisWords], [[1, 2, 3, 3, 4, 5, 6, 7, 7], 'Days done'], 'the most days adds them up')
 })
 
 console.log(`\n${failures ? `${failures} of ${checks} checks failed` : `All ${checks} checks pass`}.`)

@@ -243,6 +243,9 @@ await check('challengeInvitePayload: mentions cleaned; never for a challenge in 
   eq(p.subject, autumn.uri, 'names the challenge')
   ok(T.challengeInvitePayload({ challenge: { uri: `${SPACE.replace('personal/self', 'group/g1')}/${PREVIEW_DID}/app.ethogram.challenge/c1`, value: autumn.value }, session }) === null, 'a space-form uri: null')
   ok(T.challengeInvitePayload({ challenge: { ...autumn, space: SPACE }, session }) === null, 'a record with a space: null')
+  // One won on days says how (D-65).
+  const weeks = { ...autumn, value: { ...autumn.value, winBy: 'periods', goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } } } }
+  ok(T.challengeInvitePayload({ challenge: weeks, session }).message.includes('the most 3-day weeks'), 'what wins, in words')
 })
 
 /* ---------------------------------------------------------- boards, charts */

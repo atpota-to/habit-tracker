@@ -394,7 +394,7 @@ export function groupPlace(ranked) {
  */
 export function boardLine(ranked, v) {
   const together = togetherWords(ranked, v)
-  const what = boardNote(v, { days: v?.goal?.type === 'streak' })
+  const what = boardNote(v)
   return together ? `${together}. ${what}` : what
 }
 

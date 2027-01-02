@@ -3,13 +3,16 @@
 // the even pace to its target, and a group's week together. Pure: the
 // members' days come in (this device's entries for you, a group's space or
 // the index for the others), words and geometry go out. Derived, never stored.
+// One won on days (D-65) draws each person's longest streak so far, or, won on
+// weeks or months, which of them each person made.
 //
-//   linesMeasure(v, { space })            → 'total' | 'days' | null
+//   linesMeasure(v, { space })            → 'total' | 'run' | 'periods' | null
 //   memberDays(v, tracker, entries, m)    → Map(day → real) | null
 //   indexDays(v, rows, m)                 → Map(did → Map(day → real))
 //   linesMembers(ranked, { max, of })     → who gets a line (you, then the leaders)
 //   challengeLines(v, members, { now })   → the chart's model
 //   paceStandings(v, members, { now })    → Map(id → "3.1 km ahead")
+//   periodGrid(v, members, { now })       → who made which week or month
 //   togetherModel(v, members, { now })    → a group's total and its week
 
 import { dayKey, parseDayKey } from './dates.js'
@@ -20,7 +23,8 @@ import { challengeCountProblem } from './fieldPrivacy.js'
 import { fromStored } from './scale.js'
 import { recordScale } from './figures.js'
 import { goalStoredScale } from './figureHelpers.js'
-import { boardMeasure, challengeFigure, challengeUnit, countsWhole, dayOf, fmtFor, peopleWords, readsAsTime, targetNumber } from './groups.js'
+import { daysWithin, doneDays, periodColumns, runningFigures, streakRule } from './challengeStreaks.js'
+import { boardMeasure, challengeFigure, challengeUnit, countsWhole, dayOf, fmtFor, monthOf, peopleWords, readsAsTime, streakFigure, targetNumber } from './groups.js'
 import { WEEKDAY_LETTERS, WEEKDAY_NAMES, niceTicks, tickDuration, timeTicks, weekdayOf } from './trend.js'
 
 /** The most lines one chart draws: you and the leaders. */
@@ -34,17 +38,16 @@ const words = (key, opts) => parseDayKey(key).toLocaleDateString(undefined, opts
 /**
  * What a challenge's lines add up, or null when it has none to draw: 'total'
  * for a target or a most-of that sums (an amount, time, entries, rows),
- * 'days' for a streak on a public board, which counts the days logged. An
+ * 'run' or 'periods' for one won on days (groups.js#boardMeasure). An
  * average, a latest reading, a limit, a range and a project's steps have no
- * running total; a group's streak board reads each current run, which is no
- * line either. A public challenge (`space` false) draws only what the index
+ * running total. A public challenge (`space` false) draws only what the index
  * measures the way this app scores you (groups.js#boardMeasure).
  */
 export function linesMeasure(v, { space = false } = {}) {
   const g = v?.goal
   if (!g?.type || v?.substrate === 'project') return null
   // An average has no running total (groups.js#boardMeasure's 'mean').
-  if (!space) return boardMeasure(v) === 'mean' ? null : boardMeasure(v)
+  if (!space || g.type === 'streak') return boardMeasure(v) === 'mean' ? null : boardMeasure(v)
   if (g.type !== 'reach') return null
   if (countsWhole(v)) return 'total'
   return g.aggregation === 'sum' ? 'total' : null
@@ -52,8 +55,8 @@ export function linesMeasure(v, { space = false } = {}) {
 
 /**
  * One member's days inside the challenge's window, from their tracker and
- * its entries: Map(day key → the day's total, a REAL record number), or for
- * 'days' the days that hold an entry (as the index's board counts them).
+ * its entries: Map(day key → the day's total, a REAL record number), or the
+ * days they did it, each a 1, where days are what wins.
  * null when it can't be read: no tracker, entries not loaded, a column gone
  * private (P8.3, never scored), a goal that doesn't add up.
  */
@@ -67,8 +70,8 @@ export function memberDays(v, tracker, entries, measure = 'total') {
     return d != null && d >= start && d <= end
   })
   const out = new Map()
-  if (measure === 'days') {
-    for (const e of within) out.set(e.value.date, 1)
+  if (streakRule(v)) {
+    for (const day of doneDays(v, within)) out.set(day, 1)
     return out
   }
   // The challenge's goal, never the tracker's own (challenge.js#challengeProgressFor), over its days alone.
@@ -82,21 +85,22 @@ export function memberDays(v, tracker, entries, measure = 'total') {
 /**
  * The index's entry rows (`did`, `entry_date`, `value`, stored integers, and a
  * form's `fields`) as each person's days: Map(did → Map(day → real)), measured
- * as its board is (sql/036: a sum of the stored values, a form's rows or the
- * column its goal reads, or the days that hold an entry).
+ * as its board is (sql/038: a sum of the stored values, a form's rows or the
+ * column its goal reads, or the days that were done).
  */
-export function indexDays(v, rows, measure = 'total') {
+export function indexDays(v, rows) {
   const form = v?.substrate === 'dataset'
   const scale = form ? goalStoredScale(v.template || {}, v.goal) : v?.substrate === 'number' ? recordScale(v?.template || {}) : 0
   const stored = !form ? (r) => r.value : v.goal?.basis === 'field' ? (r) => (Array.isArray(r.fields) ? r.fields : []).find((f) => f?.key === v.goal.key)?.value : () => 1
   const by = new Map()
+  const onDays = !!streakRule(v)
   for (const r of rows || []) {
     const did = r?.did
     const day = String(r?.entry_date || '').slice(0, 10)
     if (!did || day.length !== 10) continue
     let m = by.get(did)
     if (!m) by.set(did, (m = new Map()))
-    if (measure === 'days') m.set(day, 1)
+    if (onDays) for (const d of doneDays(v, [{ date: day, value: r.value }])) m.set(d, 1)
     else m.set(day, (m.get(day) || 0) + fromStored(Number(stored(r)) || 0, scale))
   }
   return by
@@ -139,12 +143,9 @@ const planOf = (v, w, measure) => {
 }
 
 // How figures print: bare in the readout ("36.2"), with the unit in a sentence ("36.2 km").
-function figuresOf(v, measure) {
-  if (measure === 'days') {
-    const f = (n) => formatNum(Math.round(Number(n) || 0))
-    const withUnit = (n) => `${f(n)} ${Math.round(Number(n) || 0) === 1 ? 'day' : 'days'}`
-    return { bare: f, full: withUnit, unit: 'days', axis: 'Days logged', time: false, amount: (n) => Number(n) || 0, whole: true }
-  }
+function figuresOf(v) {
+  const counted = streakFigure(v)
+  if (counted) return { bare: fmtFor(v, 'streak'), full: counted, unit: 'days', axis: streakRule(v).by === 'run' ? 'Longest streak, in days' : 'Days done', time: false, amount: (n) => Number(n) || 0, whole: true }
   const time = readsAsTime(v)
   const fig = challengeFigure(v)
   const whole = countsWhole(v)
@@ -155,8 +156,10 @@ function figuresOf(v, measure) {
 }
 
 /**
- * The chart: each member's running total at the end of every day since the
- * first, from nothing, with the even pace to the target as a dashed line.
+ * The chart: each member's running total (or longest streak, or days done) at
+ * the end of every day since the first, from nothing, with the even pace to
+ * the target as a dashed line. One won on weeks or months moves too seldom for
+ * a line, and has none: `periodGrid`.
  *
  * `members`: the board's rows in its order, `[{ id, name, you, days }]`,
  * `days` a Map(day → real) or null for a member whose days couldn't be read
@@ -178,9 +181,10 @@ function figuresOf(v, measure) {
  *   valueText(i) the same in one sentence, for a screen reader
  */
 export function challengeLines(v, members = [], { now = new Date(), measure = linesMeasure(v) } = {}) {
-  const w = measure ? windowOf(v, members, now) : null
+  const rule = streakRule(v)
+  const w = measure && (!rule || rule.freq === 'daily') ? windowOf(v, members, now) : null
   if (!w) return { ready: false, missing: [] }
-  const F = figuresOf(v, measure)
+  const F = figuresOf(v)
   const days = Array.from({ length: w.drawn }, (_, i) => addDays(w.start, i))
   const drawn = members.filter((m) => m.days instanceof Map)
   const missing = members.filter((m) => !(m.days instanceof Map)).map((m) => (m.you ? 'you' : m.name || 'a member'))
@@ -188,7 +192,7 @@ export function challengeLines(v, members = [], { now = new Date(), measure = li
 
   const lines = drawn.map((m) => {
     let sum = 0
-    const real = days.map((d) => (sum += m.days.get(d) || 0))
+    const real = rule ? runningFigures(v, m.days, days) : days.map((d) => (sum += m.days.get(d) || 0))
     return { id: m.id, name: m.you ? 'You' : m.name || 'A member', you: !!m.you, real, values: real.map(F.amount) }
   })
   const plan = planOf(v, w, measure)
@@ -243,7 +247,7 @@ export function challengeLines(v, members = [], { now = new Date(), measure = li
     axisWords: F.axis,
     readout,
     valueText,
-    label: `${measure === 'days' ? 'Days logged' : 'Running totals'} since ${since}, ${peopleWords(lines.length)}${plan ? `, against the pace to ${targetWords}` : ''}`,
+    label: `${!rule ? 'Running totals' : rule.by === 'run' ? 'The longest streak of each person' : 'The days each person has done'} since ${since}, ${peopleWords(lines.length)}${plan ? `, against the pace to ${targetWords}` : ''}`,
     missing,
   }
 }
@@ -261,7 +265,7 @@ export function paceStandings(v, members = [], { now = new Date(), measure = lin
   const w = measure ? windowOf(v, members, now) : null
   const plan = w ? planOf(v, w, measure) : null
   if (!plan) return out
-  const F = figuresOf(v, measure)
+  const F = figuresOf(v)
   const shows = (x) => (F.whole ? x >= 1 : F.full(x) !== F.full(0))
   for (const m of members) {
     const cur = num(m.current)
@@ -284,8 +288,56 @@ export function paceStandings(v, members = [], { now = new Date(), measure = lin
 }
 
 /**
+ * One won on weeks or months, person by person: which ones each of them made
+ * (D-65). Null for anything else, before the first day, or with nobody to draw.
+ *
+ * `{ rows, heads, names, label, sentence, missing }`: `heads` the columns'
+ * short words ("5 Oct" is too long for a square, so a week is its number in
+ * the challenge, a month its first letters), `names` the same in full, `rows`
+ * as `togetherModel`'s. A square is full (4) for one that counts, shaded by how
+ * far along it is (1 to 3) for one that doesn't, empty (0) with nothing done,
+ * and not yet (null) ahead of today. `sentence` says what a full one is and how
+ * long the one running has: "A full square is a week that counts. This one
+ * runs to Sunday."
+ */
+export function periodGrid(v, members = [], { now = new Date(), max = 8 } = {}) {
+  const rule = streakRule(v)
+  if (rule?.freq !== 'weekly' && rule?.freq !== 'monthly') return null
+  const drawn = members.filter((m) => m.days instanceof Map)
+  const columns = periodColumns(v, { now, max })
+  if (!drawn.length || !columns.some((c) => c.state !== 'ahead')) return null
+  const noun = rule.freq === 'weekly' ? 'week' : 'month'
+  const spell = (c) => (noun === 'month' ? monthOf(c.from) : `Week ${c.n}, ${words(c.from, DAY_MONTH)} to ${words(c.to, DAY_MONTH)}`)
+  const names = columns.map(spell)
+  const rows = drawn.map((m) => ({
+    key: m.id,
+    name: m.you ? 'You' : m.name || 'A member',
+    you: !!m.you,
+    cells: columns.map((c, i) => {
+      if (c.state === 'ahead') return { step: null, text: `${names[i]}: not yet` }
+      const n = daysWithin(m.days.keys(), c)
+      const step = n >= rule.need ? 4 : n ? Math.min(3, Math.ceil((n / rule.need) * 3)) : 0
+      return { step, text: `${names[i]}: ${n} of ${rule.need} ${rule.need === 1 ? 'day' : 'days'}${step === 4 ? ', counts' : ''}` }
+    }),
+  }))
+  const running = columns.find((c) => c.state === 'now')
+  const until = !running ? '' : running.to === dayKey(now) ? ' This one ends today.' : ` This one runs to ${words(running.to, noun === 'week' ? { weekday: 'long' } : DAY_WORDS)}.`
+  return {
+    rows,
+    heads: columns.map((c) => (noun === 'month' ? words(c.from, { month: 'short' }) : String(c.n))),
+    names,
+    corner: noun === 'week' ? 'Week' : '',
+    label: `Which ${noun}s count for each person, ${peopleWords(rows.length)}`,
+    sentence: `A full square is a ${noun} that counts.${until}`,
+    missing: members.filter((m) => !(m.days instanceof Map)).map((m) => (m.you ? 'you' : m.name || 'a member')),
+  }
+}
+
+/**
  * A group's challenge, together (D-9: no shared target): what everyone's
- * totals come to, and who logged on each day of this week.
+ * totals come to, and who logged on each day of this week. Days done don't add
+ * up to anything, so one won on them has no total (`total` ''), and one that
+ * is over has no week (`rows` []): null where that leaves nothing.
  *
  * `{ total: "221.7 km", since: "since 1 Oct", rows, weekdays, weekdayNames,
  * label, sentence }` or null with nothing to add up. `rows`: `[{ key, name,
@@ -298,8 +350,8 @@ export function togetherModel(v, members = [], { now = new Date(), measure = lin
   const w = measure ? windowOf(v, members, now) : null
   if (!w) return null
   const rowsIn = members.filter((m) => m.days instanceof Map)
-  if (rowsIn.length < 2) return null
-  const F = figuresOf(v, measure)
+  if (rowsIn.length < 2 || (w.over && streakRule(v))) return null
+  const F = figuresOf(v)
   let sum = 0
   for (const m of rowsIn) for (const [d, x] of m.days) if (d >= w.start && d <= w.last) sum += x
   // This week, Monday first, as the rest of the app's weeks run.
@@ -325,9 +377,9 @@ export function togetherModel(v, members = [], { now = new Date(), measure = lin
   }
   const sentence = !any ? 'Nobody has logged yet this week.' : full.length ? `Everyone logged on ${list(full)}.` : 'No day this week has everyone on it yet.'
   return {
-    total: F.full(sum, F.time ? {} : { places: sum >= 100 ? 0 : 1 }),
+    total: streakRule(v) ? '' : F.full(sum, F.time ? {} : { places: sum >= 100 ? 0 : 1 }),
     since: `since ${words(w.start, DAY_MONTH)}`,
-    rows,
+    rows: w.over ? [] : rows,
     weekdays: WEEKDAY_LETTERS,
     weekdayNames: WEEKDAY_NAMES,
     sentence,

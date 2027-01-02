@@ -10,8 +10,10 @@
 //      records) are set up with New tracker's own editors over a draft of
 //      their own (utils/challengeMake.js).
 //   2. The rules: what a form or a workout is raced on (its distance, its
-//      rows…), how it is won (the most, a target, every day), the name and
-//      the dates.
+//      rows…), how it is won (the most, a target, or on days: the longest
+//      streak, or the most weeks or months with enough days done, D-65), the
+//      name and the dates, which are whole weeks or months for one won on them
+//      until someone picks others.
 //   3. Who it is for: a public challenge, or a private group (a space, only
 //      where spaces work: an existing group of yours or a new one), the
 //      people to invite (PeoplePicker: a public challenge's
@@ -69,14 +71,13 @@ import {
   Segmented,
   Select,
   StepList,
+  Stepper,
 } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
 import { GROUPS_PATH, challengePath, isPushed } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
 import { addMember, createGroupSteps, getSpaceState, loadSpaceLabel, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
-import { useGroupStore } from '../../state/groupStore.js'
-import { groupName, trackerSpaceOf } from '../../utils/atgroups.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
@@ -84,6 +85,7 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useStartGroups } from '../../hooks/useStartGroups.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { groupMaker, unfinished } from '../../utils/groupMaking.js'
 import { newGroupWhy, stoppedGroup } from '../../utils/spacesView.js'
@@ -100,28 +102,36 @@ import { figureUnit, isMeasured } from '../../utils/figures.js'
 import { isWorkout, sportOf } from '../../utils/workout.js'
 import {
   SCRATCH_KINDS,
+  STREAK_EVERY,
+  cardOf,
   challengeColor,
   challengeFields,
   colorTrackerFor,
   countChoices,
   countModel,
+  datesNote,
   draftCount,
   draftProblem,
   draftRule,
   draftSource,
+  draftStreak,
   emptyDraft,
   groupChoices,
   metricOf,
   metricTarget,
+  pickOn,
   scratchKind,
   setupLeaves,
   sourceTrackers,
   targetKind,
   winOptions,
+  winPatch,
 } from '../../utils/groups.js'
+import { NEED_MAX } from '../../utils/challengeStreaks.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
+import DayTrackers from '../challenge/DayTrackers.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import s from './NewChallenge.module.css'
 
@@ -291,8 +301,42 @@ function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRe
   )
 }
 
-function RulesStep({ draft, patch, source, metric, problem, refs }) {
+// How one won on days counts (D-65): what the run is of, or what there can be
+// the most of, and how many days a week or a month of them takes.
+function DaysFields({ draft, patchWin }) {
+  const id = useId()
+  const { by, freq, need } = draftStreak(draft)
+  const noun = freq === 'monthly' ? 'month' : 'week'
+  return (
+    <div className={s.inner}>
+      <div className={s.labelled}>
+        <FieldLabel id={id}>{by === 'run' ? 'In a row' : 'The most'}</FieldLabel>
+        <Segmented kind="radio" surface="sunken" labelledBy={id} value={freq} onChange={(every) => patchWin({ every })} items={STREAK_EVERY.filter((x) => by === 'run' || x.value !== 'daily')} />
+      </div>
+      {freq !== 'daily' && (
+        <div className={s.labelled}>
+          <span className={s.fieldLabel} aria-hidden="true">{`A ${noun} counts with`}</span>
+          <Stepper
+            label={`Days done for a ${noun} to count`}
+            unit={need === 1 ? 'day' : 'days'}
+            value={need}
+            min={1}
+            max={NEED_MAX[freq]}
+            lessLabel="1 day less"
+            moreLabel="1 day more"
+            onChange={(n) => patchWin({ every: freq, need: { ...draft.need, [freq]: n } })}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RulesStep({ draft, patch, source, metric, problem, refs, now }) {
   const uid = useId()
+  // The dates move to whole weeks or months with how it's won, until someone picks others.
+  const patchWin = (p) => patch(winPatch(draft, p, now))
+  const note = datesNote(draft)
   const counts = countChoices(source)
   const wins = winOptions(metric)
   const tk = targetKind(metric)
@@ -320,7 +364,7 @@ function RulesStep({ draft, patch, source, metric, problem, refs }) {
               <span>{winError}</span>
             </p>
           )}
-          <ChoiceGroup legend="How it’s won" hideLegend value={draft.win} onChange={(w) => patch({ win: w })}>
+          <ChoiceGroup legend="How it’s won" hideLegend value={draft.win} onChange={(win) => patchWin({ win })}>
             {wins.map((w, i) => (
               <ChoiceCard
                 key={w.id}
@@ -331,7 +375,7 @@ function RulesStep({ draft, patch, source, metric, problem, refs }) {
                 description={w.description}
                 aria-describedby={[`${uid}-${w.id}-d`, winError ? winErrorId : ''].filter(Boolean).join(' ')}
               >
-                {w.id === 'reach' && draft.win === 'reach' && (
+                {draft.win !== w.id ? null : w.id === 'reach' ? (
                   <Field
                     ref={refs.target}
                     label={tk === 'hours' ? 'Target, in hours' : 'Target'}
@@ -341,7 +385,9 @@ function RulesStep({ draft, patch, source, metric, problem, refs }) {
                     onChange={(e) => patch({ target: e.target.value })}
                     error={errorOf('target')}
                   />
-                )}
+                ) : w.id === 'streak' || w.id === 'periods' ? (
+                  <DaysFields draft={draft} patchWin={patchWin} />
+                ) : null}
               </ChoiceCard>
             ))}
           </ChoiceGroup>
@@ -361,6 +407,7 @@ function RulesStep({ draft, patch, source, metric, problem, refs }) {
       <div className={s.pair}>
         <Field ref={refs.start} label="Starts" type="date" value={draft.start} onChange={(e) => patch({ start: e.target.value })} error={errorOf('start')} className={s.grow} />
         <Field ref={refs.end} label="Ends" type="date" value={draft.end} min={draft.start || undefined} onChange={(e) => patch({ end: e.target.value })} error={errorOf('end')} className={s.grow} />
+        {note && <p className={s.pairNote}>{note}</p>}
       </div>
     </>
   )
@@ -448,7 +495,7 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
         onChange={(e) => patch({ takePart: e.target.checked })}
       />
       {taking && counting.options.length > 0 && (
-        <ChoiceGroup legend="Count it with" value={counting.value} onChange={(countWith) => patch({ countWith })}>
+        <ChoiceGroup legend="Count it with" value={cardOf(counting.options, counting.value)} onChange={(card) => patch({ countWith: pickOn(counting.options, card) })}>
           {counting.options.map((o, i) => (
             <ChoiceCard
               key={o.value}
@@ -459,7 +506,9 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
               disabled={o.disabled}
               color={o.tracker ? colorIdOf(o.tracker) : undefined}
               icon={o.tracker ? <TrackerGlyph tracker={o.tracker} size={13} /> : undefined}
-            />
+            >
+              {o.others && cardOf(counting.options, counting.value) === o.value && <DayTrackers option={o} value={counting.value} onChange={(countWith) => patch({ countWith })} />}
+            </ChoiceCard>
           ))}
         </ChoiceGroup>
       )}
@@ -577,19 +626,7 @@ export default function NewChallenge() {
   const metric = metricOf(draft, trackers)
   const source = draftSource(draft, trackers)
   const tracker = draft.source === 'tracker' ? source : null
-  // Your friends groups, then the Atmosphere Groups you're in that have a
-  // tracker space (docs/GROUPS.md): a challenge there is for every member.
-  const atgroups = useGroupStore()
-  const myGroups = useMemo(() => {
-    const friends = (spaces.groups || []).filter((g) => g.mine).map((g) => ({ uri: g.uri, skey: g.skey, name: spaces.labelsBySpace?.[g.uri] || '' }))
-    const own = atgroups.mine
-      .map((d) => atgroups.groups[d])
-      .filter(Boolean)
-      .map((e) => ({ e, uri: trackerSpaceOf(e.roster) || e.trackerSpace || null }))
-      .filter((x) => x.uri)
-      .map(({ e, uri }) => ({ uri, skey: uri.split('/').pop(), name: groupName(e.profile, e.handle), atgrp: true }))
-    return [...friends, ...own]
-  }, [spaces.groups, spaces.labelsBySpace, atgroups.mine, atgroups.groups])
+  const myGroups = useStartGroups()
   // The groups' names: read here too, since this flow opens without the
   // Groups screen (which reads them for its rows) having been visited.
   const unnamed = (spaces.groups || [])
@@ -667,7 +704,7 @@ export default function NewChallenge() {
       if (!challenge) return
       if (draft.takePart && counting.value) {
         if (counted) {
-          await joinChallenge({ challengeUri: challenge.uri, trackerUri: counted.uri, substrate: fields.substrate, joinedVia: 'bind', displayName })
+          await joinChallenge({ challengeUri: challenge.uri, trackerUri: counted.uri, substrate: substrateOf(counted), joinedVia: 'bind', displayName })
         } else {
           // The copy wears the colour the challenge shows, so it looks the same once you're in.
           const color = challengeColor(challenge, colorTrackerFor(challenge, null, trackers, spaceOf))
@@ -828,7 +865,7 @@ export default function NewChallenge() {
               {TITLES[step]}
             </h1>
             {step === 'what' && <WhatStep draft={draft} patch={patch} onMake={onMake} trackers={trackers} tried={tried} phone={phone} online={online} makeRef={refs.make} />}
-            {step === 'rules' && <RulesStep draft={draft} patch={patch} source={source} metric={metric} problem={shown} refs={refs} />}
+            {step === 'rules' && <RulesStep draft={draft} patch={patch} source={source} metric={metric} problem={shown} refs={refs} now={now} />}
             {step === 'who' && <WhoStep draft={draft} patch={patch} full={full} counting={counting} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} refs={refs} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} />}
           </div>
           {/* On each step, while a lot is hidden under it, an arrow says so. */}

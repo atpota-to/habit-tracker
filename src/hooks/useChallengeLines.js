@@ -11,7 +11,7 @@
 //     from this device, against the pace.
 //
 //   const { measure, members, more, loading, failed, retry } = useChallengeLines(…)
-//   measure: 'total' | 'days' | null (nothing to draw)
+//   measure: 'total' | 'run' | 'periods' | null (nothing to draw)
 //   members: [{ id, name, you, current, days }] in the board's order; `days`
 //     null for someone whose days couldn't be read (never a line at zero)
 //   more: the people on the board with no line (past LINES_MAX)
@@ -65,7 +65,7 @@ export function useChallengeLines(challenge, board, { myDid = null, joined = fal
       if (!alive) return
       // Cut short (more entries than one read takes): no line is better than one that stops early.
       if (!res.answered || res.cut) setState({ key, by: null, loading: false, failed: true })
-      else setState({ key, by: indexDays(v, res.rows, measure), loading: false, failed: false })
+      else setState({ key, by: indexDays(v, res.rows), loading: false, failed: false })
     })()
     return () => {
       alive = false

@@ -305,8 +305,7 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
   const part = picked?.participation || null
   const challenge = picked?.challenge || null
   const active = !!challenge && phaseOf(challenge.value, now) === 'active'
-  const raceTracker = active ? st.trackers.find((t) => t.uri === part?.value?.tracker) || null : null
-  const board = useChallengeBoard(active ? challenge : null, { myDid: session?.did || null, joined: true, tracker: raceTracker, active, now })
+  const board = useChallengeBoard(active ? challenge : null, { myDid: session?.did || null, joined: true, active, now })
   const race = active ? challengeLine(challenge, part, st, raceRank(board.ranked)) : null
 
   return (

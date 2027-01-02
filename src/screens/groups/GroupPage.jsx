@@ -70,7 +70,7 @@ import { useProfiles } from '../../hooks/useProfiles.js'
 import { useGroup, useGroupBoard } from '../../hooks/useGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { parseSpaceUri } from '../../utils/spaceUri.js'
-import { boardRows, challengeColor, challengeUnit, colorTrackerFor, memberWords, phaseOf } from '../../utils/groups.js'
+import { boardFormat, boardRows, challengeColor, colorTrackerFor, memberWords, phaseOf, resultNotes } from '../../utils/groups.js'
 import { GROUP_NAME_MAX, addedWords, boardLine, deleteGroupWords, groupPlace, trackersInSpace } from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
@@ -102,10 +102,10 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
   const part = (participations || []).find((p) => p.value?.challenge === challenge.uri)
   const yours = (part && (trackers || []).find((t) => t.uri === part.value?.tracker)) || null
   const color = challengeColor(challenge, colorTrackerFor(challenge, yours, trackers, spaceOf))
-  const rows = boardRows(board.ranked, v, { hrefFor: memberHref })
+  const rows = boardRows(board.ranked, v, { hrefFor: memberHref, notes: ended && !board.partial ? resultNotes(board.ranked, v) : null })
   const place = groupPlace(board.ranked)
-  // The viewer's unit for a measured challenge ("km", "mi"), else the template's words.
-  const unit = v.substrate === 'time' ? '' : challengeUnit(v)
+  // The viewer's unit for a measured challenge ("km", "mi"), else the template's words; none for one won on days, whose rows say theirs.
+  const { unit } = boardFormat(v)
   const counted = rows.some((r) => r.value)
   let foot
   if (!reading) {
@@ -136,8 +136,12 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
       ? boardLine(board.ranked, v)
       : rows.length === 1
         ? rows[0].you
-          ? 'Only you so far. The standings show once someone else joins.'
-          : 'One member has joined so far.'
+          ? ended
+            ? 'Nobody else joined it.'
+            : 'Only you so far. The standings show once someone else joins.'
+          : ended
+            ? 'One member joined it.'
+            : 'One member has joined so far.'
         : 'Nobody has logged anything for it yet.'
     foot = (
       <>

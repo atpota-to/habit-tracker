@@ -7,11 +7,14 @@ const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday
 /**
  * WeekGrid: trackers down, the days of the week across, each square shaded
  * by how often that day held something (D-51; spec §6 "Trends and
- * Insights": Insights' Your week).
+ * Insights": Insights' Your week). Or people down and a challenge's weeks or
+ * months across (D-65): `weekdays` and `weekdayNames` are the columns' short
+ * words and their names, seven days unless they are given, and `corner` what
+ * the short words count ("Week").
  *
- * - `rows`: [{ key, name, head?, color, cells: [{ step, text }] }], seven
- *   cells each, Monday first. `step` is 0 (never) to 4 (nearly always);
- *   `text` the cell's words ("9 of 12 weeks"), read out from hidden text
+ * - `rows`: [{ key, name, head?, color, cells: [{ step, text }] }], a cell
+ *   for each column. `step` is 0 (never) to 4 (nearly always), or null for
+ *   one still to come; `text` the cell's words ("9 of 12 weeks"), read out from hidden text
  *   and shown as the square's title on hover. `head` is what the row's heading draws (a glyph and the name);
  *   `name` alone when it is left out. `color` is the row's label id or hex:
  *   each row is shaded in its own tracker's colour, one hue, light to dark.
@@ -21,14 +24,14 @@ const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday
  *   column headers with their names, each row's heading is a row header.
  * - `drawKey`: a new value fades the squares in again.
  */
-export default function WeekGrid({ rows = [], weekdays = LETTERS, weekdayNames = NAMES, legend, label, drawKey, className }) {
+export default function WeekGrid({ rows = [], weekdays = LETTERS, weekdayNames = NAMES, corner, legend, label, drawKey, className }) {
   return (
     <div className={[s.root, className].filter(Boolean).join(' ')}>
       <table className={s.table}>
         {label && <caption className="sr">{label}</caption>}
         <thead>
           <tr>
-            <td className={s.corner} />
+            <td className={s.corner}>{corner}</td>
             {weekdays.map((w, i) => (
               <th key={i} scope="col" className={s.weekday}>
                 <span aria-hidden="true">{w}</span>

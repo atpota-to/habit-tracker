@@ -71,14 +71,40 @@ export const APPVIEW_PATH = '/__appview'
 export const APPVIEW_ANON_KEY = 'preview-harness-anon-key'
 
 const BY_NSID = new Map(COLLECTIONS.map((d) => [d.nsid, d]))
-/** What sql/036's challenge leaderboard scores a challenge row by, or null for one it can't. */
+/** What sql/038's challenge leaderboard scores a challenge row by, or null for one it can't. */
 function boardMeasureOf(c) {
   const g = c.goal || {}
   if (c.substrate === 'project') return 'steps'
   if (!['number', 'time', 'list', 'dataset'].includes(c.substrate)) return null
-  if (g.type === 'streak') return 'days'
+  if (g.type === 'streak') return c.record?.winBy === 'periods' ? 'periods' : 'run'
   if (c.substrate === 'dataset') return g.type !== 'reach' ? null : g.basis === 'count' ? 'rows' : g.basis === 'field' && g.aggregation === 'sum' ? 'column' : null
   return g.type === 'reach' && g.aggregation === 'mean' && c.substrate === 'number' ? 'average' : 'total'
+}
+const WON_ON_DAYS = new Set(['run', 'periods'])
+/**
+ * The longest run of periods that count, or how many do: sql/038's `done`,
+ * `met`, `runs` and `streaks`, written out again. `days` are day keys.
+ */
+function streakScore(measure, goal, days) {
+  const every = goal?.cadence?.frequency
+  const most = { weekly: 7, monthly: 28, yearly: 365 }[every] || 1
+  const times = goal?.cadence?.timesPerPeriod
+  const need = typeof times === 'number' ? Math.max(1, Math.min(Math.trunc(times), most)) : 1
+  const periodOf = (day) => {
+    const [y, m, d] = day.split('-').map(Number)
+    const n = Date.UTC(y, m - 1, d) / 864e5
+    return every === 'weekly' ? Math.floor((n - 4) / 7) : every === 'monthly' ? y * 12 + m : every === 'yearly' ? y : n
+  }
+  const held = groupCount([...days], periodOf)
+  const met = [...held].filter(([, n]) => n >= need).map(([p]) => p).sort((a, b) => a - b)
+  if (measure === 'periods') return met.length
+  let best = 0
+  let run = 0
+  met.forEach((p, i) => {
+    run = i && met[i - 1] === p - 1 ? run + 1 : 1
+    best = Math.max(best, run)
+  })
+  return best
 }
 const NOTIFICATIONS = 'trackerapp_notifications'
 const INDEX_LAG_MS = 3000
@@ -237,10 +263,11 @@ export function computeViews(tables, social) {
   const refCounts = groupCount(T('trackerapp_referral_records'), (r) => r.referrer_did)
   const referrals = [...refCounts].map(([did, n]) => ({ referrer_did: did, handle: handles.get(did) ?? null, referrals: n }))
 
-  // ---- trackerapp_challenge_leaderboard (sql/036, over sql/025): number,
+  // ---- trackerapp_challenge_leaderboard (sql/038, over 036 and 025): number,
   // time (seconds sum like a number) and list added up, an average, a form's
-  // rows or one of its columns, a project's steps done, and the days logged of
-  // any of them; one participant per (challenge, DID); entries count regardless
+  // rows or one of its columns, a project's steps done, and, for one won on
+  // days, the longest run or how many weeks or months count (any tracker may
+  // say which days were done); one participant per (challenge, DID); entries count regardless
   // of the tracker's visibility (enrolment is the grant). sql/025's one change
   // (D-25): a participant counts only when their tracker measures what the
   // challenge measures, `t.dimension IS NOT DISTINCT FROM c.dimension` over
@@ -273,7 +300,7 @@ export function computeViews(tables, social) {
     if (allow && allow.length && !allow.includes(p.did)) continue
     // sql/025: another dimension (or a measured tracker on a free-text
     // challenge, or the reverse) is left out.
-    if ((trackerDim.get(p.tracker_uri) ?? null) !== (c.dimension ?? null)) continue
+    if (!WON_ON_DAYS.has(measure) && (trackerDim.get(p.tracker_uri) ?? null) !== (c.dimension ?? null)) continue
     const tracker = trackerByUri.get(p.tracker_uri)
     const put = (total, days) =>
       leaderboard.push({
@@ -281,9 +308,9 @@ export function computeViews(tables, social) {
         participant_did: p.did,
         participant_handle: p.handle,
         total,
-        rank_by: measure === 'days' ? 'days_logged' : 'total',
+        rank_by: 'total',
         days_logged: days,
-        score: measure === 'days' ? days : total,
+        score: total,
         measure,
       })
     if (measure === 'steps') {
@@ -304,6 +331,11 @@ export function computeViews(tables, social) {
     const to = dateOnly(c.end_date)
     const es = (entriesByTracker.get(p.tracker_uri) || []).filter((e) => e.did === p.did && (!from || e.entry_date >= from) && (!to || e.entry_date <= to))
     if (!es.length) continue // an inner join: no entries, no row
+    if (WON_ON_DAYS.has(measure)) {
+      const done = new Set(es.filter((e) => e.value == null || Number(e.value) > 0).map((e) => e.entry_date))
+      put(streakScore(measure, c.goal, done), new Set(es.map((e) => e.entry_date)).size)
+      continue
+    }
     const figure = measure === 'column' ? (e) => (Array.isArray(e.fields) ? e.fields : []).find((f) => f?.key === c.goal.key)?.value : (e) => e.value
     const figures = es.map(figure).filter((n) => n != null).map(Number)
     const sum = figures.length ? figures.reduce((n, x) => n + x, 0) : null

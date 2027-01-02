@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { buildFixture, PREVIEW_DID, CHECKIN_DEVICE_KEYS } from './preview/fixture.mjs'
 import * as H from '../src/utils/homeModel.js'
 import * as G from '../src/utils/trackerGlyph.js'
-import { fmtFor, rankRows } from '../src/utils/groups.js'
+import { boardFormat, rankRows } from '../src/utils/groups.js'
 import * as K from '../src/utils/kept.js'
 import * as R from '../src/utils/readings.js'
 import * as U from '../src/utils/units.js'
@@ -162,29 +162,30 @@ check('space sentence', () => {
 check('rank line names ranks, not people', () => {
   // The rail's words are the challenge page's (utils/groups.js#gapWords) over
   // a ranked board, with a full stop: the board's own order and ties decide.
-  const line = (v, rows, unit) => H.rankLine(rankRows(rows, v), v, fmtFor(v, 'reach'), unit)
+  const line = (v, rows) => H.rankLine(rankRows(rows, v), v)
   const km = { substrate: 'number', template: { unit: 'km', scale: 1 }, goal: { type: 'reach', aggregation: 'sum', targetValue: 1000 } }
-  eq(line(km, [{ current: 52 }, { you: true, current: 47.6 }, { current: 58.3 }], 'km'), '4.4 km to 2nd.')
-  eq(line(km, [{ current: 52 }, { you: true, current: 60 }], 'km'), '8.0 km ahead of 2nd.')
-  eq(line(km, [{ you: true, current: 5 }], 'km'), '', 'alone on the board')
-  eq(line(km, [{ current: 5 }], 'km'), '', 'not on the board')
+  eq(line(km, [{ current: 52 }, { you: true, current: 47.6 }, { current: 58.3 }]), '4.4 km to 2nd.')
+  eq(line(km, [{ current: 52 }, { you: true, current: 60 }]), '8.0 km ahead of 2nd.')
+  eq(line(km, [{ you: true, current: 5 }]), '', 'alone on the board')
+  eq(line(km, [{ current: 5 }]), '', 'not on the board')
   // Two tied above you share 1st: the gap is to 1st, never a 2nd nobody holds.
-  eq(line(km, [{ current: 10 }, { current: 10 }, { you: true, current: 7 }], 'km'), '3.0 km to 1st.')
+  eq(line(km, [{ current: 10 }, { current: 10 }, { you: true, current: 7 }]), '3.0 km to 1st.')
   // Sharing 1st with the only other person: level with 1st, not a 2nd.
-  eq(line(km, [{ you: true, current: 10 }, { current: 10 }], 'km'), 'Level with 1st.')
-  eq(line(km, [{ you: true, current: 10 }, { current: 10 }, { current: 4 }], 'km'), '6.0 km ahead of 3rd.')
+  eq(line(km, [{ you: true, current: 10 }, { current: 10 }]), 'Level with 1st.')
+  eq(line(km, [{ you: true, current: 10 }, { current: 10 }, { current: 4 }]), '6.0 km ahead of 3rd.')
   // A board counted in days: the figure is days, never the template's unit.
   const run = { substrate: 'number', template: { unit: 'km', scale: 1 }, goal: { type: 'streak' } }
-  eq(H.rankLine(rankRows([{ current: 7 }, { you: true, current: 5 }], run), run, H.daysFmt, ''), '2 days to 1st.')
-  eq(H.rankLine(rankRows([{ current: 6 }, { you: true, current: 5 }], run), run, H.daysFmt, ''), '1 day to 1st.')
+  eq(line(run, [{ current: 7 }, { you: true, current: 5 }]), '2 days to 1st.')
+  eq(line(run, [{ current: 6 }, { you: true, current: 5 }]), '1 day to 1st.')
+  eq(line({ ...run, winBy: 'periods', goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } } }, [{ current: 4 }, { you: true, current: 2 }]), '2 weeks to 1st.')
   // A limit with a target: the least ranks first, so more is behind, not level.
   const coffee = { substrate: 'number', template: { unit: 'coffees' }, goal: { type: 'limit', targetValue: 2, cadence: { frequency: 'daily' } } }
-  eq(line(coffee, [{ you: true, current: 5 }, { current: 3 }], 'coffees'), '2 coffees to 1st.')
-  eq(line(coffee, [{ you: true, current: 3 }, { current: 5 }], 'coffees'), '2 coffees ahead of 2nd.')
+  eq(line(coffee, [{ you: true, current: 5 }, { current: 3 }]), '2 coffees to 1st.')
+  eq(line(coffee, [{ you: true, current: 3 }, { current: 5 }]), '2 coffees ahead of 2nd.')
   // A reach that decreases ranks the least first too.
   const weight = { substrate: 'number', template: { unit: 'kg', scale: 1 }, goal: { type: 'reach', direction: 'decrease', targetValue: 700 } }
-  eq(line(weight, [{ current: 80.2 }, { you: true, current: 78.5 }], 'kg'), '1.7 kg ahead of 2nd.')
-  eq(line(weight, [{ you: true, current: 81 }, { current: 78.5 }], 'kg'), '2.5 kg to 1st.')
+  eq(line(weight, [{ current: 80.2 }, { you: true, current: 78.5 }]), '1.7 kg ahead of 2nd.')
+  eq(line(weight, [{ you: true, current: 81 }, { current: 78.5 }]), '2.5 kg to 1st.')
   // Time: a duration, no unit after it.
   const time = { substrate: 'time', goal: { type: 'reach', aggregation: 'sum', targetValue: 36000 } }
   eq(line(time, [{ current: 5400 }, { you: true, current: 3000 }], 'h'), '40m to 1st.')
@@ -1273,7 +1274,8 @@ check('the rail’s own figure: nothing to read is no figure, not a 0', () => {
   const km = { fmt: (n) => n.toFixed(1), unit: 'km' }
   eq(H.ownFigure({ type: 'reach', current: 47.6, indeterminate: false }, km), '47.6 km')
   eq(H.ownFigure({ type: 'reach', current: 0, indeterminate: false }, km), '0.0 km', 'a read 0 is a 0')
-  eq(H.ownFigure({ type: 'streak', current: 1 }, { streak: true }), '1 day')
+  const days = boardFormat({ substrate: 'number', goal: { type: 'streak' } })
+  eq([H.ownFigure({ type: 'streak', current: 1 }, days), H.ownFigure({ type: 'streak', current: 4 }, days)], ['1 day', '4 days'])
   eq(H.ownFigure({ type: 'none', current: null, indeterminate: false }, km), '', 'no goal, nothing logged in its days')
   eq(H.ownFigure({ type: 'range', current: null, indeterminate: true }, km), '', 'a range with nothing logged')
   eq([H.ownFigure(null, km), H.ownFigure({ stopped: { reason: 'private' }, current: 3 }, km)], ['', ''])

@@ -19,14 +19,20 @@
 /* The row headings' column: the seven days share the rest. */
 .corner {
   width: 42%;
+  padding: 0 8px 0 0;
+  text-align: right;
 }
 
+.corner,
 .weekday {
   height: 18px;
   font-size: 11px;
   line-height: 18px;
   font-weight: var(--fw-bold);
   color: var(--dim);
+}
+
+.weekday {
   text-align: center;
 }
 

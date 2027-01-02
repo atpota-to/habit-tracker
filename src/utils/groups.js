@@ -10,9 +10,9 @@
 //
 //   - when it runs, in local days ("13 days left", "Ends Saturday 31 October");
 //   - its rule in words ("Most km in October", "Reach 100 km between 1 and 30
-//     November", "Every day in October");
+//     November", "Longest streak in October", "Most 3-day weeks in October");
 //   - ranks, never names (spec 2.5): "3rd of 6", "4.4 km to 2nd";
-//   - your standing when there is no board yet ("47.6 km", "17 of 18 days");
+//   - your standing when there is no board yet ("47.6 km", "12 days in a row");
 //   - joining (decision D-3): your compatible tracker by default, else a copy,
 //     each with why, and the one public sentence;
 //   - a group's combined total without a target (decision D-9);
@@ -30,8 +30,9 @@ import { formatFixed, formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey } from './dates.js'
 import { fromStored, toStored, typedNumber } from './scale.js'
-import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateConnection, templateFromTracker } from './challenge.js'
+import { CHALLENGE_SUBSTRATES, compatibleTrackers, dayTrackers, templateConnection, templateFromTracker } from './challenge.js'
 import { connectionDefinition, knownSource } from './connection.js'
+import { NEED_MAX, PERIOD, periodsIn, streakRule, streakWords } from './challengeStreaks.js'
 import { challengeCountProblem } from './fieldPrivacy.js'
 import { libraryById, libraryOfConnection } from './library.js'
 import { spaceOfUri } from './spaceUri.js'
@@ -267,7 +268,8 @@ export function challengeUnit(v) {
  * a number at its template's decimals ("52.0"), a measured amount in the
  * viewer's unit at its places ("14.10" km, "8.76" mi), counts plainly.
  * `kind` is the status type the figure belongs to; a streak's figure is a
- * count of days. Figures are record numbers (base units when measured).
+ * count of days, weeks or months (`streakFigure` says which). Figures are
+ * record numbers (base units when measured).
  */
 export function fmtFor(v, kind) {
   const substrate = v?.substrate
@@ -407,17 +409,54 @@ function mostWords(col, unit) {
   return unit ? `Most ${unit}` : 'Most in total'
 }
 
-function cadenceWords(cadence = {}) {
-  const freq = cadence.frequency || 'daily'
-  const times = Math.max(1, Math.trunc(Number(cadence.timesPerPeriod) || 1))
-  const per = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[freq] || 'day'
-  if (times > 1) return `${times} times a ${per}`
-  return per === 'day' ? 'Every day' : `Every ${per}`
+/* A challenge won on days (D-65; the rules are utils/challengeStreaks.js'). */
+
+/** What its figures count, with the word: "1 day", "5 weeks"; null for a challenge that isn't won on days. */
+export function streakFigure(v) {
+  const rule = streakRule(v)
+  return rule && ((n) => plural(Math.round(Number(n) || 0), PERIOD[rule.freq]))
+}
+
+/** Your own figure as it is said alone: "12 days in a row", "3 weeks"; null for a challenge that isn't won on days. */
+export function streakReading(v) {
+  const fig = streakFigure(v)
+  return fig && ((n) => (streakRule(v).by === 'run' && Math.round(Number(n)) > 1 ? `${fig(n)} in a row` : fig(n)))
+}
+
+/** When a week or a month counts: "A week counts with 3 days done."; '' for days, which say it themselves. */
+export function periodRule(v) {
+  const rule = streakRule(v)
+  return !rule || rule.freq === 'daily' ? '' : `A ${PERIOD[rule.freq]} counts with ${plural(rule.need, 'day')} done.`
 }
 
 /**
- * What wins, in words: "Most km", "Reach 100 km", "Every day", "Most time",
- * "Most entries", "Highest average", "Most steps done", "Track together".
+ * How your own run stands while it goes on, under your figure: "5 days in a
+ * row now.", "5 days in a row so far. Today is still to do.", "2 of 3 days
+ * this week.", "This week counts.". '' where the figure has said it, and once
+ * it is over.
+ */
+export function streakNote(status) {
+  const st = status?.streak
+  if (!st?.now) return ''
+  const { rule, now } = st
+  const noun = PERIOD[rule.freq]
+  const run = rule.by === 'run' && st.going > 0 ? `${plural(st.going, noun)} in a row` : ''
+  if (rule.freq === 'daily') {
+    if (!run || rule.by !== 'run') return now.met ? '' : 'Today is still to do.'
+    // The run that is going is the longest: the figure says how long.
+    if (now.met) return st.going === st.value ? 'Still going.' : `${run} now.`
+    return st.going === st.value ? 'Still going. Today is still to do.' : `${run} so far. Today is still to do.`
+  }
+  const here = `this ${noun}`
+  if (now.met) return `T${here.slice(1)} counts${run && st.going < st.value ? `, ${run} now` : ''}.`
+  const got = `${now.done} of ${plural(now.need, 'day')} ${here}`
+  return now.done + now.left < now.need ? `${got}, with too few left for it to count.` : `${got}.`
+}
+
+/**
+ * What wins, in words: "Most km", "Reach 100 km", "Longest streak", "Most
+ * 3-day weeks", "Most time", "Most entries", "Highest average", "Most steps
+ * done", "Track together".
  */
 export function whatWords(v) {
   if (!v) return 'Track together'
@@ -425,7 +464,7 @@ export function whatWords(v) {
   const g = v.goal
   if (!g?.type) return 'Track together'
   const u = challengeUnit(v)
-  if (g.type === 'streak') return cadenceWords(g.cadence)
+  if (g.type === 'streak') return streakWords(v)
   if (g.type === 'reach') {
     const down = g.direction === 'decrease'
     if (hasTarget(v)) return `${down ? 'Get down to' : 'Reach'} ${targetWords(v)}`
@@ -449,7 +488,7 @@ export function whatWords(v) {
  * The rule with its window: "Most km in October", "Reach 100 km between 1 and
  * 30 November" (a target reads its bounds, as D14 draws it; "between November
  * 1 and 30" where the reader's locale puts the month first, `dayRange`),
- * "Every day between 3 and 17 October", "Most km until 31 October".
+ * "Longest streak between 3 and 17 October", "Most km until 31 October".
  */
 export function ruleLine(v) {
   const what = whatWords(v)
@@ -602,17 +641,18 @@ export function rankPage(rows, v, { of = 0, place = null } = {}) {
  * A board's ranked rows as ui/Standings rows: rank, name (yours is "You"),
  * the figure, the bar's fraction of the leader. A figure that couldn't be read
  * has no value and no bar (`fraction` null), and never counts as the leader's.
- * `days` prints days, whatever the goal (a board of days logged);
  * `hrefFor(did, row)` links a member's row (none for yours); `notes`, a
  * Map(id → words), puts a line under a row's figure (where each stands
- * against the pace, utils/challengeLines.js#paceStandings).
+ * against the pace, utils/challengeLines.js#paceStandings). A count of days,
+ * weeks or months has its word as the row's `unit`, for who hears the board.
  */
-export function boardRows(ranked, v, { hrefFor = null, days = false, notes = null } = {}) {
+export function boardRows(ranked, v, { hrefFor = null, notes = null } = {}) {
   const rows = ranked || []
   const order = rankOrder(v)
   const vals = rows.map((r) => num(r.current)).filter((n) => n != null)
   const top = vals.length ? (order === 'asc' ? Math.min(...vals) : Math.max(...vals)) : 0
-  const fmt = fmtFor(v, days || v?.goal?.type === 'streak' ? 'streak' : 'reach')
+  const counted = streakFigure(v)
+  const fmt = fmtFor(v, counted ? 'streak' : 'reach')
   return rows.map((r) => {
     const cur = num(r.current)
     const fraction = cur == null ? null : order === 'asc' ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0
@@ -624,17 +664,26 @@ export function boardRows(ranked, v, { hrefFor = null, days = false, notes = nul
       fraction: fraction == null ? null : Math.max(0, Math.min(1, fraction)),
       you: !!r.you,
       href: r.you || !r.did || !hrefFor ? undefined : hrefFor(r.did, r),
+      ...(counted && cur != null ? { unit: counted(cur).replace(/^\S+ /, '') } : null),
       ...(notes?.get(r.id || r.did) ? { note: notes.get(r.id || r.did) } : null),
     }
   })
 }
 
+/** How a board's figures read in a sentence: `{ fmt, unit }`, one that counts days, weeks or months with its word in the figure ("3 weeks"). */
+export function boardFormat(v) {
+  const fmt = streakFigure(v) || (daysClean(v) ? (n) => plural(Math.round(Number(n) || 0), 'day') : null)
+  return fmt ? { fmt, unit: '' } : { fmt: fmtFor(v, 'reach'), unit: challengeUnit(v) }
+}
+
 /**
  * The gap in ranks, never names: "4.4 km to 2nd", "6.3 km ahead of 2nd",
  * "Level with 2nd", "Level with 1st" when everyone shares 1st; '' alone or not
- * on the board. It is to the nearest figure that could be read.
+ * on the board. It is to the nearest figure that could be read. `over`: it has
+ * ended, so there is no getting there: "4.4 km behind 2nd".
  */
-export function gapWords(ranked, v, fmt = fmtFor(v), unit = challengeUnit(v)) {
+export function gapWords(ranked, v, { over = false } = {}) {
+  const { fmt, unit } = boardFormat(v)
   const rows = (ranked || []).filter((r) => num(r.current) != null)
   const i = rows.findIndex((r) => r.you)
   if (i < 0) return ''
@@ -660,7 +709,7 @@ export function gapWords(ranked, v, fmt = fmtFor(v), unit = challengeUnit(v)) {
   if (!above) return ''
   const other = num(above.current)
   const gap = Math.abs(other - mine)
-  return gap > 0 ? `${gapText(other, mine)}${u} to ${ordinal(above.rank)}` : `Level with ${ordinal(above.rank)}`
+  return gap > 0 ? `${gapText(other, mine)}${u} ${over ? 'behind' : 'to'} ${ordinal(above.rank)}` : `Level with ${ordinal(above.rank)}`
 }
 
 /* ==========================================================================
@@ -668,46 +717,27 @@ export function gapWords(ranked, v, fmt = fmtFor(v), unit = challengeUnit(v)) {
    ========================================================================== */
 
 /**
- * The days you logged inside the window, up to today, out of the days so far:
- * `{ done, of }`. A recorded miss (a 0) is not a day logged; a row, a note or
- * a session is.
- */
-export function daysLogged(entries, v, now = new Date(), { misses = false } = {}) {
-  const today = dayKey(now)
-  const start = dayOf(v?.startDate) || '0000-00-00'
-  const end = dayOf(v?.endDate) || '9999-12-31'
-  const last = today < end ? today : end
-  const days = new Set()
-  for (const e of entries || []) {
-    const d = e?.value?.date
-    if (!d || d < start || d > last) continue
-    const val = e.value.value
-    // `misses`: count a day with any entry, as the AppView's board does (sql/020's days_logged).
-    if (!misses && val != null && Number(val) <= 0) continue
-    days.add(d)
-  }
-  const w = windowDays(v, now)
-  return { done: days.size, of: w.elapsed ?? days.size }
-}
-
-/**
  * What a row and the hero read for you: `{ strong, rest }`.
  *   - on a board: your rank, "3rd" "of 6";
- *   - a streak challenge: the days you logged, "17" "of 18 days";
+ *   - won on days: "12" "days in a row", or "3" "of 5 weeks" where the most
+ *     of them wins;
  *   - a target: "47.6" "of 100 km"; no target: "47.6" "km".
  * Null when there is nothing to read (not joined, nothing loaded), and for
  * a tracker that stopped counting (P8.3: its column went private,
  * challenge.js#challengeProgressFor's `stopped`), which reads no figure.
  */
-export function standingFor({ v, status = null, board = null, entries = null, now = new Date() } = {}) {
+export function standingFor({ v, status = null, board = null } = {}) {
   if (status?.stopped) return null
   const you = (board || []).find((r) => r.you)
   if (you && board.length > 1) return { strong: ordinal(you.rank), rest: `of ${you.of ?? board.length}`, kind: 'rank' }
-  if (v?.goal?.type === 'streak' && entries) {
-    const { done, of } = daysLogged(entries, v, now)
-    return { strong: String(done), rest: `of ${plural(of, 'day')}`, kind: 'days' }
-  }
   if (!status || status.indeterminate) return null
+  if (status.streak) {
+    const { rule, value, total } = status.streak
+    const noun = PERIOD[rule.freq]
+    const [strong, rest] = plural(value, noun).split(' ')
+    if (rule.by === 'run') return { strong, rest: value > 1 ? `${rest} in a row` : rest, kind: 'run' }
+    return { strong, rest: total ? `of ${plural(total, noun)}` : rest, kind: 'periods' }
+  }
   if (v?.substrate === 'project') {
     if (!Number.isFinite(Number(status.current))) return null
     return { strong: String(status.current), rest: `of ${plural(Number(status.target) || 0, 'step')}`, kind: 'steps' }
@@ -731,12 +761,13 @@ export function standingFor({ v, status = null, board = null, entries = null, no
 }
 
 /**
- * What the AppView's public board (sql/036) measures for a challenge, when it
+ * What the AppView's public board (sql/038) measures for a challenge, when it
  * measures what this app scores you by:
  *   - 'total': what adds up over the window (an amount, a time, a list's
  *     entries, a form's rows or one of its columns, a project's steps done);
  *   - 'mean': the average (a rating's "Highest average");
- *   - 'days': a streak, read as the days logged;
+ *   - 'run' and 'periods': one won on days, by the longest run or by how many
+ *     days, weeks or months count (utils/challengeStreaks.js);
  *   - null: a latest value, a limit, a range, a form's worked-out total, a
  *     time's average, no goal. The view would rank a different figure than
  *     yours, so the challenge shows your own.
@@ -745,7 +776,7 @@ export function boardMeasure(v) {
   const g = v?.goal
   if (v?.substrate === 'project') return 'total'
   if (!g?.type || !['number', 'time', 'list', 'dataset'].includes(v.substrate)) return null
-  if (g.type === 'streak') return 'days'
+  if (g.type === 'streak') return streakRule(v).by
   if (g.type !== 'reach') return null
   if (v.substrate === 'list') return !g.aggregation || g.aggregation === 'sum' || g.basis === 'count' ? 'total' : null
   if (v.substrate === 'dataset') return g.basis === 'count' || (g.basis === 'field' && g.aggregation === 'sum') ? 'total' : null
@@ -754,24 +785,37 @@ export function boardMeasure(v) {
   return g.aggregation === 'sum' ? 'total' : null
 }
 
-/**
- * Does a challenge's board need the view sql/036 made (a form, a project, an
- * average)? The one before it has no rows for a form or a project and a sum
- * where the average belongs, so the read asks for the `measure` column only
- * the newer one has, and where there is none the board reads as not online.
- */
-export const newerBoard = (v) => !!boardMeasure(v) && (v.substrate === 'dataset' || v.substrate === 'project' || boardMeasure(v) === 'mean')
+const WON_ON_DAYS = new Set(['run', 'periods'])
 
 /**
- * One row of that board as a real figure: the days logged, or the total (or
- * the average) in the units its records are stored in, read at their scale: a
- * number's, or the form column's that is added up. A record number (the base
- * unit when the template measures, D-24): the figures convert where they print.
+ * Does a challenge's board need a view newer than the first (sql/036 for a
+ * form, a project and an average, sql/038 for one won on days)? The read then
+ * asks for the `measure` column only those have, and where there is none the
+ * board reads as not online.
+ */
+export const newerBoard = (v) => !!boardMeasure(v) && (v.substrate === 'dataset' || v.substrate === 'project' || boardMeasure(v) === 'mean' || WON_ON_DAYS.has(boardMeasure(v)))
+
+/**
+ * Do a board's rows say what this challenge is won by? The view before sql/038
+ * counts the days logged where a run belongs (`measure` 'days'), which nobody
+ * should be ranked by: that board isn't online yet.
+ */
+export function boardSays(rows, v) {
+  const m = boardMeasure(v)
+  return !WON_ON_DAYS.has(m) || (rows || []).every((r) => r?.measure === m)
+}
+
+/**
+ * One row of that board as a real figure: the days, weeks or months it is won
+ * by, or the total (or the average) in the units its records are stored in,
+ * read at their scale: a number's, or the form column's that is added up. A
+ * record number (the base unit when the template measures, D-24): the figures
+ * convert where they print.
  */
 export function boardFigure(row, v) {
   if (!row) return null
-  if (boardMeasure(v) === 'days') return Number(row.days_logged) || 0
   const total = Number(row.total) || 0
+  if (WON_ON_DAYS.has(boardMeasure(v))) return total
   if (v?.substrate === 'number') return fromStored(total, recordScale(tpl(v)))
   const col = boundColumn(v)
   return col ? fromStored(total, goalStoredScale(tpl(v), v.goal)) : total
@@ -779,15 +823,11 @@ export function boardFigure(row, v) {
 
 /**
  * Your figure on the AppView's board, measured the way it measures everyone:
- * the window's total or average (your goal status's `current`), or the days
- * you logged in the window. Null when there is no board measure or nothing to
- * read, and for a tracker that stopped counting (`status.stopped`, P8.3).
+ * your goal status's `current`. Null when there is no board measure or nothing
+ * to read, and for a tracker that stopped counting (`status.stopped`, P8.3).
  */
-export function boardSelfValue(v, { status = null, entries = null, now = new Date() } = {}) {
-  if (status?.stopped) return null
-  const m = boardMeasure(v)
-  if (m === 'days') return entries ? daysLogged(entries, v, now, { misses: true }).done : null
-  return m && status && !status.indeterminate ? num(status.current) : null
+export function boardSelfValue(v, status = null) {
+  return boardMeasure(v) && status && !status.stopped && !status.indeterminate ? num(status.current) : null
 }
 
 /** A board row's figure ("47.6", "1h 06m", "12"), from its status. */
@@ -803,21 +843,21 @@ export function eyebrowFor({ space = false, visibility, count = null } = {}) {
   return count ? `${what} · ${peopleWords(count)}` : what
 }
 
-/**
- * The note under a board: "Totals in km, from each person's tracker for this
- * challenge." `days`: the board counts the days logged (the AppView's board
- * for a streak), not the current run.
- */
-export function boardNote(v, { days = false } = {}) {
-  const g = v?.goal
+// What a board won on days counts: "Each person’s longest run of days", "Weeks with 3 days done".
+function streakNoun({ by, freq, need }) {
+  const noun = PERIOD[freq]
+  const done = freq === 'daily' ? `${noun}s` : `${noun}s with ${plural(need, 'day')} done`
+  return by === 'periods' ? cap(done) : `The longest run of ${done}`
+}
+
+/** The note under a board: "Totals in km, from each person's tracker for this challenge." */
+export function boardNote(v) {
   const u = challengeUnit(v)
   const what =
     v?.substrate === 'project'
       ? 'Steps done'
-      : g?.type === 'streak'
-        ? days
-          ? 'Days logged'
-          : 'Streaks in days'
+      : streakRule(v)
+        ? streakNoun(streakRule(v))
         : v?.substrate === 'time' || movingGoal(v)
           ? 'Totals in hours and minutes'
           : countsEntries(v)
@@ -959,6 +999,31 @@ const sameFirst = (list, connection) => (connection?.collection ? [...list.filte
 // May it be picked for you? Not one you keep off your profile; one in the group is the group's already.
 const offered = (t, spaceOf) => !!spaceOf?.(t) || t.value?.visibility === 'public'
 
+// Your other trackers, for a yes or no won on days (D-65): one card for all of
+// them, `others` what it picks from. null where there are none.
+function otherOption(challenge, trackers, spaceOf) {
+  const others = dayTrackers(challenge, trackers, spaceOf).map((t) => ({ value: t.uri, label: nameOf(t), tracker: t }))
+  return others.length ? { value: OTHER, title: 'Another of your trackers', description: 'A day counts when anything is logged in it.', others } : null
+}
+
+/** That card's value; what it stands for is the address of the tracker picked in it. */
+export const OTHER = 'other'
+
+/** The tracker a pick names among `options` (an option's own, or one of an option's `others`), or null. */
+export function pickedTracker(options, value) {
+  for (const o of options || []) {
+    const t = o.others ? o.others.find((x) => x.value === value)?.tracker : o.value === value ? o.tracker : null
+    if (t) return t
+  }
+  return null
+}
+
+/** The card a pick is on: its own, or the one that holds it. */
+export const cardOf = (options, value) => (options || []).find((o) => o.value === value || o.others?.some((x) => x.value === value))?.value ?? value
+
+/** What picking a card picks: what it stands for, or the first of the ones it holds. */
+export const pickOn = (options, card) => (options || []).find((o) => o.value === card)?.others?.[0].value ?? card
+
 // The space a challenge is in (a draft's has no uri yet, only its `space`), or null.
 const homeOf = (challenge) => challenge?.space || spaceOfUri(challenge?.uri) || null
 
@@ -998,7 +1063,7 @@ export function copyWords({ alsoAsks = '', connection = null, group = false } = 
 // What the board shows of you, in a few words: "October km", "your km".
 function boardScope(v) {
   const u = challengeUnit(v)
-  if (v?.goal?.type === 'streak') return 'your days'
+  if (streakRule(v)) return `your ${PERIOD[streakRule(v).freq]}s`
   if (v?.substrate === 'time' || movingGoal(v)) return wholeMonth(v) ? `${monthOf(dayOf(v.startDate))} time` : 'your time'
   if (u) return wholeMonth(v) ? `${monthOf(dayOf(v.startDate))} ${u}` : `your ${u}`
   return 'your progress'
@@ -1028,13 +1093,18 @@ export function joinSentence(challenge) {
  * one. A copy inside a space never joins a check-in (check-ins are public),
  * nor does one that fills itself in (there is nothing to ask).
  *
+ * A yes or no won on days takes any other tracker of yours too, in one last
+ * option that holds them (`others`; `pickedTracker`, `cardOf`, `pickOn`).
+ *
  * The default is the first of yours, one that counts the same records before
  * any other; one kept off your profile is offered and never the default, since
  * the board says what it holds (D-57).
  */
 export function joinModel(challenge, trackers, { spaceOf, checkins = [] } = {}) {
   const compatible = sameFirst(compatibleTrackers(challenge, trackers, spaceOf), templateConnection(challenge?.value))
-  const options = compatible.map((t) => ({ value: t.uri, tracker: t, title: `Your ${nameOf(t)} tracker`, description: qualifyWords(challenge, t) }))
+  const own = compatible.map((t) => ({ value: t.uri, tracker: t, title: `Your ${nameOf(t)} tracker`, description: qualifyWords(challenge, t) }))
+  const other = otherOption(challenge, trackers, spaceOf)
+  const options = other ? [...own, other] : own
   const inSpace = !!homeOf(challenge)
   const connection = templateConnection(challenge?.value)
   let checkin = null
@@ -1050,7 +1120,7 @@ export function joinModel(challenge, trackers, { spaceOf, checkins = [] } = {}) 
   }
   return {
     options,
-    defaultValue: options.find((o) => offered(o.tracker, spaceOf))?.value || 'copy',
+    defaultValue: own.find((o) => offered(o.tracker, spaceOf))?.value || 'copy',
     copy: { title: 'A new tracker for this', description: copyWords({ alsoAsks, connection, group: inSpace }) },
     checkin,
   }
@@ -1060,6 +1130,40 @@ export function joinModel(challenge, trackers, { spaceOf, checkins = [] } = {}) 
 export function checkinWords(checkin) {
   const n = String(checkin?.name || '').trim()
   return n ? `Add it to the ${n} check-in` : 'Add it to a check-in'
+}
+
+/* ==========================================================================
+   Once it is over (D-65)
+   ========================================================================== */
+
+// A figure everyone aims for, and whether one of them got to it.
+const raceTo = (v) => v?.goal?.type === 'reach' && hasTarget(v)
+const gotThere = (v, n) => n != null && (v.goal.direction === 'decrease' ? n <= targetNumber(v) : n >= targetNumber(v))
+
+/**
+ * How an ended challenge came out, as a line under a board row's figure:
+ * Map(id → "Won" | "Won, tied" | "Reached it"). A target is everyone's own, so
+ * whoever got there did; any other way has whoever is 1st. Nobody won with
+ * nothing to show, on a board of one, or where there was no goal.
+ */
+export function resultNotes(ranked, v) {
+  const out = new Map()
+  const rows = (ranked || []).filter((r) => num(r.current) != null)
+  if (raceTo(v)) {
+    for (const r of rows) if (gotThere(v, r.current)) out.set(r.id, 'Reached it')
+    return out
+  }
+  const first = v?.goal?.type || v?.substrate === 'project' ? rows.filter((r) => r.rank === 1) : []
+  if (rows.length < 2 || !first.length || (rankOrder(v) !== 'asc' && !(Number(first[0].current) > 0))) return out
+  for (const r of first) out.set(r.id, first.length > 1 ? 'Won, tied' : 'Won')
+  return out
+}
+
+/** The same for you, as a sentence under your place: "You won."; '' for anyone else. `status`: your own figure, where there is no board. */
+export function resultLine(ranked, v, status = null) {
+  const you = (ranked || []).find((r) => r.you)
+  const note = you ? resultNotes(ranked, v).get(you.id) : raceTo(v) && gotThere(v, num(status?.current)) ? 'Reached it' : ''
+  return { Won: 'You won.', 'Won, tied': 'You tied for 1st.', 'Reached it': 'You reached it.' }[note] || ''
 }
 
 /* ==========================================================================
@@ -1216,9 +1320,13 @@ const metricSpec = (m) =>
  */
 export function winOptions(m) {
   if (!m || m.substrate === 'project') return []
-  const daily = { id: 'daily', title: 'Every day', description: 'The longest run of days wins.' }
-  if (m.substrate === 'number' && m.inputMethod === 'toggle') return [daily, { id: 'most', title: 'Most days', description: 'The most days done wins.' }]
-  if (m.substrate === 'number' && m.inputMethod === 'rating') return [{ id: 'average', title: 'Highest average', description: 'The best average wins.' }, daily]
+  // Won on days (D-65): which periods, and how many days each takes, are asked under the one picked.
+  const onDays = [
+    { id: 'streak', title: 'Longest streak', description: 'The longest run without a miss wins.' },
+    { id: 'periods', title: 'Most weeks or months', description: 'The most with enough days done wins.' },
+  ]
+  if (m.substrate === 'number' && m.inputMethod === 'toggle') return [...onDays, { id: 'most', title: 'Most days', description: 'The most days done wins.' }]
+  if (m.substrate === 'number' && m.inputMethod === 'rating') return [{ id: 'average', title: 'Highest average', description: 'The best average wins.' }, ...onDays]
   const most = timeMetric(m)
     ? 'Most time'
     : countsMetric(m)
@@ -1231,9 +1339,70 @@ export function winOptions(m) {
   return [
     { id: 'most', title: most, description: 'The biggest total wins.' },
     { id: 'reach', title: 'Reach a target', description: 'Everyone aims for the same figure; the board shows who is closest.' },
-    daily,
+    ...onDays,
   ]
 }
+
+/** What a streak runs over, and what can be the most of: "Days", "Weeks", "Months". */
+export const STREAK_EVERY = [
+  { value: 'daily', label: 'Days' },
+  { value: 'weekly', label: 'Weeks' },
+  { value: 'monthly', label: 'Months' },
+]
+
+const NEED_START = { weekly: 3, monthly: 10 }
+
+/** How a draft won on days is scored, as `streakRule` reads it back from the record; null for one won another way. */
+export function draftStreak(draft) {
+  if (draft?.win !== 'streak' && draft?.win !== 'periods') return null
+  const by = draft.win === 'periods' ? 'periods' : 'run'
+  const freq = draft.every === 'weekly' || draft.every === 'monthly' ? draft.every : by === 'periods' ? 'weekly' : 'daily'
+  return { by, freq, need: freq === 'daily' ? 1 : Math.max(1, Math.min(NEED_MAX[freq], Math.trunc(Number(draft.need?.[freq])) || NEED_START[freq])) }
+}
+
+/**
+ * The days a new challenge starts on: 30 days from today, or whole weeks or
+ * months for one won on them (four weeks from the next Monday, three months
+ * from the next 1st; today when it is one), so none is cut short.
+ */
+export function suggestedDates(draft, now = new Date()) {
+  const freq = draftStreak(draft)?.freq
+  const [y, m, d] = [now.getFullYear(), now.getMonth(), now.getDate()]
+  if (freq === 'weekly') {
+    const first = d + ((8 - now.getDay()) % 7)
+    return { start: dayKey(new Date(y, m, first)), end: dayKey(new Date(y, m, first + 27)) }
+  }
+  if (freq === 'monthly') {
+    const first = d === 1 ? m : m + 1
+    return { start: dayKey(new Date(y, first, 1)), end: dayKey(new Date(y, first + 3, 0)) }
+  }
+  return defaultDates(now)
+}
+
+/** An edit to how a draft is won, with its dates moved along while nobody has picked others. */
+export function winPatch(draft, patch, now = new Date()) {
+  const was = suggestedDates(draft, now)
+  const left = draft.start === was.start && draft.end === was.end
+  return left ? { ...patch, ...suggestedDates({ ...draft, ...patch }, now) } : patch
+}
+
+/** How many weeks or months a draft's dates hold, under them: "4 weeks can count. Weeks start on Monday."; '' for anything else. */
+export function datesNote(draft) {
+  const v = streakValue(draft)
+  const rule = streakRule(v)
+  if (!rule || rule.freq === 'daily') return ''
+  const n = periodsIn(v)
+  return n ? `${plural(n, PERIOD[rule.freq])} can count.${rule.freq === 'weekly' ? ' Weeks start on Monday.' : ''}` : ''
+}
+
+// A draft won on days as the little of a challenge its rules read.
+function streakValue(draft) {
+  const s = draftStreak(draft)
+  return s ? { ...streakFields(s), startDate: draft.start, endDate: draft.end } : null
+}
+
+// How one won on days is written: the cadence it runs over, and what wins.
+const streakFields = ({ by, freq, need }) => ({ goal: { type: 'streak', cadence: { frequency: freq, ...(need > 1 ? { timesPerPeriod: need } : {}) } }, winBy: by })
 
 // The unit a metric reads in: the viewer's for a measured one ("km", "mi").
 const metricUnit = (m) => (m?.dimension ? figureUnit(...metricSpec(m)) : m?.unit)
@@ -1270,7 +1439,6 @@ function targetPlaces(m) {
  */
 export function goalForWin(win, m, target = null, { locale } = {}) {
   if (!m || !win) return null
-  if (win === 'daily') return { type: 'streak', cadence: { frequency: 'daily' } }
   const counts = countsMetric(m)
   if (win === 'average') return { type: 'reach', basis: 'value', aggregation: 'mean', direction: 'increase' }
   const g = counts
@@ -1322,10 +1490,15 @@ export function defaultDates(now = new Date()) {
 const graphemes = (s) => Array.from(String(s || ''))
 export const NAME_MAX = 100
 
-/** An empty draft for Start something together. `countWith` is the tracker you count it with (a uri, or 'copy'), null while it is the one offered. */
+/**
+ * An empty draft for Start something together. `every` and `need` are what one
+ * won on days runs over and how many days a week or a month takes (`draftStreak`
+ * says what they stand for until they are picked); `countWith` is the tracker
+ * you count it with (a uri, or 'copy'), null while it is the one offered.
+ */
 export function emptyDraft(now = new Date()) {
   const { start, end } = defaultDates(now)
-  return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, count: null, win: null, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true, countWith: null }
+  return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, count: null, win: null, every: null, need: {}, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true, countWith: null }
 }
 
 /** What a target counted in entries, or in a number with no decimals, has to be. */
@@ -1340,6 +1513,23 @@ function targetProblem(m, target, { locale } = {}) {
   const whole = countsMetric(m) || (!timeMetric(m) && !m.dimension && !m.scale)
   if (whole) return Number.isInteger(n) ? '' : WHOLE_TARGET
   return goalForWin('reach', m, n).targetValue > 0 ? '' : 'Set a target above 0.'
+}
+
+/** What is wrong with a new challenge's two days, `{ field: 'start' | 'end', message }`, or null. `v` says how it is won, where that is on days. */
+export function datesProblem(v, { start, end, now = new Date() }) {
+  const at = (field, message) => ({ field, message })
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start || '')) return at('start', 'Pick a start and an end.')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end || '')) return at('end', 'Pick a start and an end.')
+  if (end < start) return at('end', 'The end is before the start.')
+  if (end < dayKey(now)) return at('end', 'The end has already passed.')
+  const short = tooShort(v, start, end)
+  return short ? at('end', short) : null
+}
+
+/** Why two days hold nothing one won on weeks or months could count ("No week in these dates has 3 days."); '' where they do, and for anything else. */
+export function tooShort(v, start, end) {
+  const rule = streakRule(v)
+  return rule && !periodsIn({ ...v, startDate: start, endDate: end }) ? `No ${PERIOD[rule.freq]} in these dates has ${plural(rule.need, 'day')}.` : ''
 }
 
 /**
@@ -1368,10 +1558,8 @@ export function draftProblem(draft, { trackers = [], now = new Date(), step = 'a
     const short = d.win === 'reach' ? targetProblem(m, d.target, { locale }) : ''
     if (short) return at('rules', 'target', short)
     if (!String(d.name || '').trim()) return at('rules', 'name', 'Give it a name.')
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.start || '')) return at('rules', 'start', 'Pick a start and an end.')
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.end || '')) return at('rules', 'end', 'Pick a start and an end.')
-    if (d.end < d.start) return at('rules', 'end', 'The end is before the start.')
-    if (d.end < dayKey(now)) return at('rules', 'end', 'The end has already passed.')
+    const dates = datesProblem(streakValue(d), { start: d.start, end: d.end, now })
+    if (dates) return at('rules', dates.field, dates.message)
   }
   if (steps.includes('who')) {
     if (d.where === 'group' && !d.group && !String(d.groupName || '').trim()) return at('who', 'group', 'Name the new group, or pick one.')
@@ -1409,8 +1597,9 @@ const draftChallenge = (draft, fields) => ({ uri: '', ...(draft.where === 'group
  * count it with now.
  *
  *   options  `[{ value, label, note }]`: the tracker it is built from where it
- *            counts as it is, your others that can (`compatibleTrackers`, as
- *            the Join sheet offers them), then a new one ('copy'); [] when a
+ *            counts as it is, your others that can (`compatibleTrackers`, and
+ *            one option holding `dayTrackers`, as the Join sheet offers them),
+ *            then a new one ('copy'); [] when a
  *            new one is the only way
  *   value    the one picked while it still is one, else the one offered: what
  *            it is built from, or yours that fills itself in from the same
@@ -1427,21 +1616,24 @@ export function countModel(draft, { trackers = [], myDid = null, locale, spaceOf
   if (!fields) return none
   const source = draft.source === 'tracker' ? draftSource(draft, trackers) : null
   const binds = bindsAsIs(source, draft, spaceOf)
-  const fits = compatibleTrackers(draftChallenge(draft, fields), trackers, spaceOf).filter((t) => t.uri !== source?.uri)
+  const made = draftChallenge(draft, fields)
+  const fits = compatibleTrackers(made, trackers, spaceOf).filter((t) => t.uri !== source?.uri)
+  const other = otherOption(made, trackers.filter((t) => t.uri !== source?.uri), spaceOf)
   const mine = [...(binds ? [source] : []), ...fits]
   const connection = templateConnection(fields)
   const how = connection ? copyWords({ connection, group: draft.where === 'group' }) : ''
   const copyNote = source && !binds ? whyCopy(source, draft, spaceOf, connection) : ''
-  if (!mine.length) return { ...none, copyNote: copyNote || how, value: full ? null : 'copy' }
+  if (!mine.length && !other) return { ...none, copyNote: copyNote || how, value: full ? null : 'copy' }
   const note = (t) => [countsWords(fields, t), draft.where === 'group' && !spaceOf?.(t) ? staysWords(t) : ''].filter(Boolean).join(' ')
   const options = [
     ...mine.map((t) => ({ value: t.uri, label: `Your ${nameOf(t)} tracker`, note: note(t), tracker: t })),
+    ...(other ? [{ value: other.value, label: other.title, note: other.description, others: other.others }] : []),
     { value: 'copy', label: 'A new tracker for this', note: full || copyNote || how || copyWords(), disabled: !!full },
   ]
   const first = binds ? source : connection ? fits.find((t) => offered(t, spaceOf) && countsSame(t.value?.connection, connection)) : null
-  const picked = options.find((o) => o.value === draft.countWith && !o.disabled)
-  const value = picked?.value || first?.uri || (full ? null : 'copy')
-  return { options, value, tracker: mine.find((t) => t.uri === value) || null, copyNote }
+  const picked = pickedTracker(options, draft.countWith) || (draft.countWith === 'copy' && !full)
+  const value = picked ? draft.countWith : first?.uri || (full ? null : 'copy')
+  return { options, value, tracker: pickedTracker(options, value), copyNote }
 }
 
 // Why the tracker it was built from can't count: "Run is in a private space, so a new one set up the same way counts for you."
@@ -1482,7 +1674,9 @@ export function challengeFields(draft, { trackers = [], myDid = null, locale } =
     startDate: dayIso(d.start),
     endDate: dayIso(d.end),
   }
-  const goal = m.substrate === 'project' ? null : goalForWin(d.win, m, d.target, { locale })
+  const won = m.substrate === 'project' ? null : draftStreak(d)
+  if (won) Object.assign(fields, streakFields(won))
+  const goal = won || m.substrate === 'project' ? null : goalForWin(d.win, m, d.target, { locale })
   if (goal) fields.goal = goal
   const from = draftSource(d, trackers)
   if (from) {

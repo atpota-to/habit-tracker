@@ -21,7 +21,8 @@ import s from './Standings.module.css'
  *             drawn round the row.
  *   color     the challenge's label id
  *   youLabel  the word in your avatar ("You")
- *   unit      read after each value by screen readers ("km")
+ *   unit      read after each value by screen readers ("km"); a row's own
+ *             `unit` where the word goes by its figure ("day", "days")
  *   compact   the rail version: rank, name, value; no avatars or bars
  *   linkAs    a router link for names with href
  *   ariaLabel the list's name ("Standings")
@@ -76,7 +77,7 @@ export default function Standings({
             <span className={s.value} data-noted={r.note ? true : undefined}>
               <span>
                 {r.value}
-                {unit && r.value !== '' && <span className="sr"> {unit}</span>}
+                {(r.unit ?? unit) && r.value !== '' && <span className="sr"> {r.unit ?? unit}</span>}
               </span>
               {r.note && (
                 <span className={s.valueNote}>

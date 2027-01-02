@@ -264,7 +264,7 @@ await check('a challenge: its rule, who is in and the board', async () => {
   ok(got.card.standings[0].fraction === 1 && got.card.standings[3].fraction < 1, 'bars against the leader')
   const other = base.records[`${NS}.challenge`].find((c) => c !== AUTUMN)
   const plain = await read(`/profile/${H}/${NS}.challenge/${rkeyOf(other)}`)
-  eq([plain.card.layout, plain.card.panel.sub, plain.card.panel.sub2, plain.card.standings.length], ['standings', 'Every day', '3 people · 1 to 31 Oct', 3], 'a streak of reading time: the days each logged')
+  eq([plain.card.layout, plain.card.panel.sub, plain.card.panel.sub2, plain.card.standings.length], ['standings', 'Longest streak', '3 people · 1 to 31 Oct', 3], 'a streak of reading time: the longest run each has had')
   const limit = P.challengeCard({ challenge: { ...other, value: { ...other.value, goal: { type: 'limit', targetValue: 3600, cadence: { frequency: 'daily' } } } }, standings: [], people: 3 })
   eq([limit.layout, limit.words.text, limit.words.sub, limit.panel.sub], ['words', 'Under 1h a day', '3 people · 1 to 31 Oct', undefined], 'no board: the rule on the tile, once')
 })

@@ -31,7 +31,7 @@ import { Button, Card, DotLine, Empty, Icons, List, ListRow, MainColumn, PageCol
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { usePageFoot } from '../../app/usePageFoot.js'
 import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
-import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
+import { spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -72,9 +72,9 @@ export function ChallengeRow({ item, now, myDid, compact = false }) {
   const { challenge, tracker, participation } = item
   const v = challenge.value || {}
   // The same board the challenge's page draws, so the row and the hero agree ("3rd of 6").
-  const board = useChallengeBoard(challenge, { myDid, joined: !!participation, tracker, active: !!participation, now })
+  const board = useChallengeBoard(challenge, { myDid, joined: !!participation, active: !!participation, now })
   const standing = participation
-    ? standingFor({ v, status: board.status, board: board.ranked.length > 1 ? board.ranked : null, entries: tracker ? entriesFor(tracker.uri) : null, now })
+    ? standingFor({ v, status: board.status, board: board.ranked.length > 1 ? board.ranked : null })
     : null
   const { trackers } = useTrackers()
   const color = challengeColor(challenge, colorTrackerFor(challenge, tracker, trackers, spaceOf))

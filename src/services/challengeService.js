@@ -36,7 +36,7 @@ const CHALLENGES = 'trackerapp_challenge_records'
 const PARTICIPANTS = 'trackerapp_challenge_participant_records'
 const ENTRIES = 'trackerapp_entry_records'
 const STANDING_COLUMNS = 'participant_did,participant_handle,total,days_logged,rank_by'
-// Only the view sql/036 made has it: asked for where a board needs that one.
+// Only the views sql/036 and 038 made have it: asked for where a board needs one of those.
 const MEASURE_COLUMN = 'measure'
 const NO_SUCH_COLUMN = '42703'
 const CHALLENGE_COLUMNS = 'uri,did,handle,name,start_date,end_date,visibility,record'
@@ -62,8 +62,9 @@ const dark = (uri) => !supabase || !uri || isSpaceUri(uri)
  * their row comes last and `place` is where it stands (ties share one); null
  * otherwise, and when that couldn't be read (the top still stands).
  *
- * `newer`: the board needs the view sql/036 made (utils/groups.js#newerBoard:
- * a form, a project, an average). Where the index has an older one, which
+ * `newer`: the board needs the view sql/036 made, or sql/038's
+ * (utils/groups.js#newerBoard: a form, a project, an average, one won on
+ * days), and its rows say what they measure (`measure`). Where the index has an older one, which
  * would answer with nobody or with sums, it reads as dark: not online yet.
  */
 export async function loadChallengeStandings(uri, { viewerDid = null, least = false, newer = false, limit = 200 } = {}) {
@@ -81,7 +82,7 @@ export async function loadChallengeStandings(uri, { viewerDid = null, least = fa
     if (error || !Array.isArray(data)) return { ...none, answered: false, failed: true }
     const of = Math.max(data.length, Math.trunc(Number(count)) || 0)
     const cut = of > data.length && viewerDid && !data.some((r) => r.participant_did === viewerDid)
-    const own = cut ? await loadOwnStanding(uri, viewerDid, least) : null
+    const own = cut ? await loadOwnStanding(uri, viewerDid, { least, newer }) : null
     return { rows: own ? [...data, own.row] : data, of, place: own?.place ?? null, answered: true, failed: false }
   } catch {
     return { ...none, answered: false, failed: true }
@@ -90,9 +91,9 @@ export async function loadChallengeStandings(uri, { viewerDid = null, least = fa
 
 // Someone's own row, and how many stand before it, on a board longer than one
 // read; null when they aren't on it, or either read failed.
-async function loadOwnStanding(uri, did, least) {
+async function loadOwnStanding(uri, did, { least, newer }) {
   try {
-    const mine = await supabase.from(LEADERBOARD).select(`${STANDING_COLUMNS},score`).eq('challenge_uri', uri).eq('participant_did', did).limit(1)
+    const mine = await supabase.from(LEADERBOARD).select(`${STANDING_COLUMNS},score${newer ? `,${MEASURE_COLUMN}` : ''}`).eq('challenge_uri', uri).eq('participant_did', did).limit(1)
     const row = !mine.error && Array.isArray(mine.data) ? mine.data[0] : null
     if (!row || row.score == null) return null
     const before = supabase.from(LEADERBOARD).select('challenge_uri', { count: 'exact', head: true }).eq('challenge_uri', uri)

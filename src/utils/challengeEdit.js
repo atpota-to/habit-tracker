@@ -26,7 +26,7 @@
 
 import { fromStored, toStored, typedNumber } from './scale.js'
 import { dayKey } from './dates.js'
-import { WHOLE_TARGET, dayIso, dayOf, hasTarget, phaseOf } from './groups.js'
+import { WHOLE_TARGET, dayIso, dayOf, hasTarget, phaseOf, tooShort } from './groups.js'
 import { displayToStoredNumber, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay, storedToDisplayNumber } from './figures.js'
 import { goalFigureOpts, goalStoredScale, goalTyped } from './figureHelpers.js'
 import { isMovingField, sportOf } from './workout.js'
@@ -200,6 +200,8 @@ export function editFields(challenge, draft = {}, model = editModel(challenge), 
   } else if (start && curEnd && end < start) {
     return fail('start', 'The start is after the end.')
   }
+  const short = fields.startDate || fields.endDate ? tooShort(v, start, end) : ''
+  if (short) return fail(fields.endDate ? 'end' : 'start', short)
 
   // A measured target left as it was shown writes nothing: read back from
   // the viewer's unit it would not be the stored figure (62.14 mi is not

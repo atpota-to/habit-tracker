@@ -1,13 +1,13 @@
 // useChallengeStandings(challenge): a public challenge's cross-user standings
 // from the AppView (AV), for D13. The consumer indexes every participant
-// record and entry, and `trackerapp_challenge_leaderboard` (sql/036) works out
-// each participant's figure inside the window and counts the days logged.
+// record and entry, and `trackerapp_challenge_leaderboard` (sql/038) works out
+// each participant's figure inside the window.
 // The read is services/challengeService.js#loadChallengeStandings, which
 // owns the dark state, and which a challenge's page begins with its record
 // (`beginChallengeReads`); names come from Bluesky.
 //
 //   const { rows, of, place, configured, loading, measure, answered, failed, retry } = useChallengeStandings(challenge, { enabled, blocks, myDid })
-//   rows: [{ did, handle, name, current }]   current is a real number (km, days, entries);
+//   rows: [{ did, handle, name, current }]   current is a real number (km, weeks, entries);
 //         a record number, so a measured challenge's is in its base unit
 //         (metres), converted only where it prints (utils/groups.js#fmtFor)
 //   of: how many the board ranks, which a long one reads only the top of;
@@ -23,12 +23,12 @@
 //
 // It reads only where the view measures what this app scores you by
 // (utils/groups.js#boardMeasure): a reach that adds up as the window's total,
-// an average as one, a project's steps done, a streak as the days logged. A
-// latest reading, a limit, a range and a form's worked-out total would set
+// an average as one, a project's steps done, the longest run or how many weeks
+// count. A latest reading, a limit, a range and a form's worked-out total would set
 // your figure beside a different one for everyone else, so they read nothing
 // and the screen shows your own figure with an honest note. So does a form, a
-// project or an average where the index has no sql/036 yet
-// (`newerBoard`). `blocked` (a Set of DIDs) drops their rows.
+// project, an average or one won on days where the index has no view that
+// measures it yet (`newerBoard`, `boardSays`). `blocked` (a Set of DIDs) drops their rows.
 //
 // Until the consumer is deployed every table is empty, so `rows` is []. A
 // challenge in a space never reaches the AppView (it is off the firehose):
@@ -38,7 +38,7 @@ import { challengeReadsConfigured, loadChallengeStandings, standingsKey } from '
 import { getProfiles } from '../services/bskyService.js'
 import { pickUp } from '../utils/headStart.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
-import { boardFigure, boardMeasure, newerBoard, rankOrder } from '../utils/groups.js'
+import { boardFigure, boardMeasure, boardSays, newerBoard, rankOrder } from '../utils/groups.js'
 import { useOnline } from '../state/syncStore.js'
 import { markAppViewLive } from './useFriendsAppView.js'
 
@@ -72,8 +72,9 @@ export function useChallengeStandings(challenge, { enabled = true, blocks = null
       const read = () => loadChallengeStandings(uri, how)
       const res = await (nonce ? read() : pickUp(standingsKey(uri, how), read))
       if (!alive) return
-      if (!res.answered || !res.rows.length) {
-        setState({ ...NONE, loading: false, answered: res.answered, failed: res.failed })
+      const online = res.answered && boardSays(res.rows, v)
+      if (!online || !res.rows.length) {
+        setState({ ...NONE, loading: false, answered: online, failed: res.failed })
         return
       }
       markAppViewLive()
