@@ -98,8 +98,9 @@ on a server of its own) — plus **Supabase**.
   above: a key (`openssl rand -hex 32`) in the droplet's `.env` as
   `GROUP_HOST_CENSUS_KEY`, `./setup.sh` and `docker compose restart caddy`
   there, then the same key on the backend's Vercel project under the same
-  name, and a Redeploy (`group-host/README.md`, "Counting the groups"). Until then
-  the page lists the groups with no figures.
+  name, and a Redeploy (`group-host/README.md`, "Counting the groups"). The
+  backend has its key since that day; left: the droplet, with that same key.
+  Until then the page lists the groups with no figures.
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
   group stays hidden until there is one.

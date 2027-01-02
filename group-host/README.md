@@ -359,6 +359,9 @@ of that is in the answer. Adding a figure means saying so in the privacy policy 
 3. Put the same key on the backend's Vercel project (Production) under the same name, and
    Redeploy.
 
+The backend has had its key since 2027-01-02, so what is left is to copy that one into `.env` here
+(Vercel, the project `habit-tracker-backend`, Environment Variables) and do step 2.
+
 Until then the page lists the groups with no figures beside them, and says why. To turn it
 off, empty the key and run `./setup.sh` again: the timer stops and the file goes.
 
@@ -430,6 +433,19 @@ For a droplet set up before there was one. From your computer, in this repositor
 ```sh
 rsync -rlpt --exclude README.md --exclude .env group-host/ root@<droplet>:/opt/group-host/
 ```
+
+Or on the droplet itself, from GitHub, `C` being a commit of `main` in full. It leaves `.env` and
+group-host's own compose file alone:
+
+```sh
+cp -a /opt/group-host /opt/group-host.before && cd /opt/group-host
+C=<commit>
+curl -fsSL https://codeload.github.com/atpota-to/habit-tracker/tar.gz/$C |
+  tar -xz --no-same-owner --strip-components=2 --exclude=README.md habit-tracker-$C/group-host
+```
+
+Nothing sends this folder by itself: the deploy on a push to `main` is the consumer's, and its
+droplet is another one.
 
 Then on the droplet, which takes a few seconds and starts nothing again but the console and
 the proxy:
