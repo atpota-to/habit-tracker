@@ -1385,7 +1385,8 @@ on the web only: "Updates", below; the owner has still to set it up (P42.4).
 Phase 43 is trackers that count records naming you, new Bluesky followers first
 (P43.1, P43.2, D-69), on the web only: "Records that name you", below.
 Phase 44 is Groups we host (P44.1 to P44.3, D-70), on the group host, the
-server and the web: "Atmosphere Groups", below; its count waits for the owner (P44.4).
+server and the web: "Atmosphere Groups", below; counting since 2027-01-02, its page not yet
+seen signed in (P44.4).
 Phase 45 is Admin, one page for the app's own side, and how much the app is used
 (P45.1 to P45.3, D-71), on the server and the web: "Admin and Usage", below.
 Phase 46 is which Bluesky app things open in (P46.1, P46.2, D-72), on the web only:
@@ -3641,8 +3642,8 @@ container of its own, for every app and the host's console, with five new groups
 a day for one person) and by `/groups/rpc` and `/groups/act`, which refuse with
 `InvalidHandle` or `NameNotAllowed`. A host's new call that names a group goes
 into `names.cjs#CALLS` and the Caddyfile's list. `check-group-names` holds all of
-it together; given names, it prints what each gets. The gate is not on the
-droplet yet (`docs/SETUP.md`'s status).
+it together; given names, it prints what each gets. The gate is on the droplet
+since 2027-01-02 (`docs/SETUP.md`'s status).
 
 **Who may start one on our own host** (D-73; `docs/GROUPS.md`, "Who may start a
 group"): one, after logs of theirs first reached our index on 7 different days (by
@@ -3673,7 +3674,7 @@ without a count gives the host's public list with every figure null, never 0;
 `utils/hostedGroups.js` (pure; `check-group-census`); a name and a picture are
 read from the group itself as the person looking, and only where it lets
 anyone. Anything more it says goes into the privacy policy's "Groups we host"
-first. Not on yet: the gate, the key and the count are the owner's to put in
+first. The host counts since 2027-01-02; nobody has opened the page signed in yet
 (`group-host/README.md`, "Counting the groups"). Preview: `--hosted-groups`.
 
 State is `state/groupStore.js` over `services/groupService.js`, all over the
