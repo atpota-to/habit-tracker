@@ -4350,6 +4350,6 @@ What the research could not confirm without Xcode, and what the build found:
     `HomeUITests`, `PhoneSideUITests` and the new `AddSheetUITests`.
   - **To look at first on a Mac**: the disc's size and place in the system's bar. It is a picture, since the system draws a
     tab's symbol at its own size, and nobody has seen it there.
-  - The package: 6,493 tests in 539 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+  - The package: 6,499 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing more on a second run (148 files).
   - The next free numbers: C-336 and I-175.
