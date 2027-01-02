@@ -4135,20 +4135,23 @@ What the research could not confirm without Xcode, and what the build found:
 - 2027-01-01 (Linux cloud session, no Xcode), the launch, and what the system starts the app for. On top of PR #223.
   - **A launch on the saved session** (C-327; 03 §2.2 "Opening ahead", 02 §2.4 and §3.9, 11 §2.1): where no answer
     could have drawn another page, the app opens on this phone's copy while `/oauth/session` is asked beside it, as the
-    web does since `c8fe5884`. Nothing with the token leaves before the answer. Over the tests' transport, with that
+    web does since `c8fe5884`. Nothing with the token leaves before the answer, nor in a launch that stays on its
+    loading screen until it comes. Over the tests' transport, with that
     answer held back, the app was up with its trackers and only that one request had been made; before, it showed the
     loading screen for as long as the answer took, 8 s at most. The same 28 requests made up that launch before and
     after, what was queued still sent before the account's records are read.
   - **A start for Apple Health** (C-328; 20 §5.4, 02 §3.9) paints this phone's copy and doesn't read the account, unless
     what changed is copied to it. Six trackers logged each day for 1, 3 and 5 years, over the
     package's fake server: 46, 90 and 134 requests a wake before (58, 102 and 146 with a private space), 3 now.
-  - A group of yours whose member list isn't in yet is spoken of as yours on its page (C-294), as on the web.
+  - A group of yours whose member list isn't in yet is spoken of as yours on its page (C-294), as on the web; and someone
+    let in before everyone in it was asked isn't held as not having confirmed.
   - The app target's part, parsed and not compiled: `App/AppContainer.swift`, `App/Effects/AppEffects.swift`,
     `Platform/Background/BackgroundTasks.swift`, `Screens/Groups/AtGroupRoleSheets.swift`,
     `Screens/Moderation/ReportSheet.swift` and `Screens/Trackers/TrackersViewModel.swift`; in its tests, `Platform/HealthEngineTests.swift#startedByAChange`.
-  - `PrecisionDef` and `TilePicture` (01 §2.2, §2.3): the model reads the web's `precision` (D-54) and `tile` (D-58) and does
-    nothing with either. The four tests over `lexicons/` that the entries above found failing on `main` pass since.
+  - `PrecisionDef`, `TilePicture` and `TimeFormat` (01 §2.2, §2.3, §2.7): the model reads the web's `precision` (D-54),
+    `tile` (D-58) and `timeFormat` (D-64) and does nothing with any of them (I-155, I-159, I-163). The tests over
+    `lexicons/` that the entries above found failing on `main` pass since.
     Someone else's `tile` no longer comes with Track this too, nor a column's `precision` with a challenge, as on the web.
-  - The package, over `main` at `d4f9ad25`: 6,397 tests in 531 suites, all passing but the four `TypedNumberTests`
+  - The package, over `main` at `8ae8cde5`: 6,406 tests in 531 suites, all passing but the four `TypedNumberTests`
     checks that fail on Linux only. The exporters wrote nothing (145 files).
   - The next free numbers: C-329 and I-170.
