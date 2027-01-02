@@ -100,7 +100,10 @@ Signed in as the owner or a moderator:
   delete it.
 - **A report** (More → Report, on anything someone else wrote) is the app's
   private report, not a record: it arrives where every report does
-  (`docs/MODERATION.md`).
+  (`docs/MODERATION.md`). Once the app's own moderators are on (D-66), it
+  is in their queue, where it can be dismissed and its account acted on; it
+  is hidden here, by the board's moderators, since the app's index holds
+  none of these records (`docs/MODERATION.md`, "Feedback").
 
 The statuses, in the words the app uses: Open, Under review, Backlog,
 Planned, In progress, Done, Declined, Duplicate, Closed. The last four are

@@ -225,6 +225,24 @@ extension SocialWorld {
         strip.stop()
     }
 
+    /// A challenge you joined that a moderator took down isn't in the strip
+    /// (web D-66, `useFriendsGroups`).
+    @Test func theStripLeavesOutOneAModeratorTookDown() async throws {
+        let social = try await SocialWorld()
+        let hers = "at://\(mira)/\(TrackerCollection.challenge.nsid)/km", hidden = "at://\(mira)/\(TrackerCollection.challenge.nsid)/hid"
+        social.net.put(mira, .challenge, "km", value("October km", "2026-10-01", "2026-10-31"))
+        social.net.put(mira, .challenge, "hid", value("Hidden", "2026-10-01", "2026-10-30"))
+        social.net.answer(ModerationService.probe) { _ in ["dids": [], "uris": [.string(hidden)]] }
+        await social.world.signIn()
+        social.store.participations = [hers, hidden].enumerated().map { StoreVectors.row("challengeParticipant", "p\($0.offset)", ["challenge": .string($0.element)]) }
+        let strip = FriendsGroupsModel(social.cx)
+        strip.start()
+        await social.until { strip.entries.map(\.name) == ["October km"] }
+        await social.settle()
+        #expect(strip.entries.map(\.name) == ["October km"])
+        strip.stop()
+    }
+
     /// Before your own list is known nothing is offered, and none isn't none.
     @Test func theStripWaitsForYourList() async throws {
         let social = try await SocialWorld()

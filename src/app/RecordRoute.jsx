@@ -17,10 +17,33 @@
 // (hooks/useRecordUri#useRecordUriState), so a challenge or a check-in can
 // say a handle didn't resolve instead of loading forever (a tracker, its
 // settings and an area read the same state themselves).
-import { useLocation } from 'react-router-dom'
+//
+// ShortRecordRoute is the same for the two short addresses,
+// /challenge/:did/:rkey and /activity/:did/:rkey. The app writes a DID
+// there, but a link typed or shared by hand may carry a handle, and the
+// screen must be given the record's real address: what a moderator hid is
+// asked of the index by DID (hooks/useModerated.js, D-66), so a page that
+// went by the handle would ask about nothing and show what was hidden. A DID
+// resolves at once, with no request, so the app's own links are unchanged.
+import { useLocation, useParams } from 'react-router-dom'
 import { useRecordUriState } from '../hooks/useRecordUri.js'
+import { useResolvedActor } from '../hooks/useResolvedDid.js'
+import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
+import { recordUri } from '../utils/permalinks.js'
 import { recordTarget } from './nav.js'
 import { Lazy, S } from './screens.jsx'
+
+const SHORT = { challenge: { screen: 'Challenge', nsid: TRACKER_COLLECTIONS.challenge }, activity: { screen: 'Activity', nsid: TRACKER_COLLECTIONS.entry } }
+
+/** `kind`: 'challenge' | 'activity'. */
+export function ShortRecordRoute({ kind }) {
+  const { did: actor, rkey } = useParams()
+  const who = useResolvedActor(actor)
+  const { screen, nsid } = SHORT[kind]
+  const uri = who.did && rkey ? recordUri(who.did, nsid, rkey) : null
+  const status = uri ? 'ready' : who.status === 'ready' ? 'missing' : who.status
+  return <Lazy screen={S[screen]} uri={uri} uriStatus={status} retryUri={who.retry} />
+}
 
 export default function RecordRoute() {
   const { pathname } = useLocation()

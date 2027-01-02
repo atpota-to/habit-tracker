@@ -60,7 +60,7 @@ const group = async (name, fn) => {
 
 const FILES = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
 const OLDER = FILES.filter((f) => f < '028');
-const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032, 034 and 037 make some of 028's functions again
+const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032, 034, 037 and 038 make some of 028's functions again
 
 /**
  * `postgres` on Supabase is no superuser and passes row security; exposing a
@@ -87,9 +87,17 @@ async function project() {
   }
   return db;
 }
+// 036 makes the challenge leaderboard again, and its DROP is refused while
+// 038's view stands on it: the view goes first, as both files' headers say,
+// and 038, later in the list, makes it again.
+const FIRST = { '036_challenge_kinds.sql': 'DROP VIEW IF EXISTS trackerapp.trackerapp_challenge_standings' };
 const run028 = async (db) => {
   for (const f of [FILE_028, ...LATER.map((x) => join(SQL, x))]) {
-    try { await db.exec(readFileSync(f, 'utf8')); } catch (e) { throw new Error(`${f.split('/').pop()}: ${e.message}`); }
+    const name = f.split('/').pop();
+    try {
+      if (FIRST[name]) await db.exec(FIRST[name]);
+      await db.exec(readFileSync(f, 'utf8'));
+    } catch (e) { throw new Error(`${name}: ${e.message}`); }
   }
 };
 const q = async (db, sql, params) => (await db.query(sql, params)).rows;
@@ -192,6 +200,14 @@ async function seed(db, did, other, tag) {
   // sql/034: the terms they accepted, and how they can be reached.
   await insert(db, 'trackerapp_terms_acceptances', { did, version: 1, policy_date: 'December 31, 2026', client: 'web' });
   await insert(db, 'trackerapp_account_emails', { did, email: `${tag}@example.com`, email_confirmed: true, news_opt_in: tag === 'ann', notify_opt_in: tag === 'ann' });
+  // sql/038: what they did as a moderator, about the other: a record hidden,
+  // a limit they lifted again, reports dismissed, and (Ben alone: an account
+  // has one) a stop that still stands.
+  const did036 = (action, more = {}) => insert(db, 'trackerapp_moderation_actions', { action, subject_type: 'account', subject_did: other, actor_did: did, ...more });
+  await did036('hide', { subject_type: 'entry', subject_uri: `at://${other}/${NS}.entry/hidden-by-${tag}`, subject_collection: `${NS}.entry`, reports: { spam: 1 } });
+  await did036('limit', { lifted_at: '2026-02-01T00:00:00Z', lifted_by: did });
+  await did036('dismiss', { note: 'nothing in it', reports: { other: 2 } });
+  if (tag === 'ben') await did036('stop', { note: 'spam' });
 }
 
 async function seeded() {
@@ -217,6 +233,13 @@ function expected(before, did) {
     else if (rule.rule === 'ends') out[table] = rows.filter((r) => !r[rule.column].endsWith(did));
     else if (rule.rule === 'rename') out[table] = rows.map((r) => (theirs(r) ? { ...r, [rule.column]: 'deleted' } : r));
     else if (rule.rule === 'mark') out[table] = rows.map((r) => (theirs(r) ? { ...r, user_did: '', data_deleted: true, expires_at: 'a year on' } : r));
+    else if (rule.rule === 'moderation') {
+      const stands = (r) => ['hide', 'limit', 'stop'].includes(r.action) && r.lifted_at === null;
+      // What is kept about them says only that it stands: no note, no count.
+      out[table] = rows.filter((r) => r.subject_did !== did || stands(r))
+        .map((r) => (r.subject_did === did ? { ...r, note: null, reports: null } : r))
+        .map((r) => ({ ...r, actor_did: r.actor_did === did ? 'deleted' : r.actor_did, lifted_by: r.lifted_by === did ? 'deleted' : r.lifted_by }));
+    }
     else if (rule.rule === 'support') {
       out[table] = rows.filter((r) => !(theirs(r) && (['patreon', 'grant'].includes(r.provider) || r.external_id.startsWith('legacy:'))))
         .map((r) => (theirs(r) ? { ...r, did: null, customer_ref: null, updated_at: 'now' } : r));
@@ -276,11 +299,14 @@ await group('one account deleted: every row of every table as §3.2 says, the ot
   ]), `answers what was live: ${live.join(' | ')}`);
   const flat = JSON.stringify(await everything(db));
   // What still names them is other people's: Ben's own records, his report and
-  // his invitation, and the address a visitor is signing in to come back to.
+  // his invitation, the address a visitor is signing in to come back to, and
+  // the marks that are kept (sql/038): what a moderator did that still stands,
+  // here a record of hers hidden and a stop.
+  const stands = (row) => ['hide', 'stop'].includes(row.action) && row.lifted_at === null && row.subject_did === ANN && row.note === null && row.reports === null;
   for (const [table, rows] of Object.entries(await everything(db))) {
     for (const row of rows) {
       if (!JSON.stringify(row).includes(ANN)) continue;
-      ok(row.did === BEN || row.reporter_did === BEN || row.key === 'visitor-ann', `${table}: a row that isn't Ben's still names the account: ${text(row)}`);
+      ok(row.did === BEN || row.reporter_did === BEN || row.key === 'visitor-ann' || (table === 'trackerapp_moderation_actions' && stands(row)), `${table}: a row that isn't Ben's still names the account: ${text(row)}`);
     }
   }
   ok(!flat.includes('cus_ann'), 'the Stripe customer is off its rows');

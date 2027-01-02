@@ -75,6 +75,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-63 | You is your profile, with Settings a press away | You, Settings, someone's profile | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-64 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-65 | Friends opens on All when Following has nothing new | Friends | asked for by the owner 2027-01-02; built on the web; what counts as nothing new and the other numbered details are defaults |
+| D-66 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 | D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -132,6 +133,9 @@ D-63 (You is your profile) is the owner's of the same day, in one sentence; its
 numbered details are defaults chosen while building.
 D-65 (Friends opens on All) is the owner's of 2027-01-02, put as a question; its
 numbered details are defaults, the three days first.
+D-66 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
+server, the person not told in this first pass, the controls on the web and in
+the iOS app. Its numbered details are defaults chosen while building.
 
 ---
 
@@ -2845,6 +2849,85 @@ nothing new, Friends opens on All.
 
 Web only: the iOS app opens on Following still (iOS spec 00, I-167). Spec
 §10.76 has what it leaves open.
+
+---
+
+## D-66 · Moderators act on reports in the app
+
+**Question.** Reports went into a private table that moderators read in the
+Supabase dashboard, and nothing could be done about one from the app. The
+owner asked whether a queue in the app, seen by the brand account and admins
+such as their own, with Hide on an item's three dots and a way to keep an
+account off feeds, makes sense and is feasible, or whether the pipeline
+should be set up another way.
+
+**Options weighed.** (a) In the app, on our own server and index: a list of
+moderators in the backend's settings, an endpoint that acts, the index
+refusing to serve what was hidden. (b) A labeller (Ozone): the network's own
+moderation service, whose labels other apps can read, with its own review
+tool. It needs a service of its own to run, an account for it, and every
+read surface taught to apply labels, and it publishes what was decided.
+(c) Staying in the dashboard, with SQL by hand.
+
+**Decided (2027-01-01).** (a), to the recommendation, with two answers of
+the owner's that went against it: **the person isn't told** in this first
+pass (no notification, nothing on their pages; a way for them to see it may
+come later), and **the controls are on the web and in the iOS app**, not the
+web alone. A labeller stays open for later: nothing here stands in its way.
+
+The details, defaults chosen while building (`docs/MODERATION.md` §4 has the
+whole of it):
+
+1. **Who.** The DIDs in the backend's `MODERATOR_DIDS`. The session says so,
+   to draw the controls; the server checks every call. A moderator can't be
+   acted on.
+2. **Three actions and a dismiss**, each undone the same way: hide one record
+   for everyone (a check-in, a reply or a note, a tracker, a challenge); keep
+   an account off feeds (All, Following, Discover, Starting soon, the
+   leaderboard; its profile and links still open); stop showing an account
+   (nothing of theirs shown to anyone else). One level per account.
+3. **Enforced in the index**, in the tables' own read rules, so every client
+   honours it, builds from before it too; kept off feeds in the feeds' views.
+   The list of who is hidden is private: a client can ask only whether what
+   it names is. What points at something taken down goes with it (the likes
+   and replies under a hidden check-in, everyone's place in a stopped
+   account's challenge), so other people's records stop showing too. A limit
+   never lowers a stop.
+4. **A page read from someone's host asks the index first**, and a failed
+   answer is never read as "not hidden". Link previews ask too, and **fail
+   closed**: while the index doesn't answer, a page previews as the app's own
+   card. The owner may prefer previews to keep drawing then; it is one line
+   (`og/read.js#standing`).
+5. **Where the controls are**: every More menu that carries Report, and a
+   Moderation page in Settings (reports grouped by subject, what is hidden,
+   a log), drawn only for a moderator.
+6. **Everyone else is told why** a taken-down page isn't available: "It was
+   hidden by a moderator."
+7. **Not told, but not hidden from them either.** Their own app looks the
+   same. From outside it they could find out, and so they could from the
+   replies and likes that stop showing under something hidden (§10.78).
+8. **Deleting your data** deletes what moderators kept about anything since
+   undone, but whatever still stands (a hide, a limit or a stop) is kept as
+   one mark with the DID, so deleting and coming back doesn't lift it. The
+   privacy policy says so. A moderator who deletes their data has their name
+   taken off what they did.
+9. **Acting closes the reports** about the thing; an undo from the toast
+   opens them again. Who reported is never shown to the person, and the log
+   keeps only counts by reason.
+10. **Not in it**: anything in a space or a group (the index holds none of
+    it), a note field, an appeal, labels other apps can read.
+11. **Feedback is hidden on its own board** (D-61 reached `main` while this
+    was built). A report about feedback comes through the same private
+    sheet, so it is in the queue, named "Feedback by …": it can be dismissed
+    and its account kept off feeds or stopped, but Hide for everyone isn't
+    offered and the server refuses one, since the record is userinput.app's
+    and the index never holds it. The sheet says so and opens the feedback,
+    where the board's moderators (the owner's list, not `MODERATOR_DIDS`)
+    have a Hide of their own.
+
+Built 2027-01-01: the SQL (`sql/038`, run on a test Postgres only, **not
+applied**), the backend, the web and the iOS app (P40.1 to P40.3). Turning it
+on is the owner's (P40.4, `docs/SETUP.md` §9b).
 
 ## D-67 · Won by the longest streak, or by the weeks that count
 

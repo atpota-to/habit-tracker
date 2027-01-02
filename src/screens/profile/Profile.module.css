@@ -117,6 +117,18 @@
   margin-top: 4px;
 }
 
+/* What a moderator did to the account, for a moderator alone (D-66). */
+.standing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin-top: var(--s-2);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
 .bio {
   margin-top: var(--s-2);
   font-size: var(--fs-body);

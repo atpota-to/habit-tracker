@@ -23,6 +23,7 @@ struct DeepLinkTests {
             ("/check-ins/evening", .you, [.checkins, .checkinSetup(id: "evening")]),
             ("/settings/invites", .you, [.settings, .invites]),
             ("/settings/delete-account", .you, [.settings, .deleteAccount]),
+            ("/settings/moderation", .you, [.settings, .moderation]),
             ("/leaderboard", .you, [.achievements, .leaderboard]),
             ("/friends/groups?group=x", .friends, [.groups, .group(uri: "x")]),
             // What a sign-in as the group left on the web's address says nothing here.
@@ -241,6 +242,7 @@ struct DeepLinkTests {
         case .leaderboard: "Leaderboard"
         case .settings: "Settings"
         case .blockedAccounts: "Blocked"
+        case .moderation: "Moderation"
         case .spaces: "Spaces"
         case .invites: "Invites"
         case .deleteAccount: "DeleteAccount"

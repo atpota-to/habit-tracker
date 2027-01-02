@@ -79,7 +79,8 @@ import { deleteEntry } from '../../utils/entryActions.js'
 import { photosOf } from '../../utils/journal.js'
 import { entryOnProfile } from '../../utils/feedItem.js'
 import { cardFigures, cardLog, cardWords, chipIdOf, entryNames, hasCounts, listWords, offProfileWords, routeChipOf } from '../../utils/friendsFeed.js'
-import { reportItem } from '../moderation/items.jsx'
+import { moderatorItems, reportItem } from '../moderation/items.jsx'
+import { useModerator } from '../../hooks/useModerator.js'
 import { personWords } from '../../utils/moderation.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedThread from './FeedThread.jsx'
@@ -128,6 +129,8 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   const { likes, trackers, entriesByTracker } = useTrackers()
   const av = useFriendsAppView()
   const signedOut = useSignedOut()
+  // A moderator's controls (D-66): for anyone else, nothing.
+  const staff = useModerator()
   const [threadState, setThreadState] = useState(null)
   // The entry with photos waiting on "Delete it?" (kept after close for the
   // sheet's exit), and the answer deleteEntry is waiting for.
@@ -240,6 +243,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   )
   const person = { did: card.actorDid, handle: card.actorHandle, name: card.actorName || undefined }
   let more
+  // What a moderator did to it, for a moderator alone (D-66).
   if (owns.length) {
     const setVis = async (o, what, v) => {
       const r = await setEntryVisibility(o.tracker, o.entry, v)
@@ -293,10 +297,16 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
         ),
       )
       .filter(Boolean)
+    // A moderator: hide each entry for everyone, then keep the account off feeds or stop showing it.
+    const entryTargets = theirs.map((i, n) => ({ type: 'entry', uri: i.uri, did: card.actorDid, handle: card.actorHandle, name: card.actorName || undefined, label: named[n].long }))
+    const hides = entryTargets.flatMap((t, n) => moderatorItems(staff, t, { account: false, label: theirs.length === 1 ? '' : t.label, separated: n === 0 }))
+    const levels = moderatorItems(staff, { type: 'account', did: card.actorDid, handle: card.actorHandle, name: card.actorName || undefined }, { named: true, separated: !hides.length })
+    const staffItems = [...hides, ...levels]
+    // What stands on the card, for a moderator: the account's level, else a hidden entry.
     more = (
       <Menu
-        label={`More: ${reports.length ? 'report or block' : 'block'} ${name}`}
-        items={[...reports, { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person), separated: reports.length > 1 }]}
+        label={`More: ${[reports.length && 'report', 'block', staffItems.length && 'moderate'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' or $1')} ${name}`}
+        items={[...reports, { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person), separated: reports.length > 1 }, ...staffItems]}
       />
     )
   }

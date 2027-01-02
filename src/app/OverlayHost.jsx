@@ -27,6 +27,7 @@ import { loadChunk } from '../utils/chunkFiles.js'
 
 const LogSheet = lazy(() => loadChunk(() => import('../screens/log/LogSheet.jsx')))
 const ReportSheet = lazy(() => loadChunk(() => import('../screens/moderation/ReportSheet.jsx')))
+const ModerateSheet = lazy(() => loadChunk(() => import('../screens/moderation/ModerateSheet.jsx')))
 const ImportSheet = lazy(() => loadChunk(() => import('../screens/tracker/workout/ImportSheet.jsx')))
 const AccountsSheet = lazy(() => loadChunk(() => import('../screens/accounts/AccountsSheet.jsx')))
 const LibrarySheet = lazy(() => loadChunk(() => import('../screens/library/LibrarySheet.jsx')))
@@ -78,6 +79,11 @@ const KINDS = {
   report: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <ReportSheet open={open} target={payload?.target} onClose={onClose} />
+    </Suspense>
+  ),
+  moderate: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <ModerateSheet open={open} target={payload?.target} choice={payload?.choice} onClose={onClose} />
     </Suspense>
   ),
   import: ({ open, payload, onClose }) => (

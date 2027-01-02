@@ -263,6 +263,8 @@ private struct ChallengeMenu: View {
     @Environment(TrackerStore.self) private var store
     @Environment(AppRouter.self) private var router
     @Environment(\.services) private var services
+    @Environment(\.isSignedOut) private var isSignedOut
+    @AsModerator private var staff
 
     var body: some View {
         let report = report, owner = facts.owner, joined = facts.joined
@@ -271,10 +273,16 @@ private struct ChallengeMenu: View {
             joined ? MenuItem(title: "Leave the challenge", icon: .leave) { model.openLeave() } : nil,
             owner ? MenuItem(title: "Delete the challenge", icon: .close, separated: true) { model.openDelete() } : nil,
             report,
-        ].compactMap(\.self)
+        ].compactMap(\.self) + staffItems
         if !items.isEmpty {
             MoreMenu(label: ChallengePage.menuLabel(owner: owner, joined: joined, report: report != nil), items: items)
         }
+    }
+
+    /// A moderator's items (web D-66), on someone else's public challenge.
+    private var staffItems: [MenuItem] {
+        guard !isSignedOut, let staff, let target = model.reportTarget(challenge) else { return [] }
+        return staff.items(target)
     }
 
     private var report: MenuItem? {

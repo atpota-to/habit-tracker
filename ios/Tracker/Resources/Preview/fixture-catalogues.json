@@ -277,6 +277,20 @@
       "type",
       "uri"
     ],
+    "trackerapp_moderation_actions": [
+      "action",
+      "actor_did",
+      "created_at",
+      "id",
+      "lifted_at",
+      "lifted_by",
+      "note",
+      "reports",
+      "subject_collection",
+      "subject_did",
+      "subject_type",
+      "subject_uri"
+    ],
     "trackerapp_notifications": [
       "actor_did",
       "actor_handle",
@@ -352,6 +366,7 @@
     ],
     "trackerapp_referrals": ["handle","referrals","referrer_did"],
     "trackerapp_reports": [
+      "action_id",
       "created_at",
       "details",
       "id",

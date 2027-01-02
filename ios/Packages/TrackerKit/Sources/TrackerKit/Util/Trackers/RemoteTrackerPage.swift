@@ -24,6 +24,8 @@ public enum RemoteTrackerPage {
         /// By their name or handle.
         case blockedByYou(who: String)
         case blockedByThem
+        /// A moderator hid it, or stopped showing its owner (web D-66).
+        case takenDown(stopped: Bool)
         /// `Again` for a read that didn't answer.
         case missing(MissingRecord, Again?)
         case page(TrackerRef)
@@ -36,10 +38,14 @@ public enum RemoteTrackerPage {
     ///   - youBlocked: by the store's own blocks, or the AppView's row until those are known.
     ///   - eitherBlocked: `BlockSet.both` has them.
     ///   - blocks: the AppView's word on the pair.
+    ///   - taken: the index's word on what a moderator took down; what could
+    ///     be shown waits for it as it does for `blocks`.
     public static func state(_ read: Read, isMine: Bool, youBlocked: Bool, eitherBlocked: Bool, blocks: BlockSet.BlockedBy,
-                             person: PersonRef, inSpace: Bool, online: Bool) -> State {
+                             taken: TakenDown = .nothing, person: PersonRef, inSpace: Bool, online: Bool) -> State {
         if !isMine, youBlocked { return .blockedByYou(who: Moderation.personWords(person)) }
         if !isMine, eitherBlocked { return .blockedByThem }
+        let blocks = blocks.with(taken)
+        if !isMine, blocks.known, taken.down { return .takenDown(stopped: taken.stopped) }
         switch read {
         case .loading: return .loading
         case .offline: return .missing(.someoneElses(.offline), nil)

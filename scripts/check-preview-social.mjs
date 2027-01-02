@@ -2402,7 +2402,10 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     // sql/033 (D-38) gave the feeds a view: the public entries, whose trackers
     // are all public here, so it is digested as nothing but checked to be those.
     eq(av2.views.trackerapp_feed_entries.map((r) => r.uri), entryRows.filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: the feeds' entries`)
-    const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, trackerapp_feed_entries: _en, ...olderViews } = av2.views
+    const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, trackerapp_feed_entries: _en, trackerapp_profile_entries: pe, trackerapp_profile_trackers: pt, trackerapp_xp_leaderboard: xl, trackerapp_challenge_discovery: cd, trackerapp_challenge_standings: cs, ...olderViews } = av2.views
+    // sql/038's five (D-66), left out of the digest: with nobody moderated each is the view it stands beside.
+    ok(pe === av2.views.trackerapp_feed_entries && pt === av2.views.trackerapp_tracker_discovery && xl === av2.views.trackerapp_levels && cs === board, `${v}: sql/038's views are the ones they stand beside`)
+    eq(cd.map((r) => r.uri), (av2.tables.get('trackerapp_challenge_records') || []).filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: Starting soon's challenges`)
     const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, measure: _m, ...rest }) => rest) }
     const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(views) }
     eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
@@ -2433,8 +2436,8 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 13, `every LOADERS screen and the thirteen other lazies (${urls.length} of ${loaders} + 13)`)
-  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/you/SupporterSheet.jsx', '/src/screens/palette/Palette.jsx', '/src/screens/palette/ShortcutsSheet.jsx', '/src/screens/trackers/NewArea.jsx', '/src/screens/boards/BoardSheets.jsx', '/src/screens/feedback/FeedbackSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), a supporter badge’s sheet (D-47), the palette, the shortcuts sheet and the palette’s New area and New board (D-49), the feedback form (D-61), the landing')
+  ok(loaders > 20 && urls.length === loaders + 14, `every LOADERS screen and the fourteen other lazies (${urls.length} of ${loaders} + 14)`)
+  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/you/SupporterSheet.jsx', '/src/screens/palette/Palette.jsx', '/src/screens/palette/ShortcutsSheet.jsx', '/src/screens/trackers/NewArea.jsx', '/src/screens/boards/BoardSheets.jsx', '/src/screens/moderation/ModerateSheet.jsx', '/src/screens/feedback/FeedbackSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), a supporter badge’s sheet (D-47), the palette, the shortcuts sheet and the palette’s New area and New board (D-49), a moderator’s confirm (D-66), the feedback form (D-61), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 

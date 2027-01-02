@@ -122,10 +122,11 @@ const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(b
  * The network a card is read from. `appview`: null, or 'error' | 'empty'
  * (appview.mjs); `pds`: socialNet.mjs's failing host; `emoji: false` for an
  * emoji host that can't be reached; `first(url, init)` answers before the
- * fakes do. `asked` lists every request as `host/path`.
+ * fakes do; `moderation` what moderators have done (preview/moderation.mjs).
+ * `asked` lists every request as `host/path`.
  */
-function network({ appview = null, pds = null, emoji = true, shell = true, first = null } = {}) {
-  const av = A.buildAppView(social, { warn: () => {}, mode: appview })
+function network({ appview = null, pds = null, emoji = true, shell = true, first = null, moderation = null } = {}) {
+  const av = A.buildAppView(social, { warn: () => {}, mode: appview, moderation })
   const net = makeSocialNet({ directory: social.directory, repos: social.repos, did: PREVIEW_DID, counts: av.followCounts, pds })
   const asked = []
   const fetch = async (u, init = {}) => {
@@ -416,6 +417,68 @@ await check('mayAsk: https to a name, and nothing else', () => {
   }
 })
 
+await check('what a moderator took down gets the home card, byte for byte (D-66)', async () => {
+  const { buildModeration, parseMarks } = await import('./preview/moderation.mjs')
+  const SAM = social.byKey.get('sam')
+  const JONAS = social.byKey.get('jonas')
+  const of = (did, coll) => social.repos[did]?.[`${NS}.${coll}`] || []
+  const miraRun = of(MIRA.did, 'number').find((t) => t.value.name === 'Run')
+  const miraEntry = of(MIRA.did, 'entry').find((e) => e.value.tracker === miraRun.uri && e.value.visibility === 'public')
+  const other = of(MIRA.did, 'number').find((t) => t.value.name !== 'Run' && t.value.visibility === 'public')
+  const november = social.challenges.find((c) => c.value.name === '100 km in November')
+  const page = (uri, tail = '') => `/profile/${uri.split('/')[2]}/${uri.split('/')[3]}/${uri.split('/')[4]}${tail}`
+  const act = (uri) => `/activity/${uri.split('/')[2]}/${uri.split('/')[4]}`
+  ok(miraRun && miraEntry && other && november && SAM && JONAS, 'the fixture has what this reads')
+  // Before anyone acts, each draws its own card.
+  for (const address of [`/profile/${JONAS.handle}`, page(miraRun.uri), act(miraEntry.uri), `/challenge/${november.did}/${november.rkey}`]) {
+    const got = await read(address)
+    ok(!isHome(got) && got.settled, `${address.slice(0, 40)}: its own card while nothing is hidden`)
+  }
+  const moderation = buildModeration(social, {
+    marks: parseMarks('stop:Jonas,limit:Sam,hide:detail:Mira/Run,hide:challenge:100 km in November'),
+    moderator: false,
+    me: { did: PREVIEW_DID, handle: H },
+    now,
+  })
+  for (const [why, address] of [
+    ['an account that isn’t shown', `/profile/${JONAS.handle}`],
+    ['its tab', `/profile/${JONAS.handle}/badges`],
+    ['a hidden tracker', page(miraRun.uri)],
+    ['its history', page(miraRun.uri, '/history')],
+    ['a check-in on a hidden tracker', act(miraEntry.uri)],
+    ['a hidden challenge', `/challenge/${november.did}/${november.rkey}`],
+  ]) {
+    const got = await read(address, network({ moderation }))
+    ok(isHome(got) && got.settled, `${why}: the home card, settled`)
+    const words = await read(address, network({ moderation }), { depth: 'words' })
+    ok(isHome(words), `${why}: its page’s tags are the app’s own too`)
+  }
+  // Whose tracker was hidden is still there, and so is the rest of theirs.
+  const mira = await read(`/profile/${MIRA.handle}`, network({ moderation }))
+  ok(mira.card.kind === 'profile' && mira.settled, 'her profile still draws')
+  ok(!mira.card.tiles.some((t) => t.title === 'Run') && mira.card.tiles.length > 0, 'without the hidden tracker’s tile')
+  const rest = await read(page(other.uri), network({ moderation }))
+  eq([rest.card.kind, rest.settled], ['tracker', true], 'and her other tracker draws')
+  // Kept off feeds: the profile and links to it still open, so they still preview.
+  const sam = await read(`/profile/${SAM.handle}`, network({ moderation }))
+  eq([sam.card.kind, sam.settled, sam.card.tiles.length > 0], ['profile', true, true], 'an account kept off feeds keeps its profile’s card and tiles')
+  // Undone, it draws again.
+  moderation.lift({ actor: PREVIEW_DID, id: moderation.state.actions.find((a) => a.action === 'stop').id })
+  ok(!isHome(await read(`/profile/${JONAS.handle}`, network({ moderation }))), 'shown again: the profile’s card is back')
+  // An index from before sql/038 has no such question: nothing is hidden, the card draws.
+  const older = (url) => {
+    if (url.origin !== INDEX) return undefined
+    if (url.pathname.endsWith('/rest/v1/rpc/trackerapp_moderated')) return json({ code: 'PGRST202', message: 'Could not find the function' }, 404)
+    if (/\/rest\/v1\/trackerapp_(profile_entries|profile_trackers|challenge_standings)$/.test(url.pathname)) return json({ code: 'PGRST205', message: 'Could not find the table' }, 404)
+    return undefined
+  }
+  const before = await read(`/profile/${H}`, network({ first: older }))
+  const after = await read(`/profile/${H}`)
+  eq([before.settled, JSON.stringify(before.card)], [true, JSON.stringify(after.card)], 'an index without sql/038: the same card, from the views it has')
+  const boardBefore = await read(`/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`, network({ first: older }))
+  eq(JSON.stringify(boardBefore.card), JSON.stringify((await read(`/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`)).card), 'and the same board')
+})
+
 await check('a host that may not be asked is never asked', async () => {
   const net = network()
   const got = await read(`/profile/${BADHOST.handle}`, net)
@@ -426,12 +489,25 @@ await check('a host that may not be asked is never asked', async () => {
 await check('a read that fails is never read as none', async () => {
   const down = await read(pageOf('number', 'Run'), network({ pds: { mode: 'error', did: null, method: null } }))
   ok(isHome(down) && !down.settled, 'a host that is down: the home card, to be asked again')
-  const dark = await read(pageOf('number', 'Run'), network({ appview: 'error' }))
-  eq([dark.card.kind, dark.settled, dark.card.tiles[0].value, dark.card.tiles[0].chart, dark.card.tiles[0].caption], ['tracker', false, '', null, 'Goal: 20 km a week'], 'the index dark: the tracker with no figure, never a week of nothing')
-  const profile = await read(`/profile/${H}`, network({ appview: 'error' }))
-  eq([profile.card.kind, profile.settled, profile.card.layout, profile.card.panel.chip], ['profile', false, 'words', ''], 'a profile with the index dark: who they are')
-  const board = await read(`/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`, network({ appview: 'error' }))
-  eq([board.card.kind, board.settled, board.card.layout], ['challenge', false, 'words'], 'a challenge with the index dark: its rule, no board')
+  // The index says whether a moderator took a page down (D-66). One that
+  // doesn't answer can't say it didn't, so the card is the app's own, asked
+  // again in a minute: never the page's card on a guess.
+  for (const [why, address] of [
+    ['a tracker', pageOf('number', 'Run')],
+    ['a profile', `/profile/${H}`],
+    ['a challenge', `/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`],
+    ['an entry', activity('list', 'Garden log')],
+  ]) {
+    const dark = await read(address, network({ appview: 'error' }))
+    ok(isHome(dark) && !dark.settled, `${why} with the index dark: the home card, to be asked again`)
+  }
+  // The index answers that nothing is hidden, and then one of its views fails:
+  // the page's card without what that view would have said, never a week of nothing.
+  const failing = (name) => (url) => (url.origin === INDEX && url.pathname.endsWith(`/rest/v1/${name}`) ? json({ code: 'XX000', message: 'down' }, 500) : undefined)
+  const dim = await read(pageOf('number', 'Run'), network({ first: failing('trackerapp_profile_entries') }))
+  eq([dim.card.kind, dim.settled, dim.card.tiles[0].value, dim.card.tiles[0].chart, dim.card.tiles[0].caption], ['tracker', false, '', null, 'Goal: 20 km a week'], 'a view that fails: the tracker with no figure, never a week of nothing')
+  const board = await read(`/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`, network({ first: (url) => failing('trackerapp_challenge_standings')(url) || failing('trackerapp_challenge_participant_records')(url) }))
+  eq([board.card.kind, board.settled, board.card.layout], ['challenge', false, 'words'], 'a challenge whose board fails: its rule, no board')
   ok(!/\b0 people\b|\bNobody\b/i.test(wordsOf(board.card)), 'and never "0 people"')
   // No index set up at all is how things are, not a failure.
   const none = await cardFor(pageOf('number', 'Run'), { now, fetch: network().fetch, env: {} })
@@ -624,7 +700,7 @@ await check('api/og.js: a page’s card, and the home card byte for byte where n
     use(network({ pds: { mode: 'error', did: null, method: null } }))
     ok((await png(path(pageOf('number', 'Run')), MINUTE)).equals(home), 'a host that is down: the home card, kept a minute')
     use(network({ appview: 'error' }))
-    ok(!(await png(path(pageOf('number', 'Run')), MINUTE)).equals(home), 'the index dark: the page’s card, kept a minute')
+    ok((await png(path(pageOf('number', 'Run')), MINUTE)).equals(home), 'the index dark: the home card, kept a minute')
   } finally {
     globalThis.fetch = realFetch
   }

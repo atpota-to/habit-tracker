@@ -25,7 +25,8 @@ import { useRef, useState } from 'react'
 import { Card, FeedReplies, Icons, Loading, Menu, Section, Skeleton, initialsOf } from '../../ui'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { personWords } from '../../utils/moderation.js'
-import { reportItem } from '../moderation/items.jsx'
+import { moderatorItems, reportItem } from '../moderation/items.jsx'
+import { useModerator } from '../../hooks/useModerator.js'
 import { useModeration } from '../profile/Moderation.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
@@ -48,13 +49,14 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
   const box = useRef(null)
   const { session } = useAuth()
   const signedOut = useSignedOut()
+  const staff = useModerator()
   const poster = canPost && !signedOut
   // Yours reads "You", with your own initials on the avatar.
   const myInitials = initialsOf(session?.displayName || session?.handle || '')
   const mod = useModeration()
   const rows = notes.map((n) => {
     const name = noteAuthor(n, byDid.get(n.did), { space })
-    const more = n.mine || signedOut ? null : noteMenu(n, byDid.get(n.did), session?.did || null, mod)
+    const more = n.mine || signedOut ? null : noteMenu(n, byDid.get(n.did), session?.did || null, mod, staff)
     return { id: n.id, name, initials: n.mine && myInitials ? myInitials : undefined, text: n.text, ...(more ? { more } : {}) }
   })
 
@@ -122,7 +124,7 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
  * The More menu on a note someone else left: report it, block its author.
  * Only once it names a record (a note read back, not one still on its way).
  */
-function noteMenu(note, profile, viewerDid, mod) {
+function noteMenu(note, profile, viewerDid, mod, staff) {
   if (!note?.did || note.did === viewerDid) return null
   const person = { did: note.did, handle: profile?.handle || undefined, name: profile?.displayName || undefined }
   const who = personWords(person)
@@ -131,6 +133,8 @@ function noteMenu(note, profile, viewerDid, mod) {
     viewerDid,
     'Report this note',
   )
-  const items = [report, { label: `Block ${who}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }].filter(Boolean)
+  // A moderator: hide the note for everyone, or keep its author off feeds (D-66).
+  const staffItems = moderatorItems(staff, { type: 'comment', noun: 'note', uri: note.uri, did: note.did, handle: person.handle, name: person.name, label: note.text })
+  const items = [report, { label: `Block ${who}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }, ...staffItems].filter(Boolean)
   return <Menu label={`More: ${who}’s note`} items={items} />
 }

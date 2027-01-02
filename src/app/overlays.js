@@ -11,9 +11,10 @@
 // sheet), 'report' (openReport), 'import' (a workout's Import from a file,
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
 // openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
-// Popfeed, openLibrarySheet, D-31), and 'support' (Support the app,
+// Popfeed, openLibrarySheet, D-31), 'support' (Support the app,
 // openSupport: the Support card, the sidebar's link and every place a free
-// limit is met, D-43, D-47).
+// limit is met, D-43, D-47) and 'moderate' (a moderator's confirm before an
+// account is kept off feeds or stopped showing, openModerate, D-66).
 // 'palette' (Search and commands, openPalette, D-49) and what it can make
 // without a page of its own: 'newArea' (openNewArea) and 'newBoard'
 // (openNewBoard). These act as the account
@@ -116,6 +117,16 @@ export function openReport(target) {
 }
 
 /**
+ * A moderator's confirm before an account is kept off feeds or no longer
+ * shown (D-66): `target` is a report's, `choice` one of
+ * utils/moderator.js#moderatorChoices. Drawn by
+ * screens/moderation/ModerateSheet.jsx.
+ */
+export function openModerate(target, choice) {
+  return openOverlay('moderate', { target, choice })
+}
+
+/**
  * The accounts this device has signed in with: switch to one, add one, sign
  * out of another or forget one (P9.1). `intent` 'add' opens on Add an
  * account. Drawn by screens/accounts/AccountsSheet.jsx.
@@ -192,7 +203,7 @@ export function askWhoCanSee(record, { name, starts, action }) {
  * switch as you): signed out (a public page, D-22) OverlayHost closes one at
  * once.
  */
-export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard', 'feedback'])
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'moderate', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard', 'feedback'])
 
 /**
  * The newest open overlay of `kind` whose payload `same(payload)` accepts

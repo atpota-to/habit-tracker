@@ -82,6 +82,12 @@ public struct FeedService: Sendable {
     /// profile takes its old check-ins with it. Never the entry table, which
     /// can't say that.
     private static let entries = "trackerapp_feed_entries"
+    /// One account's check-ins, for their profile: the same, but an account a
+    /// moderator keeps off the feeds is still here (sql/038, web D-66). On an
+    /// index without it, the feed view.
+    static let profileEntries = "trackerapp_profile_entries"
+    /// Their public trackers, likewise: Discover's view leaves such an account out.
+    static let profileTrackers = "trackerapp_profile_trackers"
     private static let trackers = "trackerapp_tracker_records"
     private static let likes = "trackerapp_like_records"
     private static let comments = "trackerapp_comment_records"
@@ -264,12 +270,13 @@ public struct FeedService: Sendable {
     /// short only when there is no more, which is how a feed knows its end.
     ///
     /// - Parameter query: says whose.
-    private func feedRows(_ query: PostgRESTQuery, _ db: AppViewClient, exclude: Set<String> = [], limit: Int, before: String?) async
-        -> (rows: [JSONObject], error: (any Error)?) {
+    private func feedRows(_ query: PostgRESTQuery, _ db: AppViewClient, exclude: Set<String> = [], limit: Int, before: String?,
+                          onView view: String? = nil) async -> (rows: [JSONObject], error: (any Error)?) {
         let query = query.order("indexed_at", ascending: false).limit(limit)
         var rows: [JSONObject] = [], cursor = before
         for _ in 0 ..< Self.mostRounds {
-            let answer = await db.execute(Self.page(query, before: cursor))
+            let page = Self.page(query, before: cursor)
+            let answer = if let view { await db.execute(page, onView: view) } else { await db.execute(page) }
             if let error = answer.error { return ([], error) }
             let got = answer.rows
             rows += got.filter { !Self.hidden(SocialRows.text($0, "did"), by: exclude) }
@@ -353,7 +360,7 @@ public struct FeedService: Sendable {
         }
         if exclude.contains(did) { return [] }
         let query = PostgRESTQuery(Self.entries).select().eq("did", did).eq("visibility", "public").or(Self.notImported)
-        let (rows, error) = await feedRows(query, db, limit: limit, before: before)
+        let (rows, error) = await feedRows(query, db, limit: limit, before: before, onView: Self.profileEntries)
         if let error {
             onError?(error)
             return []
@@ -372,7 +379,8 @@ public struct FeedService: Sendable {
     /// An account's public trackers, the newest first, each with its record.
     public func loadPublicTrackers(_ did: String?, limit: Int = 30, onError: ReadErrorHandler? = nil) async -> [DiscoveryRow] {
         guard let db, let did = Self.named(did) else { return [] }
-        let answer = await db.execute(DiscoveryRow.view.eq("did", did).order("created_at", ascending: false).limit(limit))
+        let answer = await db.execute(DiscoveryRow.view.eq("did", did).order("created_at", ascending: false).limit(limit),
+                                      onView: Self.profileTrackers)
         return Self.heard(answer, onError)?.compactMap(DiscoveryRow.init(row:)) ?? []
     }
 

@@ -407,6 +407,8 @@ export const openInvites = () => go(INVITES_PATH, { state: fromHere() })
 export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
 /** People with full access (D-55): its row is drawn for an admin alone. */
 export const ACCESS_PATH = '/settings/access'
+/** The moderators' page (D-66): its row is drawn for a moderator alone. */
+export const MODERATION_PATH = '/settings/moderation'
 export const NOTIFICATIONS_PATH = '/notifications'
 export const ACHIEVEMENTS_PATH = '/achievements'
 export const LEADERBOARD_PATH = '/leaderboard'

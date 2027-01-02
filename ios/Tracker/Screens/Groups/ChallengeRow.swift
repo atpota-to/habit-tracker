@@ -102,7 +102,8 @@ private struct ChallengeRowDrawing: View {
 }
 
 /// A challenge you joined whose record isn't here: gone (open it to take it off
-/// your list) or not reachable just now (open it to try again).
+/// your list), hidden by a moderator (web D-66: nothing of it is drawn, its
+/// name neither), or not reachable just now (open it to try again).
 struct UnreadRow: View {
     let item: ChallengeListItem
     let online: Bool
@@ -111,7 +112,7 @@ struct UnreadRow: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        let words = GroupPage.unread(gone: item.state == .missing, online: online)
+        let words = GroupPage.unread(gone: item.state == .missing, down: item.state == .down, online: online)
         ListRow(
             title: words.title, subtitle: words.text, target: .perform { router.openChallenge(item.uri) },
             density: compact ? .tracker : .standard

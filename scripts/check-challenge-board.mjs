@@ -6,7 +6,9 @@
  * src/utils/challengeStreaks.js). Every
  * migration is run in order, the rows are made by the consumer's own mapping,
  * and each person's figure is read from the view as the app reads it
- * (src/utils/groups.js#boardMeasure, boardFigure).
+ * (src/utils/groups.js#boardMeasure, boardFigure). The app's key reads it
+ * through sql/038's trackerapp_challenge_standings (D-66), which the last
+ * check reads as that key does.
  *
  * The SQL runs in PGlite, which isn't in package.json: without it this says so
  * and checks nothing else. To run it:
@@ -368,12 +370,69 @@ else {
     eq(expected, [9, 2, 1, 2, 1, 9, 9], 'worked out by hand')
   })
 
-  await check('the newest migration can be run again, and anyone may read the board', async () => {
-    const n = (await db.query('SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_challenge_leaderboard')).rows[0].n
-    await db.exec(readFileSync(SQL + files.find((f) => f.startsWith('039_')), 'utf8'))
+  const again = (f) => db.exec(readFileSync(SQL + files.find((x) => x.startsWith(f)), 'utf8'))
+  const one = async (sql) => (await db.query(sql)).rows[0]
+  const count = async () => (await one('SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_challenge_leaderboard')).n
+  const overBoard = async () => (await one("SELECT pg_get_viewdef(to_regclass('trackerapp.trackerapp_challenge_standings')) AS d")).d
+  const streaks = async () => (await one("SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_challenge_leaderboard WHERE measure IN ('run', 'periods')")).n
+  // What the app's key gets by asking, null where it is refused.
+  const asApp = async (sql) => {
     await db.exec('GRANT USAGE ON SCHEMA trackerapp TO anon; SET ROLE anon')
-    eq((await db.query('SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_challenge_leaderboard')).rows[0].n, n)
-    await db.exec('RESET ROLE')
+    try {
+      return await one(sql)
+    } catch {
+      return null
+    } finally {
+      await db.exec('RESET ROLE')
+    }
+  }
+  const BOARD = 'SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_challenge_leaderboard'
+  const VIEW = 'SELECT COUNT(*)::int AS n, COUNT(measure)::int AS measured FROM trackerapp.trackerapp_challenge_standings'
+
+  await check('039 over 038 puts its view back word for word, still hides what it hid, and leaves the board closed', async () => {
+    const [n, was, won] = [await count(), await overBoard(), await streaks()]
+    eq(won > 0, true, 'boards won on days are in it')
+    const c = cases.find((x) => x.name === 'Longest streak, a yes or no')
+    await db.exec(`INSERT INTO trackerapp.trackerapp_moderation_actions (action, subject_type, subject_did, subject_uri, actor_did)
+      VALUES ('hide', 'challenge', '${OWNER}', '${c.uri}', 'did:plc:moderator')`)
+    const hidden = (await board(c.uri)).length
+    eq(hidden > 0, true, 'the hidden challenge has people on its board')
+    await again('039_')
+    eq([await count(), await overBoard(), await streaks()], [n, was, won])
+    eq(await asApp(VIEW), { n: n - hidden, measured: n - hidden }, 'the view, less the hidden challenge')
+    eq(await asApp(BOARD), null, 'the board by its own name')
+    await db.exec("DELETE FROM trackerapp.trackerapp_moderation_actions WHERE actor_did = 'did:plc:moderator'")
+    eq(await asApp(VIEW), { n, measured: n }, 'and lifted again')
+  })
+
+  await check('039 without 038 leaves the board open, as 036 did, and 038 closes it when its turn comes', async () => {
+    const [n, was, won] = [await count(), await overBoard(), await streaks()]
+    await db.exec('DROP VIEW trackerapp.trackerapp_challenge_standings')
+    await again('039_')
+    eq([await overBoard(), await asApp(BOARD)], [null, { n }])
+    await again('038_')
+    eq([await asApp(BOARD), await asApp(VIEW), await overBoard(), await streaks()], [null, { n, measured: n }, was, won])
+  })
+
+  await check('036 run again takes the steps its header says, and 039 after it', async () => {
+    const [n, won] = [await count(), await streaks()]
+    // 038's trackerapp_challenge_standings reads the board, so 036's DROP is
+    // refused while it stands, and nothing is changed: both files' headers
+    // say to drop that view, run 036, then run 038 again.
+    let refused = false
+    try {
+      await again('036_')
+    } catch {
+      refused = true
+      await db.exec('ROLLBACK')
+    }
+    eq([refused, await count()], [true, n], '036 over 038, with the view standing')
+    await db.exec('DROP VIEW trackerapp.trackerapp_challenge_standings')
+    await again('036_')
+    await again('038_')
+    eq(await streaks(), 0, '036 knows nothing of a streak’s run')
+    await again('039_')
+    eq([await streaks(), await asApp(VIEW), await asApp(BOARD)], [won, { n, measured: n }, null])
   })
 }
 

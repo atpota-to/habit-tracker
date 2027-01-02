@@ -8,9 +8,11 @@
 //
 //   items: [reportItem({ type: 'entry', uri, did, … }, viewerDid, 'Report this check-in'), …].filter(Boolean)
 import { Icons } from '../../ui'
-import { openReport } from '../../app/overlays.js'
+import { openModerate, openReport } from '../../app/overlays.js'
 import { reportingEnabled } from '../../services/reportService.js'
 import { canReportTarget, reportTitle } from '../../utils/moderation.js'
+import { canModerateTarget, moderatorChoices } from '../../utils/moderator.js'
+import { runChoice } from './moderate.js'
 import { loadChunk } from '../../utils/chunkFiles.js'
 
 /** Reporting is set up here (a backend to send reports to). */
@@ -33,4 +35,32 @@ export function reportItem(target, viewerDid, label, extra = {}) {
   if (!viewerDid || !canReport || !canReportTarget(target, viewerDid)) return null
   warmSheet()
   return { label: label || reportTitle(target), icon: <Icons.flag size={18} />, onSelect: () => openReport(target), ...extra }
+}
+
+/**
+ * A moderator's items for a More menu (D-66), or none: `mod` is
+ * hooks/useModerator.js's, so for anyone who isn't a moderator this is an
+ * empty list. A record's menu hides it or shows it again; an account's keeps
+ * it off feeds or stops showing it, and undoes whichever stands. The two
+ * that reach a whole account ask first, in a sheet (ModerateSheet.jsx).
+ *
+ *   items: [reportItem(…), ...moderatorItems(mod, target)].filter(Boolean)
+ *
+ * The first is `separated`, so the moderator's part of a menu reads as its
+ * own (`separated: false` for a second group that follows the first).
+ * `label` names a record where a menu holds several; `named` names the
+ * account in a menu that isn't on their own page.
+ */
+export function moderatorItems(mod, target, { account = true, named = false, label = '', separated = true } = {}) {
+  if (!mod?.moderator || !canModerateTarget(target, mod.did, true)) return []
+  const icons = { hide: Icons.eyeOff, show: Icons.globe, limit: Icons.eyeOff, unlimit: Icons.globe, stop: Icons.block, unstop: Icons.globe }
+  return moderatorChoices(target, mod.index, { account, named, label }).map((choice, i) => {
+    const Icon = icons[choice.key] || Icons.eyeOff
+    return {
+      label: choice.label,
+      icon: <Icon size={18} />,
+      separated: separated && i === 0,
+      onSelect: () => (choice.confirm ? openModerate(target, choice) : runChoice(mod, choice, target)),
+    }
+  })
 }

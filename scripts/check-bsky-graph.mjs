@@ -552,7 +552,8 @@ else {
     let failed = 0
     const onError = () => failed++
     eq([await F.loadGlobalFeed({ viewerDid: ME, ...own, onError }), await F.loadFollowingFeed({ did: ME, followees: [MIRA], ...own, onError }), await F.loadUserFeed({ did: MIRA, viewerDid: ME, ...own, onError }), failed], [[], { items: [], followingCount: 1 }, [], 3])
-    ok(asked.every((q) => ['trackerapp_block_edges', 'trackerapp_feed_entries'].includes(q.table)), 'nothing was asked about it')
+    // A profile asks its own view first (sql/038), then the feeds' on an index without it, as this one is.
+    ok(asked.every((q) => ['trackerapp_block_edges', 'trackerapp_feed_entries', 'trackerapp_profile_entries'].includes(q.table)), 'nothing was asked about it')
     down = false
     eq((await F.loadGlobalFeed({ viewerDid: ME, ...own, onError })).length, 1, 'and the failure isn’t remembered')
   })
@@ -679,7 +680,13 @@ else {
     const F = await feeds(tables, asked)
     const week = await F.loadRecentEntries({ did: MIRA, since, viewerDid: ME, ...own })
     eq([week.partial, week.items.map((i) => [i.trackerUri, i.date, i.fields])], [false, [[lifts, '2026-12-16', [{ key: 'reps', value: 1 }]], [lifts, '2026-12-15', [{ key: 'reps', value: 2 }]], [lifts, '2026-12-09', [{ key: 'reps', value: 3 }]]]], 'and a column kept off the profile stays off its tiles')
-    eq(asked.map((q) => q.table).sort(), ['trackerapp_block_edges', 'trackerapp_feed_entries', 'trackerapp_tracker_records'])
+    // Their profile's own view first (sql/038), which this index hasn't got, then the feeds'.
+    eq(asked.map((q) => q.table).sort(), ['trackerapp_block_edges', 'trackerapp_feed_entries', 'trackerapp_profile_entries', 'trackerapp_tracker_records'])
+    // Where the index has it, the tiles are read from it alone: someone a moderator keeps off the feeds still has theirs.
+    const kept = []
+    const P = await feeds({ ...tables, trackerapp_feed_entries: [], trackerapp_profile_entries: tables.trackerapp_feed_entries }, kept)
+    eq((await P.loadRecentEntries({ did: MIRA, since, viewerDid: ME, ...own })).items.length, 3, 'from the profile’s view')
+    ok(!kept.some((q) => q.table === 'trackerapp_feed_entries'), 'and not the feeds’')
     ok(!rows(asked)[0].select.includes('record'), rows(asked)[0].select)
     // A busy week is read on for, back to Monday and no further.
     const busy = Array.from({ length: F.RECENT_PAGE * 3 }, (_, i) => row(16 - Math.floor(i / 120), 999 - i))

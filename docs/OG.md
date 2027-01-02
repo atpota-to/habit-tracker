@@ -182,6 +182,10 @@ its page the app's own words:
 - anything **in a space**: a `/space/…` address, a group address that is a
   space URI. These ask nothing of the network at all;
 - a group with **no declaration**;
+- anything **a moderator took down** (D-66, `docs/MODERATION.md` §4): a
+  hidden tracker, check-in or challenge, a check-in on a hidden tracker, and
+  every page of an account that isn't shown. An account only kept off feeds
+  keeps its cards: its pages still open;
 - an address that names **nothing** (no such handle, no such record), and
   every address that isn't one of the five pages (an editor, a log, Settings).
 
@@ -227,10 +231,26 @@ not be copied to a function that runs beside anything private.
 
 **A failed read is never read as none** (architecture rule 9). `cardFor`
 says `settled: false` when a read failed: the account's host down or out of
-time (the home card, for want of an answer), or the index not answering (the
-page's own card, less what the index would have said: a tracker with no
-figure rather than a week of nothing, a challenge with no board and no count
-of people). An unsettled card is kept a minute, not an hour.
+time (the home card, for want of an answer), or one of the index's views not
+answering (the page's own card, less what that view would have said: a
+tracker with no figure rather than a week of nothing, a challenge with no
+board and no count of people). An unsettled card is kept a minute, not an
+hour.
+
+**The index is asked first whether the page is taken down**
+(`og/read.js#standing`: one GET to `rpc/trackerapp_moderated` naming the
+page's account and records, D-66). Hidden or not shown: the home card,
+settled. **When the index doesn't say, the card is the home card too,
+unsettled**: a hidden record's card is never drawn on a guess, and the cost is
+that while the index is down every page previews as the app's own card, asked
+again a minute later. That is the choice the app's own pages make (they wait,
+or say they didn't load) and blocks make (a failed block read fails closed).
+An index from before `sql/038` has no such function (PostgREST's `PGRST202`):
+nothing is hidden there, and the card draws. With no index configured at all,
+the same. A profile's tiles and a tracker's figures come from
+`trackerapp_profile_trackers` and `trackerapp_profile_entries`, a challenge's
+board from `trackerapp_challenge_standings`, each falling back to the view it
+stands beside where the index has no `sql/038`.
 
 ## A page's address
 

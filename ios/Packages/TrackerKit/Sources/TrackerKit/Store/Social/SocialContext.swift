@@ -20,6 +20,8 @@ public struct SocialServices: Sendable {
     public let bsky: BskyService
     public let referrals: ReferralService
     public let supporters: SupporterService
+    /// What a moderator took down, and a moderator's own queue (web D-66).
+    public let moderation: ModerationService
     public let spaces: SpaceService
     public let identity: IdentityResolver
     public let images: ImageService
@@ -30,8 +32,8 @@ public struct SocialServices: Sendable {
 
     public init(feed: FeedService, levels: LevelingService, levelCache: UserLevelCache, challenges: ChallengeService,
                 discovery: DiscoveryService, friends: FriendsService, bsky: BskyService, referrals: ReferralService,
-                supporters: SupporterService, spaces: SpaceService, identity: IdentityResolver, images: ImageService,
-                groupPictures: AtGroupPictures, agent: @escaping @Sendable (_ did: String) -> any RepoAgent) {
+                supporters: SupporterService, moderation: ModerationService, spaces: SpaceService, identity: IdentityResolver,
+                images: ImageService, groupPictures: AtGroupPictures, agent: @escaping @Sendable (_ did: String) -> any RepoAgent) {
         self.feed = feed
         self.levels = levels
         self.levelCache = levelCache
@@ -41,6 +43,7 @@ public struct SocialServices: Sendable {
         self.bsky = bsky
         self.referrals = referrals
         self.supporters = supporters
+        self.moderation = moderation
         self.spaces = spaces
         self.identity = identity
         self.images = images

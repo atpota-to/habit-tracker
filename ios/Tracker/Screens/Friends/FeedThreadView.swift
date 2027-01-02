@@ -54,6 +54,7 @@ struct FeedThreadView: View {
     @Environment(\.isSignedOut) private var isSignedOut
     @Environment(\.services) private var services
     @Environment(AppRouter.self) private var router
+    @AsModerator private var staff
     @State private var text = ""
 
     var body: some View {
@@ -104,7 +105,8 @@ struct FeedThreadView: View {
         let report = row.report.flatMap {
             ReportItems.item(target: $0, viewerDid: cx.store.did, label: ThreadRows.reportLabel, services: services, router: router)
         }
-        let items = [report, moderation?.blockItem(person)].compactMap(\.self)
+        // A moderator's items last (web D-66): the reply to hide, the account.
+        let items = [report, moderation?.blockItem(person)].compactMap(\.self) + (row.report.flatMap { staff?.items($0) } ?? [])
         return items.isEmpty ? nil : MoreMenu(label: row.menuLabel, items: items)
     }
 

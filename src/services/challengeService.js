@@ -26,6 +26,7 @@
 //   loadChallengeDays(uri, dids, { … })  → { rows, answered, failed, cut }
 
 import { supabase } from './supabase.js'
+import { onView } from './views.js'
 import { getProfiles } from './bskyService.js'
 import { headStart } from '../utils/headStart.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
@@ -33,6 +34,8 @@ import { CHALLENGE_SUBSTRATES } from '../utils/challenge.js'
 
 const LEADERBOARD = 'trackerapp_challenge_leaderboard'
 const CHALLENGES = 'trackerapp_challenge_records'
+const STANDINGS = 'trackerapp_challenge_standings'
+const OPEN_CHALLENGES = 'trackerapp_challenge_discovery'
 const PARTICIPANTS = 'trackerapp_challenge_participant_records'
 const ENTRIES = 'trackerapp_entry_records'
 const STANDING_COLUMNS = 'participant_did,participant_handle,total,days_logged,rank_by'
@@ -71,13 +74,17 @@ export async function loadChallengeStandings(uri, { viewerDid = null, least = fa
   const none = { rows: [], of: 0, place: null }
   if (dark(uri)) return { ...none, answered: false, failed: false }
   try {
-    const { data, error, count } = await supabase
-      .from(LEADERBOARD)
-      .select(newer ? `${STANDING_COLUMNS},${MEASURE_COLUMN}` : STANDING_COLUMNS, { count: 'exact' })
-      .eq('challenge_uri', uri)
-      .order('score', { ascending: least, nullsFirst: false })
-      .order('participant_did', { ascending: true })
-      .limit(limit)
+    // The board's own view leaves out a participant a moderator stopped
+    // showing, and a hidden challenge's rows (sql/038, D-66); on an index
+    // without it, the leaderboard itself.
+    const { data, error, count } = await onView(STANDINGS, LEADERBOARD, (from) =>
+      from
+        .select(newer ? `${STANDING_COLUMNS},${MEASURE_COLUMN}` : STANDING_COLUMNS, { count: 'exact' })
+        .eq('challenge_uri', uri)
+        .order('score', { ascending: least, nullsFirst: false })
+        .order('participant_did', { ascending: true })
+        .limit(limit),
+    )
     if (newer && error?.code === NO_SUCH_COLUMN) return { ...none, answered: false, failed: false }
     if (error || !Array.isArray(data)) return { ...none, answered: false, failed: true }
     const of = Math.max(data.length, Math.trunc(Number(count)) || 0)
@@ -93,11 +100,15 @@ export async function loadChallengeStandings(uri, { viewerDid = null, least = fa
 // read; null when they aren't on it, or either read failed.
 async function loadOwnStanding(uri, did, { least, newer }) {
   try {
-    const mine = await supabase.from(LEADERBOARD).select(`${STANDING_COLUMNS},score${newer ? `,${MEASURE_COLUMN}` : ''}`).eq('challenge_uri', uri).eq('participant_did', did).limit(1)
+    const mine = await onView(STANDINGS, LEADERBOARD, (from) =>
+      from.select(`${STANDING_COLUMNS},score${newer ? `,${MEASURE_COLUMN}` : ''}`).eq('challenge_uri', uri).eq('participant_did', did).limit(1),
+    )
     const row = !mine.error && Array.isArray(mine.data) ? mine.data[0] : null
     if (!row || row.score == null) return null
-    const before = supabase.from(LEADERBOARD).select('challenge_uri', { count: 'exact', head: true }).eq('challenge_uri', uri)
-    const ahead = await (least ? before.lt('score', row.score) : before.gt('score', row.score))
+    const ahead = await onView(STANDINGS, LEADERBOARD, (from) => {
+      const before = from.select('challenge_uri', { count: 'exact', head: true }).eq('challenge_uri', uri)
+      return least ? before.lt('score', row.score) : before.gt('score', row.score)
+    })
     const n = Number(ahead?.count)
     return ahead?.error || ahead?.count == null || !Number.isFinite(n) ? null : { row, place: Math.trunc(n) + 1 }
   } catch {
@@ -172,18 +183,15 @@ export async function loadOpenChallenges({ exclude = [], blocked = null, viewerD
         const allow = Array.isArray(v.allowlist) ? v.allowlist : []
         return !allow.length || (!!viewerDid && allow.includes(viewerDid))
       })
-    const upcoming = await supabase.from(CHALLENGES).select(CHALLENGE_COLUMNS).eq('visibility', 'public').gt('start_date', nowIso).order('start_date', { ascending: true }).limit(page)
+    // Starting soon's own view leaves out challenges made by accounts a
+    // moderator keeps off the feeds (sql/038); on an index without it, the table.
+    const upcoming = await onView(OPEN_CHALLENGES, CHALLENGES, (from) => from.select(CHALLENGE_COLUMNS).eq('visibility', 'public').gt('start_date', nowIso).order('start_date', { ascending: true }).limit(page))
     if (upcoming.error || !Array.isArray(upcoming.data)) return { items: [], answered: false, failed: true }
     let picked = open(upcoming.data).slice(0, limit)
     if (picked.length < limit) {
-      const running = await supabase
-        .from(CHALLENGES)
-        .select(CHALLENGE_COLUMNS)
-        .eq('visibility', 'public')
-        .lte('start_date', nowIso)
-        .gte('end_date', nowIso)
-        .order('start_date', { ascending: false })
-        .limit(page)
+      const running = await onView(OPEN_CHALLENGES, CHALLENGES, (from) =>
+        from.select(CHALLENGE_COLUMNS).eq('visibility', 'public').lte('start_date', nowIso).gte('end_date', nowIso).order('start_date', { ascending: false }).limit(page),
+      )
       if (!running.error && Array.isArray(running.data)) {
         const have = new Set(picked.map((r) => r.uri))
         picked = [...picked, ...open(running.data).filter((r) => !have.has(r.uri))].slice(0, limit)

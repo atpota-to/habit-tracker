@@ -105,19 +105,23 @@ export function ChallengeRow({ item, now, myDid, compact = false }) {
 }
 
 // A challenge you joined whose record isn't here: gone (open it to take it
-// off your list) or not reachable just now (open it to try again).
+// off your list), hidden by a moderator (D-66: nothing of it is drawn, its
+// name neither), or not reachable just now (open it to try again).
 // `compact` as ChallengeRow's.
 export function UnreadRow({ item, online, compact = false }) {
   const gone = item.state === 'missing'
+  const down = item.state === 'down'
   return (
     <ListRow
-      title={gone ? 'A challenge that’s gone' : 'A challenge you joined'}
+      title={down ? 'A challenge that isn’t shown' : gone ? 'A challenge that’s gone' : 'A challenge you joined'}
       subtitle={
-        gone
-          ? 'It was deleted. Open it to take it off your list.'
-          : online
-            ? 'Its host didn’t answer. Open it to try again or remove it.'
-            : 'It needs a connection to load. Open it to remove it.'
+        down
+          ? 'It was hidden by a moderator. Open it to take it off your list.'
+          : gone
+            ? 'It was deleted. Open it to take it off your list.'
+            : online
+              ? 'Its host didn’t answer. Open it to try again or remove it.'
+              : 'It needs a connection to load. Open it to remove it.'
       }
       leading={<RowIcon tone="neutral" size={compact ? 36 : 40} icon={<Icons.trophy size={20} />} />}
       density={compact ? 'tracker' : undefined}

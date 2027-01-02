@@ -39,6 +39,8 @@ public struct FriendsGroup: Sendable, Hashable, Identifiable {
     @ObservationIgnored private let cx: SocialContext
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private lazy var feature = FeaturedChallengeModel(cx) { [weak self] in self?.entries ?? [] }
+    /// Less the ones a moderator hid, or whose maker isn't shown (web D-66).
+    @ObservationIgnored private lazy var taken = TakenDownList(cx) { [weak self] in self?.remote ?? [] }
 
     public init(_ cx: SocialContext) { self.cx = cx }
 
@@ -61,11 +63,13 @@ public struct FriendsGroup: Sendable, Hashable, Identifiable {
             }
         }
         feature.start()
+        taken.start()
     }
 
     public func stop() {
         watch.stop()
         feature.stop()
+        taken.stop()
     }
 
     /// Those you joined in someone else's repo. A group's are its members' to
@@ -78,8 +82,8 @@ public struct FriendsGroup: Sendable, Hashable, Identifiable {
     /// ended in the last week. One in someone else's repo is here once it has
     /// been read this session.
     public var entries: [ChallengeEntry] {
-        let store = cx.store
-        let remote = remote.compactMap { cx.caches.remoteChallenges.readThisSession($0, did: store.did) }
+        let store = cx.store, down = taken.down
+        let remote = remote.filter { !down.contains($0) }.compactMap { cx.caches.remoteChallenges.readThisSession($0, did: store.did) }
         return FriendsGroups.challengeEntries(challenges: store.challenges + remote, participations: store.participations, now: cx.clock.now(),
                                               cal: cx.clock.cal)
     }

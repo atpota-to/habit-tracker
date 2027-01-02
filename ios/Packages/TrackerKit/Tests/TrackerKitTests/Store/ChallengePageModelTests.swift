@@ -378,6 +378,42 @@ private let putMember = "com.atproto.memberspace.putMembers"
         model.stop()
     }
 
+    /// One a moderator took down (web D-66): the page says so, and whoever
+    /// joined it can take it off their list, with Undo, since it may be
+    /// shown again (`Challenge.jsx#OffYourList`).
+    @Test func oneAModeratorTookDown() async throws {
+        let social = try await SocialWorld(), hers = hers
+        await social.world.signIn()
+        let run = run(social)
+        social.net.put(mira, .challenge, "3kc1", km())
+        social.net.answer(ModerationService.probe) { _ in ["dids": [], "uris": [.string(hers)]] }
+        social.store.joinChallenge(challengeUri: hers, trackerUri: run.uri, substrate: "number", joinedVia: "bind", displayName: "Sam")
+        let place = try #require(social.store.participations.first?.value)
+        let model = ChallengePageModel(social.cx, uri: hers)
+        model.start()
+        await social.until { model.state == .takenDown(stopped: false) }
+        #expect(model.hasPlace)
+        #expect(model.removeTakenDown() && social.store.participations.isEmpty && said(social) == [ChallengePage.removedToast])
+        // Nothing left to clear, and the page still says it was taken down.
+        #expect(!model.hasPlace && !model.removeTakenDown() && model.state == .takenDown(stopped: false))
+        social.cx.toasts.toasts.last?.action?.perform()
+        var back = try #require(social.store.participations.first?.value)
+        back["createdAt"] = place["createdAt"]
+        #expect(back == place && model.hasPlace)
+        model.stop()
+
+        // Someone who never joined it has nothing to take off.
+        let other = try await SocialWorld()
+        await other.world.signIn()
+        other.net.put(mira, .challenge, "3kc1", km())
+        other.net.answer(ModerationService.probe) { _ in ["dids": [.string(mira)], "uris": []] }
+        let page = ChallengePageModel(other.cx, uri: hers)
+        page.start()
+        await other.until { page.state == .takenDown(stopped: true) }
+        #expect(!page.hasPlace && !page.removeTakenDown() && other.cx.toasts.toasts.isEmpty)
+        page.stop()
+    }
+
     @Test func aVisitorsPage() async throws {
         let social = try await SocialWorld()
         social.net.put(mira, .challenge, "3kc1", km())

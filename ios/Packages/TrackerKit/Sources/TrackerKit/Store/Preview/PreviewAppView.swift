@@ -20,6 +20,9 @@ struct PreviewAppView: Sendable {
     /// its SELECT names them.
     let columns: [String: Set<String>]
     let mode: PreviewArguments.AppViewMode?
+    /// What moderators have done (sql/038): the rows a stopped account or a
+    /// hidden record no longer has for the public key, and the probe.
+    let moderation: PreviewModeration?
     /// Everyone with a tracker or preferences.
     private let here: Set<String>
     private let followers: Tally
@@ -35,7 +38,8 @@ struct PreviewAppView: Sendable {
     ///     is the artboards'.
     ///   - declarations: the groups that asked to be found (`-groups`).
     init(repos: [PreviewRepos.Repo], me: String, now: Date, people: PreviewPeople, supporters: [JSONObject],
-         exempt: Set<String>, declarations: [JSONObject] = [], columns: [String: Set<String>], mode: PreviewArguments.AppViewMode? = nil) {
+         exempt: Set<String>, declarations: [JSONObject] = [], columns: [String: Set<String>], mode: PreviewArguments.AppViewMode? = nil,
+         moderation: PreviewModeration? = nil) {
         var index = Index(me: me, nowMs: JSEpoch.ms(now), people: people)
         for repo in repos where repo.space == nil { index.add(repo) }
         index.addBluesky(repos.filter { $0.space == nil })
@@ -47,6 +51,7 @@ struct PreviewAppView: Sendable {
         self.tables = tables
         self.columns = columns
         self.mode = mode
+        self.moderation = moderation
         let follows = tables["trackerapp_follow_records"] ?? []
         here = Set(((tables[Self.settings] ?? []) + (tables["trackerapp_tracker_records"] ?? [])).compactMap { $0["did"]?.stringValue })
         followers = Tally(follows) { $0["subject_did"]?.stringValue }
@@ -79,13 +84,33 @@ struct PreviewAppView: Sendable {
             let dids = (body["p_dids"]?.arrayValue ?? []).compactMap(\.stringValue)
             return .previewJSON(accountsHere(dids).map { .array($0.map(JSONValue.string)) } ?? .null)
         }
+        // sql/038: is this hidden? Asked in the address (a body only for a
+        // long list). With nobody moderated, nothing is.
+        if table == "rpc/\(ModerationService.probe)" {
+            func asked(_ name: String) -> JSONValue? {
+                method == .GET ? params.first { $0.0 == name }.map { .string($0.1) } : body[name]
+            }
+            guard let moderation, mode != .empty else { return .previewJSON(["dids": [], "uris": []]) }
+            return .previewJSON(moderation.probe(dids: asked("p_dids"), uris: asked("p_uris")))
+        }
         if table.hasPrefix("rpc/") { return .previewJSON([]) }
         guard method != .POST else { return .previewJSON([], status: 201) }
         do {
             if let known = columns[table], let missing = try PreviewPostgREST.missingColumn(params, in: known) {
                 return refusal(400, "42703", "column \(table).\(missing) does not exist")
             }
-            let (rows, total, offset) = try PreviewPostgREST.run(mode == .empty ? [] : tables[table] ?? [], params)
+            // What a moderator took down or keeps off the feeds isn't in what
+            // the public key reads (sql/038 §4 and §5), from the moment it is
+            // done. The board itself is closed to that key once sql/038 is in
+            // (§5): a world with the moderation fakes answers as such an
+            // index does, so a read that still goes by the old name fails
+            // here as it would there.
+            if moderation != nil, PreviewModeration.closed.contains(table) {
+                return refusal(401, "42501", "permission denied for materialized view \(table)")
+            }
+            let held = mode == .empty ? [] : tables[table] ?? []
+            let shown = moderation?.rows(table, held, participants: tables[PreviewModeration.participantTable] ?? []) ?? held
+            let (rows, total, offset) = try PreviewPostgREST.run(shown, params)
             let count = prefer?.contains("count=") == true ? String(total) : "*"
             let range = rows.isEmpty ? "*/\(count)" : "\(offset)-\(offset + rows.count - 1)/\(count)"
             return .previewJSON(method == .HEAD ? nil : .array(rows.map(JSONValue.object)), headers: ["Content-Range": range])
@@ -425,12 +450,23 @@ struct PreviewAppView: Sendable {
         let referrals = referred.keys.map { did -> JSONObject in
             ["referrer_did": .string(did), "handle": handles[did].map(JSONValue.string) ?? .null, "referrals": .int(referred[did])]
         }
+        let leaderboard = leaderboard(rows("challenge"), rows("challenge_participant"), trackers, entries)
+        let levels = levels(rows, handles: handles, referred: referred, people: people, exempt: exempt)
         return [
             "trackerapp_tracker_discovery": discovery,
             "trackerapp_feed_entries": feed,
             "trackerapp_referrals": referrals,
-            "trackerapp_challenge_leaderboard": leaderboard(rows("challenge"), rows("challenge_participant"), trackers, entries),
-            "trackerapp_levels": levels(rows, handles: handles, referred: referred, people: people, exempt: exempt),
+            "trackerapp_challenge_leaderboard": leaderboard,
+            "trackerapp_levels": levels,
+            // sql/038 (web D-66): the views beside those, which differ from
+            // them only by who a moderator keeps off the feeds or took down.
+            // With nobody moderated each is the one it stands beside;
+            // `PreviewModeration.rows` filters both as they are read.
+            "trackerapp_profile_entries": feed,
+            "trackerapp_profile_trackers": discovery,
+            "trackerapp_xp_leaderboard": levels,
+            "trackerapp_challenge_discovery": rows("challenge").filter { $0["visibility"]?.stringValue == "public" },
+            "trackerapp_challenge_standings": leaderboard,
         ]
     }
 
