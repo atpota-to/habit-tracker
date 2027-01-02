@@ -1234,7 +1234,10 @@ app counts nothing.
   'reload'`, which replaces what the browser kept, and the import made once
   more, and no chunk is taken while a stylesheet is missing, so a screen is
   never drawn without its styles (spec §10.69). A new `lazy()` goes through it
-  too. The
+  too. A page can be the build before's and `/app.js` the new one's, where a new
+  worker took over between the two, and nothing reloads it: so the entry carries
+  its own stylesheet's name (`vite.config.js#ownStyles`) and puts that one in the
+  page before anything is drawn (`chunkFiles.js#pageStyles`, data-map §5.5). The
   precache names what `/app.js` holds (`vite.config.js#entryAsBuilt`), so a worker
   installing while another build goes out fails its install rather than keep that
   build's entry; a test server that rewrites `/app.js` must rewrite its hash in
@@ -1328,7 +1331,7 @@ last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
 P7.11: its Low ones, spec §10.66), a card that leaves Friends' feed
 (P7.13, spec §10.59), and a screen's file that didn't come asked for again
-(P7.17, spec §10.69).
+(P7.17, P7.22, spec §10.69).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
