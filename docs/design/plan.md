@@ -171,6 +171,13 @@ account picks 24-hour, a Time format setting under Units. Built on the web
 (P38.1), its lexicon field published by the push to `main`. Not in the iOS app
 (P38.2, iOS spec 00, I-163). What it leaves open is spec §10.74.
 
+**Phase 41** (2027-01-02) is D-67: a challenge can be won by the longest
+streak, in days, weeks or months, or by the most weeks or months with enough
+days done; a yes or no won that way counts with any tracker; an ended
+challenge says who won and can be done again. Built on the web (P41.1 to
+P41.3), and `sql/039`, its public board, applied the same day (P41.4). Not in
+the iOS app (P41.5, iOS spec 00, I-170). What it leaves open is spec §10.79.
+
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
 rather than this week's seven bars. Built on the web (P32.1, P32.2), its
@@ -1891,6 +1898,29 @@ Nothing is stored that wasn't, and nothing server side changed.
   address signed out; paste a hidden tracker's link somewhere that previews;
   undo it.
 
+## Phase 41 · Won by the longest streak, or by the weeks that count (D-67)
+
+No artboard. One optional field on the challenge lexicon (`winBy`) and one
+view made again; no table, no consumer or backend change.
+
+- [x] **P41.1** The rules and the boards. `utils/challengeStreaks.js` (new,
+  pure: runs, periods, the days that count) behind `challenge.js`, `groups.js`,
+  `challengeView.js` and `challengeLines.js`; `sql/039_challenge_streaks.sql`,
+  the same rules for the public board; the grid of weeks or months and the
+  streak's lines (`HowItsGoing.jsx`, `WeekGrid`'s `corner`).
+- [x] **P41.2** Starting and joining one: the two ways to win and their fields
+  (`NewChallenge.jsx`, `groups.js#winPatch`, `datesNote`, `tooShort`), Another
+  of your trackers (`challenge.js#dayTrackers`, `DayTrackers.jsx`), the
+  owner's edit held to dates that can count.
+- [x] **P41.3** Once it is over: who won (`groups.js#resultNotes`,
+  `resultLine`) and Do it again (`AgainSheet.jsx`, `utils/challengeAgain.js`,
+  `hooks/useStartGroups.js`). The harness's `--variant streaks`.
+- [x] **P41.4** `sql/039` applied to production on 2027-01-02, just before the
+  web app went out (`docs/SETUP.md` has what was checked there).
+- [ ] **P41.5** iOS: the rules, the boards and the sheets (iOS spec 00, I-170).
+- [ ] **P41.6** To ask for: one target a group reaches together (D-9), a day
+  off that doesn't break a run, a notification when a challenge ends.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1898,6 +1928,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #271, claude/lucid-ptolemy-bng4ke | P41.1 to P41.4: challenges won by the longest streak, or by the weeks that count (D-67; web) | **The owner, with a reply to the launch post on Bluesky ("Yes/No but longest streak/number of weeks wins - so you answer every day but the week(/month?) is what gets counted. Could also work nicely with existing trackers"): "can we do this and other engancements to challenges and groups?"** Built: Longest streak and Most weeks or months (a week counts with 3 days, say), counted with any tracker you have; the grid of who made which week; who won, once it is over; Do it again. **Two faults found in what was there**: "Every day" said the longest run wins while the public board ranked by days logged, a No among them; and a private group's streak board fell to 0 for everyone the day after it ended. Both are mended by the same rules. **Checked**: every check script (`check-groups`, `check-insights`, `check-social-models`, `check-sharing` and `check-challenge-board` with new cases, the last holding `sql/039` to the app's figures in PGlite), `check-controls`, the lexicon lint and the build; every screen read in the harness in both themes and sizes, axe and a Tab walk on the new ones, and what New challenge, Do it again and Join write. A second reader scored 401 made-up challenges three ways (the app, `sql/039`, the harness) with no difference, and found eight smaller faults. Six are mended, most with a check of their own: a far end date or a half-typed year froze the page (periods were listed to be counted), dates left behind by a way to win no longer picked, a winner where nobody had logged, and three more. Two are written down instead: an empty board before `sql/039` is in, and someone you blocked left out when a winner is named (D-67, detail 9). **Not checked**: a real account, a real index, a phone. **The owner then: "do the sql and get this live".** `sql/039` applied to production after `038` and before the merge (P41.4; `docs/SETUP.md` has what was checked). **With #227** (merged meanwhile): its `sql/038` closes the board to the app's key and reads it through a view, so `sql/039` puts that view back word for word and keeps the board closed; either may be applied first (`check-challenge-board`, both orders and with a challenge hidden). iOS: only the sample account's board changed (I-170). |
 | 2027-01-02 | #272, claude/sleepy-cannon-xqt8ql | P40.4: moderators' controls are on | **The owner: "two separate lists, go ahead and merge and run the sql and do all the other things to get this live".** #227 merged and deployed, `sql/038` applied as one migration, `MODERATOR_DIDS` set to the brand account and the owner's, the backend redeployed. The people with full access (D-55) stay a list of their own. **Checked** (`docs/SETUP.md` §9b): the project's functions, read rules and views are the repo's, by hash; the app's key reads what it read before and can't see or change the moderators' list; hide, limit, stop and undo each did what they say, in a transaction rolled back; profile previews still draw; no new kind of runtime error on either project. **Not done**: nobody has used it signed in (P40.6), and the iOS screens have never been built. **Found**: the project's `trackerapp_referrals` view leaves out someone who named themselves their own inviter, as `sql/035` does, and `sql/018`'s text doesn't: a re-run of `018` would lose that. |
 | 2027-01-02 | #273, claude/intelligent-meitner-f6u25w | P22.16 | **The iPhone app's speed** (the third round's third part; each part merged as its review passes). `docs/ios/README.md`'s log has it. The launch opens on the saved session and reads the account once, straight from its host; Apple Health's starts ask for 3 things; the phone's copy is written seven times as fast. **Found by the two reviews and mended**: a call could leave with a token nobody had confirmed while the launch was still on its loading screen (no caller did it); someone just let into a group was held as not having confirmed; Track this too copied how the owner's tile is drawn, and a challenge a column's precision, which the web drops; the lexicons' `precision`, `tile` and `timeFormat` had no Swift beside them, so main's own core tests were red. **The policy** says now that the app, not only in a browser, reads your records straight from your host. **Checked on Linux only**: the whole package, the exporters writing nothing, every app file parsed. **A Mac has to build it**: seven app files changed, and main's own of the day weren't compiled either. |
 | 2027-01-02 | #269, claude/charming-mayer-dkw6s3 | P39.1: Friends opens on All when Following has nothing new, and Invite in words (D-65; web) | **The owner, with a phone shot of Friends, its top right menu open over an empty Following: "this button in the top right corner of the friend page doesn't make any sense", "also if the following tab is empty or nothing new maybe it defaults to showing All?".** **The button** was a person and a plus that opened Copy invite link and Share invite link; it is a pill that says Invite now, and a press opens the share sheet, or copies the link where there is none (`share.js#shareInvite`, which a profile that isn't here uses too). **All** stands in where nobody you follow has logged anything for three days, or you follow nobody, and a line over the feed says why; it is never saved, a press on Following is kept to until the app is closed, and a failed, offline or dark read never counts as nothing new (rule 9). From Home it is known before the page is drawn, from the page of Following Home read; opened cold, the loading shapes stay until Following's first read says. **Harness**: `--appview quiet` (the people you follow logged nothing in five days). **Checked**: `check-friends` 102, `check-preview-social` 106, `check-build` 296, `check-shell`, `check-social-models`, `check-home`, `check-sharing`, `check-referrals`, `check-page-reads`, `check-bsky-graph`, `check-account-deletion`, `check-group-names`, `check-names`, the token, selector and field-size checks; shot quiet and with nobody followed in both themes and sizes, at 320px, from Home, with Following pressed and come back to, offline, and with the AppView failing and empty; `--axe` and the Tab walk clean. The three iOS exporters wrote nothing. **Not checked**: a real phone's share sheet (a stand-in for it was called with the right link), the real index. **Not in the iOS app** (I-167). |

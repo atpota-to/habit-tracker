@@ -15,7 +15,7 @@ import { formatDurationPadded } from './duration.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { statusFigureOpts } from './figureHelpers.js'
 import { challengePaceWords } from './goalPace.js'
-import { challengeFigure, dayOf } from './groups.js'
+import { challengeFigure, dayOf, streakReading } from './groups.js'
 
 /** Clamp a number into 0..1; anything non-finite reads as 0. */
 export const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0)
@@ -131,10 +131,13 @@ function readingOpts(v, status) {
  * How a challenge's reading is written: `{ fmt, target, unit }` for
  * `heroReading`/`readingText`. A measured challenge reads in the viewer's
  * unit at its places, the target trimmed ("14.10 of 20 km", "8.76 of 12.43
- * mi"); anything else as `valueFormatter` writes it, the status's own unit
+ * mi"); one won on days says what it counts ("12 days in a row", "3 weeks");
+ * anything else as `valueFormatter` writes it, the status's own unit
  * (`unit` undefined).
  */
 export function readingFormat(v, status) {
+  const days = status?.streak ? streakReading(v) : null
+  if (days) return { fmt: days, target: days, unit: '' }
   const t = v?.template || null
   const o = readingOpts(v, status)
   if (o) {

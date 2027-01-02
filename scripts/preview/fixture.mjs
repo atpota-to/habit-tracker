@@ -243,6 +243,16 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 offers Start again. Autumn kilometres counts up to 100
 //                 km (1000 at scale 1), so the challenge's page and Home's
 //                 card say its pace: P9.2
+//   streaks       challenges won on days (D-67). "Move three days a week"
+//                 (a yes or no, the most 3-day weeks, six weeks from the
+//                 Monday four weeks back), counted with Run; "Three weeks
+//                 of stretching" (a yes or no, the longest streak, 21 days
+//                 that ended two weeks ago), counted with Stretch. With
+//                 --social Mira, Jonas, Sam and Ana are in the first and
+//                 Jonas and Mira in the second; with --spaces the crew has
+//                 "Crew out the door" (the longest run of 2-day weeks),
+//                 running, and "Crew September" (the most days, a count),
+//                 over: P39.1
 //   library       a Bookhive shelf and a Popfeed diary in the repo (D-31),
 //                 as those apps write them: two books reading, three to
 //                 read, six finished (five this year), one given up on;
@@ -287,7 +297,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 are none of them logged day by day (Home's "Your trackers"
 //                 over "Nothing to log each day yet", spec §10.57). A name
 //                 the account doesn't have is refused
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'sittings', 'colours', 'tiles', 'other-apps', 'only:<names>']
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'sittings', 'colours', 'tiles', 'other-apps', 'streaks', 'only:<names>']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones and only:<names> (each read by its own pattern).
@@ -384,6 +394,20 @@ function at(now, off, hour, minute) {
 // The day `off` days back as a challenge stores one: noon UTC on it
 // (src/utils/groups.js#dayIso), so it is that day in every zone.
 export const challengeDay = (now, off) => `${dateKey(dayOf(now, off))}T12:00:00.000Z`
+
+/** The `streaks` variant's challenges as the record says what wins them (D-67), by day of the week so that weeks are whole. */
+export function streakWindows(now) {
+  const monday = (dayOf(now, 0).getDay() + 6) % 7
+  const won = (winBy, frequency, timesPerPeriod) => ({ winBy, goal: { type: 'streak', cadence: { frequency, ...(timesPerPeriod ? { timesPerPeriod } : {}) } } })
+  const yesNo = { substrate: 'number', template: { inputMethod: 'toggle', scale: 0, color: 'moss' } }
+  const dates = (from, to) => ({ startDate: challengeDay(now, from), endDate: challengeDay(now, to) })
+  return {
+    move: { ...yesNo, ...won('periods', 'weekly', 3), ...dates(monday + 21, monday - 20) },
+    stretch: { ...yesNo, ...won('run', 'daily'), ...dates(monday + 28, monday + 8) },
+    crew: { ...yesNo, ...won('run', 'weekly', 2), ...dates(monday + 28, monday - 13) },
+    crewOver: { ...yesNo, ...won('periods', 'daily'), ...dates(monday + 28, monday + 8) },
+  }
+}
 const plusMin = (d, min) => new Date(d.getTime() + min * 60 * 1000)
 
 // Small LCG so the older filler history is varied but identical run to run
@@ -2635,6 +2659,25 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     visibility: 'public',
   })
   join(readEveryDay, reading, 18)
+  if (has('streaks')) {
+    const w = streakWindows(now)
+    const move = challenge(28, {
+      name: 'Move three days a week',
+      description: 'Anything that gets you out of the chair.',
+      icon: '👟',
+      ...w.move,
+      visibility: 'public',
+    })
+    join(move, run, 27)
+    const limber = challenge(35, {
+      name: 'Three weeks of stretching',
+      description: 'Five minutes counts.',
+      icon: '🤸',
+      ...w.stretch,
+      visibility: 'public',
+    })
+    join(limber, stretch, 34)
+  }
   // private-fields (P8.3): a challenge Ride joined while Heart rate was
   // public; it reads Heart rate (the average at most 140), which is private
   // now, so Ride has stopped counting there (utils/challenge.js's stopped
@@ -3168,6 +3211,41 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
         createdAt: iso(when),
         updatedAt: iso(when),
       })
+    }
+  }
+
+  // ---- streaks: two challenges of the crew's won on days (D-67), a yes or
+  //      no of each member's own in both, and the days back they did it
+  if (flags.includes('streaks')) {
+    const w = streakWindows(now)
+    const DONE = [
+      { repo: did, name: null, off: 0, days: [33, 32, 29, 26, 24, 23, 19, 18, 15, 12, 10, 5, 4, 2] },
+      { repo: SPACE_MEMBERS[0].did, name: SPACE_MEMBERS[0].displayName, off: 0.1, days: [34, 33, 31, 30, 28, 26, 25, 22, 20, 18, 16, 15, 13, 11, 9, 8, 6, 4, 2, 1] },
+      { repo: SPACE_MEMBERS[1].did, name: SPACE_MEMBERS[1].displayName, off: 0.2, days: [32, 30, 27, 21, 17, 12, 11, 6, 3] },
+    ]
+    for (const [k, name, description, made] of [
+      ['crew', 'Crew out the door', 'Two mornings a week, whatever the weather.', 27],
+      ['crewOver', 'Crew September', 'Every morning counts once.', 35],
+    ]) {
+      const uri = put(groupUri, did, C.challenge, tidAt(at(now, made, 9).getTime()), {
+        $type: C.challenge,
+        name,
+        description,
+        icon: '🌅',
+        ...w[k],
+        visibility: 'unlisted',
+        createdAt: iso(at(now, made, 9)),
+        updatedAt: iso(at(now, made, 9)),
+      })
+      for (const m of DONE) {
+        const made2 = at(now, made, 11 + m.off)
+        const track = put(groupUri, m.repo, C.number, tidAt(made2.getTime()), { $type: C.number, name, icon: '🌅', ...w[k].template, visibility: 'unlisted', goal: w[k].goal, createdAt: iso(made2), updatedAt: iso(made2) })
+        put(groupUri, m.repo, C.challengeParticipant, tidAt(made2.getTime(), 1), { $type: C.challengeParticipant, challenge: uri, tracker: track, trackerKind: 'number', joinedVia: 'clone', ...(m.name ? { displayName: m.name } : {}), createdAt: iso(made2) })
+        for (const off of m.days) {
+          const date = dateKey(dayOf(now, off))
+          put(groupUri, m.repo, C.entry, deterministicEntryRkey(track, date), { $type: C.entry, tracker: track, trackerKind: 'number', date, value: 1, createdAt: iso(at(now, off, 7.5)), updatedAt: iso(at(now, off, 7.5)) })
+        }
+      }
     }
   }
 

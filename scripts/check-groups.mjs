@@ -48,6 +48,11 @@ const { substrateOf } = await import('../src/constants/kinds.js')
 const U = await import('../src/utils/units.js')
 const W = await import('../src/utils/workout.js')
 const F = await import('../src/utils/trackerForm.js')
+const K = await import('../src/utils/challengeStreaks.js')
+const A = await import('../src/utils/challengeAgain.js')
+
+// The two ways to win on days, last in every list of them (D-67).
+const ON_DAYS = ['Longest streak', 'Most weeks or months']
 
 let failed = 0
 let passed = 0
@@ -89,12 +94,12 @@ if (ONLY) {
     check('en-US: a window inside one month says the month first, once', () => {
       eq(line('2026-11-01', '2026-11-30'), 'Reach 100 km between November 1 and 30')
       eq(line('2026-11-01', '2026-11-20'), 'Reach 100 km between November 1 and 20', 'never "between 1 and November 20"')
-      eq(G.ruleLine(streak('2026-10-03', '2026-10-17')), 'Every day between October 3 and 17')
+      eq(G.ruleLine(streak('2026-10-03', '2026-10-17')), 'Longest streak between October 3 and 17')
       eq(G.dayRange('2026-11-01', '2026-11-20'), ['November 1', '20'])
       eq(line('2026-10-28', '2026-11-20'), 'Reach 100 km between October 28 and November 20', 'across two months both are whole, as before')
       eq(line('2026-11-01', '2027-11-20'), 'Reach 100 km between November 1 and November 20', 'the same month of another year is not the same month')
       // The lines that never cut a date read as they did.
-      eq(G.ruleLine(streak('2026-10-01', '2026-10-31')), 'Every day in October')
+      eq(G.ruleLine(streak('2026-10-01', '2026-10-31')), 'Longest streak in October')
       eq(G.ruleLine({ ...reach('2026-11-01', '2026-11-30'), startDate: undefined }), 'Reach 100 km until November 30')
       eq(G.ruleSentence(reach('2026-11-03', '2026-11-20'), new Date('2026-11-10T10:00')), 'Reach 100 km from November 3. Ends Friday, November 20.')
       eq(G.rowLine(reach('2026-11-03', '2026-11-20'), new Date('2026-11-10T10:00')).words, 'Reach 100 km between November 3 and 20 · 10 days left')
@@ -137,6 +142,7 @@ const statusFor = (c) => {
   return challengeProgressFor(c.value, t, st.entriesByTracker[t.uri] || [], { substrateOf, deriveGoalStatus })
 }
 const run = st.trackers.find((t) => t.value.name === 'Run')
+const readingTracker = st.trackers.find((t) => t.value.name === 'Reading')
 
 // A challenge like D14's "100 km in November", built from Autumn kilometres.
 const november = {
@@ -221,7 +227,7 @@ check('rule lines (D12, D13, D14)', () => {
   eq(G.ruleSentence(autumn.value, now), 'Most km in October. Ends Saturday 31 October.')
   eq(G.ruleLine(november.value), 'Reach 100 km between 1 and 30 November')
   eq(G.ruleSentence(november.value, now), 'Reach 100 km in November. Starts Sunday 1 November.', 'each date once')
-  eq(G.ruleLine(reading.value), 'Every day in October')
+  eq(G.ruleLine(reading.value), 'Longest streak in October')
   eq(G.ruleSentence(autumn.value, new Date('2026-11-03T10:00')), 'Most km in October. Ended Saturday 31 October.')
 })
 
@@ -231,7 +237,7 @@ check('a window’s two days: the month once inside one month (other locales: th
   eq(G.dayRange('2026-09-20', '2026-10-20'), ['20 September', '20 October'], 'across two months')
   eq(G.dayRange('2026-11-01', '2027-11-20'), ['1 November', '20 November'], 'the same month of another year is not the same month')
   eq([G.dayRange('2026-11-01', ''), G.dayRange('', '2026-11-30'), G.dayRange('', '')], [['1 November', ''], ['', '30 November'], ['', '']], 'a day that is missing is left out')
-  eq(G.ruleLine({ ...reading.value, startDate: G.dayIso('2026-10-03'), endDate: G.dayIso('2026-10-17') }), 'Every day between 3 and 17 October')
+  eq(G.ruleLine({ ...reading.value, startDate: G.dayIso('2026-10-03'), endDate: G.dayIso('2026-10-17') }), 'Longest streak between 3 and 17 October')
 })
 
 check('the line under the name says each date once (D13)', () => {
@@ -246,7 +252,7 @@ check('the line under the name says each date once (D13)', () => {
   eq(G.ruleSentence(crew, now), 'Reach 400 km from 20 September. Ends Tuesday 20 October.')
   eq(G.ruleSentence(crew, new Date('2026-09-10T10:00')), 'Reach 400 km until 20 October. Starts Sunday 20 September.')
   eq(G.ruleSentence(crew, new Date('2026-10-25T10:00')), 'Reach 400 km from 20 September. Ended Tuesday 20 October.')
-  eq(G.ruleSentence(reading.value, now), 'Every day in October. Ends Saturday 31 October.')
+  eq(G.ruleSentence(reading.value, now), 'Longest streak in October. Ends Saturday 31 October.')
   eq(G.ruleSentence({ substrate: 'number', template: { unit: 'km' }, goal: { type: 'reach', aggregation: 'sum' } }, now), 'Most km.')
 })
 
@@ -256,8 +262,9 @@ check('what wins, by goal', () => {
   eq(W({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 1000 }), 'Reach 100 km')
   eq(W({ type: 'reach', aggregation: 'mean', direction: 'increase' }), 'Highest average')
   eq(W({ type: 'reach', aggregation: 'sum', direction: 'decrease' }), 'Least km')
-  eq(W({ type: 'streak', cadence: { frequency: 'daily' } }), 'Every day')
-  eq(W({ type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } }), '3 times a week')
+  const S = (frequency, timesPerPeriod, winBy) => W({ type: 'streak', cadence: { frequency, ...(timesPerPeriod ? { timesPerPeriod } : {}) } }, winBy ? { winBy } : {})
+  eq([S('daily'), S('daily', 1, 'run'), S('weekly', 3, 'run'), S('weekly'), S('weekly', 7), S('monthly', 10, 'run')], ['Longest streak', 'Longest streak', 'Longest run of 3-day weeks', 'Longest run of weeks', 'Longest run of full weeks', 'Longest run of 10-day months'], 'won by the longest run')
+  eq([S('weekly', 3, 'periods'), S('weekly', 7, 'periods'), S('weekly', 1, 'periods'), S('monthly', 10, 'periods'), S('daily', 1, 'periods')], ['Most 3-day weeks', 'Most full weeks', 'Most weeks', 'Most 10-day months', 'Most days'], 'won by the most of them')
   eq(W(null), 'Track together')
   eq(G.whatWords({ substrate: 'time', template: {}, goal: { type: 'reach', aggregation: 'sum' } }), 'Most time')
   eq(G.whatWords({ substrate: 'time', template: {}, goal: { type: 'reach', aggregation: 'sum', targetValue: 36000 } }), 'Reach 10h')
@@ -369,7 +376,7 @@ check('a board’s rows: a figure that couldn’t be read is blank, with no bar,
   const least = { ...autumn.value, goal: { type: 'limit', targetValue: 500, period: 'day' } }
   eq(G.rankOrder(least), 'asc')
   eq(G.boardRows(G.rankRows(rows, least), least).map((r) => [r.name, r.fraction]), [['You', 1], ['A member', 0.4], ['Mira', 0.2], ['Sam', null]], 'the least wins: an unread figure is no 0 to beat')
-  eq(G.boardRows(rows, autumn.value, { days: true }).map((r) => r.value), ['50', '', '25', '10'], 'a board of days logged')
+  eq(G.boardRows(rows.map((r) => ({ ...r, current: r.current && r.current / 10 })), reading.value).map((r) => [r.value, r.unit]), [['5', 'days'], ['', undefined], ['3', 'days'], ['1', 'day']], 'a board won on days says its word with each figure')
   eq([G.boardRows([{ id: 'z', current: 0 }], autumn.value)[0].value, G.boardRows(null, autumn.value)], ['0.0', []], 'a read 0 is a 0')
 })
 
@@ -403,21 +410,16 @@ check('a day that names no date is left out of the words', () => {
 
 check('your standing from your own tracker (no board yet)', () => {
   eq(G.standingFor({ v: autumn.value, status: statusFor(autumn), now }), { strong: '47.6', rest: 'km', kind: 'total' })
-  const days = G.daysLogged(st.entriesByTracker[trackerFor(reading).uri], reading.value, now)
-  eq(days.of, 18)
-  ok(days.done > 0 && days.done <= 18, `days logged in October: ${days.done}`)
-  eq(G.standingFor({ v: reading.value, status: statusFor(reading), entries: st.entriesByTracker[trackerFor(reading).uri], now }), {
-    strong: String(days.done),
-    rest: 'of 18 days',
-    kind: 'days',
-  })
+  const best = statusFor(reading).current
+  ok(best > 1 && best <= 18, `the longest run of days in October: ${best}`)
+  eq(G.standingFor({ v: reading.value, status: statusFor(reading) }), { strong: String(best), rest: 'days in a row', kind: 'run' })
   eq(G.standingFor({ v: november.value, status: { type: 'reach', current: 47.6, target: 100 }, now }), { strong: '47.6', rest: 'of 100 km', kind: 'target' })
   eq(G.standingFor({ v: november.value, status: { type: 'reach', current: 37.9, target: 400 }, now }).rest, 'of 400 km', 'a round target keeps no decimals')
   eq(G.standingFor({ v: november.value, status: { type: 'reach', current: 2, target: 12.5 }, now }).rest, 'of 12.5 km', 'a target with a fraction keeps it')
   eq(G.standingFor({ v: autumn.value, status: null }), null)
 })
 
-check('a recorded miss is not a day logged', () => {
+check('a recorded miss is not a day done', () => {
   const v = { startDate: G.dayIso('2026-10-12'), endDate: G.dayIso('2026-10-31'), goal: { type: 'streak' } }
   const entries = [
     { value: { date: '2026-10-12', value: 0 } },
@@ -426,7 +428,194 @@ check('a recorded miss is not a day logged', () => {
     { value: { date: '2026-10-14' } },
     { value: { date: '2026-10-11', value: 1 } },
   ]
-  eq(G.daysLogged(entries, v, now), { done: 2, of: 7 })
+  eq([...K.doneDays(v, entries)], ['2026-10-13', '2026-10-14'], 'a No is no day, one logged twice is one, and only the challenge’s own days')
+})
+
+/* ---- won on days (D-67): every figure here is counted by hand ---- */
+
+// 21 September is a Monday and 1 November a Sunday: six whole weeks, the
+// fourth of them ending today, Sunday 18 October.
+const threeDays = { substrate: 'number', startDate: G.dayIso('2026-09-21'), endDate: G.dayIso('2026-11-01'), winBy: 'periods', goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } }, template: { inputMethod: 'toggle', scale: 0 } }
+const daysOn = (...list) => list.map((d) => ({ value: { date: `2026-${d}`, value: 1 } }))
+const weeksDone = daysOn('09-21', '09-23', '09-28', '09-29', '10-02', '10-05', '10-06', '10-07', '10-08', '10-13', '10-16')
+const standing = (v, entries, at = now) => K.streakStatus(v, K.doneDays(v, entries), at)
+const inARow = (v) => ({ ...v, winBy: 'run' })
+
+check('weeks with enough days: the most of them, or the longest run', () => {
+  const most = standing(threeDays, weeksDone)
+  eq([most.current, most.streak.total, most.progress, most.met], [2, 6, 2 / 6, false], 'the second and the third of six; the first has two days')
+  eq(G.standingFor({ v: threeDays, status: most }), { strong: '2', rest: 'of 6 weeks', kind: 'periods' })
+  eq(G.streakNote(most), '2 of 3 days this week.')
+  const run = standing(inARow(threeDays), weeksDone)
+  eq(G.standingFor({ v: inARow(threeDays), status: run }), { strong: '2', rest: 'weeks in a row', kind: 'run' })
+  eq(run.streak.going, 2, 'the week that is running doesn’t break it')
+  const today = standing(inARow(threeDays), [...weeksDone, ...daysOn('10-18')])
+  eq([today.current, today.met, G.streakNote(today)], [3, true, 'This week counts.'])
+  eq(G.streakNote(standing(threeDays, daysOn('10-13'))), '1 of 3 days this week, with too few left for it to count.', 'one day left, two to do')
+  // A miss, then a longer run: 1, then 3 and 4 of the weeks.
+  const gap = daysOn('09-21', '09-22', '09-23', '10-05', '10-06', '10-07', '10-12', '10-13', '10-14')
+  eq([standing(threeDays, gap).current, standing(inARow(threeDays), gap).current], [3, 2])
+  const after = standing(inARow(threeDays), daysOn('09-21', '09-22', '09-23', '09-28', '09-29', '09-30', '10-12', '10-13', '10-14'))
+  eq(G.streakNote(after), 'This week counts, 1 week in a row now.', 'the run that is going isn’t the longest')
+})
+
+check('days in a row: the longest run in the dates, whatever came after it', () => {
+  const v = { ...threeDays, startDate: G.dayIso('2026-10-01'), endDate: G.dayIso('2026-10-31'), winBy: 'run', goal: { type: 'streak', cadence: { frequency: 'daily' } } }
+  const six = daysOn('10-03', '10-04', '10-05', '10-06', '10-07', '10-08', '10-16', '10-17')
+  eq([standing(v, six).current, G.streakNote(standing(v, six))], [6, '2 days in a row so far. Today is still to do.'])
+  eq(G.streakNote(standing(v, [...six, ...daysOn('10-18')])), '3 days in a row now.')
+  eq(G.streakNote(standing(v, daysOn('10-16', '10-17', '10-18'))), 'Still going.')
+  eq(G.streakNote(standing(v, daysOn('10-16', '10-17'))), 'Still going. Today is still to do.')
+  eq(standing(v, daysOn('09-29', '09-30', '10-01')).current, 1, 'days before it starts are not in the run')
+  // Over: the figure stays, and nothing is said about today.
+  const over = standing(v, six, new Date(2026, 10, 3, 9))
+  eq([over.current, over.met, G.streakNote(over)], [6, null, ''])
+  eq(standing({ ...v, winBy: undefined }, six).current, 6, 'one from before the field is a run, as it always said')
+})
+
+check('months, a year’s end, and what a week needs', () => {
+  const months = { ...threeDays, startDate: G.dayIso('2026-11-01'), endDate: G.dayIso('2027-01-31'), winBy: 'run', goal: { type: 'streak', cadence: { frequency: 'monthly', timesPerPeriod: 2 } } }
+  const at = new Date(2027, 0, 31, 9)
+  eq(standing(months, [...daysOn('11-01', '11-30', '12-01', '12-31'), { value: { date: '2027-01-01', value: 1 } }], at).current, 2, 'November and December; January has one day')
+  eq(K.periodsIn(months), 3)
+  eq(K.streakRule({ goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 40 } } }).need, 7, 'a week has seven days')
+  eq(K.streakRule({ goal: { type: 'reach' } }), null)
+  const won = (by, frequency, timesPerPeriod) => G.whatWords({ ...threeDays, winBy: by, goal: { type: 'streak', cadence: { frequency, timesPerPeriod } } })
+  eq([won('run', 'daily'), won('run', 'weekly', 1), won('run', 'weekly', 3), won('periods', 'weekly', 7), won('periods', 'monthly', 12), won('periods', 'daily')], ['Longest streak', 'Longest run of weeks', 'Longest run of 3-day weeks', 'Most full weeks', 'Most 12-day months', 'Most days'])
+})
+
+check('how many periods a window holds, counted without listing them', () => {
+  // The same worked out day by day: each period's days inside the dates.
+  const DAY = 864e5
+  const key = (ms) => new Date(ms).toISOString().slice(0, 10)
+  const monday = (ms) => ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY
+  const slow = (start, end, freq, need) => {
+    const held = new Map()
+    for (let at = Date.parse(start); at <= Date.parse(end); at += DAY) {
+      const p = freq === 'weekly' ? key(monday(at)) : freq === 'monthly' ? key(at).slice(0, 7) : freq === 'yearly' ? key(at).slice(0, 4) : key(at)
+      if (!held.has(p)) held.set(p, [])
+      held.get(p).push(key(at))
+    }
+    return [...held.values()].filter((d) => d.length >= need).map((d, i) => [i + 1, d[0], d.at(-1)])
+  }
+  let seed = 7
+  const pick = (n) => (seed = (seed * 16807) % 2147483647) % n
+  for (let i = 0; i < 400; i++) {
+    const freq = ['daily', 'weekly', 'monthly', 'yearly'][i % 4]
+    const from = Date.parse('2026-01-01') + pick(800) * DAY
+    const [start, end] = [key(from), key(from + pick(i % 4 === 3 ? 1200 : 160) * DAY)]
+    const need = 1 + pick({ daily: 1, weekly: 7, monthly: 28, yearly: 365 }[freq])
+    const v = { startDate: G.dayIso(start), endDate: G.dayIso(end), winBy: 'periods', goal: { type: 'streak', cadence: { frequency: freq, timesPerPeriod: need } } }
+    const all = slow(start, end, freq, need)
+    const today = from + (pick(300) - 60) * DAY
+    const at = new Date(`${key(today)}T12:00:00`)
+    const where = `${start} to ${end}, ${need} a ${freq} period, on ${key(today)}`
+    eq(K.periodsIn(v), all.length, where)
+    const upTo = all.filter(([, a]) => a <= key(today)).length
+    const skip = Math.max(0, upTo - 8)
+    eq(K.periodColumns(v, { now: at, max: 8 }).map((p) => [p.n, p.from, p.to]), all.length <= 8 ? all : all.slice(skip, skip + 8), where)
+  }
+  // Someone else's dates, and a year half typed: neither takes the page with it.
+  const far = (startDate, endDate, frequency) => ({ startDate, endDate, goal: { type: 'streak', cadence: { frequency } } })
+  const t = performance.now()
+  for (const f of ['daily', 'weekly', 'monthly']) for (const s of ['0002-01-01', '0202-01-01', '2026-10-01']) K.periodColumns(far(s, '9999-12-31', f), { now })
+  eq(K.periodsIn(far('0202-01-01', '2027-01-31', 'daily')) > 600000, true)
+  ok(performance.now() - t < 200, 'at once')
+})
+
+check('starting one won on days: whole weeks or months, until someone picks the dates', () => {
+  const draft = { ...G.emptyDraft(now), source: 'scratch', kind: 'yesno', name: 'Out the door' }
+  const weeks = { ...draft, ...G.winPatch(draft, { win: 'periods' }, now) }
+  eq([weeks.start, weeks.end], ['2026-10-19', '2026-11-15'], 'four weeks from the next Monday')
+  eq(G.draftStreak(weeks), { by: 'periods', freq: 'weekly', need: 3 })
+  eq(G.datesNote(weeks), '4 weeks can count. Weeks start on Monday.')
+  const months = { ...weeks, ...G.winPatch(weeks, { every: 'monthly' }, now) }
+  eq([months.start, months.end, G.datesNote(months)], ['2026-11-01', '2027-01-31', '3 months can count.'])
+  const back = { ...months, ...G.winPatch(months, { win: 'streak', every: 'daily' }, now) }
+  eq([back.start, back.end, G.datesNote(back)], [draft.start, draft.end, ''], 'and back to 30 days')
+  const own = { ...draft, start: '2026-10-20' }
+  eq(G.winPatch(own, { win: 'periods' }, now), { win: 'periods' }, 'dates someone picked stay')
+  // What it counts changed, so how it's won is asked again: its dates go back with it.
+  const over = { ...months, ...G.winPatch(months, { kind: 'amount', win: null }, now) }
+  eq([over.start, over.end], [draft.start, draft.end], 'another kind starts from the usual 30 days')
+  const short = { ...weeks, start: '2026-10-23', end: '2026-10-24' }
+  eq(G.tooShort({ ...threeDays }, '2026-10-23', '2026-10-24'), 'No week in these dates has 3 days.')
+  eq(G.draftProblem(short, { now })?.message, 'No week in these dates has 3 days.')
+  const f = G.challengeFields({ ...months, need: { monthly: 12 } }, { trackers: [] })
+  eq([f.goal, f.winBy], [{ type: 'streak', cadence: { frequency: 'monthly', timesPerPeriod: 12 } }, 'periods'])
+  eq(G.challengeFields({ ...draft, win: 'most' }, { trackers: [] }).winBy, undefined, 'one not won on days doesn’t say how')
+})
+
+check('its owner’s edit leaves it a week that can count', () => {
+  const soon = { uri: 'at://x/app.ethogram.challenge/s', value: { ...threeDays, name: 'Out the door', startDate: G.dayIso('2026-10-19'), endDate: G.dayIso('2026-11-15') } }
+  const m = E.editModel(soon, { now, others: 0 })
+  const draft = { name: 'Out the door', about: '', start: '2026-10-19', end: '2026-11-15' }
+  eq(E.editFields(soon, { ...draft, end: '2026-10-20' }, m).problem, { field: 'end', message: 'No week in these dates has 3 days.' })
+  eq(E.editFields(soon, { ...draft, end: '2026-10-25' }, m).fields.endDate, G.dayIso('2026-10-25'), 'one whole week')
+  eq(E.editFields(soon, draft, m).problem, null)
+})
+
+check('once it is over: who won, and your own line', () => {
+  const row = (id, rank, current, you = false) => ({ id, did: id, rank, current, you })
+  const notes = (ranked, v) => [...G.resultNotes(ranked, v)]
+  const field = [row('mira', 1, 4), row('me', 2, 3, true), row('sam', 3, 0)]
+  eq([notes(field, threeDays), G.resultLine(field, threeDays)], [[['mira', 'Won']], ''])
+  const tied = [row('mira', 1, 4), row('me', 1, 4, true)]
+  eq([notes(tied, threeDays), G.resultLine(tied, threeDays)], [[['mira', 'Won, tied'], ['me', 'Won, tied']], 'You tied for 1st.'])
+  eq(G.resultLine([row('me', 1, 4, true), row('mira', 2, 1)], threeDays), 'You won.')
+  eq(notes([row('me', 1, 0, true), row('mira', 1, 0)], threeDays), [], 'nobody wins with nothing')
+  eq(notes([row('me', 1, 4, true)], threeDays), [], 'nor against nobody')
+  // By a limit the figure is the day's; where the least is 1st, someone who never logged has the least.
+  eq(notes([row('me', 1, 0, true), row('mira', 1, 0), row('sam', 3, 2)], { substrate: 'number', goal: { type: 'limit', targetValue: 3 } }), [], 'a limit has no winner')
+  const least = { substrate: 'number', goal: { type: 'reach', direction: 'decrease', aggregation: 'sum' }, template: {} }
+  eq(notes([row('me', 1, 0, true), row('mira', 2, 4)], least), [], 'the least of anything isn’t none of it')
+  eq(notes([row('me', 1, 3, true), row('mira', 2, 4)], least), [['me', 'Won']])
+  // A target is everyone's own: 100 km.
+  const km = [row('mira', 1, 120), row('me', 2, 100, true), row('sam', 3, 99.9)]
+  eq([notes(km, november.value), G.resultLine(km, november.value)], [[['mira', 'Reached it'], ['me', 'Reached it']], 'You reached it.'])
+  eq(G.resultLine([], november.value, { current: 104 }), 'You reached it.', 'from your own figure, where there is no board')
+  eq(G.gapWords([row('mira', 1, 4), row('me', 2, 3, true)], threeDays, { over: true }), '1 week behind 1st')
+  eq(G.gapWords([row('mira', 1, 4), row('me', 2, 3, true)], threeDays), '1 week to 1st')
+})
+
+check('doing it again: as long, the same setup, the same people', () => {
+  const stretch = { name: 'Stretching', substrate: 'number', startDate: G.dayIso('2026-09-14'), endDate: G.dayIso('2026-10-04'), goal: { type: 'streak', cadence: { frequency: 'daily' } }, winBy: 'run', template: { inputMethod: 'toggle', scale: 0 }, visibility: 'public', surprise: 'x' }
+  eq(A.againDates(stretch, now), { start: '2026-10-18', end: '2026-11-07' }, '21 days from today')
+  eq(A.againDates(threeDays, now), { start: '2026-10-19', end: '2026-11-29' }, 'six whole weeks from the next Monday')
+  eq(A.againDates({ ...threeDays, startDate: G.dayIso('2026-08-01'), endDate: G.dayIso('2026-09-30'), goal: { type: 'streak', cadence: { frequency: 'monthly', timesPerPeriod: 10 } } }, now), { start: '2026-11-01', end: '2026-12-31' }, 'two whole months')
+  const ME = PREVIEW_DID
+  const f = A.againFields(stretch, { name: ' Again ', start: '2026-10-18', end: '2026-11-07', myDid: ME })
+  eq(Object.keys(f).sort(), ['endDate', 'goal', 'name', 'startDate', 'substrate', 'template', 'winBy'], 'its setup, and nothing it doesn’t know')
+  eq([f.name, f.goal, f.startDate], ['Again', stretch.goal, G.dayIso('2026-10-18')])
+  const named = (name, extra = {}) => A.againFields({ ...stretch, ...extra }, { name, start: '2026-10-18', end: '2026-11-07', myDid: ME, space: !!extra.space })
+  eq(Array.from(named('🏃'.repeat(150)).name).length, G.NAME_MAX, 'no longer than a name may be')
+  eq([named('A', { visibility: 'unlisted' }).visibility, named('A', { visibility: 'unlisted', space: true }).visibility], ['unlisted', undefined], 'one by link stays by link')
+  const invited = { ...stretch, allowlist: [ME, 'did:plc:mira', 'did:plc:mira', 42] }
+  eq(A.againFields(invited, { name: 'A', start: '2026-10-18', end: '2026-11-07', myDid: ME, makerDid: 'did:plc:jonas' }).allowlist, [ME, 'did:plc:mira', 'did:plc:jonas'], 'whoever made the last one is asked too')
+  eq(A.againFields(invited, { name: 'A', start: '2026-10-18', end: '2026-11-07', space: true, myDid: ME }).allowlist, undefined, 'a group’s is the group’s')
+  eq([A.againWho(stretch), A.againWho(stretch, { space: true }), A.againWho(invited, { myDid: ME })], ['Anyone can join.', 'Everyone in the group can join.', 'It counts only you and the person who was in the last one.'])
+  eq(A.againProblem(stretch, { name: ' ', start: '2026-10-18', end: '2026-11-07', now }), { field: 'name', message: 'Give it a name.' })
+  eq(A.againProblem(threeDays, { name: 'A', start: '2026-10-20', end: '2026-10-21', now })?.message, 'No week in these dates has 3 days.')
+  eq(A.againProblem(stretch, { name: 'A', start: '2026-10-18', end: '2026-11-07', now }), null)
+  // The tracker that counted it is the one it takes again, off your profile or not.
+  const toggle = (rkey, visibility) => ({ substrate: 'number', rkey, uri: `at://${ME}/app.ethogram.number/${rkey}`, value: { name: rkey, inputMethod: 'toggle', scale: 0, visibility } })
+  const [open, off] = [toggle('open', 'public'), toggle('off', 'unlisted')]
+  const c = { uri: `at://${ME}/app.ethogram.challenge/a`, value: stretch }
+  const spaceOf = () => null
+  eq(A.againTracker(c, [off, open], { spaceOf })?.rkey, 'open')
+  eq(A.againTracker(c, [off, run], { spaceOf, last: run })?.rkey, run.rkey, 'another of your trackers counted the last one')
+  eq(A.againTracker(c, [off], { spaceOf }), null)
+})
+
+check('a yes or no won on days takes another of your trackers', () => {
+  const c = { uri: 'at://did:plc:mira/app.ethogram.challenge/d', value: { ...threeDays, visibility: 'public' } }
+  const m = G.joinModel(c, [run, readingTracker], { spaceOf: () => null })
+  const other = m.options.find((o) => o.others)
+  eq(other?.others.map((x) => x.label), [run.value.name, readingTracker.value.name])
+  eq(m.defaultValue, 'copy', 'never picked for you')
+  eq([G.pickOn(m.options, other.value), G.cardOf(m.options, run.uri), G.pickedTracker(m.options, readingTracker.uri)?.rkey], [run.uri, G.OTHER, readingTracker.rkey])
+  const km = { ...c, value: { ...c.value, goal: { type: 'reach', aggregation: 'sum' } } }
+  eq(G.joinModel(km, [run, readingTracker], { spaceOf: () => null }).options.some((o) => o.others), false, 'only where days are what wins')
 })
 
 check('figures at the template’s decimals; time as a duration', () => {
@@ -441,7 +630,9 @@ check('eyebrow and board note (D13)', () => {
   eq(G.eyebrowFor({ visibility: 'public' }), 'Public challenge')
   eq(G.eyebrowFor({ space: true, count: 3 }), 'Private group · 3 people')
   eq(G.boardNote(autumn.value), 'Totals in km, from each person’s tracker for this challenge.')
-  eq(G.boardNote(reading.value), 'Streaks in days, from each person’s tracker for this challenge.')
+  eq(G.boardNote(reading.value), 'The longest run of days, from each person’s tracker for this challenge.')
+  const weeks = { ...reading.value, goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } } }
+  eq([G.boardNote(weeks), G.boardNote({ ...weeks, winBy: 'periods' })], ['The longest run of weeks with 3 days done, from each person’s tracker for this challenge.', 'Weeks with 3 days done, from each person’s tracker for this challenge.'])
 })
 
 /* ---- the AppView's board measures what you are scored by ---- */
@@ -449,14 +640,16 @@ check('eyebrow and board note (D13)', () => {
 check('the public board only where it measures the same thing', () => {
   eq(G.boardMeasure(autumn.value), 'total', 'a sum')
   eq(G.boardMeasure(november.value), 'total', 'a target that adds up')
-  eq(G.boardMeasure({ substrate: 'number', goal: { type: 'streak', cadence: { frequency: 'daily' } } }), 'days')
+  eq(G.boardMeasure({ substrate: 'number', goal: { type: 'streak', cadence: { frequency: 'daily' } } }), 'run')
   eq(G.boardMeasure({ substrate: 'list', goal: { type: 'reach', basis: 'count' } }), 'total')
-  eq(G.boardMeasure({ substrate: 'list', goal: { type: 'streak' } }), 'days')
+  eq(G.boardMeasure({ substrate: 'list', winBy: 'periods', goal: { type: 'streak' } }), 'periods')
   eq(G.boardMeasure({ substrate: 'number', goal: { type: 'reach', basis: 'value', aggregation: 'mean' } }), 'mean', 'an average as one, never beside sums')
   eq(G.boardMeasure({ substrate: 'number', goal: { type: 'reach', aggregation: 'latest' } }), null)
   eq(G.boardMeasure({ substrate: 'number', goal: { type: 'limit', targetValue: 2 } }), null)
   eq(G.boardMeasure({ substrate: 'number', goal: { type: 'range' } }), null)
-  eq(G.boardMeasure(reading.value), 'days', 'time, a streak')
+  eq(G.boardMeasure(reading.value), 'run', 'time, a streak')
+  ok(G.newerBoard(reading.value) && !G.newerBoard(autumn.value), 'a streak needs sql/039’s view')
+  eq([G.boardSays([{ measure: 'days' }], reading.value), G.boardSays([{ measure: 'run' }], reading.value), G.boardSays([{}], autumn.value)], [false, true, true], 'the view before it ranks by days logged, which nobody is shown')
   eq(G.boardMeasure({ substrate: 'time', goal: { type: 'reach', aggregation: 'sum' } }), 'total')
   eq(G.boardMeasure({ substrate: 'time', goal: { type: 'reach', aggregation: 'mean' } }), null, 'a day’s average of time isn’t the view’s')
   eq(G.boardMeasure({ substrate: 'dataset', goal: { type: 'reach', basis: 'count' } }), 'total', 'a form’s rows')
@@ -468,21 +661,13 @@ check('the public board only where it measures the same thing', () => {
 })
 
 check('your figure on the board is measured as everyone’s is', () => {
-  eq(G.boardSelfValue(autumn.value, { status: statusFor(autumn), now }), 47.6, 'the window total')
+  eq(G.boardSelfValue(autumn.value, statusFor(autumn)), 47.6, 'the window total')
   const v = { substrate: 'number', startDate: G.dayIso('2026-10-12'), endDate: G.dayIso('2026-10-31'), goal: { type: 'streak' } }
-  const entries = [
-    { value: { date: '2026-10-12', value: 0 } },
-    { value: { date: '2026-10-13', value: 1 } },
-    { value: { date: '2026-10-15', value: 1 } },
-    { value: { date: '2026-10-16', value: 1 } },
-    { value: { date: '2026-10-11', value: 1 } },
-  ]
-  // The view counts every day with an entry (days_logged), not the current run (2).
-  eq(G.boardSelfValue(v, { status: { type: 'streak', current: 2 }, entries, now }), 4)
-  eq(G.boardSelfValue({ ...v, goal: { type: 'reach', aggregation: 'mean' } }, { status: { current: 4.2 } }), 4.2)
-  eq(G.boardSelfValue({ ...v, goal: { type: 'limit', targetValue: 2 } }, { status: { current: 4.2 } }), null)
-  eq(G.boardSelfValue(autumn.value, { status: { indeterminate: true } }), null)
-  eq(G.boardNote(reading.value, { days: true }), 'Days logged, from each person’s tracker for this challenge.')
+  eq(G.boardSelfValue(v, { type: 'streak', current: 2 }), 2, 'the longest run')
+  eq(G.boardSelfValue({ ...v, goal: { type: 'reach', aggregation: 'mean' } }, { current: 4.2 }), 4.2)
+  eq(G.boardSelfValue({ ...v, goal: { type: 'limit', targetValue: 2 } }, { current: 4.2 }), null)
+  eq(G.boardSelfValue(autumn.value, { indeterminate: true }), null)
+  eq(G.boardSelfValue(autumn.value, null), null)
 })
 
 check('a tracker that stopped counting has no figure (P8.3, D-26)', () => {
@@ -501,12 +686,12 @@ check('a tracker that stopped counting has no figure (P8.3, D-26)', () => {
   const deps = { substrateOf, deriveGoalStatus }
   const stopped = challengeProgressFor(v, ride, rows, deps)
   ok(stopped?.stopped?.key === 'hr' && stopped.indeterminate && stopped.current === null, `stopped: ${JSON.stringify(stopped)}`)
-  eq(G.boardSelfValue(v, { status: stopped, entries: rows, now }), null, 'boardSelfValue')
-  eq(G.boardSelfValue(autumn.value, { status: stopped, now }), null, 'even where the board measures a total')
+  eq(G.boardSelfValue(v, stopped), null, 'boardSelfValue')
+  eq(G.boardSelfValue(autumn.value, stopped), null, 'even where the board measures a total')
   const streakV = { substrate: 'number', startDate: G.dayIso('2026-10-12'), endDate: G.dayIso('2026-10-31'), goal: { type: 'streak' } }
-  eq(G.boardSelfValue(streakV, { status: stopped, entries: rows, now }), null, '…or the days logged')
-  eq(G.standingFor({ v, status: stopped, entries: rows, now }), null, 'standingFor: no figure for the rows and the hero')
-  eq(G.standingFor({ v: streakV, status: stopped, entries: rows, now }), null, '…not even days logged')
+  eq(G.boardSelfValue(streakV, stopped), null, '…or a streak')
+  eq(G.standingFor({ v, status: stopped }), null, 'standingFor: no figure for the rows and the hero')
+  eq(G.standingFor({ v: streakV, status: stopped }), null, '…not even a run')
   const entry = { challenge: { uri: 'at://x/c/1', value: v } }
   eq(FG.challengeFigure(entry, stopped), null, "friendsGroups' card figure")
   eq(FG.figureText(FG.challengeFigure(entry, stopped)), '', '…and its text')
@@ -515,7 +700,7 @@ check('a tracker that stopped counting has no figure (P8.3, D-26)', () => {
   const off = { ...ride, value: { ...ride.value, fields: fields('unlisted') } }
   const offSt = challengeProgressFor(v, off, rows, deps)
   eq([offSt.stopped, offSt.current], [undefined, 290], 'off your profile counts')
-  eq(G.standingFor({ v, status: offSt, entries: rows, now })?.strong, '290', '…with its figure')
+  eq(G.standingFor({ v, status: offSt })?.strong, '290', '…with its figure')
   // A group's space: a tracker there has no column of its own private, so it scores as before.
   const GROUP = `at:space/${PREVIEW_DID}/${NS}.group/3kgroup`
   const gv = { ...v, visibility: 'unlisted' }
@@ -661,10 +846,10 @@ check('what it can count, and how it is won', () => {
   ok(G.SCRATCH_KINDS.every((k) => k.sub.length <= 21), 'each caption fits one line of a two-up tile at 390px')
   const fromRun = G.metricOf({ source: 'tracker', trackerUri: run.uri }, st.trackers)
   eq(fromRun, { substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1, rating: null })
-  eq(G.winOptions(fromRun).map((w) => w.title), ['Most km', 'Reach a target', 'Every day'])
-  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'yesno' })).map((w) => w.id), ['daily', 'most'])
-  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'time' })).map((w) => w.title), ['Most time', 'Reach a target', 'Every day'])
-  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'notes' })).map((w) => w.title), ['Most entries', 'Reach a target', 'Every day'])
+  eq(G.winOptions(fromRun).map((w) => w.title), ['Most km', 'Reach a target', ...ON_DAYS])
+  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'yesno' })).map((w) => w.id), ['streak', 'periods', 'most'])
+  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'time' })).map((w) => w.title), ['Most time', 'Reach a target', ...ON_DAYS])
+  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'notes' })).map((w) => w.title), ['Most entries', 'Reach a target', ...ON_DAYS])
   eq(G.winOptions({ substrate: 'project' }), [])
   const sources = G.sourceTrackers(st.trackers).map((t) => t.value.name)
   ok(sources.includes('Run') && sources.includes('Reading') && sources.includes('Kitchen reno'), 'trackers it can start from')
@@ -682,7 +867,6 @@ check('goals for a win (the shared #goal shape)', () => {
   const km = { substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1 }
   eq(G.goalForWin('most', km), { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' })
   eq(G.goalForWin('reach', km, 100), { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 1000 })
-  eq(G.goalForWin('daily', km), { type: 'streak', cadence: { frequency: 'daily' } })
   eq(G.goalForWin('reach', { substrate: 'time' }, 10), { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 36000 })
   eq(G.goalForWin('reach', { substrate: 'list' }, 30.7), { type: 'reach', basis: 'count', targetValue: 30 })
   eq(G.scratchTemplate({ substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1 }), { inputMethod: 'value', unit: 'km', scale: 1 })
@@ -822,9 +1006,9 @@ check('from scratch', () => {
   eq(f.template, { inputMethod: 'value', unit: 'km', scale: 1 })
   eq(f.goal, { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' })
   eq(G.ruleLine(f), 'Most km in October')
-  const y = G.challengeFields({ ...d, kind: 'yesno', unit: 'ignored', win: 'daily' })
-  eq(y.template, { inputMethod: 'toggle' })
-  eq(G.ruleLine(y), 'Every day in October')
+  const y = G.challengeFields({ ...d, kind: 'yesno', unit: 'ignored', win: 'streak' })
+  eq([y.template, y.goal, y.winBy], [{ inputMethod: 'toggle' }, { type: 'streak', cadence: { frequency: 'daily' } }, 'run'])
+  eq(G.ruleLine(y), 'Longest streak in October')
 })
 
 /* ---- a measured challenge (D-24, D-25, P8.1) ---- */
@@ -852,7 +1036,7 @@ check('measured: what it counts, and how it is won', () =>
     eq(scratch, { substrate: 'number', inputMethod: 'value', unit: 'm', scale: 3, rating: null, dimension: 'distance' })
     eq(G.metricOf({ source: 'scratch', kind: 'count', unit: 'glasses', dimension: 'distance' }), { substrate: 'number', inputMethod: 'counter', unit: 'glasses', scale: 0, rating: null }, 'a count never measures')
     eq(G.metricOf({ source: 'scratch', kind: 'amount', unit: 'km', scale: 1, dimension: null }), { substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1, rating: null }, 'Something else: no key')
-    eq(G.winOptions(scratch).map((w) => w.title), ['Most km', 'Reach a target', 'Every day'])
+    eq(G.winOptions(scratch).map((w) => w.title), ['Most km', 'Reach a target', ...ON_DAYS])
     eq(G.metricTarget(scratch), { unit: 'km', step: 0.1, decimals: 2 })
     eq(G.metricTarget({ substrate: 'number', unit: 'km', scale: 1 }), { unit: 'km', step: 0.1, decimals: null }, 'free text: its own unit')
     eq(G.goalForWin('reach', scratch, 100), { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 100000000 }, '100 km in metres at scale 3')
@@ -1196,11 +1380,11 @@ check('a workout: starting one from it offers the sport’s nouns, the record as
   const m = G.metricOf({ source: 'tracker', trackerUri: mineRunning.uri }, [mineRunning])
   const km = W.workoutColumns('run').find((f) => f.key === 'distance')
   eq(m, { ...base, unit: 'm', scale: 3, dimension: 'distance', entryMode: 'workout', sport: 'run', column: km }, 'its mode and sport ride the metric, its distance first (D-57)')
-  eq(G.winOptions(m).map((w) => w.title), ['Most km', 'Reach a target', 'Every day'])
+  eq(G.winOptions(m).map((w) => w.title), ['Most km', 'Reach a target', ...ON_DAYS])
   eq(G.countChoices(mineRunning).slice(0, 3).map((x) => x.label), ['Distance', 'Runs', 'Moving time'])
   const runs = G.metricOf({ source: 'tracker', trackerUri: mineRunning.uri, count: '' }, [mineRunning])
   eq(runs, { ...base, entryMode: 'workout', sport: 'run' }, 'its runs, when they are picked')
-  eq(G.winOptions(runs).map((w) => w.title), ['Most runs', 'Reach a target', 'Every day'])
+  eq(G.winOptions(runs).map((w) => w.title), ['Most runs', 'Reach a target', ...ON_DAYS])
   const swim = workoutOf('wswim', 'swim')
   eq(G.winOptions(G.metricOf({ source: 'tracker', trackerUri: swim.uri, count: '' }, [swim]))[0].title, 'Most swims')
   eq(G.winOptions(G.metricOf({ source: 'tracker', trackerUri: swim.uri }, [swim]))[0].title, 'Most m', 'a swim’s distance in metres')
@@ -1210,7 +1394,7 @@ check('a workout: starting one from it offers the sport’s nouns, the record as
   const lm = G.metricOf({ source: 'tracker', trackerUri: lifts.uri }, [lifts])
   eq(lm, base, 'a plain form’s metric as it was')
   eq(Object.keys(lm), ['substrate', 'inputMethod', 'unit', 'scale', 'rating'])
-  eq(G.winOptions(lm).map((w) => w.title), ['Most rows', 'Reach a target', 'Every day'])
+  eq(G.winOptions(lm).map((w) => w.title), ['Most rows', 'Reach a target', ...ON_DAYS])
   const generic = { ...lifts, value: { ...lifts.value, entryMode: 'generic' } }
   eq(G.metricOf({ source: 'tracker', trackerUri: generic.uri }, [generic]), base, 'a form saying generic: no key')
   // The words change; the challenge it writes doesn't (challengeFields reads
@@ -1218,16 +1402,17 @@ check('a workout: starting one from it offers the sport’s nouns, the record as
   const bare = { ...runs }
   delete bare.entryMode
   delete bare.sport
-  for (const [win, target, goal] of [
+  for (const [win, target, goal, winBy] of [
     ['most', '', { type: 'reach', basis: 'count' }],
     ['reach', '12', { type: 'reach', basis: 'count', targetValue: 12 }],
-    ['daily', '', { type: 'streak', cadence: { frequency: 'daily' } }],
+    ['streak', '', { type: 'streak', cadence: { frequency: 'daily' } }, 'run'],
+    ['periods', '', { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } }, 'periods'],
   ]) {
-    eq(G.goalForWin(win, runs, target), G.goalForWin(win, bare, target), `${win}: the same goal`)
+    if (!winBy) eq(G.goalForWin(win, runs, target), G.goalForWin(win, bare, target), `${win}: the same goal`)
     const draft = { ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, count: '', win, target, name: 'Autumn runs', invitees: [{ did: 'did:plc:mira' }] }
     const f = G.challengeFields(draft, { trackers: [mineRunning], myDid: PREVIEW_DID })
-    eq(Object.keys(f), ['name', 'substrate', 'startDate', 'endDate', 'goal', 'template', 'icon', 'allowlist'], `${win}: its keys`)
-    eq(f.goal, goal, `${win}: its goal`)
+    eq(Object.keys(f).sort(), ['name', 'substrate', 'startDate', 'endDate', 'goal', 'template', 'icon', 'allowlist', ...(winBy ? ['winBy'] : [])].sort(), `${win}: its keys`)
+    eq([f.goal, f.winBy], [goal, winBy], `${win}: its goal`)
     eq(f.template, { inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: W.workoutColumns('run') }, `${win}: its template`)
     eq([f.name, f.substrate, f.icon, f.allowlist], ['Autumn runs', 'dataset', '🏃', [PREVIEW_DID, 'did:plc:mira']])
   }
@@ -1262,7 +1447,7 @@ check('a kind with its own setup: what it still needs, and what it makes (D-57)'
     eq(stop(made('auto')).field, 'make')
     const pick = (sport) => (d) => M.editedMake(d, F.pickSport(d, sport))
     const runs = made('workout', pick('run'))
-    eq(G.winOptions(G.metricOf(runs)).map((w) => w.title), ['Most km', 'Reach a target', 'Every day'])
+    eq(G.winOptions(G.metricOf(runs)).map((w) => w.title), ['Most km', 'Reach a target', ...ON_DAYS])
     const tpl = G.challengeFields({ ...runs, win: 'most' }).template
     eq([tpl.entryMode, tpl.sport], ['workout', 'run'])
     ok(!tpl.fields.some((f) => /^hr/.test(f.key)), 'heart rate is never on for everyone by itself (D-35)')
@@ -1286,7 +1471,7 @@ check('a kind with its own setup: what it still needs, and what it makes (D-57)'
     eq(G.challengeFields({ ...films, win: 'most' }).template, { inputMethod: 'value', unit: 'films', scale: 0, connection: libraryConnection('films') })
     eq(G.draftRule({ ...films, win: 'most' }), 'Most films in November')
     const rating = made('rating')
-    eq(G.winOptions(G.metricOf(rating)).map((w) => w.id), ['average', 'daily'])
+    eq(G.winOptions(G.metricOf(rating)).map((w) => w.id), ['average', 'streak', 'periods'])
     for (const d of [runs, steps, films, rating]) {
       const f = G.challengeFields({ ...d, win: d.kind === 'rating' ? 'average' : 'most' })
       const clone = { uri: 'at://me/x/1', substrate: f.substrate, value: { ...f.template, name: 'Mine', visibility: 'public' } }

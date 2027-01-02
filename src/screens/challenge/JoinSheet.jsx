@@ -6,7 +6,9 @@
 //     (utils/challenge.js#compatibleTrackers), with why it qualifies; or a
 //     new tracker set up like everyone else's (joinChallengeByClone), which
 //     can join a check-in so you are asked for it. The default is your
-//     tracker when one qualifies, else the copy; the other is one tap away;
+//     tracker when one qualifies, else the copy; the other is one tap away.
+//     A yes or no won on days takes any other tracker of yours too, in one
+//     card that lists them (D-67, DayTrackers.jsx);
 //   - the one privacy sentence (public, or the group's with the
 //     not-encrypted sentence);
 //   - Cancel and Join. A copy wears the colour the challenge shows (`color`).
@@ -28,10 +30,12 @@ import { joinChallenge, joinChallengeByClone, spaceOf, toggleCheckinTracker, upd
 import { useAuth } from '../../hooks/useAuth.js'
 import { pushToast } from '../../state/toastStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { checkinWords, joinModel, joinSentence, ruleLine } from '../../utils/groups.js'
+import { cardOf, checkinWords, joinModel, joinSentence, periodRule, pickOn, pickedTracker, ruleLine } from '../../utils/groups.js'
 import { challengeOwner, trackersFullWords } from '../../utils/limits.js'
+import { substrateOf } from '../../constants/kinds.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import DayTrackers from './DayTrackers.jsx'
 import s from './Challenge.module.css'
 
 export default function JoinSheet({ open, onClose, onJoined, challenge, displayName, color, current = null }) {
@@ -79,9 +83,9 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
         if (ask && model.checkin && !inSpace) await toggleCheckinTracker(model.checkin.id, tracker.uri)
         pushToast(`You joined ${v.name || 'the challenge'} with a new tracker.`)
       } else {
-        const t = model.options.find((o) => o.value === choice)?.tracker
+        const t = pickedTracker(model.options, choice)
         if (!t) return
-        const res = await joinChallenge({ challengeUri: challenge.uri, trackerUri: t.uri, substrate: v.substrate, joinedVia: 'bind', displayName })
+        const res = await joinChallenge({ challengeUri: challenge.uri, trackerUri: t.uri, substrate: substrateOf(t), joinedVia: 'bind', displayName })
         if (!res) return
         const counts = `${t.value?.name || 'Your tracker'} counts for`
         pushToast(current ? `${counts} ${v.name || 'the challenge'} now.` : `You joined ${v.name || 'the challenge'}. ${counts} it.`)
@@ -98,7 +102,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
       open={open}
       onClose={onClose}
       title={current ? 'Count it with another tracker' : `Join ${v.name || 'this challenge'}`}
-      description={`${ruleLine(v)}.`}
+      description={[`${ruleLine(v)}.`, periodRule(v)].filter(Boolean).join(' ')}
       initialFocus={firstRef}
       showClose={false}
       footer={
@@ -113,7 +117,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
       }
     >
       <div className={s.sheetBody}>
-        <ChoiceGroup legend="Count it with" hideLegend={!!current} value={choice} onChange={setChoice}>
+        <ChoiceGroup legend="Count it with" hideLegend={!!current} value={cardOf(model.options, choice)} onChange={(card) => setChoice(pickOn(model.options, card))}>
           {model.options.map((o, i) => (
             <ChoiceCard
               key={o.value}
@@ -121,9 +125,11 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
               value={o.value}
               title={o.title}
               description={o.description}
-              color={colorIdOf(o.tracker)}
-              icon={<TrackerGlyph tracker={o.tracker} size={13} />}
-            />
+              color={o.tracker ? colorIdOf(o.tracker) : undefined}
+              icon={o.tracker ? <TrackerGlyph tracker={o.tracker} size={13} /> : undefined}
+            >
+              {o.others && cardOf(model.options, choice) === o.value && <DayTrackers option={o} value={choice} onChange={setChoice} />}
+            </ChoiceCard>
           ))}
           {!current && (
             <ChoiceCard ref={model.options.length ? undefined : firstRef} value="copy" title={model.copy.title} description={full ? trackersFullWords(room) : model.copy.description} disabled={full}>

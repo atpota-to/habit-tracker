@@ -11,12 +11,13 @@
 // nothing is ranked yet the board shows skeleton rows as it is read; offline
 // it says the standings load when you're online, and coming back online
 // reads them again; a read that didn't come back says so, with Try again.
-// A streak, or a board of days logged, counts days, never the template's unit.
+// One won on days counts days, weeks or months, never the template's unit.
 // A measured challenge (D-24, D-25) reads in the viewer's unit: its figures
 // convert where they print (utils/challengeView.js#readingFormat, groups.js).
 // A tracker that stopped counting (P8.3: what it counts went private) has no
 // figure, and the note says why (utils/challenge.js#challengeStoppedWords).
-// A total counting up says your pace after the gap (D-30 §6).
+// A total counting up says your pace after the gap (D-30 §6), one won on days
+// how your run stands today (D-67).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, Loading, PrivacyNote, RowIcon, SkeletonRow, Standings } from '../../ui'
@@ -30,8 +31,8 @@ import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/tracke
 import { useOnline } from '../../state/syncStore.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
 import { paceLine, readingFormat } from '../../utils/challengeView.js'
-import { boardRows, challengeColor, challengeMeasured, challengeUnit, fmtFor, phaseOf } from '../../utils/groups.js'
-import { challengeMeta, daysFmt, ownFigure, rankLine, whenAsked } from '../../utils/homeModel.js'
+import { boardRows, challengeColor, challengeMeasured, challengeUnit, phaseOf, streakNote } from '../../utils/groups.js'
+import { challengeMeta, ownFigure, rankLine, whenAsked } from '../../utils/homeModel.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
 import s from './Home.module.css'
@@ -78,45 +79,28 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const color = challengeColor(challenge, tracker)
   const status = challengeSelfProgress(challenge)
   const f = readingFormat(v, status)
-  const fmt = f.fmt
-  // Your figure on a streak is days; on a reach or a limit, the template's
-  // unit (a measured one's in the viewer's, even before your status reads).
+  // Won on days, the figure says what it counts; on a reach or a limit, the
+  // template's unit (a measured one's in the viewer's, even before your status reads).
   const streak = v.goal?.type === 'streak'
   const unit = streak ? '' : (f.unit ?? (challengeMeasured(v) ? challengeUnit(v) : status?.unit || v.template?.unit || ''))
   const space = spaceOf(challenge)
   const { session } = useAuth()
   const appView = useFriendsAppView()
-  const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, tracker, now })
+  const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, now })
   const meta = challengeMeta(v, { space: !!space, now })
   // Stopped (its column went private): no figure, and the note says why.
   const stopped = challengeStoppedWords(status, tracker?.value?.name)
-  const mine = stopped ? '' : ownFigure(status, { streak, fmt, unit })
+  const mine = stopped ? '' : ownFigure(status, { fmt: f.fmt, unit })
 
   // The standings, ranked as the challenge's page ranks them (ties share a rank).
   const ranked = board.ranked || []
   const top = ranked.slice(0, 3)
   const youAt = ranked.findIndex((r) => r.you)
   if (youAt >= 3) top[2] = ranked[youAt]
-  const boardDays = board.measure === 'days' || streak
-  const boardFmt = fmtFor(v, boardDays ? 'streak' : 'reach')
-  // A board of days reads its word after each figure, one or many ("1 day").
-  const boardUnit = boardDays ? undefined : unit
-  const rows = boardRows(top, v, { days: boardDays }).map((r, i) =>
-    boardDays && r.value !== ''
-      ? {
-          ...r,
-          value: (
-            <>
-              {r.value}
-              <span className="sr">{Math.round(Number(top[i].current)) === 1 ? ' day' : ' days'}</span>
-            </>
-          ),
-        }
-      : r,
-  )
+  const rows = boardRows(top, v)
   // Ranks, not names, read off the ranked rows as the challenge's page reads
   // them (ties share a rank; a lower-is-better board counts down).
-  const gap = rows.length ? (boardDays ? rankLine(ranked, v, daysFmt, '') : rankLine(ranked, v, boardFmt, unit)) : ''
+  const gap = rows.length ? rankLine(ranked, v) : ''
   // The tracker's name as typed: a possessive built from a free-text name
   // reads wrong ("Tonight’s autumn kilometres counts").
   const asked = tracker ? whenAsked(pendingAt, tracker.uri) : ''
@@ -139,9 +123,9 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
     if (!reads || (board.answered && !appView.live)) waiting = 'Standings come online soon.'
     else if (board.answered) waiting = 'Nobody else has logged anything for it yet.'
   }
-  // Your pace toward its target after the gap (D-30 §6; '' for a streak, a
-  // board of days, one not running, or a stopped one).
-  const pace = stopped || boardDays ? '' : paceLine(v, status, phaseOf(v, now), now, { withTarget: true })
+  // Your pace toward its target after the gap (D-30 §6), or how your run stands
+  // ('' for anything else, one not running, or a stopped one).
+  const pace = stopped ? '' : streakNote(status) || paceLine(v, status, phaseOf(v, now), now, { withTarget: true })
   const note = loading ? '' : [gap || waiting, pace, stopped || counts].filter(Boolean).join(' ')
 
   useEffect(() => {
@@ -173,7 +157,7 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
         </span>
       </Link>
       {rows.length > (space ? 0 : 1) ? (
-        <Standings rows={rows} color={color} unit={boardUnit} compact ariaLabel="Standings" className={s.standings} />
+        <Standings rows={rows} color={color} unit={unit || undefined} compact ariaLabel="Standings" className={s.standings} />
       ) : loading ? (
         <Loading label="Loading the standings" className={s.standings}>
           <SkeletonRow subtitle={false} />

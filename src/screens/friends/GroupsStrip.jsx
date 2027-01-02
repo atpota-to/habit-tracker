@@ -5,7 +5,7 @@
 // utils/groups.js#standingFor): a group's members' board (works without the
 // AppView) or a public challenge's AppView board, so it can print your rank,
 // "3rd of 6", a rank, never a name; with no board, your own figure
-// ("17 of 18 days", "47.6 km"). A challenge wears the colour every surface
+// ("12 days in a row", "47.6 km"). A challenge wears the colour every surface
 // gives it (utils/groups.js#challengeColor: its own, its template's, then
 // the tracker you count it with), and its icon the counted tracker's glyph
 // when it is a streak (ChallengeIcon).
@@ -19,7 +19,7 @@ import { Link } from 'react-router-dom'
 import { Button, Card, Icons, List, ListRow, PrivacyNote, RowIcon, Skeleton } from '../../ui'
 import { useScrollEdges } from '../../ui/scrollEdges.js'
 import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, groupPagePath } from '../../app/nav.js'
-import { entriesFor, spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
+import { spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -41,17 +41,15 @@ function useColorOf(entry) {
 
 /** Your standing in one challenge, as the figure its card prints (the Groups row's rule). */
 function useFigure(entry) {
-  const { entriesByTracker } = useTrackers() // re-read the standing whenever the store changes
+  useTrackers() // re-read the standing whenever the store changes
   const { session } = useAuth()
   const now = useMinute()
-  const tracker = entry.participation ? trackerByUri(entry.participation.value?.tracker) : null
-  const board = useChallengeBoard(entry.challenge, { myDid: session?.did || null, joined: entry.joined, tracker, active: entry.joined, now })
+  const board = useChallengeBoard(entry.challenge, { myDid: session?.did || null, joined: entry.joined, active: entry.joined, now })
   if (!entry.joined) return null
   // The board is still being read: no figure yet, rather than your own
   // figure that turns into a rank a moment later.
   if (board.loading) return { loading: true }
-  const entries = tracker ? entriesByTracker?.[tracker.uri] || entriesFor(tracker.uri) : null
-  const standing = standingFor({ v: entry.challenge.value || {}, status: board.status, board: board.ranked.length > 1 ? board.ranked : null, entries, now })
+  const standing = standingFor({ v: entry.challenge.value || {}, status: board.status, board: board.ranked.length > 1 ? board.ranked : null })
   return standing ? { big: standing.strong, small: standing.rest || '' } : null
 }
 

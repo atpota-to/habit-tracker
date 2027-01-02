@@ -2010,8 +2010,14 @@ Just you).
     axis counts ("km"). The day under the pointer, a drag or the keys is
     read out under the chart, highest first as the dots sit: "Today, 18
     Oct", each name and figure, and "Pace 58.1 by the end of today".
-    Drawn for a total and for days logged; an average, a limit, a range
-    and a project have no running total and draw none.
+    Drawn for a total and for a streak in days (D-67: each person's longest
+    so far, "Longest streak, in days"); an average, a limit, a range and a
+    project have no running total and draw none. One won on weeks or months
+    is a grid in place of the chart: a row a person, a square a week ("1",
+    "2") or a month ("Oct"), full where it counts, lighter for part of one,
+    an outline for one still to come, and "A full square is a week that
+    counts. This one runs to Sunday." Once it has ended the section reads
+    How it went.
   - **Whose lines.** Yours is worked out here from your tracker. A public
     challenge reads the others' days from the index, you and the seven
     leaders ("The lines are yours and the leaders’. 4 more people are in
@@ -2030,8 +2036,10 @@ Just you).
     the totals come to ("**103 km** between you, since 20 Sept"), who
     logged on each day this week (a row a member; a day still to come is
     an outline) and one sentence ("Everyone logged on Monday.", "No day
-    this week has everyone on it yet."). The group's lock line, with the
-    not-encrypted sentence, is the standings' own.
+    this week has everyone on it yet."). Days don't add up to anything, so
+    one won on them has the week alone, under This week; once it is over
+    there is no week. The group's lock line, with the not-encrypted
+    sentence, is the standings' own.
 - **Books and films** (D-31, P10.1 to P10.3; not drawn). Two kinds that
   keep their records in another app: Books in Bookhive (`buzz.bookhive.book`),
   Films in Popfeed (its diary, `…feed.log` and `…feed.review`, and its
@@ -2301,8 +2309,13 @@ Just you).
   never moves the primary; Starting soon hides while the AppView has none.
   A challenge paints with its own colour, else its template's, else the
   tracker you count it with (`utils/groups.js#challengeColor`). Gaps name
-  ranks ("4.4 km to 2nd", "6.3 km ahead of 2nd", "Level with 1st"); a
-  streak challenge counts days ("You 5 days", "2 days to 1st."). Home's rail
+  ranks ("4.4 km to 2nd", "6.3 km ahead of 2nd", "Level with 1st"); one
+  won on days counts days, weeks or months ("3 weeks", "1 week to 1st",
+  §10.79). Once it has ended the board is Final standings and says who won
+  ("Won", "Won, tied", "Reached it" for a target), your own line says it too
+  ("You won."), a gap reads "4 days behind 1st", and Do it again is the
+  foot's main button for whoever was in it or made it and can start one
+  there. Home's rail
   card for a public board the AppView answered empty says "Standings come
   online soon." until a read this session proves the AppView live, then the
   challenge page's "Nobody else has logged anything for it yet." A
@@ -5383,3 +5396,52 @@ accessibility, product and privacy, a first-time user) led to:
     - **Kept off feeds doesn't reach a challenge's board** or the person's
       profile, and an older build shows such an account's profile tabs empty
       until it is replaced (`docs/MODERATION.md` §4).
+79. **Won by the longest streak, or by the weeks that count** (D-67, a
+    person's reply on Bluesky the owner passed on, 2027-01-01). Not drawn;
+    built from the challenge screens there are.
+    - **How does it work?** For a yes or no: Longest streak ("The longest run
+      without a miss wins."), Most weeks or months ("The most with enough
+      days done wins."), Most days. Every other kind but a project has the
+      first two after its own ways to win. Picking the first opens In a row:
+      Days, Weeks or Months; the second The most: Weeks or Months. Weeks and
+      months have a stepper, "A week counts with 3 days" (1 to 7; a month 10
+      to start, 1 to 28). "Every day" is gone from the list: Longest streak
+      in days is what it always said it was.
+    - **The dates** move to whole weeks or months with that pick, until
+      someone changes them: four weeks from the next Monday, three months
+      from the next 1st. Under them, "4 weeks can count. Weeks start on
+      Monday.". Dates that hold none block Next: "No week in these dates has
+      3 days."
+    - **The words.** "Longest streak", "Longest run of 3-day weeks", "Most
+      3-day weeks", "Most full weeks" (seven days), "Most 10-day months". The
+      Join sheet adds "A week counts with 3 days done."
+    - **Your figure.** "12 days in a row", "2 weeks", with one line under it
+      while it runs: "2 days in a row so far. Today is still to do.", "Still
+      going.", "2 of 3 days this week.", "This week counts.", "1 of 3 days
+      this week, with too few left for it to count."
+    - **Count it with** ends, for a yes or no won on days, with Another of
+      your trackers ("A day counts when anything is logged in it."), a card
+      that holds a Select of every other tracker of yours that may count
+      here: Run for "Move three days a week". Never picked for you.
+    - **Do it again** opens a sheet: the name, the dates (as long as before,
+      from today, or from the next whole week or month), Take part with the
+      tracker that counted it last time, who can join, and Start it, which
+      opens the new one. It is a new challenge of your own; the old one keeps
+      its standings.
+    What it leaves open:
+    - **No rest days.** One missed day ends a run of days. Runs of weeks are
+      the gentler choice, so a rule for a day off wasn't added.
+    - **No shared target for a group** ("Reach 500 km together"): D-9's later
+      step, still to ask for.
+    - **Nobody is told** that a challenge ended or who won: the result is
+      there when they look.
+    - **No real public board seen.** `sql/039` is applied (2027-01-02), and no
+      public challenge was indexed then. Over an index without it, a public
+      challenge won on days says everyone's standings come online soon
+      (or, where nobody's tracker is a yes or no, that nobody has logged).
+    - **Hosts keep a lexicon for up to a day**, so a strict one may refuse a
+      challenge that says how it is won (`winBy`) until then.
+    - **Web only** (iOS spec 00, I-170). Seen in the preview harness, never
+      with real accounts. Preview: `--social --variant streaks`
+      (`"challenge:Move three days a week"`, `"challenge:Three weeks of
+      stretching"`), and with `--spaces` Morning run crew's two.

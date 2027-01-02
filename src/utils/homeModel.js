@@ -1207,21 +1207,17 @@ export function challengeMeta(v, { space = false, now = new Date() } = {}) {
   return [kind, whenWords(v, now)].filter(Boolean).join(' · ')
 }
 
-/** A figure counted in days, as words: "1 day", "5 days" (a streak, a board of days logged). */
-export const daysFmt = (n) => plural(Math.round(Number(n) || 0), 'day', 'days')
-
 /**
  * Your own figure in a challenge, where the rail has no standings to show:
- * "47.6 km", "5 days" on a streak; '' with nothing to read (a range with
- * nothing logged in its days, a column the form no longer has, a tracker that
- * stopped counting), which is no figure rather than a 0. `fmt` formats it,
- * `unit` follows it.
+ * "47.6 km", "5 days"; '' with nothing to read (a range with nothing logged in
+ * its days, a column the form no longer has, a tracker that stopped counting),
+ * which is no figure rather than a 0. `fmt` formats it, `unit` follows it.
  */
-export function ownFigure(status, { streak = false, fmt = String, unit = '' } = {}) {
+export function ownFigure(status, { fmt = String, unit = '' } = {}) {
   if (!status || status.stopped || status.indeterminate || status.current == null) return ''
   const n = Number(status.current)
   if (!Number.isFinite(n)) return ''
-  return streak ? daysFmt(n) : `${fmt(n)}${unit ? ` ${unit}` : ''}`
+  return `${fmt(n)}${unit ? ` ${unit}` : ''}`
 }
 
 /**
@@ -1229,13 +1225,13 @@ export function ownFigure(status, { streak = false, fmt = String, unit = '' } = 
  * "4.4 km to 2nd.", "6.3 km ahead of 2nd.", "Level with 2nd.". `ranked` is
  * utils/groups.js#rankRows output ([{ you, current, rank }], real numbers,
  * ties sharing a rank), `v` the challenge record (its goal decides whether
- * lower is better), `fmt` formats a figure. The words are
+ * lower is better). The words are
  * utils/groups.js#gapWords, which the challenge's page uses, with the rail's
  * full stop, so the two never disagree (a 1st everyone on the board shares
  * is "Level with 1st.").
  */
-export function rankLine(ranked, v, fmt, unit = '') {
-  const words = gapWords(ranked, v, fmt, unit)
+export function rankLine(ranked, v) {
+  const words = gapWords(ranked, v)
   return words ? `${words}.` : ''
 }
 

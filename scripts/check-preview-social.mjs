@@ -280,12 +280,13 @@ await check('Autumn kilometres board (D13): Jonas 58.3, Mira 52.0, Alex 47.6, An
   eq(rows, [['jonasberg', 583, 'total'], ['miraokafor', 520, 'total'], ['alexrivera', 476, 'total'], ['anaruiz', 310, 'total'], ['samlee', 224, 'total'], ['tomaskral', 98, 'total']])
 })
 
-await check('time boards (sql/022): Read every day has rows for Mira, Sam and Alex, days logged ranked', () => {
+await check('a board won on days (sql/039): Read every day has rows for Mira, Sam and Alex, ranked by the longest run', () => {
   const read = base.snapshot.challenges.find((c) => c.value.name === 'Read every day')
   const rows = av.views.trackerapp_challenge_leaderboard.filter((r) => r.challenge_uri === read.uri)
   eq(rows.map((r) => r.participant_handle.split('.')[0]).sort(), ['alexrivera', 'miraokafor', 'samlee'])
-  ok(rows.every((r) => r.days_logged > 0 && r.total > 0), 'days and seconds')
-  eq([...new Set(rows.map((r) => r.rank_by))], [read.value.goal?.type === 'streak' ? 'days_logged' : 'total'], 'rank_by')
+  eq([read.value.goal?.type, read.value.winBy], ['streak', undefined], 'an old one: a streak, with no winBy')
+  ok(rows.every((r) => r.total > 0 && r.days_logged >= r.total), 'a run is never longer than the days logged')
+  eq([...new Set(rows.map((r) => `${r.rank_by} ${r.measure}`))], ['total run'], 'what it ranks by')
 })
 
 await check('an invite-only board counts only its list (sql/020): Sunday long runs', () => {
@@ -2367,8 +2368,8 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
   const { createHash } = await import('node:crypto')
   const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
   const WANT = {
-    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '0af36d7a3f32c12a', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: '373349b0dea3d4a8' },
-    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'a227176180a1a46f', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: 'd1d0a7a20d9a1bd2' },
+    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '0af36d7a3f32c12a', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: 'ab73465e0e7c1ede' },
+    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'a227176180a1a46f', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: 'e6752378600063ec' },
   }
   for (const [v, want] of Object.entries(WANT)) {
     const f = buildFixture(PREVIEW_DID, now, { variant: v })

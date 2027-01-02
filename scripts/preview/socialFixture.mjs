@@ -829,6 +829,19 @@ export function buildSocialFixture(base, now, opts = {}) {
     P.mira.join(readDaily.uri, mira.reading, at(now, 16, 20, 5))
     P.sam.join(readDaily.uri, sam.reading, at(now, 15, 19, 0))
   }
+  // The streaks variant's two (D-67): any tracker of theirs says which days were done.
+  const move = ownChallenge('Move three days a week')
+  const limber = ownChallenge('Three weeks of stretching')
+  if (move) {
+    P.mira.join(move.uri, mira.run, at(now, 26, 20, 0))
+    P.jonas.join(move.uri, jonas.stretch, at(now, 26, 21, 0))
+    P.sam.join(move.uri, sam.run, at(now, 25, 7, 50))
+    P.ana.join(move.uri, ana.pushups, at(now, 25, 12, 40))
+  }
+  if (limber) {
+    P.jonas.join(limber.uri, jonas.stretch, at(now, 33, 21, 0))
+    P.mira.join(limber.uri, mira.meditate, at(now, 33, 20, 0))
+  }
   const challenges = []
   // D12, D14: 100 km in November, Ana's, starting on the 1st; 214 in, Jonas among them.
   const november = P.ana.challenge(at(now, 5, 10, 0), {
@@ -879,6 +892,24 @@ export function buildSocialFixture(base, now, opts = {}) {
     visibility: 'unlisted',
   })
   challenges.push(sundays)
+  // The streaks variant's one to join: Sam's, a yes or no, the longest run of months.
+  if (move) {
+    const pages = P.sam.challenge(at(now, 20, 20, 0), {
+      name: 'Ten days a month',
+      description: 'Something made, mended or practised.',
+      icon: '🛠️',
+      substrate: 'number',
+      goal: { type: 'streak', cadence: { frequency: 'monthly', timesPerPeriod: 10 } },
+      winBy: 'run',
+      template: { inputMethod: 'toggle', scale: 0, color: 'plum' },
+      startDate: noon(OCT(1)),
+      endDate: noon(OCT(92)), // 31 December
+      visibility: 'public',
+    })
+    challenges.push(pages)
+    P.sam.join(pages.uri, sam.reading, at(now, 20, 20, 5))
+    P.mira.join(pages.uri, mira.reading, at(now, 18, 20, 5))
+  }
   P.jonas.join(sundays.uri, jonas.run, at(now, 2, 8, 1))
   P.mira.join(sundays.uri, mira.run, at(now, 2, 12, 30))
   P.sam.join(sundays.uri, sam.run, at(now, 1, 9, 10))

@@ -37,6 +37,9 @@
 -- grants at the foot would open the board to the app's key again, around 038's
 -- rules. To run this again then: DROP VIEW
 -- trackerapp.trackerapp_challenge_standings, run this file, and run 038 again.
+--
+-- ONCE 039 IS IN (challenges won on days): this file scores them the old way, so
+-- run 039 again last. It needs nothing dropped first.
 -- ============================================================================
 
 BEGIN;

@@ -152,6 +152,17 @@ div.body {
   gap: var(--s-3);
 }
 
+/* What the two of them come to, on a line of its own under both. */
+.pairNote {
+  flex: 1 0 100%;
+  margin: calc(var(--s-1) * -1) 0 0;
+  padding-left: 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
 .grow {
   flex: 1 1 150px;
   min-width: 0;

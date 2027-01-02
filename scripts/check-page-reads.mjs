@@ -472,6 +472,27 @@ await check('a challenge’s board and its people are asked for beside it, and n
     return boards() - at
   }
   eq([await open(v, ME), await open(v, null), await open({ ...v, goal: { ...v.goal, direction: 'decrease' } }, ME)], [0, 1, 1])
+  // One won on days needs what its rows measure, which the early read has asked (D-67).
+  const streak = { ...v, goal: { type: 'streak', cadence: { frequency: 'daily' } } }
+  eq(await open(streak, ME), 0, 'a streak’s board')
+  // An index whose view can't say that (before sql/036) still answers an ordinary board, asked again without.
+  // It hasn't sql/038's view either, so the leaderboard is what is asked.
+  const old = index((table, filters) => {
+    if (table.includes('standings')) return { data: null, error: { code: 'PGRST205' } }
+    if (!table.includes('leaderboard')) return { count: 2, error: null }
+    if (filters.select[0][0].includes('measure')) return { data: null, error: { code: '42703' } }
+    return { data: [{ participant_did: SAM, participant_handle: 'sam.test', total: 12, days_logged: 3 }], error: null }
+  })
+  supabase.from = old.supabase.from
+  const shown = async (value) => {
+    M.C.beginChallengeReads(CHALLENGE)
+    const one = M.React.renderHook(() => M.Board.useChallengeStandings({ uri: CHALLENGE, value }))
+    one.render()
+    await tick()
+    await tick()
+    return [one.result.rows.length, one.result.answered]
+  }
+  eq([await shown(v), await shown(streak)], [[1, true], [0, false]], 'and a streak’s isn’t online there')
 })
 
 await check('on an index without the board’s view the early read falls back to the leaderboard, and the page still asks for nothing again', async () => {

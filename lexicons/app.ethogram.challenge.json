@@ -42,6 +42,15 @@
             "ref": "#goal",
             "description": "the objective the leaderboard ranks toward (streak/reach/range/limit). Byte-identical to the tracker #goal def. Absent = a 'track together' challenge with no ranking objective."
           },
+          "winBy": {
+            "type": "string",
+            "maxLength": 64,
+            "knownValues": [
+              "run",
+              "periods"
+            ],
+            "description": "What wins a challenge whose goal is a streak. 'run': the longest run of days, weeks or months (the goal's cadence) in a row that count, anywhere between the dates. 'periods': how many of them count, in a row or not. One counts once the cadence's timesPerPeriod of its days are done; a day is done when it holds an entry that isn't 0. Absent = run."
+          },
           "template": {
             "type": "ref",
             "ref": "#template",

@@ -15,7 +15,9 @@
 //     board's field, or the people in it from the AppView,
 //     hooks/useChallengePeople, before anyone has logged: D14's "214
 //     people"), the name, the rule and the end, and your rank big ("3rd")
-//     with your total and the gap in ranks, not names ("4.4 km to 2nd");
+//     with your total and the gap in ranks, not names ("4.4 km to 2nd"), and
+//     under it your pace, how your run stands today (D-67: "2 of 3 days this
+//     week.") or, once it has ended, how it came out ("You won.");
 //   - Standings (hooks/useChallengeBoard): a private group's board,
 //     assembled from the members' repos (works today); a public challenge's
 //     cross-user board from the AppView once it is online, and until then
@@ -35,7 +37,8 @@
 //   - the people it invites, for an invite-only public challenge;
 //   - the foot: Invite and the main log action for the tracker you count it
 //     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
-//     clock), or Join (D14's sheet) when you are not in it (or the tracker
+//     clock), or, once it has ended, Do it again (D-67, AgainSheet.jsx) for
+//     whoever was in it or made it, or Join (D14's sheet) when you are not in it (or the tracker
 //     you joined with is gone); once you join, focus moves to the main
 //     action that took Join's place. Not being in it is known only once the
 //     store has loaded your challenges (hooks/useOwnRecords): until then
@@ -106,7 +109,6 @@ import { openLibrarySheet, openLogSheet, openSupport } from '../../app/overlays.
 import {
   deleteChallenge,
   deleteTracker,
-  entriesFor,
   joinChallenge,
   leaveChallenge,
   spaceOf,
@@ -146,7 +148,9 @@ import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { forgetGroupChallenge } from '../../hooks/useGroups.js'
 import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { mainAction } from '../../utils/trackerPage.js'
-import { challengeStoppedWords, compatibleTrackers } from '../../utils/challenge.js'
+import AgainSheet from './AgainSheet.jsx'
+import { useStartGroups } from '../../hooks/useStartGroups.js'
+import { challengeStoppedWords, compatibleTrackers, dayTrackers } from '../../utils/challenge.js'
 import { paceLine } from '../../utils/challengeView.js'
 import { paceStandings } from '../../utils/challengeLines.js'
 import { canInviteToChallenge } from '../../utils/atgroups.js'
@@ -154,21 +158,19 @@ import { splitAtUri } from '../../utils/permalinks.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
-import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { viewerLocale } from '../../utils/format.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
   actionWords,
+  boardFormat,
   boardNote,
   boardRows,
   challengeColor,
-  challengeUnit,
   colorTrackerFor,
   dayOf,
   eyebrowFor,
-  fmtFor,
   gapWords,
   joinable,
   notInvited,
@@ -176,6 +178,9 @@ import {
   phaseOf,
   ruleSentence,
   standingFor,
+  resultLine,
+  resultNotes,
+  streakNote,
 } from '../../utils/groups.js'
 import { readOnlyWords } from '../../utils/limits.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -195,15 +200,12 @@ import { useModerator } from '../../hooks/useModerator.js'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Challenge.module.css'
 
-// A streak, or a board of days logged, counts days, never the template's unit.
-const countsDays = (v, board) => board.measure === 'days' || v?.goal?.type === 'streak'
-
 /**
  * The foot (spec 4.1): Invite, and the main action or Join. `main` comes from
  * the page (utils/trackerPage.js#mainAction for the tracker you count it
  * with), so the page knows whether there is a foot at all.
  */
-function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, color, size = 'lg', className, mainRef, footRef }) {
+function Foot({ main, tracker, join, canInvite, onInvite, onJoin, onAgain = null, retry = null, color, size = 'lg', className, mainRef, footRef }) {
   const name = tracker?.value?.name || ''
   const onMain = () => {
     if (!main || !tracker) return
@@ -217,7 +219,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
     else if (main.kind === 'support') openSupport()
     else openLogSheet(tracker.uri)
   }
-  if (!main && !join && !canInvite && !retry) return null
+  if (!main && !join && !canInvite && !retry && !onAgain) return null
   return (
     <ScrollFoot ref={footRef} className={[s.foot, className].filter(Boolean).join(' ')} data-label={color} hint>
       {canInvite && (
@@ -241,6 +243,11 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
           {join === 'again' ? 'Join again' : 'Join'}
         </Button>
       )}
+      {onAgain && (
+        <Button variant="label" color={color} size={size} full onClick={onAgain}>
+          Do it again
+        </Button>
+      )}
     </ScrollFoot>
   )
 }
@@ -248,13 +255,16 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
 function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, stopped = '', again = false, counted, now, color, notes = false, live = false, measure = null, desk }) {
   const v = challenge.value || {}
   const space = spaceOf(challenge)
-  const days = board.measure === 'days'
-  // The viewer's unit for a measured challenge ("km", "mi", D-25), else the template's words; none for time.
-  const unit = countsDays(v, board) ? '' : challengeUnit(v)
-  const upcoming = phaseOf(v, now) === 'upcoming'
+  // The viewer's unit for a measured challenge ("km", "mi", D-25), else the
+  // template's words; none for time, nor for one won on days, whose rows say theirs.
+  const unit = boardFormat(v).unit
+  const phase = phaseOf(v, now)
+  const upcoming = phase === 'upcoming'
   // Where each row stands against the even pace to the target (D-51), under its figure.
   const paceNotes = measure === 'total' && board.ranked.length ? paceStandings(v, board.ranked, { now, measure }) : null
-  const rows = boardRows(board.ranked, v, { days, hrefFor: (did) => profilePath(did), notes: paceNotes })
+  // Over, they say how it came out (D-67), once everyone's figure is in.
+  const over = phase === 'ended' && !board.loading && !board.partial
+  const rows = boardRows(board.ranked, v, { hrefFor: (did) => profilePath(did), notes: over ? resultNotes(board.ranked, v) : paceNotes })
   // Ink with the alert icon and Try again online; offline, that it needs a connection.
   const failed = (online, offline) => (
     <ReadFailed onRetry={retry} busy={board.loading} offline={offline} className={s.readFailed}>
@@ -270,7 +280,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   // the way forward when the foot offers Join again, as for one that is gone.
   const stoppedLine = stopped ? (again ? `${stopped} Join again to count with another.` : stopped) : ''
   // Past the free limit (D-43) it takes no log: said here, where the foot offers Support the app.
-  const readOnly = joined && !stopped && tracker?.overLimit && !tracker.value?.archivedAt && phaseOf(v, now) !== 'ended' ? readOnlyWords(tracker.overLimit, tracker.value?.name) : ''
+  const readOnly = joined && !stopped && tracker?.overLimit && !tracker.value?.archivedAt && phase !== 'ended' ? readOnlyWords(tracker.overLimit, tracker.value?.name) : ''
   let body
   // A read that failed stays on screen while Try again reads it again (busy).
   if (board.loading && !rows.length && !board.error) {
@@ -283,7 +293,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
     body = (
       <>
         <Standings rows={rows} color={color} unit={unit || undefined} linkAs={Link} ariaLabel="Standings" />
-        <p className={s.note}>{boardNote(v, { days })}</p>
+        <p className={s.note}>{boardNote(v)}</p>
         {board.partial && <p className={s.note}>Some members’ hosts didn’t answer, so someone may be missing.</p>}
         {joined && !counted && <p className={s.note}>It counts only the people it invites, so the board leaves you out.</p>}
         {stoppedLine && <p className={s.note}>{stoppedLine}</p>}
@@ -293,7 +303,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   } else {
     // Before it starts there is nothing of yours to count yet; a tracker that
     // stopped counting has no figure, only the line that says why.
-    const mine = trackerGone || stopped || upcoming ? null : standingFor({ v, status: board.status, entries: tracker ? entriesFor(tracker.uri) : null, now })
+    const mine = trackerGone || stopped || upcoming ? null : standingFor({ v, status: board.status })
     const from = tracker?.value?.name || 'your tracker'
     const trouble =
       trackerGone || stopped
@@ -344,7 +354,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
                       ? // Nothing counts before the first day, whoever is in.
                         'The standings start when the challenge does.'
                       : live && board.measure
-                        ? // Its own read answered and the AppView is known to be live: its board (sql/036) only has people who logged inside the window.
+                        ? // Its own read answered and the AppView is known to be live: its board (sql/039) only has people who logged inside the window.
                           joined && mine
                           ? 'Nobody else has logged anything for it yet.'
                           : 'Nobody has logged anything for it yet.'
@@ -362,14 +372,15 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
       {notes ? 'Only the group’s members can see these standings and notes.' : 'Only the group’s members can see these standings.'}
     </PrivacyNote>
   ) : null
+  const title = phase === 'ended' && rows.length ? 'Final standings' : 'Standings'
   return desk ? (
-    <Card title="Standings" pad="lg">
+    <Card title={title} pad="lg">
       {body}
       {readOnly && <p className={s.note}>{readOnly}</p>}
       {note}
     </Card>
   ) : (
-    <Section title="Standings" className={s.standings}>
+    <Section title={title} className={s.standings}>
       {body}
       {readOnly && <p className={s.note}>{readOnly}</p>}
       {note}
@@ -590,7 +601,7 @@ function Page({ challenge }) {
   const owner = splitAtUri(challenge.uri)?.did === myDid
   const phase = phaseOf(v, now)
   const color = challengeColor(challenge, colorTrackerFor(challenge, tracker, trackers, spaceOf))
-  const board = useChallengeBoard(challenge, { myDid, joined, tracker, now })
+  const board = useChallengeBoard(challenge, { myDid, joined, now })
   // How it's going (D-51): everyone's running total against the pace. A
   // tracker that stopped counting or is gone has no line of yours to draw.
   const lines = useChallengeLines(challenge, board, { myDid, joined, tracker, now })
@@ -615,10 +626,8 @@ function Page({ challenge }) {
   const ranked = board.ranked
   const peopleIn = Math.max(ranked.length > 1 ? ranked.length : 0, people.count || 0) || null
   const you = ranked.find((r) => r.you)
-  const inDays = countsDays(v, board)
-  const unit = inDays ? '' : challengeUnit(v)
-  // Days in words ("1 day", "5 days"); any other figure with the template's unit.
-  const fmt = inDays ? daysFmt : fmtFor(v, 'reach')
+  // Days, weeks or months in words ("1 day", "5 weeks"); any other figure with the template's unit.
+  const { fmt, unit } = boardFormat(v)
   const canInvite = !signedOut && canInviteToChallenge({ space, myDid, owner, joined, ended: phase === 'ended', online })
   const counted = !notInvited(challenge, myDid)
   const open = joinable(v, now)
@@ -662,7 +671,10 @@ function Page({ challenge }) {
             ? inviteOnly
             : ''
   // Signed out the public bar is the foot.
-  const hasFoot = !signedOut && (!!main || !!join || canInvite || askAgain)
+  const startGroups = useStartGroups()
+  // An ended one you were in, or made, can be done again, where you can start one.
+  const again = !signedOut && phase === 'ended' && (joined || owner) && (!space || startGroups.some((g) => g.uri === space))
+  const hasFoot = !signedOut && (!!main || !!join || canInvite || askAgain || again)
 
   const [joinOpen, setJoinOpen] = useState(false)
   // A join takes Join away with the sheet: focus goes to the foot's new main
@@ -685,6 +697,7 @@ function Page({ challenge }) {
   const [inviteOpen, setInviteOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [switchOpen, setSwitchOpen] = useState(false)
+  const [againOpen, setAgainOpen] = useState(false)
   const [confirm, setConfirm] = useState(null) // 'leave' | 'delete'
   const [busy, setBusy] = useState(false)
   // Leaving one you joined with a copy made for it may take the copy too (off by default).
@@ -734,7 +747,7 @@ function Page({ challenge }) {
   if (you && ranked.length > 1 && !stopped) {
     value = ordinal(you.rank)
     const cur = you.current == null ? NaN : Number(you.current)
-    const gap = gapWords(ranked, v, fmt, unit)
+    const gap = gapWords(ranked, v, { over: phase === 'ended' })
     aside = (
       <>
         <strong>{Number.isFinite(cur) ? `${fmt(cur)}${unit ? ` ${unit}` : ''}` : ''}</strong>
@@ -759,16 +772,18 @@ function Page({ challenge }) {
     )
   } else if (joined && !trackerGone && !stopped && phase !== 'upcoming') {
     // Before it starts nothing counts yet: the head says when it starts.
-    const mine = standingFor({ v, status, entries: tracker ? entriesFor(tracker.uri) : null, now })
+    const mine = standingFor({ v, status })
     if (mine) {
       value = mine.strong
       unitText = mine.rest || undefined
     }
   }
 
-  // Your pace toward its target (D-30 §6): while it runs, with you in it and
-  // counting, for a total counting up ('' for anything else).
-  const pace = joined && !trackerGone && !stopped && !inDays ? paceLine(v, status, phase, now) : ''
+  // Your pace toward its target (D-30 §6), or how your run stands today: while
+  // it runs, with you in it and counting ('' for anything else).
+  // Once it has ended, how it came out for you (D-67), when everyone's figure is in.
+  const pace =
+    !joined || trackerGone || stopped ? '' : phase === 'ended' ? (board.loading || board.partial ? '' : resultLine(ranked, v, status)) : streakNote(status) || paceLine(v, status, phase, now)
 
   const share = () => openBskyCompose(challengeInvitePayload({ challenge, session }))
   // You don't report your own; someone else's, where there is a backend to report to.
@@ -795,7 +810,7 @@ function Page({ challenge }) {
       : moderatorItems(staff, { type: 'challenge', uri: challenge.uri, did: makerDid, handle: maker?.handle || undefined, name: maker?.displayName || undefined, label: v.name || undefined })
   // Another tracker of yours could count it (D-57): offered once the one that
   // does is known, until it ends.
-  const canSwitch = joined && !!tracker && !stopped && phase !== 'ended' && compatibleTrackers(challenge, trackers, spaceOf).some((t) => t.uri !== tracker.uri)
+  const canSwitch = joined && !!tracker && !stopped && phase !== 'ended' && [compatibleTrackers, dayTrackers].some((find) => find(challenge, trackers, spaceOf).some((t) => t.uri !== tracker.uri))
   const menuItems = [
     ...(owner ? [{ label: 'Edit the challenge', icon: <Icons.edit size={18} />, onSelect: () => setEditOpen(true) }] : []),
     ...(canSwitch ? [{ label: 'Count it with another tracker', icon: <Icons.plug size={18} />, onSelect: () => setSwitchOpen(true) }] : []),
@@ -875,6 +890,7 @@ function Page({ challenge }) {
       canInvite={canInvite}
       onInvite={() => setInviteOpen(true)}
       onJoin={openJoin}
+      onAgain={again ? () => setAgainOpen(true) : null}
       retry={askAgain ? { onClick: storeRetry.retry, busy: storeRetry.busy } : null}
       color={color}
       size={phone ? 'lg' : 'md'}
@@ -951,6 +967,7 @@ function Page({ challenge }) {
         <>
           <JoinSheet open={joinOpen} onClose={() => setJoinOpen(false)} onJoined={() => setAfterJoin(true)} challenge={challenge} displayName={session?.displayName || undefined} color={color} />
           {tracker && <JoinSheet open={switchOpen} onClose={() => setSwitchOpen(false)} challenge={challenge} displayName={session?.displayName || undefined} current={tracker.uri} />}
+          {again && <AgainSheet open={againOpen} onClose={() => setAgainOpen(false)} challenge={challenge} tracker={tracker} />}
           <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} challenge={challenge} session={session} mine={owner} />
           {owner && <EditSheet open={editOpen} onClose={() => setEditOpen(false)} challenge={challenge} others={others} copy={leaving.copy ? tracker : null} />}
           <ResponsiveSheet

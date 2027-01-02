@@ -8,6 +8,7 @@ import { astVars, rollupAstsFor } from './dataset.js'
 import { isDimension, measureFields } from './units.js'
 import { figureUnit, isMeasured, measureFor } from './figures.js'
 import { challengeCountProblem, stripForTemplate } from './fieldPrivacy.js'
+import { doneDays, streakRule, streakStatus, streakWords } from './challengeStreaks.js'
 import { isWorkout, storedSportOf } from './workout.js'
 import { isReadOnly } from './limits.js'
 import { cleanConnection, looksLikeNsid } from './connection.js'
@@ -23,7 +24,7 @@ export function rankDescriptor(value) {
   const unit = figureUnit(value.template || {})
   const t = goal?.type
   if (!t) return 'Track together'
-  if (t === 'streak') return 'Longest streak'
+  if (t === 'streak') return streakWords(value)
   if (t === 'reach') return goal.direction === 'decrease' ? `Lowest ${unit}`.trim() : `Most ${unit || 'progress'}`.trim()
   if (t === 'range') return 'Best adherence'
   if (t === 'limit') return `Least ${unit || 'usage'}`.trim()
@@ -47,7 +48,7 @@ export function rankDescriptor(value) {
  * `stopped: { code: 'private', key, label }`, so no private value is ever
  * scored. `challengeStoppedWords` says why.
  */
-export function challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus }) {
+export function challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus, now = new Date() }) {
   if (!challengeValue || !tracker) return null
   const problem = challengeCountProblem(tracker, challengeValue.goal)
   if (problem) return stoppedStatus(challengeValue.goal, problem)
@@ -77,6 +78,10 @@ export function challengeProgressFor(challengeValue, tracker, entries, { substra
     const d = e.value?.date
     return d != null && d >= start && d <= end
   })
+  // Won on days: its own rules over the whole window, so a run that ended, and
+  // one in a challenge that is over, still counts (D-67).
+  const won = streakStatus(challengeValue, doneDays(challengeValue, within), now)
+  if (won) return won
   // The challenge's goal overrides the tracker's own, so everyone is measured
   // against the same objective even if they bound a tracker with a different one.
   // With none of its own, the tracker's goal counts, over the challenge's
@@ -563,4 +568,29 @@ export function compatibleTrackers(challenge, trackers, spaceOf = defaultSpaceOf
   })
   if (!here) return fits
   return [...fits.filter((t) => spaceOf(t)), ...fits.filter((t) => !spaceOf(t))]
+}
+
+/**
+ * Your other trackers that can count for a yes or no won on days (D-67), past
+ * the ones `compatibleTrackers` names, in their input order. It asks only
+ * whether it was done that day, which anything logged that day answers: Run
+ * for "Move every day", or Reading's clock. [] for any other challenge.
+ *
+ * The same rules as above for what its participant record may name; one in the
+ * group's own space has to be of the challenge's substrate too, which is all a
+ * group's board reads there. Never a project or a game, which hold no day of
+ * yours the board could read.
+ */
+export function dayTrackers(challenge, trackers, spaceOf = defaultSpaceOf) {
+  const v = challenge?.value
+  if (!streakRule(v) || v.substrate !== 'number' || v.template?.inputMethod !== 'toggle') return []
+  const here = spaceOf(challenge) || null
+  const named = new Set(compatibleTrackers(challenge, trackers, spaceOf))
+  return (trackers || []).filter((t) => {
+    const sub = substrateOf(t)
+    if (named.has(t) || isReadOnly(t) || sub === 'project' || !CHALLENGE_SUBSTRATES.includes(sub)) return false
+    const there = spaceOf(t) || null
+    if (there) return there === here && sub === v.substrate
+    return !!here || t.value?.visibility === 'public'
+  })
 }

@@ -297,6 +297,11 @@ Flags
                        tiles (the board's tiles as the account has picked them, D-58: every
                        picture on a tracker that doesn't start with it; with pace, its Books,
                        Films and Sketchbook too),
+                       streaks (challenges won on days, D-67: "challenge:Move three
+                       days a week", the most 3-day weeks, counted with Run;
+                       "challenge:Three weeks of stretching", which has ended; with
+                       --social their boards, and Sam's Ten days a month to join;
+                       with --spaces two in Morning run crew, one ended),
                        sittings (with --social: Jonas's yes said twice, one card, and his
                        Guitar used twice, a line each: /friends, person:Jonas/check-ins),
                        only:<names> (the account keeps only the trackers named, joined
@@ -1986,8 +1991,9 @@ async function main() {
   // <collection>-<rkey> name, as before P8.2, so shots pair across it.
   // private-fields brings metrics (fixture.mjs#variantFlags). The pace
   // variant's two (Books, Sketchbook) are named too: tracker-books-pace-…,
-  // and the library variant's (D-31): tracker-books-library-…
-  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library']
+  // and the library variant's (D-31): tracker-books-library-…, and the
+  // streaks variant's challenges (D-67): challenge-move-three-days-a-week-…
+  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'streaks']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
     // Without only:<names> too: the tracker it names may be one of theirs.

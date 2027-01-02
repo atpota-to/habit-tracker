@@ -49,7 +49,8 @@
 -- trackerapp.trackerapp_challenge_standings), run the older file, then run
 -- this again. The view shows the leaderboard's columns as they were when it
 -- was made (036's `measure` among them), so a file that adds one needs this
--- run again too. After any re-run of 028, 031, 032 or 034, run this again:
+-- run again too. 039 makes the leaderboard again as well, with the same
+-- columns, and puts that view back itself: nothing to do after it. After any re-run of 028, 031, 032 or 034, run this again:
 -- it makes trackerapp_forget_private and trackerapp_account_dids again, each
 -- with the table below in it. 037 touches neither, and nothing here touches
 -- what 037 makes.

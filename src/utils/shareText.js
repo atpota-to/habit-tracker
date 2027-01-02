@@ -263,11 +263,13 @@ export function shareableTracker(tracker) {
   return tracker.value?.visibility === 'public'
 }
 
+const lowerFirst = (t) => `${String(t || '').charAt(0).toLowerCase()}${String(t || '').slice(1)}`
+
 // The invite body in the new UI's words. `challengeInviteText` above keeps
 // the legacy screens' "league" until they are deleted.
-function challengeInviteMessage({ challengeName, unit, goalType } = {}) {
+function challengeInviteMessage({ challengeName, unit, goalType, wins } = {}) {
   const name = challengeName || 'a challenge'
-  const how = goalType === 'streak' ? 'the longest streak' : goalType === 'limit' ? 'staying under the cap' : unit ? `the most ${unit}` : 'the top spot'
+  const how = goalType === 'streak' ? `the ${lowerFirst(wins)}` : goalType === 'limit' ? 'staying under the cap' : unit ? `the most ${unit}` : 'the top spot'
   return `I started a challenge on ${APP_NAME}: “${name}”. Come compete for ${how}.`
 }
 
@@ -317,7 +319,7 @@ export function challengeInvitePayload({ challenge, mentions = [], session = nul
   return {
     kind: 'challenge',
     // Composed once for everyone, in the inviter's units (D-25): "the most mi".
-    message: challengeInviteMessage({ challengeName: v.name, unit: figureUnit(v.template || {}), goalType: v.goal?.type }),
+    message: challengeInviteMessage({ challengeName: v.name, unit: figureUnit(v.template || {}), goalType: v.goal?.type, wins: rankDescriptor(v) }),
     mentions: cleanMentions(mentions),
     embed: challengeInviteEmbed({ link, challengeName: v.name, description: v.description }),
     link,

@@ -38,7 +38,7 @@ import { colorIdOf, emojiFor } from './trackerGlyph.js'
 import { broadcastItemFields, entryOnProfile, feedEntryText, feedItemFromRecords } from './feedItem.js'
 import { decorateOwnItem, itemReading, rowWords } from './friendsFeed.js'
 import { itemTracker } from './figureHelpers.js'
-import { boardFigure, boardMeasure, boardRows, challengeColor, peopleWords, rankRows, saidDay, whatWords } from './groups.js'
+import { boardFigure, boardMeasure, boardRows, boardSays, challengeColor, peopleWords, rankRows, saidDay, whatWords } from './groups.js'
 import { isWorkout } from './workout.js'
 
 /* ==========================================================================
@@ -429,7 +429,7 @@ const LEADERS = 4
 /** The DIDs of the few a challenge's card shows (whose names the caller then looks up), in order. */
 export function challengeLeaders(challenge, standings) {
   const v = challenge?.value || {}
-  if (!Array.isArray(standings) || !boardMeasure(v)) return []
+  if (!Array.isArray(standings) || !boardMeasure(v) || !boardSays(standings, v)) return []
   return rankedStandings(v, standings, new Map()).slice(0, LEADERS).map((r) => r.did).filter(Boolean)
 }
 
@@ -447,7 +447,7 @@ export function challengeCard({ challenge, standings = null, names = new Map(), 
   const who = people != null && people > 0 ? peopleWords(people) : ''
   const line = [who, windowWords(v)].filter(Boolean).join(' · ')
   let rows = []
-  if (Array.isArray(standings) && standings.length && boardMeasure(v)) {
+  if (Array.isArray(standings) && standings.length && boardMeasure(v) && boardSays(standings, v)) {
     const ranked = rankedStandings(v, standings, names)
     rows = boardRows(ranked, v)
       .slice(0, LEADERS)
