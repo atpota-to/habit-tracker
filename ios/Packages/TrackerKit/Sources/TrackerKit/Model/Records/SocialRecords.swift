@@ -36,6 +36,8 @@ public struct ChallengeValue: LexiconRecord {
     public var goal: Goal? { get { read("goal") } set { write("goal", newValue) } }
     /// The longest run, or how many count (web D-67): kept, not acted on yet.
     public var winBy: ChallengeWinBy? { get { read("winBy") } set { write("winBy", newValue) } }
+    /// One target everyone reaches together (web D-81 §14): kept, not acted on yet.
+    public var sharedTarget: Int? { get { read("sharedTarget") } set { write("sharedTarget", newValue) } }
     public var template: ChallengeTemplate? { get { read("template") } set { write("template", newValue) } }
     public var startDate: String? { get { read("startDate") } set { write("startDate", newValue) } }
     public var endDate: String? { get { read("endDate") } set { write("endDate", newValue) } }

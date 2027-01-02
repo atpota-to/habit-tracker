@@ -24,7 +24,7 @@ import { fromStored } from './scale.js'
 import { recordScale } from './figures.js'
 import { goalStoredScale } from './figureHelpers.js'
 import { daysWithin, doneDays, periodColumns, runningFigures, streakRule } from './challengeStreaks.js'
-import { boardMeasure, challengeFigure, challengeUnit, countsWhole, dayOf, fmtFor, monthOf, peopleWords, readsAsTime, streakFigure, targetNumber } from './groups.js'
+import { boardMeasure, challengeFigure, challengeUnit, countsWhole, dayOf, fmtFor, hasShared, monthOf, peopleWords, readsAsTime, streakFigure, targetNumber } from './groups.js'
 import { WEEKDAY_LETTERS, WEEKDAY_NAMES, niceTicks, tickDuration, timeTicks, weekdayOf } from './trend.js'
 
 /** The most lines one chart draws: you and the leaders. */
@@ -334,10 +334,11 @@ export function periodGrid(v, members = [], { now = new Date(), max = 8 } = {}) 
 }
 
 /**
- * A group's challenge, together (D-9: no shared target): what everyone's
- * totals come to, and who logged on each day of this week. Days done don't add
- * up to anything, so one won on them has no total (`total` ''), and one that
- * is over has no week (`rows` []): null where that leaves nothing.
+ * A group's challenge, together (D-9): what everyone's totals come to, and who
+ * logged on each day of this week. Days done don't add up to anything, so one
+ * won on them has no total (`total` ''), nor has one everyone reaches together,
+ * whose page opens on it (D-81 §14); and one that is over has no week (`rows`
+ * []): null where that leaves nothing.
  *
  * `{ total: "221.7 km", since: "since 1 Oct", rows, weekdays, weekdayNames,
  * label, sentence }` or null with nothing to add up. `rows`: `[{ key, name,
@@ -350,7 +351,8 @@ export function togetherModel(v, members = [], { now = new Date(), measure = lin
   const w = measure ? windowOf(v, members, now) : null
   if (!w) return null
   const rowsIn = members.filter((m) => m.days instanceof Map)
-  if (rowsIn.length < 2 || (w.over && streakRule(v))) return null
+  const noTotal = !!streakRule(v) || hasShared(v)
+  if (rowsIn.length < 2 || (w.over && noTotal)) return null
   const F = figuresOf(v)
   let sum = 0
   for (const m of rowsIn) for (const [d, x] of m.days) if (d >= w.start && d <= w.last) sum += x
@@ -377,7 +379,7 @@ export function togetherModel(v, members = [], { now = new Date(), measure = lin
   }
   const sentence = !any ? 'Nobody has logged yet this week.' : full.length ? `Everyone logged on ${list(full)}.` : 'No day this week has everyone on it yet.'
   return {
-    total: streakRule(v) ? '' : F.full(sum, F.time ? {} : { places: sum >= 100 ? 0 : 1 }),
+    total: noTotal ? '' : F.full(sum, F.time ? {} : { places: sum >= 100 ? 0 : 1 }),
     since: `since ${words(w.start, DAY_MONTH)}`,
     rows: w.over ? [] : rows,
     weekdays: WEEKDAY_LETTERS,

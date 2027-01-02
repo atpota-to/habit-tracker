@@ -256,7 +256,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   BEFORE the backend that reads it is deployed), `042` supporter status earned by
   inviting friends (D-78: a private table, the `invites` provider, and `041`'s two
   functions again: after any re-run of `028`, `031`, `032`, `034`, `038`, `040` or
-  `041`, run `042` again; applied 2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
+  `041`, run `042` again; applied 2027-01-02), `043` what everyone in a challenge has
+  added up, for one target reached together (D-81 §14: one function over `038`'s
+  `…_challenge_standings`, never to be run again after an older file; applied
+  2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -1416,8 +1419,9 @@ Phase 52 is inviting friends (P52.1 to P52.4, D-78), on the server and the web:
 "Inviting friends", below; `sql/042` is applied since 2027-01-02, and nobody has come by an invite yet.
 Phase 53 is which publications an articles tracker counts (P53.1 to P53.3, D-79), on
 the web, the iOS app counting by it with no picker: "Which publications", below.
-Phase 55 is community challenges (P55.1, P55.2, D-81), on the web only: "Community
-challenges", below; the owner has still to start the first one (P55.3).
+Phase 55 is community challenges (P55.1, P55.2, D-81) and a target everyone in a
+challenge reaches together (P55.6), on the web only: "Community challenges", below; the
+owner has still to start the first one (P55.3).
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -2677,7 +2681,7 @@ listed challenge with nobody invited, in the app's own account's repo**
 (`constants/community.js#COMMUNITY_OWNER_DID`, `ethogram.app`, the account of Updates;
 a build's `VITE_COMMUNITY_OWNER_DID` names another): ask
 `utils/community.js#isCommunity`, never anything in the record, which a stranger's
-could say too. No lexicon, table, consumer or server change: joining, the board, notes
+could say too. No table, consumer or server change: joining, the board, notes
 and Do it again are any public challenge's. They are read straight from that account's
 host with no session (`services/communityService.js`, `state/communityStore.js`, kept on
 the device, the same for every account; a failed read is never none), beside the
@@ -2691,8 +2695,19 @@ a row in everyone's Notifications worked out on the device (`communityRows`), no
 the app's own account nor for whoever blocked it. Every word is
 `utils/communityView.js`'s `COMMUNITY_COPY`, which comes with the screens; `community.js`
 alone is in the app's first file. New challenge asks what any challenge is about
-(`description`), and its page shows it. There is none yet, and no total for the whole
-community. Preview: `--community [mode]`; `check-community`.
+(`description`), and its page shows it. There is none yet. Preview: `--community [mode]`; `check-community`.
+
+**One target everyone reaches together** (P55.6, D-81 §14; web only, iOS spec 00's
+I-183; spec §6, §10.93): "Reach 10,000 km together", for any challenge, a group's too, that
+counts something that adds up. The record has an optional `sharedTarget` beside a goal
+that stays a plain total with no target of its own, which is how a build that doesn't
+know the field reads it: ask `groups.js#hasShared(v)`, never the field alone, and take
+words about a target or a pace from `asOne(v)`. Nobody is ahead and nobody wins: the
+page's head says the total (`sharedFigure`, `challengeView.js#sharedNote`), the
+standings who added what. The total is `hooks/useSharedTotal.js`'s: a public one's from
+the index (`sql/043` through `challengeService.loadChallengeTotal`, plus what this
+device logged since), a group's its board's sum; not known is said, never 0
+(`screens/shared/SharedTotal.jsx` draws it on cards). Preview: `community:together`.
 
 **Notifications.** The consumer's `notify()` hooks derive `trackerapp_notifications`
 rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
@@ -3870,8 +3885,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/042` is applied; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
-038 to 042 on 2027-01-02;
+through `sql/043` is applied; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
+038 to 043 on 2027-01-02;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
 admin made, the same day; `sql/038` is applied and `MODERATOR_DIDS` set since

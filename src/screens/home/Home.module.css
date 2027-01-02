@@ -199,6 +199,10 @@
   min-width: 0;
 }
 
+.challengeShared {
+  margin: 0 4px;
+}
+
 /* Your own figure, on the challenge's tint, where no standings can be read
    yet (a public challenge before the AppView): DD1's "You" row. */
 .youLine {

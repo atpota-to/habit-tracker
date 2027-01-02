@@ -121,6 +121,10 @@
   overflow: hidden;
 }
 
+.shared {
+  margin-top: var(--s-3);
+}
+
 /* At the card's foot where two stand side by side. */
 .foot {
   margin-top: auto;

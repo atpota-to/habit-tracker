@@ -51,6 +51,11 @@
             ],
             "description": "What wins a challenge whose goal is a streak. 'run': the longest run of days, weeks or months (the goal's cadence) in a row that count, anywhere between the dates. 'periods': how many of them count, in a row or not. One counts once the cadence's timesPerPeriod of its days are done; a day is done when it holds an entry that isn't 0. Absent = run."
           },
+          "sharedTarget": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "One figure everyone in the challenge reaches together: what all the participants' totals add up to is measured against it, and nobody is asked to reach it alone. Scaled as goal.targetValue is (the template's scale, or the bound field's; seconds for time; a whole count). Only beside a reach goal that adds up (aggregation sum, or basis count) and names no targetValue of its own, so a reader that doesn't know this field shows the same challenge as one for the biggest total."
+          },
           "template": {
             "type": "ref",
             "ref": "#template",

@@ -8,7 +8,8 @@
  * and each person's figure is read from the view as the app reads it
  * (src/utils/groups.js#boardMeasure, boardFigure). The app's key reads it
  * through sql/038's trackerapp_challenge_standings (D-66), which the last
- * check reads as that key does.
+ * check reads as that key does. What everyone in one has added up (D-81 §14) is
+ * sql/043's, held to the sum of the same figures.
  *
  * The SQL runs in PGlite, which isn't in package.json: without it this says so
  * and checks nothing else. To run it:
@@ -20,7 +21,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { challengeProgressFor, dayTrackers } from '../src/utils/challenge.js'
 import { deriveGoalStatus } from '../src/utils/goals.js'
-import { boardFigure, boardMeasure, boardSays, boardSelfValue, newerBoard } from '../src/utils/groups.js'
+import { boardFigure, boardMeasure, boardSays, boardSelfValue, hasShared, newerBoard } from '../src/utils/groups.js'
 import { substrateOf } from '../src/constants/kinds.js'
 
 let passed = 0
@@ -285,6 +286,47 @@ else {
       eq(boardSays(got, c.v), true, 'it says what it is won by')
     })
   }
+
+  // sql/043: what everyone has added up (D-81 §14), asked as the app asks it.
+  const together = async (uris) => {
+    await db.exec('GRANT USAGE ON SCHEMA trackerapp TO anon; SET ROLE anon')
+    try {
+      const { rows: got } = await db.query('SELECT challenge_uri, total FROM trackerapp.trackerapp_challenge_together($1)', [uris])
+      return new Map(got.map((r) => [r.challenge_uri, r.total]))
+    } finally {
+      await db.exec('RESET ROLE')
+    }
+  }
+  await check('everyone’s figures add up to what the index says they come to, wherever they add up', async () => {
+    const got = await together(cases.map((c) => c.uri))
+    for (const c of cases) {
+      const adds = boardMeasure(c.v) === 'total' && c.substrate !== 'project'
+      if (!adds) {
+        eq(got.has(c.uri), false, `${c.name}: an average, a run or a project’s steps`)
+        continue
+      }
+      const sum = c.people.reduce((n, p) => n + (boardSelfValue(c.v, p.status) || 0), 0)
+      eq(Math.round(boardFigure({ total: got.get(c.uri) }, c.v) * 1e6), Math.round(sum * 1e6), c.name)
+      const { targetValue, ...most } = c.goal
+      eq(hasShared({ ...c.v, goal: most, sharedTarget: 1 }), true, `${c.name}: the app offers one`)
+    }
+  })
+
+  await check('it says nothing of a hidden challenge, or of a stopped account, or of one with no logs', async () => {
+    const c = cases.find((x) => x.name === 'Most km, a number')
+    const whole = Number((await together([c.uri])).get(c.uri))
+    const act = (action, type, did, uri) => db.query("INSERT INTO trackerapp.trackerapp_moderation_actions (action, subject_type, subject_did, subject_uri, actor_did) VALUES ($1, $2, $3, $4, 'did:plc:moderator')", [action, type, did, uri])
+    const lift = () => db.exec("DELETE FROM trackerapp.trackerapp_moderation_actions WHERE actor_did = 'did:plc:moderator'")
+    await act('stop', 'account', PEOPLE[1], null)
+    eq(Number((await together([c.uri])).get(c.uri)), whole - 31, 'Bo’s 3.1 km are out of it')
+    await lift()
+    await act('hide', 'challenge', OWNER, c.uri)
+    eq((await together([c.uri])).size, 0, 'hidden')
+    await lift()
+    eq(Number((await together([c.uri])).get(c.uri)), whole, 'and back')
+    eq([(await together([`at://${OWNER}/${NS}challenge/none`])).size, (await together([])).size], [0, 0])
+    eq((await together([...Array.from({ length: 100 }, (_, i) => `at://x/y/${i}`), c.uri])).size, 0, 'a hundred at once at most')
+  })
 
   await check('a column that means something else, or went private, adds nothing', async () => {
     const c = cases.find((x) => x.name.startsWith('Reach 100 km'))

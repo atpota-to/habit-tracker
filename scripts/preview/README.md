@@ -552,7 +552,7 @@ feedback:clock               one piece of feedback, /feedback/<did>/<rkey> (with
 news:files                   one update, /updates/<rkey> (with --news; edit-news:files is its
                              editor): an id (challenges, insights, files, colours, welcome)
 community:outside            one community challenge, /challenge/<did>/<rkey> (with --community): an id
-                             (outside, pages, stretch, pushups, notes)
+                             (outside, together, pages, stretch, pushups, notes)
 "/trackers/insights?scope=private&period=week"
                              Insights (D-51): ?scope= is area:<rkey>, checkin:<id> or private
                              (with --spaces), ?period= week, month or year, ?at= a period gone by
@@ -1546,8 +1546,9 @@ node scripts/preview/shoot.mjs news:files --news writer --click "sel:main [aria-
 ## `--community [open|switch|host|empty|error]` (D-81)
 
 The challenges the app itself hosts, over a fake of the one thing they are read
-from: the host of the app's own account, `ethogram.app`, with five challenges.
-Add `--social` for the boards, how many are in and who.
+from: the host of the app's own account, `ethogram.app`, with six challenges, one
+of them (`together`) a target everyone reaches together (D-81 §14).
+Add `--social` for the boards, how many are in, who, and what they have added up.
 
 | Mode | What it shows |
 |---|---|
@@ -1563,6 +1564,7 @@ own rows: the page and one challenge, and the page signed out.
 ```
 node scripts/preview/shoot.mjs /community /friends/groups /friends --community --social --size both --theme both
 node scripts/preview/shoot.mjs community:outside --community --social --click "Join"
+node scripts/preview/shoot.mjs community:together --community --social --size both --theme both
 node scripts/preview/shoot.mjs /community --community host --click "Start a community challenge"
 node scripts/preview/shoot.mjs /notifications --community --social
 ```

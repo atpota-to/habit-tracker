@@ -348,7 +348,7 @@ enum LensTables {
             "challenge": .of(ChallengeValue.self, [
                 "name": LensProp(\ChallengeValue.name), "description": LensProp(\ChallengeValue.descriptionText),
                 "substrate": LensProp(\ChallengeValue.substrate), "goal": LensProp(\ChallengeValue.goal),
-                "winBy": LensProp(\ChallengeValue.winBy),
+                "winBy": LensProp(\ChallengeValue.winBy), "sharedTarget": LensProp(\ChallengeValue.sharedTarget),
                 "template": LensProp(\ChallengeValue.template), "startDate": LensProp(\ChallengeValue.startDate),
                 "endDate": LensProp(\ChallengeValue.endDate), "allowlist": LensProp(\ChallengeValue.allowlist),
                 "icon": LensProp(\ChallengeValue.icon), "visibility": LensProp(\ChallengeValue.visibility),

@@ -17,7 +17,10 @@
 //     people"), the name, the rule and the end, and your rank big ("3rd")
 //     with your total and the gap in ranks, not names ("4.4 km to 2nd"), and
 //     under it your pace, how your run stands today (D-67: "2 of 3 days this
-//     week.") or, once it has ended, how it came out ("You won.");
+//     week.") or, once it has ended, how it came out ("You won."); in one
+//     everyone reaches together (D-81 §14, hooks/useSharedTotal) what they
+//     have all added up, "3,412 of 10,000 km", over its bar and its pace, and
+//     your own figure only until that is known;
 //   - Standings (hooks/useChallengeBoard): a private group's board,
 //     assembled from the members' repos (works today); a public challenge's
 //     cross-user board from the AppView once it is online, and until then
@@ -139,6 +142,7 @@ import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useChallengeLines } from '../../hooks/useChallengeLines.js'
 import { useChallengePeople } from '../../hooks/useChallengePeople.js'
+import { useSharedTotal } from '../../hooks/useSharedTotal.js'
 import { cachedChallenge } from '../../hooks/useChallengeRecord.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useHeadStart } from '../../hooks/useHeadStart.js'
@@ -150,7 +154,7 @@ import { mainAction } from '../../utils/trackerPage.js'
 import AgainSheet from './AgainSheet.jsx'
 import { useStartGroups } from '../../hooks/useStartGroups.js'
 import { challengeStoppedWords, compatibleTrackers, dayTrackers } from '../../utils/challenge.js'
-import { paceLine } from '../../utils/challengeView.js'
+import { paceLine, sharedMark, sharedNote } from '../../utils/challengeView.js'
 import { paceStandings } from '../../utils/challengeLines.js'
 import { isCommunity } from '../../utils/community.js'
 import { COMMUNITY_COPY } from '../../utils/communityView.js'
@@ -254,7 +258,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, onAgain = null
   )
 }
 
-function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, stopped = '', again = false, counted, now, color, notes = false, live = false, measure = null, desk }) {
+function StandingsBlock({ challenge, board, shared = null, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, stopped = '', again = false, counted, now, color, notes = false, live = false, measure = null, desk }) {
   const v = challenge.value || {}
   const space = spaceOf(challenge)
   // The viewer's unit for a measured challenge ("km", "mi", D-25), else the
@@ -278,6 +282,17 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   // here, and the standings' Try again (`retry`) reads it again.
   const countFailed =
     peopleFailed && !space && rows.length <= 1 ? failed('Couldn’t load how many people are in it.', 'How many people are in it shows when you’re back online.') : null
+  // What everyone has added up couldn't be read, or isn't online yet: the head
+  // shows your own figure, or none. A group's comes with its board, which says
+  // so itself, as the standings do while the whole index isn't there.
+  const totalNote =
+    !shared || space || upcoming
+      ? null
+      : shared.failed
+        ? failed('Couldn’t load what everyone has added up.', 'What everyone has added up shows when you’re back online.')
+        : shared.online || !live
+          ? null
+          : <p className={s.note}>What everyone has added up shows here once it’s online.</p>
   // Your tracker stopped counting (P8.3: its column went private): why, and
   // the way forward when the foot offers Join again, as for one that is gone.
   const stoppedLine = stopped ? (again ? `${stopped} Join again to count with another.` : stopped) : ''
@@ -299,7 +314,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
         {board.partial && <p className={s.note}>Some members’ hosts didn’t answer, so someone may be missing.</p>}
         {joined && !counted && <p className={s.note}>It counts only the people it invites, so the board leaves you out.</p>}
         {stoppedLine && <p className={s.note}>{stoppedLine}</p>}
-        {countFailed}
+        {totalNote || countFailed}
       </>
     )
   } else {
@@ -365,7 +380,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
                           : 'Everyone’s standings show here once they’re online.'}
           </p>
         )}
-        {!trouble && countFailed}
+        {!trouble && (totalNote || countFailed)}
       </>
     )
   }
@@ -556,12 +571,12 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
         {t && (
           <Field
             ref={refs.target}
-            label="Target"
+            label={t.shared ? 'Target for everyone' : 'Target'}
             type="number"
             unit={t.unit || undefined}
             value={draft.target}
             readOnly={!t.editable}
-            hint={t.reason || (copy ? 'Your copy takes the new target too.' : undefined)}
+            hint={t.reason || (copy && !t.shared ? 'Your copy takes the new target too.' : undefined)}
             onChange={set('target')}
             error={err('target')}
           />
@@ -611,12 +626,15 @@ function Page({ challenge }) {
   // tracker that stopped counting or is gone has no line of yours to draw.
   const lines = useChallengeLines(challenge, board, { myDid, joined, tracker, now })
   const showLines = hasLines(lines)
+  // What everyone has added up, in one they reach a target in together (null in any other).
+  const shared = useSharedTotal(challenge, board, { now })
   // How many are in (D14 "214 people"), which the board can't say before anyone logs.
   const people = useChallengePeople(challenge, { enabled: !space })
   // The standings' Try again reads the people count again too, when it failed.
   const retryReads = () => {
     board.retry()
     if (people.failed) people.retry()
+    if (shared?.failed) shared.retry()
   }
   // Whoever made it, by name, for Report's words ("made by Ana Ruiz", "Block
   // Ana Ruiz"): not read signed out, where there is no Report.
@@ -745,11 +763,28 @@ function Page({ challenge }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeUnknown])
 
-  // The figure: your rank on a board; else your own reading.
+  // The figure: what everyone has added up where they reach a target together;
+  // else your rank on a board; else your own reading.
   let value
   let unitText
   let aside
-  if (you && ranked.length > 1 && !stopped) {
+  let figureLabel
+  let progress
+  if (shared?.figure) {
+    figureLabel = 'Together'
+    value = shared.figure.strong
+    unitText = shared.figure.rest
+    progress = { value: shared.figure.value, max: shared.figure.max, mark: sharedMark(v, shared.figure, phase, now) }
+  } else if (shared?.loading) {
+    figureLabel = 'Together'
+    value = (
+      <>
+        <span className="sr">Loading what everyone has added up</span>
+        <Skeleton width={160} height="var(--hero-rank-h)" radius={12} className={`${s.heroSkeleton} ${s.heroRank}`} />
+      </>
+    )
+    progress = { value: 0, max: 1 }
+  } else if (!shared && you && ranked.length > 1 && !stopped) {
     value = ordinal(you.rank)
     const cur = you.current == null ? NaN : Number(you.current)
     const gap = gapWords(ranked, v, { over: phase === 'ended' })
@@ -779,6 +814,7 @@ function Page({ challenge }) {
     // Before it starts nothing counts yet: the head says when it starts.
     const mine = standingFor({ v, status })
     if (mine) {
+      if (shared) figureLabel = 'You'
       value = mine.strong
       unitText = mine.rest || undefined
     }
@@ -787,8 +823,15 @@ function Page({ challenge }) {
   // Your pace toward its target (D-30 §6), or how your run stands today: while
   // it runs, with you in it and counting ('' for anything else).
   // Once it has ended, how it came out for you (D-67), when everyone's figure is in.
-  const pace =
-    !joined || trackerGone || stopped ? '' : phase === 'ended' ? (board.loading || board.partial ? '' : resultLine(ranked, v, status)) : streakNote(status) || paceLine(v, status, phase, now)
+  const pace = shared
+    ? sharedNote(v, board.partial ? null : shared.figure, phase, now)
+    : !joined || trackerGone || stopped
+      ? ''
+      : phase === 'ended'
+        ? board.loading || board.partial
+          ? ''
+          : resultLine(ranked, v, status)
+        : streakNote(status) || paceLine(v, status, phase, now)
 
   const share = () => openInvite(challengeTarget(challenge))
   // You don't report your own; someone else's, where there is a backend to report to.
@@ -932,9 +975,11 @@ function Page({ challenge }) {
           title={v.name || 'Challenge'}
           titleId={titleId}
           description={ruleSentence(v, now)}
+          figureLabel={figureLabel}
           value={value}
           unit={unitText}
           aside={aside}
+          progress={progress}
           note={pace || undefined}
           className={s.hero}
         />
@@ -946,7 +991,7 @@ function Page({ challenge }) {
               {reasonNote}
               {about}
               {showLines && <HowItsGoing challenge={challenge} lines={lines} color={color} now={now} space={!!space} />}
-              <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} stopped={stopped} again={join === 'again'} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} measure={lines.measure} />
+              <StandingsBlock challenge={challenge} board={board} shared={shared} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} stopped={stopped} again={join === 'again'} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} measure={lines.measure} />
               <Invited challenge={challenge} myDid={myDid} />
               <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} />
               {foot}
@@ -956,7 +1001,7 @@ function Page({ challenge }) {
               <MainColumn>
                 {about}
                 {showLines && <HowItsGoing challenge={challenge} lines={lines} color={color} now={now} space={!!space} desk />}
-                <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} stopped={stopped} again={join === 'again'} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} measure={lines.measure} desk />
+                <StandingsBlock challenge={challenge} board={board} shared={shared} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} stopped={stopped} again={join === 'again'} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} measure={lines.measure} desk />
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (

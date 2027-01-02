@@ -26,7 +26,7 @@
 
 import { fromStored, toStored, typedNumber } from './scale.js'
 import { dayKey } from './dates.js'
-import { ABOUT_MAX, WHOLE_TARGET, dayIso, dayOf, hasTarget, phaseOf, tooShort } from './groups.js'
+import { ABOUT_MAX, WHOLE_TARGET, asOne, dayIso, dayOf, hasShared, hasTarget, phaseOf, tooShort } from './groups.js'
 import { displayToStoredNumber, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay, storedToDisplayNumber } from './figures.js'
 import { goalFigureOpts, goalStoredScale, goalTyped } from './figureHelpers.js'
 import { isMovingField, sportOf } from './workout.js'
@@ -78,9 +78,11 @@ function movingTarget(v) {
  * The target as the field shows it: `{ kind: 'amount'|'hours'|'count',
  * value, unit, step }` (a real number: km, hours, entries), or null when the
  * goal has none to edit (a race to the most, a streak). A measured target
- * is in the viewer's unit at its places ("62.14" mi).
+ * is in the viewer's unit at its places ("62.14" mi). One everyone reaches
+ * together (D-81 §14) is typed the same way, and `shared` says whose it is.
  */
 export function targetField(v) {
+  if (hasShared(v)) return { ...targetField(asOne(v)), shared: true }
   if (!hasTarget(v)) return null
   const g = v.goal
   const raw = Number(g.targetValue)
@@ -97,6 +99,8 @@ export function targetField(v) {
     const unit = v.substrate === 'dataset' ? (sportOf(tplOf(v))?.plural ?? 'rows') : 'entries'
     return { kind: 'count', value: Math.trunc(raw), unit, step: 1 }
   }
+  // A yes or no adds up in days.
+  if (tplOf(v).inputMethod === 'toggle') return { kind: 'amount', value: raw, unit: 'days', step: 1 }
   const scale = clamp6(tplOf(v).scale)
   return { kind: 'amount', value: fromStored(raw, scale), unit: String(tplOf(v).unit || '').trim(), step: scale ? 1 / 10 ** Math.min(scale, 2) : 1 }
 }
@@ -170,7 +174,8 @@ const clip = (s, n) => Array.from(String(s || '').trim()).slice(0, n).join('')
  * The fields to save from a draft `{ name, about, start, end, target }` (dates
  * as 'YYYY-MM-DD', the target real), or the first problem: `{ fields,
  * problem: { field, message } | null }`. Only what changed (and is allowed
- * to) is in `fields`; `fields.goal` is the goal with its new target. `locale`
+ * to) is in `fields`; `fields.goal` is the goal with its new target, or
+ * `fields.sharedTarget` the one everyone reaches together. `locale`
  * is the viewer's, which the target is read by.
  */
 export function editFields(challenge, draft = {}, model = editModel(challenge), { locale } = {}) {
@@ -215,7 +220,9 @@ export function editFields(challenge, draft = {}, model = editModel(challenge), 
     if (whole && stored != null && !Number.isInteger(typed)) return fail('target', WHOLE_TARGET)
     // Too small to be stored as anything but 0.
     if (!(stored > 0)) return fail('target', 'Give it a target above 0.')
-    if (stored !== Number(v.goal?.targetValue)) fields.goal = { ...v.goal, targetValue: stored }
+    if (model.target.shared) {
+      if (stored !== Number(v.sharedTarget)) fields.sharedTarget = stored
+    } else if (stored !== Number(v.goal?.targetValue)) fields.goal = { ...v.goal, targetValue: stored }
   }
   return { fields, problem: null }
 }

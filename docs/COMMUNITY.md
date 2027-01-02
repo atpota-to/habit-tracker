@@ -15,7 +15,8 @@ is the whole rule (`src/utils/community.js#isCommunity`):
 - One that account makes for named people, or keeps to its link, is an
   ordinary challenge.
 - There is no lexicon, table or server of its own. Joining, the standings, the
-  notes and how many are in are what every public challenge has.
+  notes, how many are in and a target reached together are what every public
+  challenge has.
 
 ## Starting one
 
@@ -34,8 +35,23 @@ is the whole rule (`src/utils/community.js#isCommunity`):
 
 What works best with a crowd is something nearly anyone can do on any day: a
 yes or no won by the longest streak or by how many days or weeks count, which
-people can count with a tracker they already have (D-67). Everyone who joins
-counts on their own; there is no one total for the whole community (below).
+people can count with a tracker they already have (D-67).
+
+## One target for everyone
+
+Under How it's won, **Reach a target together** makes one target everyone adds to
+("Reach 10,000 km together"), where the others have people counting on their own.
+It is there for whatever adds up: an amount, a count, time, days of a yes or no,
+entries, workouts.
+
+- The page opens on the total, with a bar, a mark where an even pace would be, and
+  "On pace" or "Behind the pace". Under it is what each person added, and nobody
+  wins. Once it is over it says "Reached together." or how far short it ended.
+- **Pick a target you can change your mind about.** It can be edited only until
+  somebody joins. A few people a day for a month add up to less than you would
+  think: ten people running 5 km twice a week is 430 km in a month.
+- The total is everyone who joined, and grows as the index hears of each log,
+  usually within a few minutes.
 
 ## Changing or ending one
 
@@ -77,10 +93,11 @@ the updates), and keeps the newest thirty, so they are there offline.
 
 ## Not built
 
-One total for everyone ("run 10,000 km together"), which needs a sum the index
-doesn't work out yet; a notification as one begins or is about to end; featuring
-a challenge someone else made; anything on Home before you have joined; the iOS
-app, which opens one as the public challenge it is (iOS spec 00, I-183).
+A notification as one begins, is about to end or reaches its target; the total so
+far on a link's card, which says the rule; featuring a challenge someone else
+made; anything on Home before you have joined; the iOS app, which opens one as the
+public challenge it is, and one with a shared target as a race for the most (iOS
+spec 00, I-183).
 
 ## Checking it
 

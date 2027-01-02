@@ -1259,6 +1259,20 @@ screen draws, public or group); group standings from the members' repos
 editors) and `utils/challengeEdit.js` (owner
 edit, leaving).
 
+**A target reached together** (D-81 §14). `sharedTarget` on the record, a
+scaled figure as a goal's `targetValue` is, beside a goal that is a plain total
+with no target of its own: ask `groups.js#hasShared(v)`, never the field, which
+on any other challenge means nothing. `asOne(v)` is the same challenge with that
+figure as its goal's target, for what words a target or a pace. The total is
+`hooks/useSharedTotal.js#useSharedTotal(challenge, board, { now })` → null for
+any other challenge, else `{ figure, loading, online, failed, retry }`, `figure`
+being `groups.js#sharedFigure`'s (`strong`, `rest`, `full`, `met`, `value`,
+`max`), null while it isn't known: a public one's from the index
+(`loadChallengeTotal`, plus `board.ahead`, what this device has logged that the
+index hasn't heard of), a group's the sum of its board. `screens/shared/SharedTotal.jsx`
+draws it on a card; the page's head has it in `Challenge.jsx`. Its words are
+`challengeView.js#sharedNote`, `sharedSoFar` and `sharedMark`.
+
 **Game challenges.** `constants/kinds.js#isChallengeEligible` allows `game`,
 but the challenge lexicon's `substrate` enum, its `#template.inputMethod` enum
 (no `scorecard`) and the participant's `trackerKind` enum all leave `game`
@@ -2291,7 +2305,10 @@ the challenge's page while its record is read, §6.11, the board highest first:
 one that ranks the lowest first is asked for by the page itself; returns what
 lets go of them), `loadOpenChallenges({ exclude, blocked, viewerDid,
 limit = 6, page = 24, now })` → `{ items, answered, failed }` (the public
-challenges you could join), `firstFollowedIn(uri, dids)` → did \| null,
+challenges you could join), `loadChallengeTotal(uri)` → `{ total, answered,
+failed }` (what everyone in one has added up, for a target reached together,
+D-81 §14: `sql/043`'s `trackerapp_challenge_together`, everything asked for at
+once in one request; an index without it reads as not online), `firstFollowedIn(uri, dids)` → did \| null,
 `challengeReadsConfigured()` (`!!supabase`). A challenge in a space always
 answers as dark (its board comes from the members' repos, §2.14). Through
 `hooks/useChallengeStandings.js`, `useChallengeBoard.js`,

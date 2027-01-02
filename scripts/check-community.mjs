@@ -278,9 +278,9 @@ export const getRecordFromPds = async () => null`
 
 await group('the harness’s own', () => {
   const f = buildCommunityFixture({ now: NOW, mode: 'open' })
-  ok(f.rows.length === 5 && f.rows.every((r) => C.isCommunity(r)), 'five, each a community challenge')
+  ok(f.rows.length === 6 && f.rows.every((r) => C.isCommunity(r)), 'six, each a community challenge')
   const s = V.communitySections(C.communityOf(f.rows), NOW)
-  same([s.now.length, s.soon.length, s.ended.length], [2, 1, 2], 'in every section')
+  same([s.now.length, s.soon.length, s.ended.length], [3, 1, 2], 'in every section')
   same(Object.keys(COMMUNITY_PEOPLE).sort(), f.rows.map((r) => r.id).sort(), 'with people for each')
   for (const mode of ['empty', 'error', null]) same(buildCommunityFixture({ now: NOW, mode }).rows, [], `${mode || 'without the flag'}: none`)
   const help = read('scripts/preview/shoot.mjs')

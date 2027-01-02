@@ -5,7 +5,7 @@
 // Every run has that account with none of them, since the app asks about them
 // a few seconds after a launch. What --community adds:
 //
-//   open    three running or coming up and two that have ended; the account in
+//   open    four running or coming up and two that have ended; the account in
 //           use only joins them (so may a visitor read them, --logged-out).
 //           With --social, people are in them (communityPeople)
 //   switch  the same, with @ethogram.app signed in on this device too, so the
@@ -66,6 +66,22 @@ const CHALLENGES = [
       substrate: 'number',
       goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 500 },
       template: { inputMethod: 'value', unit: 'pages', scale: 0, color: 'plum' },
+    },
+  },
+  {
+    // One target for everyone together (`sharedTarget`, D-81 §14).
+    id: 'together',
+    made: 12,
+    from: 9,
+    to: -20,
+    value: {
+      name: 'Walk the Loire together',
+      description: 'From the spring to the sea is a thousand kilometres. Every walk counts toward it.',
+      icon: '🥾',
+      substrate: 'number',
+      goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' },
+      sharedTarget: 1000000000,
+      template: { inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance', color: 'kraft' },
     },
   },
   {
@@ -148,6 +164,7 @@ export function communityPath(community, label) {
 export const COMMUNITY_PEOPLE = Object.freeze({
   outside: { friends: [['jonas', 'run', 4], ['mira', 'run', 3], ['sam', 'run', 3]], strangers: 211, since: 4, logs: { from: 4, days: [5, 5, 4, 4, 3, 2] } },
   pages: { friends: [], strangers: 57, since: 9, logs: { from: 9, days: [9, 8, 8, 6, 5, 4], value: [41, 38, 30, 33, 28, 22] } },
+  together: { friends: [], strangers: 83, since: 9, logs: { from: 9, days: [9, 9, 8, 7, 6, 5], value: [11200, 9400, 7000, 6300, 5100, 4800] } },
   stretch: { friends: [['jonas', 'stretch', 1]], strangers: 18, since: 1 },
   pushups: { friends: [['ana', 'pushups', 54]], strangers: 96, since: 50, logs: { from: 50, days: [20, 20, 18, 16, 9], value: [60, 55, 52, 40, 35] } },
   notes: { friends: [], strangers: 41, since: 88 },

@@ -17,7 +17,8 @@
 // A tracker that stopped counting (P8.3: what it counts went private) has no
 // figure, and the note says why (utils/challenge.js#challengeStoppedWords).
 // A total counting up says your pace after the gap (D-30 §6), one won on days
-// how your run stands today (D-67).
+// how your run stands today (D-67), and one everyone reaches together what they
+// have all added up, over the standings, and its pace (D-81 §14).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, Loading, PrivacyNote, RowIcon, SkeletonRow, Standings } from '../../ui'
@@ -29,12 +30,14 @@ import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
+import { useSharedTotal } from '../../hooks/useSharedTotal.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
-import { paceLine, readingFormat } from '../../utils/challengeView.js'
+import { paceLine, readingFormat, sharedNote } from '../../utils/challengeView.js'
 import { boardRows, challengeColor, challengeMeasured, challengeUnit, phaseOf, streakNote } from '../../utils/groups.js'
 import { isCommunity } from '../../utils/community.js'
 import { challengeMeta, ownFigure, rankLine, whenAsked } from '../../utils/homeModel.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
+import SharedTotal from '../shared/SharedTotal.jsx'
 import { challengePath } from '../../app/nav.js'
 import s from './Home.module.css'
 
@@ -88,6 +91,7 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const { session } = useAuth()
   const appView = useFriendsAppView()
   const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, now })
+  const shared = useSharedTotal(challenge, board, { now })
   const meta = challengeMeta(v, { space: !!space, community: isCommunity(challenge), now })
   // Stopped (its column went private): no figure, and the note says why.
   const stopped = challengeStoppedWords(status, tracker?.value?.name)
@@ -126,7 +130,7 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   }
   // Your pace toward its target after the gap (D-30 §6), or how your run stands
   // ('' for anything else, one not running, or a stopped one).
-  const pace = stopped ? '' : streakNote(status) || paceLine(v, status, phaseOf(v, now), now, { withTarget: true })
+  const pace = shared ? sharedNote(v, shared.figure, phaseOf(v, now), now) : stopped ? '' : streakNote(status) || paceLine(v, status, phaseOf(v, now), now, { withTarget: true })
   const note = loading ? '' : [gap || waiting, pace, stopped || counts].filter(Boolean).join(' ')
 
   useEffect(() => {
@@ -157,6 +161,7 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
           {meta && <span className={s.challengeMeta}>{meta}</span>}
         </span>
       </Link>
+      <SharedTotal shared={shared} value={v} color={color} now={now} tone="label" className={s.challengeShared} />
       {rows.length > (space ? 0 : 1) ? (
         <Standings rows={rows} color={color} unit={unit || undefined} compact ariaLabel="Standings" className={s.standings} />
       ) : loading ? (

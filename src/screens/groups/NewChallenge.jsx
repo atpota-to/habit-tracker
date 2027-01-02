@@ -113,6 +113,7 @@ import { figureUnit, isMeasured } from '../../utils/figures.js'
 import { isWorkout, sportOf } from '../../utils/workout.js'
 import {
   ABOUT_MAX,
+  WITH_TARGET,
   SCRATCH_KINDS,
   STREAK_EVERY,
   cardOf,
@@ -387,10 +388,10 @@ function RulesStep({ draft, patch, source, metric, problem, refs, now, hosting }
                 description={w.description}
                 aria-describedby={[`${uid}-${w.id}-d`, winError ? winErrorId : ''].filter(Boolean).join(' ')}
               >
-                {draft.win !== w.id ? null : w.id === 'reach' ? (
+                {draft.win !== w.id ? null : WITH_TARGET.has(w.id) ? (
                   <Field
                     ref={refs.target}
-                    label={tk === 'hours' ? 'Target, in hours' : 'Target'}
+                    label={`${w.id === 'together' ? 'Target for everyone' : 'Target'}${tk === 'hours' ? ', in hours' : ''}`}
                     type="number"
                     unit={unit || undefined}
                     value={draft.target}

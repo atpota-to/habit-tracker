@@ -39,7 +39,8 @@
 // pattern or anything else that throws answers 500. Both are always reported
 // (`warn`), not only with --verbose. An unknown table or view answers [] and
 // an rpc too (logged once with --verbose), but for trackerapp_accounts_here
-// (sql/032), which answers from the tables. The other way round too: a column
+// (sql/032), which answers from the tables, and trackerapp_challenge_together
+// (sql/043), which sums the board. The other way round too: a column
 // the consumer writes that no migration adds would fail every upsert of that
 // table in production (PGRST204), so it is reported (missingColumns), and
 // sql/026_routes.sql's `route` on trackerapp_entry_records (P8.6: a
@@ -978,6 +979,9 @@ export function buildAppView(social, { log = null, warn = null, mode = null, mod
     body: body === undefined ? '' : JSON.stringify(body),
   })
 
+  // What the app's key reads of a table or a view.
+  const readable = (name) => (mode === 'empty' ? [] : moderatedRows(name, sources.get(name) || [], moderation?.lists(), { participants: sources.get('trackerapp_challenge_participant_records') || [] }))
+
   function answer({ method, url, headers = {}, postData = null }) {
     const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
     const path = url.pathname.slice(APPVIEW_PATH.length)
@@ -998,6 +1002,16 @@ export function buildAppView(social, { log = null, warn = null, mode = null, mod
     if (name === 'rpc/trackerapp_moderated') {
       const args = method === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(postData || '{}')
       return reply(200, moderation && mode !== 'empty' ? moderation.probe(args) : { dids: [], uris: [] })
+    }
+    // sql/043: what everyone in a challenge has added up, off its board.
+    if (name === 'rpc/trackerapp_challenge_together') {
+      const args = method === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(postData || '{}')
+      const uris = new Set(Array.isArray(args.p_uris) ? args.p_uris : String(args.p_uris || '').replace(/^\{|\}$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')))
+      const sums = new Map()
+      for (const r of readable('trackerapp_challenge_standings')) {
+        if (uris.has(r.challenge_uri) && ['total', 'rows', 'column'].includes(r.measure)) sums.set(r.challenge_uri, (sums.get(r.challenge_uri) || 0) + Number(r.total))
+      }
+      return reply(200, [...sums].map(([challenge_uri, total]) => ({ challenge_uri, total })))
     }
     if (name.startsWith('rpc/')) {
       note(`rpc ${name.slice(4)} answered []`)
@@ -1023,7 +1037,7 @@ export function buildAppView(social, { log = null, warn = null, mode = null, mod
       shout(`401 for ${method} ${name}: sql/038 closes it to the app's key; read trackerapp_challenge_standings`)
       return reply(401, { code: '42501', details: null, hint: null, message: `permission denied for materialized view ${name}` })
     }
-    const rows = mode === 'empty' ? [] : moderatedRows(name, known || [], moderation?.lists(), { participants: sources.get('trackerapp_challenge_participant_records') || [] })
+    const rows = readable(name)
     const { rows: out, total, offset } = runQuery(rows, url.searchParams, h, (m) => note(`${name}: ${m}`))
     const wantsCount = /count=(exact|planned|estimated)/.test(String(h.prefer || ''))
     const range = out.length ? `${offset}-${offset + out.length - 1}/${wantsCount ? total : '*'}` : `*/${wantsCount ? total : '*'}`

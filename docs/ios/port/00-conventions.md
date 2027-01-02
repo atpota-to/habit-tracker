@@ -6135,8 +6135,12 @@ group's members" at the end.
   read and its store, the page, the section, the card and the line; (c) the word
   alone on a challenge's page, from its address. **Default: (a)** until the web's
   first one has been run. Showing what a challenge is about on its page is worth
-  carrying first: the record has it and the app can already edit it. Touches 11
-  and 13.
+  carrying first: the record has it and the app can already edit it. **A target
+  reached together** (web D-81 §14: `sharedTarget` on the challenge record, a
+  total in place of your rank, nobody the winner) comes with it: until then this
+  app reads such a challenge as a race for the most, its goal being that, with
+  a leader and a winner, and never writes the field nor drops it
+  (`ChallengeValue.sharedTarget`). Touches 11 and 13.
 
 **Numbers that name no question**
 
@@ -6158,8 +6162,10 @@ the open pull requests: the next free numbers are still 336 for a ruling (338 an
 
 **Community challenges on the web (2027-01-02; web D-81, plan P55).** §8: I-183
 new. §7: nothing. `Terms.policyDate` is January 6, 2027, and
-`export-trackerkit-data.mjs` was run with Node 22 and wrote `terms.json`. Nothing
-else in the app changed, and nothing was compiled. I-181 was left to a web
+`export-trackerkit-data.mjs` was run with Node 22 and wrote `terms.json`.
+`ChallengeValue` keeps `sharedTarget` (D-81 §14), with its lens in the lexicon
+tests. Nothing else in the app changed; the package was built and its record
+tests run on Linux, and the app wasn't compiled. I-181 was left to a web
 branch open that day (#289). The next free numbers are C-336 (338 and 339 are
 taken) and I-184.
 

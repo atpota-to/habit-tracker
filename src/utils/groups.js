@@ -354,6 +354,12 @@ export function challengeFigure(v) {
     fig.amount = (n) => abs(n) / 3600
     return fig
   }
+  // The days a yes or no is done, which only a target everyone reaches together adds up (`asOne`).
+  if (daysDone(v) && hasTarget(v)) {
+    fig = (n, x = {}) => plural(at(abs(n), x.places ?? 0), 'day')
+    fig.amount = abs
+    return fig
+  }
   const o = measure(v)
   const amount = o && !daysClean(v) ? (n) => recordToDisplay(tpl(v), abs(n), o) ?? abs(n) : abs
   const unit = o && !daysClean(v) ? figureUnit(tpl(v), o) : challengeUnit(v)
@@ -401,6 +407,49 @@ export function targetNumber(v) {
 
 /** Has the goal a real target (a reach or a limit with a figure above 0)? */
 export const hasTarget = (v) => Number(v?.goal?.targetValue) > 0
+
+/* A target everyone reaches together (D-81 §14): the record's `sharedTarget`,
+   beside a goal that adds up and has no target of its own. */
+
+/** Is it one everyone reaches together? */
+export const hasShared = (v) => Number(v?.sharedTarget) > 0 && v.goal?.type === 'reach' && v.goal.direction !== 'decrease' && v.substrate !== 'project' && !hasTarget(v) && boardMeasure(v) === 'total'
+
+/** The same challenge as if everyone in it were one person, its target theirs: what the words, the pace and the edit of a target read. */
+export function asOne(v) {
+  const { sharedTarget, ...rest } = v
+  return { ...rest, goal: { ...v.goal, targetValue: sharedTarget } }
+}
+
+const daysDone = (v) => v?.substrate === 'number' && tpl(v).inputMethod === 'toggle'
+
+// What everyone adds to is often past a thousand: "10,000 runs", "1,200h".
+const grouped = (words) => words.replace(/^\d{4,}(?=[ h])/, (n) => formatNum(Number(n)))
+
+// That target in words: "10,000 km", "1,000 days" for a yes or no.
+const sharedWords = (v) => grouped(daysDone(v) ? plural(targetNumber(asOne(v)), 'day') : targetWords(asOne(v)))
+
+/**
+ * What everyone has added up so far against it, `total` a real record number:
+ * `{ strong: "3,412", rest: "of 10,000 km", full: "3,412 km", met, value, max }`.
+ * Whole from 100 on, else one place, and never rounded up: a total just short
+ * doesn't read as there.
+ */
+export function sharedFigure(v, total) {
+  const max = targetNumber(asOne(v))
+  const value = Math.max(0, Number(total) || 0)
+  const at = { rest: `of ${sharedWords(v)}`, met: value >= max, value, max }
+  if (readsAsTime(v)) {
+    const strong = grouped(formatDurationPadded(value))
+    return { strong, full: strong, ...at }
+  }
+  const o = measure(v)
+  const shown = o ? (recordToDisplay(tpl(v), value, o) ?? 0) : value
+  const places = shown >= 100 ? 1 : 10
+  const n = Math.floor(shown * places + 1e-6) / places
+  const strong = formatNum(n)
+  const noun = daysDone(v) ? (n === 1 ? 'day' : 'days') : countsEntries(v) ? challengeFigure(v)(n).replace(/^\S+ /, '') : challengeUnit(v)
+  return { strong, full: noun ? `${strong} ${noun}` : strong, ...at }
+}
 
 // The most of an amount or a column: "Most km", "Most reps" for a column with no
 // unit to say; a climb by its name, since "Most m" reads as the distance.
@@ -455,8 +504,8 @@ export function streakNote(status) {
 }
 
 /**
- * What wins, in words: "Most km", "Reach 100 km", "Longest streak", "Most
- * 3-day weeks", "Most time", "Most entries", "Highest average", "Most steps
+ * What wins, in words: "Most km", "Reach 100 km", "Reach 10,000 km together",
+ * "Longest streak", "Most 3-day weeks", "Most time", "Most entries", "Highest average", "Most steps
  * done", "Track together".
  */
 export function whatWords(v) {
@@ -468,6 +517,7 @@ export function whatWords(v) {
   if (g.type === 'streak') return streakWords(v)
   if (g.type === 'reach') {
     const down = g.direction === 'decrease'
+    if (hasShared(v)) return `Reach ${sharedWords(v)} together`
     if (hasTarget(v)) return `${down ? 'Get down to' : 'Reach'} ${targetWords(v)}`
     if (g.aggregation === 'mean' && !countsEntries(v)) return down ? 'Lowest average' : 'Highest average'
     if (down) return u ? `Least ${u}` : 'Lowest total'
@@ -567,9 +617,9 @@ export function colorTrackerFor(challenge, tracker, trackers, spaceOf) {
   return compatibleTrackers(challenge, trackers, spaceOf)[0] || null
 }
 
-/** The emoji a challenge row leads with: the trophy for a race, the tracker's own for a streak (D12, D-37). */
+/** The emoji a challenge row leads with: the trophy for a race, the tracker's own for a streak (D12, D-37) or one everyone reaches together. */
 export function challengeEmoji(v, trackerEmoji = null) {
-  return v?.goal?.type === 'streak' && trackerEmoji ? trackerEmoji : TROPHY_EMOJI
+  return (v?.goal?.type === 'streak' || hasShared(v)) && trackerEmoji ? trackerEmoji : TROPHY_EMOJI
 }
 
 /* ==========================================================================
@@ -684,6 +734,8 @@ export function boardFormat(v) {
  * ended, so there is no getting there: "4.4 km behind 2nd".
  */
 export function gapWords(ranked, v, { over = false } = {}) {
+  // Nobody is ahead of anybody in one everyone reaches together.
+  if (hasShared(v)) return ''
   const { fmt, unit } = boardFormat(v)
   const rows = (ranked || []).filter((r) => num(r.current) != null)
   const i = rows.findIndex((r) => r.you)
@@ -719,7 +771,8 @@ export function gapWords(ranked, v, { over = false } = {}) {
 
 /**
  * What a row and the hero read for you: `{ strong, rest }`.
- *   - on a board: your rank, "3rd" "of 6";
+ *   - on a board: your rank, "3rd" "of 6" (never in one everyone reaches
+ *     together, which reads what you have added: "47.6" "km");
  *   - won on days: "12" "days in a row", or "3" "of 5 weeks" where the most
  *     of them wins;
  *   - a target: "47.6" "of 100 km"; no target: "47.6" "km".
@@ -730,7 +783,7 @@ export function gapWords(ranked, v, { over = false } = {}) {
 export function standingFor({ v, status = null, board = null } = {}) {
   if (status?.stopped) return null
   const you = (board || []).find((r) => r.you)
-  if (you && board.length > 1) return { strong: ordinal(you.rank), rest: `of ${you.of ?? board.length}`, kind: 'rank' }
+  if (you && board.length > 1 && !hasShared(v)) return { strong: ordinal(you.rank), rest: `of ${you.of ?? board.length}`, kind: 'rank' }
   if (!status || status.indeterminate) return null
   if (status.streak) {
     const { rule, value, total } = status.streak
@@ -868,7 +921,7 @@ export function boardNote(v) {
 }
 
 /* ==========================================================================
-   A group's combined total (decision D-9: no shared target)
+   A group's combined total (D-9)
    ========================================================================== */
 
 /** "361 km together", "12h 40m together", "48 entries together"; '' when it can't be summed. */
@@ -1146,12 +1199,13 @@ const gotThere = (v, n) => n != null && (v.goal.direction === 'decrease' ? n <= 
  * Map(id → "Won" | "Won, tied" | "Reached it"). A target is everyone's own, so
  * whoever got there did; any other way has whoever is 1st. Nobody won with
  * nothing to show (where the least is 1st, that is whoever never logged), on a
- * board of one, where there was no goal, or by a limit or a range, whose
- * figure is the day's and not the challenge's.
+ * board of one, where there was no goal, by a limit or a range, whose figure
+ * is the day's and not the challenge's, or in one everyone reaches together.
  */
 export function resultNotes(ranked, v) {
   const out = new Map()
   const rows = (ranked || []).filter((r) => num(r.current) != null)
+  if (hasShared(v)) return out
   if (raceTo(v)) {
     for (const r of rows) if (gotThere(v, r.current)) out.set(r.id, 'Reached it')
     return out
@@ -1329,7 +1383,8 @@ export function winOptions(m) {
     { id: 'streak', title: 'Longest streak', description: 'The longest run without a miss wins.' },
     { id: 'periods', title: 'Most weeks or months', description: 'The most with enough days done wins.' },
   ]
-  if (m.substrate === 'number' && m.inputMethod === 'toggle') return [...onDays, { id: 'most', title: 'Most days', description: 'The most days done wins.' }]
+  const together = { id: 'together', title: 'Reach a target together', description: 'What everyone logs adds up to one figure.' }
+  if (m.substrate === 'number' && m.inputMethod === 'toggle') return [...onDays, { id: 'most', title: 'Most days', description: 'The most days done wins.' }, together]
   if (m.substrate === 'number' && m.inputMethod === 'rating') return [{ id: 'average', title: 'Highest average', description: 'The best average wins.' }, ...onDays]
   const most = timeMetric(m)
     ? 'Most time'
@@ -1343,6 +1398,7 @@ export function winOptions(m) {
   return [
     { id: 'most', title: most, description: 'The biggest total wins.' },
     { id: 'reach', title: 'Reach a target', description: 'Everyone aims for the same figure; the board shows who is closest.' },
+    together,
     ...onDays,
   ]
 }
@@ -1426,6 +1482,8 @@ export function metricTarget(m) {
     return { unit: figureUnit(...spec), step: figureStep(...spec), decimals: figureDecimals(...spec) }
   }
   const scale = clamp6(m?.scale)
+  // A yes or no adds up in days.
+  if (m?.substrate === 'number' && m.inputMethod === 'toggle') return { unit: 'days', step: 1, decimals: null }
   return { unit: m?.unit || '', step: scale ? 1 / 10 ** Math.min(scale, 2) : 1, decimals: null }
 }
 
@@ -1510,6 +1568,9 @@ export function emptyDraft(now = new Date(), { hosting = false } = {}) {
   return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, count: null, win: null, every: null, need: {}, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], about: '', takePart: !hosting, countWith: null }
 }
 
+/** The ways of winning that ask for a figure: everyone's own, or one for all of them. */
+export const WITH_TARGET = new Set(['reach', 'together'])
+
 /** What a target counted in entries, or in a number with no decimals, has to be. */
 export const WHOLE_TARGET = 'The target is a whole number, 1 or more.'
 
@@ -1564,7 +1625,7 @@ export function draftProblem(draft, { trackers = [], now = new Date(), step = 'a
   if (steps.includes('rules')) {
     const wins = winOptions(m)
     if (wins.length && !wins.some((w) => w.id === d.win)) return at('rules', 'win', 'Pick how it’s won.')
-    const short = d.win === 'reach' ? targetProblem(m, d.target, { locale }) : ''
+    const short = WITH_TARGET.has(d.win) ? targetProblem(m, d.target, { locale }) : ''
     if (short) return at('rules', 'target', short)
     if (!String(d.name || '').trim()) return at('rules', 'name', 'Give it a name.')
     const dates = datesProblem(streakValue(d), { start: d.start, end: d.end, now })
@@ -1687,6 +1748,9 @@ export function challengeFields(draft, { trackers = [], myDid = null, locale } =
   if (won) Object.assign(fields, streakFields(won))
   const goal = won || m.substrate === 'project' ? null : goalForWin(d.win, m, d.target, { locale })
   if (goal) fields.goal = goal
+  // One figure for everyone: the goal stays the biggest total's, which is all anything that doesn't know the field needs.
+  const shared = goal && d.win === 'together' ? goalForWin('reach', m, d.target, { locale }).targetValue : 0
+  if (shared > 0) fields.sharedTarget = shared
   const from = draftSource(d, trackers)
   if (from) {
     fields.template = templateFromTracker(from)

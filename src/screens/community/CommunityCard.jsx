@@ -1,6 +1,7 @@
 // A community challenge as a card (D-81; spec §6 "Community challenges", no
 // artboard): its colour's tint, its icon, when, its name, the rule, what it is
-// about in its maker's words, how many are in with someone you follow among
+// about in its maker's words, what everyone has added up where they reach one
+// target together, how many are in with someone you follow among
 // them, and Join, or where you stand once you are in. The name opens its page;
 // Join opens the join sheet there, as Starting soon's cards do. The page and
 // Groups and challenges draw the same card.
@@ -16,23 +17,25 @@ import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useChallengePeople } from '../../hooks/useChallengePeople.js'
 import { useIncluding } from '../../hooks/useIncluding.js'
+import { useSharedTotal } from '../../hooks/useSharedTotal.js'
 import { spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
 import { COMMUNITY_COPY, cardPeople, cardWords } from '../../utils/communityView.js'
-import { challengeColor, colorTrackerFor, phaseOf, standingFor } from '../../utils/groups.js'
+import { challengeColor, colorTrackerFor, hasShared, phaseOf, standingFor } from '../../utils/groups.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
+import SharedTotal from '../shared/SharedTotal.jsx'
 import s from './Community.module.css'
 
 /** Your standing, in the words its row in Groups and challenges has; that you are in, before there is one. */
-function Standing({ challenge, myDid, now }) {
+function Standing({ challenge, board, now }) {
   const v = challenge.value
-  const board = useChallengeBoard(challenge, { myDid, joined: true, now })
   const running = phaseOf(v, now) !== 'upcoming'
   const standing = running ? standingFor({ v, status: board.status, board: board.ranked.length > 1 ? board.ranked : null }) : null
   if (running && board.loading) return <Skeleton width={72} height={14} />
   return standing ? (
     <p className={s.standing}>
-      <span className="sr">You: </span>
-      <strong>{standing.strong}</strong> {standing.rest}
+      {/* Under everyone's total, whose figure this is has to be said. */}
+      {!hasShared(v) && <span className="sr">You: </span>}
+      <strong>{standing.strong}</strong> {[standing.rest, hasShared(v) && 'from you'].filter(Boolean).join(' ')}
     </p>
   ) : (
     <p className={s.in}>
@@ -57,6 +60,8 @@ export default function CommunityCard({ challenge, now, own, from }) {
   const { when, name, rule, about } = cardWords(v, now)
   const people = cardPeople(count, including)
   const known = !!myDid && own === 'known'
+  const board = useChallengeBoard(challenge, { myDid, joined: !!part, active: known && !!part, now })
+  const shared = useSharedTotal(challenge, board, { now })
   return (
     <li className={s.card} data-label={color}>
       <div className={s.top}>
@@ -68,12 +73,13 @@ export default function CommunityCard({ challenge, now, own, from }) {
       </h3>
       <p className={s.rule}>{rule}</p>
       {about && <p className={s.about}>{about}</p>}
+      <SharedTotal shared={shared} value={v} color={color} now={now} className={s.shared} />
       {(people || known) && (
         <div className={s.foot}>
           {people && <p className={s.people}>{people}</p>}
           {known &&
             (part ? (
-              <Standing challenge={challenge} myDid={myDid} now={now} />
+              <Standing challenge={challenge} board={board} now={now} />
             ) : (
               <Button variant="label" color={color} size="sm" href={challengePath(challenge.uri)} linkAs={Link} state={{ join: true, hint: { value: v }, from }} className={s.join}>
                 {COMMUNITY_COPY.join}

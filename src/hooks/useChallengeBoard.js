@@ -22,6 +22,8 @@
 //     AppView read, or who blocked you, didn't come back
 //   answered: a public board's AppView answered (an empty board is then true)
 //   retry: read the board again (a Try again after an error)
+//   ahead: how much more your own figure is here than in the index's row of
+//     yours, which has it a moment later (hooks/useSharedTotal)
 //
 // `active` false reads nothing (a row you aren't in).
 import { useMemo } from 'react'
@@ -49,10 +51,13 @@ export function useChallengeBoard(challenge, { myDid = null, joined = false, act
     if (joined && counted && myDid && mine != null && !rows.some((r) => r.you)) rows.push({ id: myDid, did: myDid, name: 'You', current: mine, you: true })
     return rankPage(rows, v, { of: pub.of, place: pub.place })
   }, [space, pub.rows, pub.of, pub.place, myDid, mine, joined, counted, v, day]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A long board whose row of yours couldn't be read says nothing of it.
+  const own = pub.rows.find((r) => r.did === myDid)
+  const ahead = !space && joined && counted && mine != null && pub.answered && (own || pub.of <= pub.rows.length) ? mine - (Number(own?.current) || 0) : 0
 
-  if (space) return { kind: 'group', ranked: group.ranked, loading: group.loading, partial: group.partial, error: group.error, measure: null, status, answered: false, retry: group.retry }
-  if (!ranked.length) return { kind: 'none', ranked: [], loading: pub.loading, partial: false, error: pub.failed ? 'failed' : null, measure: pub.measure, status, answered: pub.answered, retry: pub.retry }
-  return { kind: 'public', ranked, of: pub.of, loading: false, partial: false, error: null, measure: pub.measure, status, answered: true, retry: pub.retry }
+  if (space) return { kind: 'group', ranked: group.ranked, loading: group.loading, partial: group.partial, error: group.error, measure: null, status, answered: false, ahead: 0, retry: group.retry }
+  if (!ranked.length) return { kind: 'none', ranked: [], loading: pub.loading, partial: false, error: pub.failed ? 'failed' : null, measure: pub.measure, status, answered: pub.answered, ahead, retry: pub.retry }
+  return { kind: 'public', ranked, of: pub.of, loading: false, partial: false, error: null, measure: pub.measure, status, answered: true, ahead, retry: pub.retry }
 }
 
 export default useChallengeBoard

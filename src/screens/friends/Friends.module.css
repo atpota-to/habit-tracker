@@ -650,6 +650,11 @@
   color: var(--l-ink-deep);
 }
 
+.featuredShared {
+  align-self: stretch;
+  margin-top: var(--s-3);
+}
+
 .featuredJoin {
   margin-top: 14px;
 }

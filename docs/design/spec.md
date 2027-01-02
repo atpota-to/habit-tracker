@@ -3214,6 +3214,18 @@ Just you).
     another account it switches first and says so. In that account New
     challenge's who step calls it "A community challenge", and Take part starts
     off.
+  - **One everyone reaches together** (D-81 §14), ours or anyone's. Its rule
+    reads "Reach 1,000 km together". Its page opens on the total in place of
+    your figure: "Together", "340 of 1,000 km", a bar with a mark where an even
+    pace would be as today began, and "On pace." or "Behind the pace." with what
+    it takes a day; then your part ("You added 12.4 km"). The standings are who
+    added what, with no gap to the next and nobody the winner; over, it says
+    "Reached together." or "It ended 660 km short." A card on the community
+    page, on Friends and on Home has the same bar with the total in words ("340
+    km so far") and your part after it. While the index can't say, one line
+    says the total shows once it's online, and there is no bar. In New
+    challenge it is the fifth way to win, "Reach a target together", with the
+    target asked for under it.
   - What it leaves open is §10.93.
 - **Updates** (D-68, P42; not drawn; every word is `utils/newsEdit.js`'s
   `NEWS_COPY`). The news about the app: a page of what is new, written in the
@@ -5753,8 +5765,8 @@ accessibility, product and privacy, a first-time user) led to:
     What it leaves open:
     - **No rest days.** One missed day ends a run of days. Runs of weeks are
       the gentler choice, so a rule for a day off wasn't added.
-    - **No shared target for a group** ("Reach 500 km together"): D-9's later
-      step, still to ask for.
+    - ~~No shared target for a group~~ ("Reach 500 km together", D-9's later
+      step): built since, for every challenge (D-81 §14; §10.93).
     - **Nobody is told** that a challenge ended or who won: the result is
       there when they look.
     - **No real public board seen.** `sql/039` is applied (2027-01-02), and no
@@ -6036,10 +6048,11 @@ accessibility, product and privacy, a first-time user) led to:
     branch open that day.) What it leaves open:
     - **There is none yet**, and it was built over fakes: a pretend host with five
       challenges. The first real one is the owner's to start (plan P55.3).
-    - **No total for everyone.** A challenge is won or reached by each person.
-      "Run 10,000 km together" needs the index to add a challenge up, which it
-      doesn't (a private group's Together is worked out on the device, from its
-      members' own repos).
+    - **The shared total has met no real challenge.** Its sum (`sql/043`) is held
+      to the app's own figures in a check, over made-up people. A link's card
+      says the rule ("Reach 10,000 km together") and who leads, not the total so
+      far; Ended rows, Friends' strip and the rows on Groups and challenges
+      show your own figure. Nobody is told that a target was reached.
     - **The line in Notifications comes when one is made**, which may be days
       before it starts. Nothing says that one begins today or is nearly over,
       and nothing is pushed.

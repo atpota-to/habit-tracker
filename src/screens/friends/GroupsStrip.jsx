@@ -25,11 +25,13 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
+import { useSharedTotal } from '../../hooks/useSharedTotal.js'
 import { challengeColor, colorTrackerFor, standingFor } from '../../utils/groups.js'
 import { COMMUNITY_COPY } from '../../utils/communityView.js'
 import { featuredKicker, featuredLine, membersText } from '../../utils/friendsGroups.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import OwnUnknown from '../groups/OwnUnknown.jsx'
+import SharedTotal from '../shared/SharedTotal.jsx'
 import s from './Friends.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -232,6 +234,8 @@ function Featured({ entry, titleId }) {
   const v = entry.challenge.value || {}
   const color = useColorOf(entry)
   const line = featuredLine(entry)
+  const now = useMinute()
+  const shared = useSharedTotal(entry.challenge, undefined, { now })
   return (
     <Card tone="tint" color={color} as="section" aria-labelledby={titleId} className={s.featured}>
       <p className={s.featuredKicker}>{featuredKicker(entry)}</p>
@@ -239,6 +243,7 @@ function Featured({ entry, titleId }) {
         {entry.name}
       </h2>
       {line && <p className={s.featuredLine}>{line}</p>}
+      <SharedTotal shared={shared} value={v} color={color} now={now} className={s.featuredShared} />
       <Button variant="label" color={color} size="sm" href={challengePath(entry.uri)} linkAs={Link} state={{ join: true, hint: { value: v } }} className={s.featuredJoin}>
         Join
       </Button>
