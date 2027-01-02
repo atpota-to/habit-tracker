@@ -2243,7 +2243,7 @@ Just you).
     week's bars), never "automatic", with Log. In the sheet behind the plus it
     keeps its place once one is logged, as a count does.
 - **Ideas** (D-60, P34; first run's chips are D0a, the rest not drawn). The
-  catalogue is `constants/onboardingPresets.js`: 162 ideas in 23 groups, each
+  catalogue is `constants/onboardingPresets.js`: 169 ideas in 24 groups, each
   a whole tracker (its kind, unit, question, emoji and goal).
   - **A goal for the year.** An idea whose goal is "so much a year" is made
     as a total to reach by 31 December, planned from today (§6 "Pace toward
@@ -5556,7 +5556,7 @@ accessibility, product and privacy, a first-time user) led to:
       It is the loose idea the owner raised ("a sub chip element", "it could
       preview them"); the preview proper is the line under each pick on the
       last step.
-    - **More ideas is a row of group chips**, since 23 groups of up to ten
+    - **More ideas is a row of group chips**, since 24 groups of up to ten
       ideas in one fold was a page of its own. Only one group is open, so a
       pick in a closed group shows as the count on its chip.
     - **New tracker lists a kind's ideas** under the kinds, so the step is
@@ -5567,8 +5567,17 @@ accessibility, product and privacy, a first-time user) led to:
     - What it leaves open is D-60's own list: which ideas and figures, a
       goal of "1 outings", and whether a chip should say the rate or the
       target.
+    - **Personal care** (2027-01-02, asked for by someone on the feedback board,
+      "nail clipping, showering, brushing teeth, brushing hair, etc."), after
+      Health and body: Brush teeth twice a day, Shower with no goal, Floss (Health
+      and body's too), Brush hair every day, Wash hair twice a week, Skincare from a
+      list, Cut nails twice a month, and Haircuts, a note of each. It is an area's
+      template as the other groups are. The ideas and figures are defaults. They
+      aren't health by D-35's list, so each starts as new trackers do, Public
+      until that is changed.
     - **In the iOS app** the same (iOS spec 00, C-324): written on Linux,
-      its core tested there, its screens only parsed.
+      its core tested there, its screens only parsed. Personal care isn't there
+      (I-190).
 71. **Feedback** (§6; D-61, the owner, 2027-01-01). No artboard: built from
     §6's patterns for a page under You (a sub-column of rows, a sheet for
     the form, the thread as Friends draws replies). Every numbered detail

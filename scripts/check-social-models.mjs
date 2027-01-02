@@ -1078,7 +1078,7 @@ group('connection · the preview', () => {
 // suggests, in order. The counts are the catalogue's since D-60, each group
 // less what an earlier chooser already suggested: Fitness's ten less Steps
 // (Essentials'), Health and body's ten less Sleep and Water, Mind's seven
-// less Mood and Meditation, Outdoors' six less Time outside (Mind's),
+// less Mood and Meditation, Personal care's eight less Floss (Health and body's), Outdoors' six less Time outside (Mind's),
 // Online's seven less Songs played (Listening's), Cutting back's seven less
 // No-spend day (Money's).
 const selections = [
@@ -1092,7 +1092,7 @@ const selections = [
     PERSONAS.map((p) => p.id),
     true,
     [
-      'essentials:5', 'athlete:9', 'health:8', 'mind:5', 'reader:7', 'cinephile:4', 'musiclover:5', 'writer:6', 'artist:7', 'musician:5', 'student:7', 'engineer:6',
+      'essentials:5', 'athlete:9', 'health:8', 'care:7', 'mind:5', 'reader:7', 'cinephile:4', 'musiclover:5', 'writer:6', 'artist:7', 'musician:5', 'student:7', 'engineer:6',
       'money:5', 'home:6', 'parent:7', 'gardener:6', 'farmer:6', 'cook:7', 'taster:6', 'outdoors:5', 'pets:4', 'gamer:8', 'online:8', 'less:6',
     ],
   ],

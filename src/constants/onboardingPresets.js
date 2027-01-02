@@ -771,6 +771,17 @@ const RAW_PRESETS = {
   'less-sweets': { substrate: 'number', inputMethod: 'counter', name: 'Sweets', icon: '🍬', unit: 'treats', goal: { type: 'limit', targetValue: 3, frequency: 'weekly' }, blurb: 'Treats, against a limit for the week' },
   'less-phone': { substrate: 'number', inputMethod: 'toggle', name: 'Phone-free evening', icon: '📵', goal: weekly(5), blurb: 'Phone away after dinner' },
 
+  // --- personal care ---
+  // Someone asked for these on the feedback board (2027-01-02). A shower has no
+  // goal: how often is its owner's to say.
+  'care-teeth': { substrate: 'number', inputMethod: 'counter', name: 'Brush teeth', icon: '🪥', goal: { type: 'streak', frequency: 'daily', timesPerPeriod: 2 }, blurb: 'Morning and night' },
+  'care-shower': { substrate: 'number', inputMethod: 'toggle', name: 'Shower', icon: '🚿', blurb: 'A bath counts too' },
+  'care-hair': { substrate: 'number', inputMethod: 'toggle', name: 'Brush hair', icon: '🪮', goal: daily, blurb: 'Once a day' },
+  'care-wash': { substrate: 'number', inputMethod: 'toggle', name: 'Wash hair', icon: '🧼', goal: weekly(2), blurb: 'So you know when you last did' },
+  'care-skin': { substrate: 'list', inputMethod: 'choice', name: 'Skincare', icon: '🧴', vocabulary: ['Cleanser', 'Moisturiser', 'Sunscreen', 'Mask', 'Other'], blurb: 'Pick what you put on, morning or night' },
+  'care-nails': { substrate: 'number', inputMethod: 'toggle', name: 'Cut nails', icon: '💅', goal: { type: 'streak', frequency: 'monthly', timesPerPeriod: 2 }, blurb: 'Fingers and toes, twice a month' },
+  'care-haircut': { substrate: 'list', inputMethod: 'composer', name: 'Haircuts', icon: '💇', description: 'Where you went, who cut it and what you asked for.', blurb: 'What you asked for, ready for next time' },
+
   // --- workouts (D-28, P8.7): Running, Cycling, Swimming, Walking, Hiking, Rowing ---
   ...WORKOUT_PRESETS,
 
@@ -796,6 +807,7 @@ const RAW_PRESETS = {
 export const PERSONAS = [
   { id: 'athlete', label: 'Fitness', emoji: '🏃', blurb: 'Runs, rides, lifts and training', starter: 4, presetIds: ['fit-run', 'athlete-strength', 'athlete-timer', 'gen-steps', 'fit-ride', 'fit-swim', 'fit-walk', 'athlete-workout', 'fit-stretch', 'athlete-race'] },
   { id: 'health', label: 'Health and body', emoji: '🩺', blurb: 'Sleep, water, weight and how you feel', starter: 4, presetIds: ['gen-sleep', 'gen-water', 'health-weight', 'health-energy', 'athlete-rhr', 'health-pressure', 'health-medication', 'health-vitamins', 'health-symptoms', 'health-floss'] },
+  { id: 'care', label: 'Personal care', emoji: '🧼', blurb: 'Teeth, skin, hair and nails', starter: 3, presetIds: ['care-teeth', 'care-shower', 'health-floss', 'care-hair', 'care-wash', 'care-skin', 'care-nails', 'care-haircut'] },
   { id: 'mind', label: 'Mind', emoji: '🧘', blurb: 'Mood, calm and a place to think', starter: 3, presetIds: ['gen-mood', 'gen-meditate', 'mind-journal', 'mind-gratitude', 'mind-dreams', 'mind-outside', 'mind-therapy'] },
   { id: 'reader', label: 'Reading', emoji: '📖', blurb: 'Books, pages and time with them', starter: 3, presetIds: ['reader-books', 'reader-timer', 'reader-quotes', 'reader-daily', 'reader-pages', 'reader-articles', 'reader-progress'] },
   { id: 'cinephile', label: 'Film and TV', emoji: '🎬', blurb: 'Films, series and the big screen', starter: 2, presetIds: ['film-count', 'tv-log', 'film-cinema', 'tv-time'] },

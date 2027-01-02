@@ -388,14 +388,14 @@ const PRESET_GLYPHS = {
   // The fit- ones are workouts too (D-60), and a walk is a walk whoever takes it.
   run: 'gen-steps idea:steps athlete-run fit-run fit-ride fit-swim fit-walk fit-hike pets-walk idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row',
   yesNo:
-    'health-medication health-vitamins health-floss mind-outside writer-daily artist-photo musician-practice learn-language engineer-ship work-inbox money-nospend home-tidy parent-dinner social-call farmer-chores cook-home cook-prep games-puzzle less-phone',
+    'health-medication health-vitamins health-floss mind-outside writer-daily artist-photo musician-practice learn-language engineer-ship work-inbox money-nospend home-tidy care-shower care-hair care-wash care-nails parent-dinner social-call farmer-chores cook-home cook-prep games-puzzle less-phone',
   amount:
     'athlete-rhr writer-wpd artist-pieces artist-sketchbook musician-songs musician-shows musician-minutes learn-words learn-courses engineer-problems student-hours engineer-focus money-spending money-savings money-worth home-declutter parent-outings social-letters farmer-rain farmer-harvest cook-recipes cook-grocery taste-new out-nights',
   rating: 'health-energy',
   garden: 'home-plants gardener-log gardener-harvest gardener-seedlings gardener-timer farmer-planting',
   // A 🛠️ or a 🔧 is a project's, so the work log and the upkeep journal wear it too.
   project: 'artist-series musician-ep student-paper engineer-log engineer-side home-upkeep home-room parent-party gardener-beds cook-preserve out-trip',
-  notes: 'mind-journal mind-gratitude mind-therapy writer-words writer-log artist-sketch artist-makes home-chores family-journal farmer-notes out-birds pets-vet cycling-maintenance idea:journal',
+  notes: 'mind-journal mind-gratitude mind-therapy writer-words writer-log artist-sketch artist-makes home-chores family-journal farmer-notes out-birds pets-vet care-skin care-haircut cycling-maintenance idea:journal',
   book: 'reader-books reader-timer reader-daily reader-pages reader-quotes reader-articles reader-progress reader-shelf writer-draft student-study parent-read idea:books idea:reading',
   // "Training" is strength's word, a dog's included.
   strength: 'athlete-workout athlete-strength pets-training idea:strength',
@@ -407,7 +407,7 @@ const PRESET_GLYPHS = {
   // Coffee kept in Arabica (D-82); coffees counted or written down by hand are a count and a form.
   cup: 'coffee-brews',
   plug: 'music-scrobbles music-artists online-posts online-followers online-mentions online-photos online-links online-replies online-likes online-follows idea:bluesky',
-  count: 'music-podcasts farmer-eggs cook-veg coffee-cups pets-feed less-alcohol less-smoking less-takeaway less-sweets idea:coffee',
+  count: 'music-podcasts farmer-eggs cook-veg coffee-cups pets-feed care-teeth less-alcohol less-smoking less-takeaway less-sweets idea:coffee',
   weight: 'health-weight idea:weight',
   stretch: 'fit-stretch',
 }
