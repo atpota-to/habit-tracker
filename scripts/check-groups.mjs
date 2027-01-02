@@ -841,8 +841,8 @@ check('a group’s board: who counts it with a tracker outside the group (D-57)'
 })
 
 check('what it can count, and how it is won', () => {
-  eq(G.SCRATCH_KINDS.map((k) => k.id), ['amount', 'count', 'yesno', 'time', 'notes', 'rating', 'workout', 'form', 'project', 'books', 'films', 'auto'], 'every kind New tracker has, but a game')
-  eq(G.SCRATCH_KINDS.filter((k) => k.own).map((k) => k.id), ['rating', 'workout', 'form', 'project', 'books', 'films', 'auto'], 'the ones with a setup of their own')
+  eq(G.SCRATCH_KINDS.map((k) => k.id), ['amount', 'count', 'yesno', 'time', 'notes', 'rating', 'workout', 'form', 'project', 'books', 'films', 'coffee', 'auto'], 'every kind New tracker has, but a game')
+  eq(G.SCRATCH_KINDS.filter((k) => k.own).map((k) => k.id), ['rating', 'workout', 'form', 'project', 'books', 'films', 'coffee', 'auto'], 'the ones with a setup of their own')
   ok(G.SCRATCH_KINDS.every((k) => k.sub.length <= 21), 'each caption fits one line of a two-up tile at 390px')
   const fromRun = G.metricOf({ source: 'tracker', trackerUri: run.uri }, st.trackers)
   eq(fromRun, { substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1, rating: null })

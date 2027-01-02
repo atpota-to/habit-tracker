@@ -96,7 +96,8 @@ export default function DeleteAccount() {
   const held = useMemo(() => accountPartsHold(store, partsState), [store.trackers, store.entriesByTracker, partsState]) // eslint-disable-line react-hooks/exhaustive-deps
   const { asking, busy, problem, ask, close, confirm } = useBeginDeletion({ did, client: oauthClient, billing: billing ?? null, offline })
 
-  const library = (store.trackers || []).some((t) => libraryOf(t))
+  const kept = new Set((store.trackers || []).map((t) => libraryOf(t)).filter(Boolean))
+  const library = kept.has('books') || kept.has('films')
   const paid = billing === null || !!billing?.length || !!support.supporter
   const stripe = !!billing?.some((b) => b.provider === 'stripe')
   // A group whose people are still being read isn't said to be unreadable yet.
@@ -152,7 +153,7 @@ export default function DeleteAccount() {
                 <p>{DELETE_WORDS.dataEnd}</p>
                 {long && <p>{long}</p>}
               </div>
-              <Stays library={library} paid={paid} />
+              <Stays library={library} coffee={kept.has('coffee')} paid={paid} />
               <div className={s.actions}>
                 <div className={s.action}>
                   <Button variant="secondary" onClick={download} disabled={!canDownload}>
@@ -234,14 +235,14 @@ export default function DeleteAccount() {
 }
 
 /** "This stays": what a deletion leaves, and where the rest is written down. */
-function Stays({ library, paid }) {
+function Stays({ library, coffee, paid }) {
   const id = useId()
   return (
     <div className={cx(s.prose, s.stays)}>
       <h3 id={id} className={s.h3}>
         {DELETE_WORDS.staysTitle}
       </h3>
-      <Lines items={staysLines({ library, paid })} id={id} />
+      <Lines items={staysLines({ library, coffee, paid })} id={id} />
       <p>
         <Link to={PRIVACY_PATH}>{DELETE_WORDS.policy}</Link>
       </p>

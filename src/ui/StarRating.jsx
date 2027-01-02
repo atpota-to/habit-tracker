@@ -29,7 +29,7 @@ function Star({ fill }) {
 }
 
 /**
- * StarRating: five stars in halves, as Bookhive and Popfeed keep a rating
+ * StarRating: five stars in halves, as Bookhive, Popfeed and Arabica keep a rating
  * (a whole number 1 to 10). A slider: one tab stop, its value read as
  * "4½ stars"; the arrows move it a half star, Page Up and Page Down a whole
  * one, Home and End to ½ and 5, the digits 1 to 5 to that many stars, and

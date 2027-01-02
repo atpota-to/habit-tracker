@@ -43,7 +43,8 @@ import {
   starWords,
 } from '../../utils/library.js'
 import Cover, { didOfUri } from './Cover.jsx'
-import { AccessButton, AccessLine, CatalogSearch } from './LibrarySheet.jsx'
+import { AccessButton, AccessLine } from './LibraryAccess.jsx'
+import { CatalogSearch } from './LibrarySheet.jsx'
 import c from './Library.module.css'
 
 const W = LIBRARY_WORDS.books

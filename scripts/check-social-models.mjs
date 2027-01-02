@@ -1093,7 +1093,7 @@ const selections = [
     true,
     [
       'essentials:5', 'athlete:9', 'health:8', 'mind:5', 'reader:7', 'cinephile:4', 'musiclover:5', 'writer:6', 'artist:7', 'musician:5', 'student:7', 'engineer:6',
-      'money:5', 'home:6', 'parent:7', 'gardener:6', 'farmer:6', 'cook:7', 'taster:5', 'outdoors:5', 'pets:4', 'gamer:8', 'online:8', 'less:6',
+      'money:5', 'home:6', 'parent:7', 'gardener:6', 'farmer:6', 'cook:7', 'taster:6', 'outdoors:5', 'pets:4', 'gamer:8', 'online:8', 'less:6',
     ],
   ],
   [['nobody'], false, []],

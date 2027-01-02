@@ -89,6 +89,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-78 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
 | D-79 | A tracker of your articles can count only the publications you pick, one or several | From another app in New tracker and a tracker's settings, the number and challenge lexicons, the iOS app's core | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-80 | Trackers are dragged into your own order on the board | Trackers' board and list, an area, a check-in, the six tracker lexicons | asked for by the owner 2027-01-02; built on the web; the numbered details are defaults |
+| D-82 | Coffee kept in Arabica: brews with their beans, recipe and rating | New tracker, a tracker's page, new sheets, suggestions, the ideas, the sign-in's scopes, the privacy policy | asked for by the owner 2027-01-02, as Books and Films are; built on the web; the numbered details are defaults (D-81 is an open pull request's) |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -177,6 +178,8 @@ reviewed.
 D-80 (dragging trackers into your own order) is the owner's of 2027-01-02, and so is
 the word "displayed"; where an order is kept and how the drag feels are defaults
 chosen while building, none yet reviewed.
+D-82 (coffee) is the owner's of 2027-01-02, in one sentence that named Arabica
+and Books as the model; its numbered details are defaults chosen while building.
 
 ---
 
@@ -3745,3 +3748,69 @@ it is dragged to another place among the tiles of its group.
    has arrows.
 
 Spec §10.92 has what it leaves open.
+
+## D-82 · Coffee kept in Arabica
+
+**The owner, 2027-01-02:** "lets add nicer fuller support for tracking coffee via
+the same framework and lexicons as @arabica.social, similar to our richer
+integrations with" Bookhive "and such".
+
+**Before.** Coffee was a count of cups, or a form (Coffee log) kept here alone.
+Arabica ([arabica.social](https://arabica.social)) keeps a brew journal in your
+own repo, a record for each brew, bag of beans, roaster, brewer, grinder and
+recipe (`social.arabica.alpha.*`, six collections), and reads what any app writes
+there. Counting its brews could be set up by hand under From another app.
+
+**Built.** A third tracker that keeps its records in another app, by D-31's
+rules: **Coffee**, a kind in New tracker after Films. Its page has your brews,
+your beans and your gear, and Log a brew starts from the last one. What it writes
+is what Arabica writes, so a brew logged here is in your Arabica journal, and one
+logged there is here at the next load.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **It is a count by the day,** not by the year as Books and Films are: "1 brew
+   today, 8 this week", with the week's bars, Trends and the month. Nobody brews
+   twelve coffees a year.
+2. **No goal to begin with,** on the kind or on the idea: nobody is asked to drink
+   more of it. Any goal can be given, a limit too.
+3. **A new brew starts from the last:** its beans, brewer, grinder, recipe, dose
+   and grind. Its time, stars and notes never carry over, being how that one came
+   out. Another bag, or another brewer, goes on from the last brew made with it,
+   never over what was typed.
+4. **The form is the way of brewing's.** An espresso asks a yield where a pour-over
+   asks water, a moka pot no time. The bloom, the filter, the pours, the pressure
+   and the pre-infusion are under More details, which says what it holds while it
+   is folded.
+5. **Something new is named where it is used.** Add a bag, a brewer or a grinder
+   inside the brew, and it is made with it in one commit. A roaster is typed by
+   name; the same name as one you have is that one.
+6. **Whole grams for a dose and water,** because that is what Arabica keeps. An
+   espresso's yield takes a tenth. Temperatures are read and typed in your units;
+   Arabica keeps both, and one you didn't touch is never converted.
+7. **Permission is asked at the first save,** not at sign-in as Bookhive's and
+   Popfeed's is (D-33): six more lines on everyone's consent page, for the few who
+   keep a coffee tracker, is a poor trade. The sheet asks before anything is typed,
+   since the way there reloads the page.
+8. **What is in use can't be deleted.** A bag or a brewer that brews name stays,
+   and its sheet says how many; a bag can be marked finished, which folds it away.
+9. **Recipes are picked, not made here.** One made in Arabica fills the dose, the
+   water and the pours.
+10. **Someone else's brews aren't shown** on their tracker's page here, only the
+    days and the count, as Books' shelf isn't.
+11. **Public, always** (D-31.6): Coffee is never in a private space, and the page
+    that saves one says where it is saved.
+12. **A tracker already counting every brew in Arabica is a Coffee tracker now**,
+    with the whole page. One that counts only some of them (a condition of its
+    own) stays as it was.
+13. **Suggested** to an account that has brews in Arabica from the last ninety days
+    (D-45), starting with everything already there; and an idea, Coffee brews,
+    under Food and drink.
+14. **Web only** (iOS spec 00, I-184). The iOS app shows such a tracker as one that
+    fills itself in.
+
+Not checked: a real account. The records are built from Arabica's own lexicons and
+its source, read on 2027-01-02, and held to its fields and limits by
+`check-coffee`. Its collections are marked `alpha`, so they may yet change their
+names, and every record here would then need the new one. Spec §10.94 has what it
+leaves open.

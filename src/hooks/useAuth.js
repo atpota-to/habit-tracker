@@ -296,7 +296,7 @@ async function ensureInit() {
  * Sign out of the account you're in, then leave nothing of it behind in this
  * tab: the tracker
  * store (and on this device its snapshot and the check-in times), the
- * spaces store (and its cache), the Books and Films records read and what was
+ * spaces store (and its cache), the books, films and brews read and what was
  * read of other people are reset, the pictures the worker keeps go
  * (utils/keptPictures.js), and the
  * page reloads to '/', which

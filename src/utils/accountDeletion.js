@@ -572,10 +572,11 @@ export function goesLines({ counts = {}, spaces = {}, madeChallenge = false, bil
  * couldn't be read. Feedback (D-61) is another app's records in the account,
  * as a Bluesky post is, and each piece can be deleted from its own page.
  */
-export function staysLines({ library = false, paid = false } = {}) {
+export function staysLines({ library = false, coffee = false, paid = false } = {}) {
   return [
     'Posts you shared to Bluesky',
     ...(library ? ['Books in Bookhive and films in Popfeed'] : []),
+    ...(coffee ? ['Brews, beans and gear in Arabica'] : []),
     'Feedback you sent, and your votes and replies there',
     'Copies others already made',
     'What others wrote to you, and reports others sent about you, so they can be looked into',

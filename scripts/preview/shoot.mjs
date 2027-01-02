@@ -301,7 +301,10 @@ Flags
                        counting up to 100 km: its pace on the challenge and Home), library
                        (Books and Films, D-31: a Bookhive shelf and a Popfeed diary in the
                        repo, Bookhive's search and Wikidata answered by fakes: detail:Books,
-                       detail:Films; --writes shows a save; not with pace), bluesky (the
+                       detail:Films; --writes shows a save; not with pace), coffee (Coffee,
+                       D-82: five weeks of Arabica brews, bags, gear and a recipe in the
+                       repo: detail:Coffee), coffee-new (Coffee with nothing in Arabica yet,
+                       nor the sign-in's say-so to write there), bluesky (the
                        account counts its Bluesky follows and blocks here, D-36, with
                        --social; with first-run, the profile step offers them),
                        no-follows (with --social: the account follows nobody here, and
@@ -1388,6 +1391,8 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
       ...(spaces ? { grants: { scope: personalGrant(extra?.spacesEarly), anyCollection: true, missingAppCollections: [] } } : {}),
       // --feedback ask: a sign-in that may not write the board's records yet.
       ...(feedbackGrants(extra?.feedback, extra?.state) ? { grants: feedbackGrants(extra.feedback, extra.state) } : {}),
+      // --variant coffee-new: one that may not write Arabica's records yet.
+      ...(fixture.asks && !extra?.state?.asked ? { grants: { scope: 'atproto', generic: false, anyCollection: false, collections: [], missingAppCollections: [] } } : {}),
       // --news ask: a sign-in that may not publish updates yet.
       ...(newsGrants(extra?.news, extra?.state) ? { grants: newsGrants(extra.news, extra.state) } : {}),
       ...deletionSession(extra?.deletion),
@@ -1413,6 +1418,10 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   // one the account had already made (the client then asks the session again).
   if (route === '/oauth/step-up' && extra?.feedback === 'ask') {
     extra.state.feedbackAllowed = true
+    return json({ success: true, already: true })
+  }
+  if (route === '/oauth/step-up' && fixture.asks && extra) {
+    extra.state.asked = true
     return json({ success: true, already: true })
   }
   if (route === '/oauth/step-up' && extra?.news === 'ask') {
@@ -2107,9 +2116,10 @@ async function main() {
   // <collection>-<rkey> name, as before P8.2, so shots pair across it.
   // private-fields brings metrics (fixture.mjs#variantFlags). The pace
   // variant's two (Books, Sketchbook) are named too: tracker-books-pace-…,
-  // and the library variant's (D-31): tracker-books-library-…, and the
+  // and the library variant's (D-31): tracker-books-library-…, the coffee
+  // variant's: tracker-coffee-coffee-…, and the
   // streaks variant's challenges (D-67): challenge-move-three-days-a-week-…
-  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'streaks']
+  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'coffee', 'coffee-new', 'streaks']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
     // Without only:<names> too: the tracker it names may be one of theirs.

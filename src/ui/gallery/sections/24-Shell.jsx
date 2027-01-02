@@ -97,7 +97,7 @@ function Desk({ start, checkin, sync, title, text, navLabel }) {
 
 const noop = (e) => e?.preventDefault?.()
 
-const KINDS = ['Yes or no', 'A count', 'An amount', 'A rating', 'Time spent', 'Notes', 'A form', 'A workout', 'A project', 'A game', 'Books', 'Films']
+const KINDS = ['Yes or no', 'A count', 'An amount', 'A rating', 'Time spent', 'Notes', 'A form', 'A workout', 'A project', 'A game', 'Books', 'Films', 'Coffee']
 
 // A phone screen in a frame that scrolls itself: the flow's foot sticks to
 // its bottom, fades while the list runs on under it, and the arrow rises.

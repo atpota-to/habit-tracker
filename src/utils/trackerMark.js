@@ -133,7 +133,7 @@ export function suggestFor(name, limit = 12) {
 export function wornMark(draft, name = draft.name) {
   const picked = draft.picked || {}
   const own = emojiOf(draft.icon)
-  // A workout, Books and Films say what they are by their kind, whatever they are called.
+  // A workout, Books, Films and Coffee say what they are by their kind, whatever they are called.
   const fixed = draft.config?.entryMode === 'workout' || !!libraryOf(draft)
   const words = String(name || '').trim()
   const asCame = !words || words === draft.markName

@@ -30,7 +30,7 @@ import { toStored } from '../../../utils/scale.js'
 import { displayToRecord, recordToDisplay } from '../../../utils/figures.js'
 import { formatNumberIn } from '../../../utils/units.js'
 import { isMovingField, isWorkout } from '../../../utils/workout.js'
-import { libraryOf } from '../../../utils/library.js'
+import { yearlyLibraryOf } from '../../../utils/library.js'
 import { formatDurationPadded, hmsToSeconds } from '../../../utils/duration.js'
 import GoalPlanFields from './GoalPlanFields.jsx'
 import s from './Form.module.css'
@@ -119,7 +119,7 @@ const LIBRARY_YEAR = 12
  */
 export function startGoal(type, shape, { now = new Date() } = {}) {
   if (type === 'none') return null
-  if (type === 'reach' && libraryOf(shape)) return yearGoal({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: LIBRARY_YEAR }, now)
+  if (type === 'reach' && yearlyLibraryOf(shape)) return yearGoal({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: LIBRARY_YEAR }, now)
   if (shape.substrate === 'dataset' && type === 'reach' && isWorkout(shape)) {
     const weekly = defaultGoal('reach', shape)
     if (weekly) return weekly
