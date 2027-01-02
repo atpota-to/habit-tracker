@@ -530,10 +530,12 @@ takes another's place in a sheet and asks something is a `ConfirmSheet` too.
 
 **Share and copy** (`ShareActions`, port of `friends/share.js`):
 
-- `inviteLink(session)` = TrackerKit `OG.shareUrl(kind: "referral", title:
-  "Track with me", handle:, ref: handle ?? did, to: "/")`;
-  `profileLink(person, session)` = `shareUrl(kind: "profile", title: name ??
-  handle ?? "A profile", handle:, ref:, to: Paths.profile(handle ?? did))`.
+- `inviteLink(session)` = `AppLinks.buildAppLink(ref: handle ?? did)`:
+  `https://ethogram.app/?ref=dame.is` (web P19.5, 2027-01-01);
+  `profileLink(person)` = the profile's own address,
+  `AppLinks.buildAppLink(ref: nil, path: Paths.profilePath(handle ?? did))`:
+  `https://ethogram.app/profile/dame.is`, no `/s` and no referral code (web
+  D-44, 2027-01-01: that address has a card of its own, with the trackers).
 - iOS always has a share sheet, so `canShare()` is true: present
   `ShareLink(item: url, subject: Text(title), message: Text(text))` (or a
   `UIActivityViewController` when it must be triggered from a menu item). A
@@ -543,7 +545,7 @@ takes another's place in a sheet and asks something is a `ConfirmSheet` too.
   link` (error, 3 s). Fire `.sensoryFeedback(.success)`. (`copyText`, the
   web's clipboard fallback chain, has no port: the pasteboard is enough.)
 - `ref` is `session.handle`, else `session.did` (the web uses `||`, so an
-  empty handle falls through to the DID); `name ?? handle` likewise treats an
+  empty handle falls through to the DID); `handle ?? did` likewise treats an
   empty string as missing.
 
 **Web exports in this slice and their Swift homes** (so none is missed):
@@ -5246,7 +5248,7 @@ groups and friends checks in `check-tracker-models`).
 | `Referrals` (`REFERRAL_BADGE_IDS`, `OMITTED_REWARDS`, `badgeThreshold`, `referralSteps`, `stepWords`, `peopleWords`, `nextStep`, `countWords`, `invitesModel`, `answerWords`, `inviteQuestion`, `INVITE_PUBLIC`, `INVITES_PUBLIC`) and `ReferralService` (`REFERRAL_XP`, `REFERRAL_TIERS`, `referralTier`, `referralPerks`, `captureRef`, pending ref) | `utils/referrals.js`, `services/referralService.js` | Invites, referral sheet, first run |
 | `FirstRunProfile.inviterName/inviterHandle` | `utils/firstRunProfile.js` | referral model |
 | `EffectiveProfile` (06; `displayNameMax`, `bioMax`, `resolve`) | `utils/profile.js` | You, profile, edit, sidebar |
-| `ShareText` (`challengeInvitePayload`, `referralInvitePayload`, `cleanMentions`, `challengeSharePath`, `recordSharePath`, `profileSharePath`, `inSpace`; its `APP_NAME` now re-exports `constants/app.js`, so Swift reads `AppInfo.name`, owner 01) and `OG` (`ogImageUrl`, `shareUrl`) | `utils/shareText.js`, `utils/og.js` | share, invites, composer |
+| `ShareText` (`challengeInvitePayload`, `referralInvitePayload`, `cleanMentions`, `challengeSharePath`, `recordSharePath`, `profileSharePath`, `inSpace`; its `APP_NAME` now re-exports `constants/app.js`, so Swift reads `AppInfo.name`, owner 01) and `OG` (`ogImageUrl`), `AppLinks.buildAppLink` | `utils/shareText.js`, `utils/og.js` | share, invites, composer |
 | `TrackerPage.foreignCopy` and `mainAction` (the latter specified by the tracker page file) | `utils/trackerPage.js` | Track this too, challenge foot |
 | `EntryActions` (`editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `delete`, `liveEntryFor`, `readingOf`) | `utils/entryActions.js` | card menus |
 | `ExportData.allJson`, `exportDocument` (`entryParts`, `folderParts`), `accountPartsHold`, `accountExportNote` (owner 05) | `utils/exportData.js` | Your data |

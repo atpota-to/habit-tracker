@@ -89,7 +89,7 @@ import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef
 import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
 import { FEEDBACK_OWNER_MODES, buildFeedbackFixture, feedbackGrants, feedbackPath, makeFeedbackNet, parseFeedback, FEEDBACK_MODES } from './feedback.mjs'
 import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
-import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
+import { GROUP_PEOPLE, LONGRUN, WALKERS, addCrowd, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
 import {
   BSKY_BIO,
   REPORT_MODES,
@@ -229,7 +229,7 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
     (a section: details, input, goal, metrics, checkins, sharing, connection, more)
   activity:<Tracker> (its latest entry)  checkin:<id>  done:<id>  checkins:<id>|new
-  challenge:<Name>  challenge-link:<Name> (its record permalink, as a share link opens it)
+  challenge:<Name>  challenge-link:<Name> (its record permalink, as links from before 2027 open it)
   activity-link:<Tracker> (its latest entry's record permalink)
   person:<Name>[/<tab>] (person:Alex or person:me: the account's own, by handle)
   area:<Name> (folder:<Name> too) an area’s page
@@ -386,6 +386,8 @@ Flags
                        host with two groups, an invite, three groups that aren't yours (Tuesday
                        Track Club asks people in: track.groups.test), /groups/* (scripts/preview/groups.mjs)
   --group-session      with --groups: start signed in as Saturday Long Run
+  --group-members <n>  with --groups: made-up people until Saturday Long Run, and the
+                       private Morning run crew, have n members each
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
@@ -561,6 +563,7 @@ function parseArgs(argv) {
     spacesOff: false, // --spaces off: none served, and said so (private-fields)
     groups: false,
     groupSession: false,
+    groupMembers: 0,
     social: false,
     appview: null,
     pds: null,
@@ -681,6 +684,11 @@ function parseArgs(argv) {
       o.spaces = true
     } else if (a === '--group-session') {
       o.groupSession = true
+      o.groups = true
+      o.spaces = true
+    } else if (a === '--group-members') {
+      o.groupMembers = Number(val())
+      if (!Number.isInteger(o.groupMembers) || o.groupMembers < 3 || o.groupMembers > 1000) throw new Error('--group-members takes a whole number from 3 to 1000')
       o.groups = true
       o.spaces = true
     }
@@ -1644,8 +1652,8 @@ function resolvePath(raw, fixture, spaceFixture, social = null, feedback = null)
       const c = byName(fixture.snapshot.challenges, arg, 'challenge')
       return `/challenge/${fixture.did}/${c.rkey}`
     }
-    // The record permalink a challenge's share link opens
-    // (utils/shareText.js#challengeSharePath).
+    // The record permalink, which a challenge's share links named until
+    // 2027-01-01 (they name /challenge/… since).
     case 'challenge-link':
       return recordPath(byName(fixture.snapshot.challenges, arg, 'challenge').uri)
     case 'person': {
@@ -2099,9 +2107,10 @@ async function main() {
     const spaceFixture = builtSpaces && String(scenario.variant || '').split(',').includes('first-run') ? { ...builtSpaces, spaces: [], members: {}, repos: {} } : builtSpaces
     // --groups: two Atmosphere Groups on a fake group host, their spaces in the same store.
     if (spaceFixture && scenario.groups) addGroupFixture(spaceFixture, now)
+    const crowd = spaceFixture && scenario.groups && opts.groupMembers ? addCrowd(spaceFixture, opts.groupMembers, now) : []
     // The signed-in account is in its own group, so it has to resolve too.
     const spaceProfiles = scenario.spaces
-      ? [{ did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }, ...SPACE_MEMBERS, ...(scenario.groups ? GROUP_PEOPLE : [])]
+      ? [{ did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }, ...SPACE_MEMBERS, ...(scenario.groups ? GROUP_PEOPLE : []), ...crowd]
       : null
     const repo = makeRepo(fixture)
     const spaces = makeSpaceRepo(spaceFixture)

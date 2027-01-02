@@ -719,8 +719,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
-| A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, members, delete |
-| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, members and roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
+| A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, the first five members, delete |
+| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, the first five members with their roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
+| A group's members | not drawn | `/friends/groups/members?group=<space uri, handle or DID>` | Everyone in either kind of group, from See all on its page; Back is named by the group. A search by name, handle or role, the count ("168 members", "3 matches") and the same rows with the same three dots as on the group's page. Whoever can't see the list gets the group's page instead (§10.77) |
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
@@ -778,7 +779,8 @@ their profile. A folder's permalink with a suffix (`/edit`, `/history`) or
 in the `/space/…` form is not found: a group's descriptor is never an area.
 
 Also keep the `/s` share route (`api/share.js`, which never forwards the
-OAuth trip's own params) and the `?ref=` capture in `main.jsx`. From the
+OAuth trip's own params; the app makes no such link since 2027-01-01, but
+posts carry them) and the `?ref=` capture in `main.jsx`. From the
 sign-in pages, OAuth returns to the address they were opened at, or the page
 that sent them (router state `from`), query included
 (`screens/auth/authWords.js#returnPathFor`), and so does a failure, with
@@ -2800,8 +2802,8 @@ Just you).
     a form's row, a note as a quote), with a public route as a line.
   - **A group**: "Group", `@handle`, and one tile, "Sign in to see this
     group." Nothing else about a group is public.
-  - **A share link** (`/s`): the kind's label, the title and the handle in
-    the panel; the figure and its line in a white tile.
+  - **A post the app composes** (and a `/s` link from before 2027-01-01):
+    the kind's label, the title and the handle in the panel; the figure and its line in a white tile.
   - **Everything else**, and everything that isn't public: the app's own
     card, the tagline in the panel beside the landing's sample tiles, and
     the app's name and description. That covers a tracker that is Off
@@ -4060,8 +4062,8 @@ accessibility, product and privacy, a first-time user) led to:
     - **Someone else's colour is theirs.** A profile, a feed card and a
       challenge draw another person's tracker in the colour they picked.
     - **A link preview** (D-44) draws a tracker's tile in a custom colour's
-      derived light roles. A share link's card carries no emoji: its link
-      doesn't say its tracker's (`docs/OG.md`).
+      derived light roles. A composed post's card carries no emoji: its
+      params don't say its tracker's (`docs/OG.md`).
     - **axe's "needs review"** on the emoji sheet's nine group buttons
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
@@ -4141,13 +4143,18 @@ accessibility, product and privacy, a first-time user) led to:
       else metric: a server has neither a zone nor a region to go by.
     - **Emoji are Twemoji**, fetched when a card is drawn, not the reader's
       own; a card draws without any when they can't be fetched.
-    - **A share link's card is plain**: white, no emoji. Its link doesn't
+    - **A composed post's card is plain**: white, no emoji. Its params don't
       carry its tracker's colour or emoji (plan P19.3).
-    - **No Share button on a tracker's page**, and the app's own share links
-      still go through `/s` (plan P19.3).
+    - **Share on a profile** gives the profile's own address, with no
+      referral code (the owner, 2027-01-01): short, and its card has the
+      trackers.
+    - **Every other link the app gives** is a page's own address too, with
+      `?ref=` and nothing else (the owner, the same day; `docs/OG.md`, "The
+      links the app gives"). A pasted invite shows the app's own card.
+    - **No Share button on a tracker's page** (plan P19.3).
     - **The index is nearly empty**, so most real cards will be the kind
       with no figure until it fills.
-    - **iOS** is untouched: it shares the same links.
+    - **iOS** gives the same links (iOS spec 06, 13).
 45. **From your other apps** (§6; D-45). No artboard draws the section in
     first run or the rows in New tracker. What it leaves open:
     - **First listens only.** New artists and New albums (D-45 §11) count
@@ -5213,3 +5220,29 @@ accessibility, product and privacy, a first-time user) led to:
       is placed at noon UTC, as before.
     - **In the iOS app's core too**, written on Linux: its screens haven't
       been built with it.
+77. **A group's members** (the owner, 2027-01-02, with a phone shot of a group
+    of 168: "group members should only show a certain number and a way to dive
+    in to the full roster, currently it shows so many the settings are way
+    down"). No artboard.
+    - **A group's page shows five**, in both kinds of group, and Members ends
+      in **See all** when there are more; a group of five or fewer is as it
+      was. The count is the line over the title's and isn't said again.
+    - **Whoever runs the group is first**: admins, then a role that lets its
+      holder do something, then a role that is only a name, then everyone
+      else, each by who joined first. A private group has its owner first and
+      the rest as its list has them.
+    - **Members** is a page further in, in `SubColumn`, drawn in steps as any
+      long list is: a search, the count, then everyone in the same order.
+      Names that begin with the search come first. `@` asks the handle alone,
+      and a handle is asked by its first part until a dot is typed, so "so"
+      isn't everyone at `.bsky.social`. A private group has no roles to search.
+    - **The three dots are the same in both places**, sheets and all, so a
+      member is removed or given a role from wherever they were found.
+    - **Going in and back asks no member's host again**: the page reads what
+      the group's page holds, and Back to one read whole in the last two
+      minutes keeps it. Try again always asks.
+    What it leaves open:
+    - **Five, and the order**, are defaults.
+    - **Waiting to join isn't shortened**: a group that fifty people ask to
+      join still draws fifty rows over its members on a phone.
+    - **Not in the iOS app** (iOS spec 00, I-169), which lists everyone.

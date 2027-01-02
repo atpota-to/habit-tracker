@@ -78,7 +78,7 @@ import Testing
 
     @Test func theLinkCardsHost() {
         let card = ExternalEmbed(uri: "https://www.card.test/x", title: "", description: "")
-        #expect(State(Self.payload(embed: card, link: "https://app.test/s?x=1")).linkHost == RichText.hostOf("https://app.test/s?x=1"))
+        #expect(State(Self.payload(embed: card, link: "https://app.test/x?ref=a")).linkHost == RichText.hostOf("https://app.test/x?ref=a"))
         #expect(State(Self.payload(embed: card)).linkHost == RichText.hostOf(card.uri) && State(Self.payload()).linkHost == "")
     }
 

@@ -1,8 +1,9 @@
 // Links back into the app and the pictures on their cards (docs/ios/port/
 // 06-utils-social.md §2.21, §3.10; `src/utils/og.js`, `src/utils/appLink.js`
-// and the landing rule of `api/share.js`). The web's functions draw the card
-// (`/api/og`) and serve the page a link opens (`/s`); the app writes the
-// addresses, and reads where a `/s` link leads when one opens it.
+// and the landing rule of `api/share.js`). A link is a page's own address on
+// the web app, whose preview is that page's (web D-44); the web's `/api/og`
+// draws the picture on a post's card. Links made before 2027 went through the
+// web's `/s` page: the app makes none, and reads where one leads when it opens.
 
 import Foundation
 
@@ -24,13 +25,8 @@ public struct AppLinks: Sendable, Hashable {
         "\(origin)/api/og?\(FormURLEncoding.queryDroppingEmpty(params))"
     }
 
-    /// A link that unfurls as a card anywhere and opens the app at `to` (one of
-    /// `params`), carrying who shared it: `ref`, a handle or a DID, comes last.
-    public func shareURL(_ params: [(String, String?)], ref: String?) -> String {
-        "\(origin)/s?\(FormURLEncoding.queryDroppingEmpty(params + [("ref", ref.map { RichText.withoutLeading("@", $0) })]))"
-    }
-
-    /// A link straight to a page of the app, `ref` first.
+    /// A link to a page of the app at its own address, carrying who shared it:
+    /// `ref`, a handle or a DID, comes first.
     public func buildAppLink(ref: String?, path: String = "/", params: [(String, String?)] = []) -> String {
         let query = FormURLEncoding.queryDroppingEmpty([("ref", ref.map { RichText.withoutLeading("@", $0) })] + params)
         let rooted = PathText.hasPrefix(path, "/") ? path : "/\(path)"

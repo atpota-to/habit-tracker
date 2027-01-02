@@ -2192,7 +2192,7 @@ struct SwiftUIWebAuthenticator: WebAuthenticator {
 - **Never under `applinks`.** The callback's path is never an `applinks` path in the AASA,
   so a session that someone else's sign-in sends there opens in the person's own browser,
   not the app (backend O1). When I-7 adds `applinks:$(TRACKER_WEB_HOST)`, it claims only
-  I-7's paths (`/s`, `/profile/*`, `/space/*`), never the callback's. On the web app's own
+  I-7's paths (`/s`, `/profile/*`, `/challenge/*`, `/space/*`), never the callback's. On the web app's own
   host only the exact address is native: a variant still passes as a web redirect, which is
   harmless only while that path is never `applinks` and the web page there never takes
   `?session=` without its nonce (03 §2.5).

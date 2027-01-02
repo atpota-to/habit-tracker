@@ -1,4 +1,6 @@
-// Share landing page (served at /s via a vercel.json rewrite). Returns
+// Share landing page (served at /s via a vercel.json rewrite), for the links the
+// app made until 2027-01-01 and the posts that carry them: since then a link is
+// the page's own address (src/utils/appLink.js, D-44). Returns
 // route-specific Open Graph / Twitter meta so a pasted share link unfurls a rich
 // card ANYWHERE (Slack, Twitter, Bluesky's own card service for raw links, …),
 // then redirects a human visitor into the SPA, preserving the ?ref= referral
@@ -10,7 +12,7 @@
 // what it draws).
 //
 // Frontend Edge Function (the app's own origin). No app data is read here: all
-// display fields ride in the query string (built by src/utils/og.js#shareUrl).
+// display fields ride in the query string.
 // The app's name and tagline come from src/constants/app.js (D-14).
 //
 // A person sees the body only for the moment before the redirect, or when

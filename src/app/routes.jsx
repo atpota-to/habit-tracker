@@ -14,7 +14,7 @@
 // /sign-in and /create-account (OAuth lands there; signed in they go to /),
 // and /privacy, /terms and /contact (the OAuth client metadata names the
 // first two, and the landing links all three).
-// The /s share route is served by api/share.js before the app loads.
+// The /s share route (links made until 2027-01-01) is served by api/share.js before the app loads.
 import { Navigate } from 'react-router-dom'
 import AppRoot from './AppRoot.jsx'
 import Shell from './Shell.jsx'
@@ -53,6 +53,7 @@ export const SHELL_ROUTES = [
   { path: 'trackers/insights', element: page(S.Insights) },
   { path: 'friends', element: page(S.Friends) },
   { path: 'friends/groups', element: page(S.Groups) },
+  { path: 'friends/groups/members', element: page(S.GroupMembers) },
   { path: 'challenge/:did/:rkey', element: page(S.Challenge) },
   { path: 'activity/:did/:rkey', element: page(S.Activity) },
   { path: 'profile', element: page(S.You) },

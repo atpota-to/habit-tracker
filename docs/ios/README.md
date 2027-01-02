@@ -192,7 +192,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 323 rulings (§7, C-1 to C-323). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-325, and a new question I-168.
+   free number, C-325, and a new question I-170.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2192,7 +2192,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 165 (I-1 to I-163, I-166 and I-167), each with its options, the
+`00-conventions.md` §8 lists 166 (I-1 to I-163, I-166, I-167 and I-169), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -4083,6 +4083,17 @@ What the research could not confirm without Xcode, and what the build found:
     yourself now, and the settings rows are on Settings alone.
   - Not carried: I-166 is the owner's question. No Swift changed; the three exporters were run and wrote nothing.
   - The next free numbers: C-325 and I-167 (I-162 to I-165 are the open branches' to take).
+- 2027-01-01 (Linux cloud session, no Xcode), Share on a profile gives the profile's own address (web D-44, web plan P19.4):
+  - `ShareActions.profileLink(_:)` is `/profile/<handle>` on the web app, with no `/s` and no referral code (13 §1.4);
+    `ShareActionsTests.theLinks` and `withNoWebApp` say so. Parsed only: neither has been built or run.
+  - Then every other link (web plan P19.5): `AppLinks.shareURL` is gone and each is `buildAppLink(ref:path:)`, a page's own
+    address with `ref` alone (`ShareText`, `ShareBoard`, `ShareActions.inviteLink`), a challenge's `/challenge/<did>/<rkey>`.
+    A `/s` link the app receives is still read (`shareDestination`). I-7's paths gain `/challenge/*`. 06 and 13 say so.
+  - Checked on Linux: TrackerKit built and its whole suite run, 6288 tests with 40 issues: the four `TypedNumberTests` ones
+    Linux always has, and 36 in `LexiconFixtureTests` and `LensRoundTripTests` about lexicon keys `main` has with no Swift
+    beside them (`tile`, `precision`, `timeFormat` and more, the entries above; I-155, I-158, I-159, I-163). Every
+    sharing suite passes. The app's own files and tests (`ShareActions`, `PreviewSheet`, `ComposerTests`,
+    `ShortcutTests`) were only parsed: a Mac has still to build them.
 - 2027-01-01 (Linux cloud session, no Xcode), when an automatic figure was (web spec §10.75, web plan P33.4):
   - The owner, from two phone shots of the web's Friends: some cards had no time, and the order looked off. An entry a
     tracker counted by itself is stamped with its day alone, and its card was placed at that noon UTC. The app had the
@@ -4108,5 +4119,5 @@ What the research could not confirm without Xcode, and what the build found:
     or album, so `Fixtures/first-run.json` and `AppSuggestionsTests` stand. No Swift changed, and nothing of the
     package or the app was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (C-323, the heading over the trackers no check-in asks;
-    C-324, the ideas; I-161, the feedback board; I-162, what a friend logged; I-166, You as your profile): C-325 and
-    I-168.
+    C-324, the ideas; I-161, the feedback board; I-162, what a friend logged; I-166, You as your profile; I-169, a group's
+    members): C-325 and I-170.

@@ -1462,8 +1462,15 @@ which `state/notificationStore.js` merges (`subscribeGroups`); at sign-in,
 (`{ state, list }`, the AppView's declarations), then `loadFound(blocked)`, the
 profiles of the newest twenty, in order and four at a time, until there are as
 many rows as Find a group draws (`FOUND_SHOWN`). Hooks:
-`hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref)`, `useFindGroups`,
-`useGroupAvatar`, `useTrackerSpaceGroup`). Screens: Groups'
+`hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref, { held })`, `useFindGroups`,
+`useGroupAvatar`, `useTrackerSpaceGroup`). `useAtGroup` reads the group again
+as its page opens, but not on Back to one read whole in the last two minutes,
+nor with `held` (the members page), which reads only what isn't held: a read
+asks every member's host. Members, in both kinds of group:
+`utils/groupMembers.js` (pure: the order, the five a group's page shows, a
+row's words, the search), `screens/groups/members.jsx` (the rows, their menu and
+its two sheets) and `GroupMembers.jsx` (the whole list, over `useAtGroup` or
+`useGroup(uri, now, { challenges: false })`). Screens: Groups'
 `AtGroupsSection.jsx` (with Find a group), `AtGroupPage.jsx` and
 `GroupAdminSheets.jsx`, New group's `NewAtGroupForm.jsx`, Notifications;
 NewChallenge offers a group's tracker space; `useGroupRows` leaves those
@@ -1732,8 +1739,10 @@ printed as 0), `loadReferralStats(did)` (=
 `referralPerks(loadReferralCount)`), `loadReferralLeaderboard({ limit = 25 })`
 → `[{ did, handle, referrals }]` (no caller yet). Boot: `captureRefFromUrl()`
 (stores `tracker-pending-ref` and strips `?ref=`). Store-only:
-`getPendingRef()`, `clearPendingRef()`. Links: use `utils/og.js#shareUrl({ ...,
-ref: handle || did, to })`, not the unused `buildInviteLink`. The ladder and
+`getPendingRef()`, `clearPendingRef()`. Links: a page's own
+address, `utils/appLink.js#buildAppLink({ ref: handle || did, path })`, not the
+unused `buildInviteLink`; a profile's Share carries no code
+(`friends/share.js#profileLink`). The ladder and
 the invites page's model: `utils/referrals.js` (`invitesModel`; D-23: only
 rewards that exist).
 
@@ -2190,7 +2199,8 @@ what a record can say before anything reads it (`utils/foreign.js`).
 | `utils/bskyPictures.js` | §3.14 | `smallFace(url)`, `ui/Avatar`'s: a Bluesky avatar at 128 px, first up to 44 px, last above |
 | `utils/undrawnPictures.js` | `noteUndrawn(url)`, `isUndrawn(url)`, `onUndrawn(fn)` → off | the addresses of pictures that didn't draw since the page opened, whole or small, in memory: `useAvatarUrl` then gives the same picture's address on its owner's host |
 | `utils/richtext.js` | `utf8Len`, `buildRichText`, `externalEmbed`, `clampPostText`, `POST_MAX_GRAPHEMES`, `postBudget`, `hostOf` | the composer's budget (300 graphemes less the mention line) |
-| `utils/og.js` | `ogImageUrl(params)`, `shareUrl({ ref, to, ... })` | URL builders; the functions may not be deployed; `hue` is accepted from older links and ignored |
+| `utils/og.js` | `ogImageUrl(params)`, `ogRouteParam(polyline)` | the picture on a composed post; the function may not be deployed; `hue` is accepted from older links and ignored |
+| `utils/appLink.js` | `appOrigin()`, `buildAppLink({ ref, path, params })` | every link the app gives: a page's own address, with who shared it (`docs/OG.md`, "The links the app gives") |
 | `utils/pagePreview.js` | `previewTarget(address)`, `canonicalPath`, `homeCard`, `profileCard`, `trackerCard`, `challengeCard`, `entryCard`, `groupCard`, `shareCard`, `entriesFromRows`, `previewTile`, `weekChart`, `dayWords`, `windowWords` | pure; no screen imports it: the link-preview functions do (`og/read.js`, `api/og.js`; `docs/OG.md`, D-44). A preview is a broadcast surface, so every card goes through `feedItem.js#broadcastItemFields` and `entryOnProfile`; `check-link-previews` |
 | `utils/appLink.js` | `appOrigin`, `buildAppLink` | |
 | `utils/pace.js` | `daysBetween`, `projectPace` | a project's pace (its steps against the finish-by date); a goal's pace is `goalPace.js` (P9.2) |
@@ -3051,6 +3061,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/trackers/new/*` | New tracker (`/details`, `/goal`, `/who`, `/all`) | FocusLayout |
 | `/friends` | Friends | Shell |
 | `/friends/groups` | Groups and challenges (a group's page is `?group=`) | Shell |
+| `/friends/groups/members?group=` | Everyone in a group (`nav.js#groupMembersPath`) | Shell |
 | `/friends/groups/new`, `/friends/groups/new-group` | New challenge, New group | FocusLayout |
 | `/challenge/:did/:rkey` | a challenge | Shell |
 | `/activity/:did/:rkey` | one logged entry with its thread | Shell |
@@ -3102,8 +3113,8 @@ Legacy paths (`app/routes.jsx#REDIRECTS`) and the other public addresses:
 | `/compose`, `/moderate`, `/report`, `/timer/reconcile`, `/settings/spaces/members`, `/settings/groups/new` | legacy hint-only pages | not found: compose and report are overlays (`app/overlays.js`), the double stop is a card on the tracker's page, members are managed on the group's page, New group is `/friends/groups/new-group` |
 | `/settings` | Stripe success, cancel and portal return URL | Settings, which handles `?support=` (§3.11) |
 | `/achievements` | the level-up toast's target | Achievements |
-| `/s?kind&title&subtitle&value&unit&handle&ref&to` | Vercel rewrite to `api/share.js`: OG meta, then a redirect to `to` with `?ref=` (an off-site `to` lands on `/`; `session`, `did`, `signin` and `error` are dropped from it, so a share link never carries a session); the page follows the device's theme for the moment before the redirect | kept; the SW never answers it (§5.5) |
-| `/api/og?kind&title&…` | a share link's card as a PNG, also the Bluesky thumb: the Board look (the light canvas, an ink panel, the figure in a white tile; a route's tile in its tracker's colour; `docs/OG.md`, D-44) | kept, redrawn at P19.1; the params are as they were, and `hue` from older links is ignored |
+| `/s?kind&title&subtitle&value&unit&handle&ref&to` | Vercel rewrite to `api/share.js`: OG meta, then a redirect to `to` with `?ref=` (an off-site `to` lands on `/`; `session`, `did`, `signin` and `error` are dropped from it, so a share link never carries a session); the page follows the device's theme for the moment before the redirect | kept for the links made before 2027-01-01 (the app makes none since); the SW never answers it (§5.5) |
+| `/api/og?kind&title&…` | a composed post's picture (the Bluesky thumb), and an old `/s` link's card, as a PNG: the Board look (the light canvas, an ink panel, the figure in a white tile; a route's tile in its tracker's colour; `docs/OG.md`, D-44) | kept, redrawn at P19.1; the params are as they were, and `hue` from older links is ignored |
 | `/api/og?path=<address>` | a page's own card, from its public records (`og/read.js#cardFor`, `utils/pagePreview.js`): a profile, a tracker, a challenge, an entry, a group; the app's own card for anything else, anything not public and anything in a space | new at P19.1; the app never asks for it, link readers do |
 | `/profile/…`, `/challenge/…`, `/activity/…`, `/friends/groups` with a link reader's `User-Agent` | Vercel rewrite to `api/page.js`: the app's shell with the page's title, description and `og:`/`twitter:` tags (`og/tags.js`), `og:image` the row above | new at P19.1; a person's browser gets `index.html` as before, and the SW is no part of it |
 | any path `?ref=` | `captureRefFromUrl` | kept |
@@ -3629,7 +3640,7 @@ before.
 | Report a challenge | `openReport` | BFF |
 | Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; `createChallenge`; `useActorSearch` | OFF |
 | Units: a scratch amount's Measures (no Unit, no precision; the target typed in your unit); a template carries `dimension` (copied from a measured tracker), never a pin; every figure in the viewer's units | `groups.js#challengeUnit`, `metricTarget`, `challengeView.js#readingFormat`; `units.recogniseUnit` for the offer; `compatibleTrackers` matches on dimension (§2.14) | OFF |
-| Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
+| Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` (the whole list in `GroupMembers.jsx`) over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
 | Bound tracker not public: making it public doesn't publish its past entries | §2.3 note | |
 | Signed out (a public page, both addresses): the hero, Standings (honest while the AppView is dark), the people it invites and the invite-only line, the notes read only (no field, no per-note More, no line under them). No Share, More, sync words, foot, Invite or "Join it to add a note.", and none of its sheets. On a phone the page no longer fills the screen (the public foot follows it); on desktop a rail holding only Invited takes that card's heading as its name. A challenge that can't be shown offers "What is Ethogram?" (left out where the back slot is that link) in a visitor's words, never Remove; one in a space says it can't be shown. The tab: "<name> · Ethogram" ("Challenge · Ethogram" until it shows) | `useChallengeBoard`; `Notes` (`poster` false); `JoinSheet`, `InviteSheet`, `EditSheet` and the confirm sheet not mounted; the maker's `useProfiles` read (only for Report's words) skipped, and the loading test doesn't wait on the store; `.screen` dropped; `usePublicBack(null)` handed to `SolidHero` as it comes; `Unavailable`, `UnresolvedLink`; `useChallengeRecord`'s `members`; `useDocumentTitle` | PDS, AV |
 

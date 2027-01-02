@@ -54,16 +54,12 @@ import Testing
         #expect(p.kind == .log && p.embed?.uri == p.link && p.mentions == nil && p.omittedAll == nil)
         #expect(p.embed?.title == "Evening check-in · Ethogram")
         #expect(p.embed?.description == "Water, Stretch, Run. \(B.tagline)")
-        let q = B.params(p.link)
-        #expect(p.link.hasPrefix("/s?"))
-        #expect(q["ref"] == "alexrivera.bsky.social" && q["to"] == "/profile/alexrivera.bsky.social")
-        #expect(q["title"] == "Evening check-in" && q["subtitle"] == "Water · Stretch · Run")
+        #expect(p.link == "/profile/alexrivera.bsky.social?ref=alexrivera.bsky.social", "the page's address and who shared it, no more")
         let og: [(String, String?)] = [("kind", "log"), ("title", "Evening check-in"), ("subtitle", "Water · Stretch · Run"),
                                        ("handle", "alexrivera.bsky.social")]
         #expect(p.ogImageUrl == Self.links.ogImageURL(og))
-        #expect(p.link == Self.links.shareURL(og + [("to", "/profile/alexrivera.bsky.social")], ref: "alexrivera.bsky.social"))
-        let byDid = B.params(try #require(Self.summary(try Self.answers(), session: ShareSession(did: B.ME))).link)
-        #expect(byDid["ref"] == B.ME && byDid["to"] == "/profile/\(B.ME)")
+        let byDid = try #require(Self.summary(try Self.answers(), session: ShareSession(did: B.ME)))
+        #expect(byDid.link == Self.links.buildAppLink(ref: B.ME, path: "/profile/\(B.ME)") && B.params(byDid.link) == ["ref": B.ME])
     }
 
     @Test("nothing public: the check-in alone; nothing answered: nothing") func nothingPublic() throws {
@@ -72,7 +68,7 @@ import Testing
         #expect(p.message == "Evening check-in done.\nCheck-in streak: 24 days.")
         #expect(p.omittedAll == true && p.omitted == ["Mood"] && B.words(p).firstMatch(of: /Mood|Good/) == nil)
         #expect(p.embed?.description == B.tagline)
-        #expect(B.params(p.link)["subtitle"] == nil)
+        #expect(B.params(p.ogImageUrl)["subtitle"] == nil)
         #expect(ShareCompose.composerPrivacy(payload: p) == "Bluesky posts are public, so your answers are left out.")
         let space = try #require(Self.summary([SummaryAnswer(tracker: B.pulse, text: "52")]))
         #expect(space.omittedAll == true && B.words(space).firstMatch(of: /pulse|52/) == nil)
@@ -127,14 +123,15 @@ import Testing
         let p = try #require(T.referralInvitePayload(session: B.session, links: Self.links))
         #expect(p.kind == .invite && p.message == T.referralInviteText())
         #expect(p.message == "I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.")
-        #expect(p.link == "/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+Ethogram"
-            + "&subtitle=Track+anything+in+your+life%2C+alone+or+with+friends.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social")
+        #expect(p.link == "/?ref=alexrivera.bsky.social")
+        #expect(p.ogImageUrl == "/api/og?kind=referral&title=Join+%40alexrivera.bsky.social+on+Ethogram"
+            + "&subtitle=Track+anything+in+your+life%2C+alone+or+with+friends.&handle=alexrivera.bsky.social")
         #expect(p.embed == T.inviteCardEmbed(link: p.link, handle: "alexrivera.bsky.social"))
         #expect(p.embed?.title == "Join @alexrivera.bsky.social on Ethogram")
         #expect(p.embed?.description == "\(B.tagline) \(B.yours)")
         let byDid = try #require(T.referralInvitePayload(session: ShareSession(did: B.ME), links: Self.links))
         #expect(byDid.embed?.title == "Join on Ethogram")
-        #expect(B.params(byDid.link)["ref"] == B.ME && B.params(byDid.link)["title"] == "Join me on Ethogram")
+        #expect(B.params(byDid.link) == ["ref": B.ME] && B.params(byDid.ogImageUrl)["title"] == "Join me on Ethogram")
         let at = T.referralInvitePayload(session: ShareSession(did: B.ME, handle: "@alex.test"), links: Self.links)
         #expect(B.params(at?.link ?? "")["ref"] == "alex.test")
         #expect(T.referralInvitePayload(session: nil, links: Self.links) == nil)
@@ -155,13 +152,12 @@ import Testing
         #expect(p.embed?.title == "Autumn kilometres · Ethogram" && p.embed?.description == "Most km in October." && p.embed?.uri == p.link)
         let og: [(String, String?)] = [("kind", "challenge"), ("title", "Autumn kilometres"), ("subtitle", "Most km in October."),
                                        ("handle", "alex.test")]
-        let page = "/profile/did:plc:mira/app.ethogram.challenge/c1"
-        #expect(p.link == Self.links.shareURL(og + [("to", page)], ref: "alex.test"))
+        let page = "/challenge/did:plc:mira/c1"
+        #expect(p.link == "\(page)?ref=alex.test")
         #expect(p.ogImageUrl == Self.links.ogImageURL(og))
         #expect(p.subject == Self.CH)
-        #expect(p.link.firstMatch(of: /to=%2Fchallenges|to=%2Finsights/) == nil)
-        #expect(T.challengeInvitePayload(challenge: Self.ref(Self.CH, Self.autumn), to: "/challenges", links: Self.links, viewer: B.metric)?
-            .link.contains("to=%2Fchallenges") == true)
+        #expect(T.challengeInvitePayload(challenge: Self.ref(Self.CH, Self.autumn), to: "/friends/groups", links: Self.links, viewer: B.metric)?
+            .link == "/friends/groups")
         #expect(T.challengeSharePath(uri: Self.CH) == page)
         #expect(T.challengeSharePath(uri: nil) == "/friends/groups")
         #expect(T.challengeSharePath(uri: "at:space/did:plc:me/app.ethogram.group/g1/did:plc:mira/app.ethogram.challenge/c2")
@@ -218,12 +214,12 @@ import Testing
     @Test("a board by name and a chart by its headline") func reportAndWidget() throws {
         let r = try #require(T.reportSharePayload(title: "Autumn", widgetCount: 3, session: Self.alex, links: Self.links))
         let og: [(String, String?)] = [("kind", "log"), ("title", "Autumn"), ("subtitle", "3 charts"), ("handle", "alex.test")]
-        let link = Self.links.shareURL(og + [("to", "/profile/alex.test")], ref: "alex.test")
+        let link = "/profile/alex.test?ref=alex.test"
         #expect(r == SharePayload(kind: .log, message: "Autumn (3 charts)", embed: T.widgetCardEmbed(link: link, title: "Autumn", valueText: "3 charts"),
                                   link: link, ogImageUrl: Self.links.ogImageURL(og)))
         #expect(T.reportSharePayload(title: nil, links: Self.links)?.message == "Untitled board (0 charts)")
         let one = T.reportSharePayload(title: "B", widgetCount: 1, links: Self.links)
-        #expect(one?.link == "/s?kind=log&title=B&subtitle=1+chart&to=%2F")
+        #expect(one?.link == "/")
         #expect(one?.embed?.title == "B · Ethogram" && one?.embed?.description == "1 chart · \(B.tagline)")
         var weekly = Self.account.weekly
         weekly.space = B.SPACE
@@ -232,7 +228,7 @@ import Testing
         let w = try #require(T.widgetSharePayload(heading: "Run", headline: ("22.6", "km", "this week"), session: ShareSession(did: "did:plc:alex"),
                                                   links: Self.links))
         let wog: [(String, String?)] = [("kind", "log"), ("title", "Run"), ("value", "22.6 km"), ("subtitle", "this week"), ("handle", nil)]
-        let wlink = Self.links.shareURL(wog + [("to", "/profile/did:plc:alex")], ref: "did:plc:alex")
+        let wlink = "/profile/did:plc:alex?ref=did%3Aplc%3Aalex"
         #expect(w == SharePayload(kind: .log, message: "Run: 22.6 km (this week)", embed: T.widgetCardEmbed(link: wlink, title: "Run", valueText: "22.6 km"),
                                   link: wlink, ogImageUrl: Self.links.ogImageURL(wog)))
         #expect(T.widgetSharePayload(heading: "Run", headline: nil, links: Self.links) == nil)
@@ -285,7 +281,7 @@ import Testing
             let p = Self.accountability(name, substrate, event, figure, share: nameOnly, handle: me, ref: me)
             #expect(p.message == message)
             #expect(((p.embed?.title ?? "") + (p.embed?.description ?? "")).firstMatch(of: /\d/) == nil)
-            #expect(B.params(p.link)["value"] == nil && !p.ogImageUrl.contains("value="))
+            #expect(B.params(p.ogImageUrl)["value"] == nil && Set(B.params(p.link).keys) == ["ref"])
         }
         let headed = ShareConfig(raw: ["includeStreak": false, "message": "Keeping myself honest."])
         #expect(Self.accountability("Weight", "number", .log, ShareFigure(valueText: "82.4 kg"), share: headed).message
@@ -296,7 +292,7 @@ import Testing
         let p = Self.accountability("Run", "number", .streak, ShareFigure(streak: 7), handle: "alex.test", ref: "@alex.test")
         let query = "kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+in+the+Atmosphere&value=7&unit=days"
         #expect(p.message == "7-day streak on Run.")
-        #expect(p.link == "/s?\(query)&to=%2F&ref=alex.test")
+        #expect(p.link == "/?ref=alex.test")
         #expect(p.ogImageUrl == "/api/og?\(query)")
         #expect(p.embed?.title == "7-day streak: Run" && p.embed?.description == "\(B.tagline) \(B.yours)")
         let blank = Self.accountability("  ", "time", .log, ShareFigure(valueText: "1h 30m", streak: 3))
@@ -454,14 +450,13 @@ import Testing
         return SummaryAnswer(tracker: t, text: line(t, rows), entries: rows, route: routes.count == 1 ? routes[0] : nil)
     }
 
-    @Test("one public route goes on the card and the link, coarse, with its colour") func publicRoute() throws {
+    @Test("one public route goes on the card, coarse, with its colour, and never into the link") func publicRoute() throws {
         let run = try Self.workout(routes: "public"), water = SummaryAnswer(tracker: try Self.account.tracker("Water"), text: "8 of 8")
         let p = try #require(Self.summary([water, Self.routed(run, [Self.row(run, "3kwr1", route: FriendsBench.PUBLIC_ROUTE)])]))
         let want = try #require(AppLinks.ogRouteParam(FriendsBench.PUBLIC_LINE))
         #expect(want.utf16.count <= WorkoutRoute.ogMaxChars)
-        for url in [p.link, p.ogImageUrl] {
-            #expect(B.params(url)["route"] == want && B.params(url)["color"] == "brick")
-        }
+        #expect(B.params(p.ogImageUrl)["route"] == want && B.params(p.ogImageUrl)["color"] == "brick")
+        #expect(Set(B.params(p.link).keys) == ["ref"])
         #expect(p.message == "Evening check-in done.\nWater: 8 of 8\nRunning: Ran 10.2 km in 52:10")
         #expect(!B.words(p).contains(want) && !B.words(p).contains(FriendsBench.PUBLIC_LINE))
         let points = WorkoutRoute.decodePolyline(want, precision: 4)

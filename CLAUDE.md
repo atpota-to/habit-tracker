@@ -136,7 +136,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `api/`: the frontend project's own Vercel functions, all Edge: `og.js` (a
   link preview's card: a page's, a share link's, the app's own), `page.js`
   (the app's shell with a page's tags, for link readers) and `share.js`
-  (served at `/s` by `vercel.json`, kept at the edge for a day); `docs/OG.md`.
+  (served at `/s` by `vercel.json`, kept at the edge for a day; only for links
+  made before 2027-01-01); `docs/OG.md`.
 - `og/`: what those functions are made of, outside `api/` so it isn't deployed
   as functions and outside `src/` because the app never runs it: `read.js`
   (an address to its card, from public reads), `board.js` (the card's look),
@@ -1297,7 +1298,8 @@ running clock and toasts hold still; a screen whose code isn't loaded yet
 changes at once; nothing under reduced motion); first run's and Start
 something together's steps use its `stepTransition`. Routes
 (`app/routes.jsx`): `/`; `/check-ins`, `/check-ins/:id`; `/trackers`,
-`/trackers/board`, `/trackers/insights`; `/friends`, `/friends/groups`; `/challenge/:did/:rkey`;
+`/trackers/board`, `/trackers/insights`; `/friends`, `/friends/groups`
+(`/members?group=`, everyone in one); `/challenge/:did/:rkey`;
 `/activity/:did/:rkey`; `/profile` (You), `/profile/edit`, `/profile/:actor[/:tab]`;
 the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]]`
 and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
@@ -2769,16 +2771,17 @@ as the card's thumb (best effort, ≤1 MB). Also shared from: the check-in summa
 (public, non-space answers only), a board and a chart, a challenge's invite (with
 mentions), the invites page, and a tracker's Sharing section (Preview a post,
 `settings/SharingSection.jsx`). **OG** (`docs/OG.md`): `api/og.js` (Edge,
-`@vercel/og`) renders a 1200×630 card and `api/share.js` (at `/s`) emits
-route-specific `og:*`/`twitter:*` meta, then redirects into the app keeping
-`?ref=` (never off-site); `utils/og.js` builds both URLs. Posting rides the base
+`@vercel/og`) renders a 1200×630 card, which `utils/og.js#ogImageUrl` asks for
+as a post's picture. The link in a post is a page's own address with `?ref=` and
+nothing else (`utils/appLink.js#buildAppLink`; Link previews, below). Posting rides the base
 scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scopes.js`).
 
 **Link previews** (P19.1, D-44; `docs/OG.md`, read it before touching any of
 this). A link pasted anywhere shows a card and a title, and there are three
 kinds. A page a visitor can open signed out (a profile, a tracker, a
-challenge, an entry, a group) shows its own, on its own address; a share link
-(`/s?…`) shows its params'; every other address shows the app's own. One look
+challenge, an entry, a group) shows its own, on its own address; a `/s?…` link
+(the app made them until 2027-01-01, and `api/share.js` still answers them,
+keeping `?ref=` and never leaving the site) shows its params'; every other address shows the app's own. One look
 for all three, the Board: the light canvas, an ink panel saying who or what
 it is, the record as the app's board tiles in the tracker's colour.
 
@@ -2830,11 +2833,15 @@ entries and a group all work (`docs/OG.md`, "What the first deploy
 showed"). It also showed the two faults above, mended since and not yet
 seen deployed. No real service has been given a link, and no challenge,
 route or custom colour has been drawn from a real record: `docs/OG.md`,
-"What only a deployment can show" (plan P19.2). Not built (P19.3): a Share
-button on a tracker's page, the app's share links pointing at real
-addresses, a share link's card in its tracker's colour.
+"What only a deployment can show" (plan P19.2). Share on a profile gives the
+profile's own address and nothing after it (`friends/share.js#profileLink`,
+P19.4), and every other link the app gives is a page's own address with `?ref=`
+alone (P19.5; `docs/OG.md`, "The links the app gives"): never build one with a
+title or a figure in it. Not built (P19.3): a Share button on a tracker's page, a
+tracker's own post opening its page rather than Home, a post's card in its
+tracker's colour.
 
-**Referrals** (`sql/018`). Every shared link carries `?ref=<handle>`; `main.jsx`
+**Referrals** (`sql/018`). Every shared link but a profile's carries `?ref=<handle>`; `main.jsx`
 captures it before the OAuth redirect (`referralService.captureRefFromUrl`), and
 after sign-in `resolvePendingReferrer` sets `state.pendingReferrer` but writes
 nothing. Attribution is a choice: only on accept does `trackerStore.acceptReferral`
@@ -3180,7 +3187,7 @@ not, Just you, Groups); New group at `/friends/groups/new-group`
 (`screens/groups/NewGroup.jsx`, made over the network, not queued; it asks which
 kind where Atmosphere Groups can be started); a private group's page
 at `/friends/groups?group=<space uri>` (`GroupPage.jsx`: its challenges' standings through
-`hooks/useGroups.js#useGroupBoard`, members, delete); a member's tracker in a space
+`hooks/useGroups.js#useGroupBoard`, its first members, delete); a member's tracker in a space
 through `RemoteTracker`; a space tracker's Sharing section prints the hard stop in
 place of the controls. `scripts/preview/shoot.mjs --spaces` serves both gates and a
 two-space fixture. Deferred (`docs/SPACES.md`): XP from space activity (would break the SQL⇄JS parity contract),
@@ -3256,7 +3263,12 @@ launch's read that is out or just in rather than ask again
 (`AtGroupsSection.jsx`); a group's page at `?group=<handle or DID>`
 (`AtGroupPage.jsx`, `hooks/useAtGroups.js`) has Join, Ask to join, Confirm and
 Leave, its challenges, members and rules, and Run the group
-(`GroupAdminSheets.jsx`); New group's form is `NewAtGroupForm.jsx`. An invite,
+(`GroupAdminSheets.jsx`); New group's form is `NewAtGroupForm.jsx`. A group's page of
+either kind shows five members, whoever runs it first, and See all opens everyone with a
+search (`GroupMembers.jsx` at `/friends/groups/members?group=`, `members.jsx`'s rows, menu
+and sheets, `utils/groupMembers.js`; spec §10.77; web only, iOS spec 00's I-169). Opening a
+group reads every member's host, so a page further in passes `useAtGroup(ref, { held: true
+})`. An invite,
 being let in and people waiting are rows in Notifications
 (`atgroups.js#groupNotifications`), read by the app, since nothing in a space
 reaches the AppView. An invite can also come as a push
@@ -3269,7 +3281,7 @@ the host's tools; a group's `!takedown` labels are honoured on read. Checks:
 `check-atgroups`, `check-group-names`, and `check-groups` in the backend's `npm
 run check`. Preview:
 `--groups` (a fake host; brings `--spaces`), `--group-session` (signed in as the
-group), `group:longrun`, `group:walkers`.
+group), `--group-members <n>` (a long list of people), `group:longrun`, `group:walkers`.
 
 **Agent access.** Settings → Agent access (`screens/settings/AgentSheet.jsx`,
 `utils/agentInstructions.js`) copies the instructions an AI agent needs, or

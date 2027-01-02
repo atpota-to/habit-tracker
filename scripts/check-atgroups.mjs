@@ -6,13 +6,15 @@
 // (src/state/groupStore.js) over made-up groups: what a launch reads and what
 // waits for a screen, and what it says of somebody who couldn't be read. And
 // over a made-up host two people run a group on: one of them read a record,
-// the other changed it, and the first saves.
+// the other changed it, and the first saves. And the members a group's page
+// shows, and a search over all of them (src/utils/groupMembers.js).
 //
 //   node scripts/check-atgroups.mjs
 
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as A from '../src/utils/atgroups.js'
+import * as M from '../src/utils/groupMembers.js'
 import { ATGRP } from '../src/constants/groups.js'
 
 let passed = 0
@@ -56,6 +58,78 @@ await check('naming a group: a DID or a handle, @ and a pasted group link tidied
   eq(A.cleanGroupRef('  @Crew.Groups.Test '), 'crew.groups.test')
   eq(A.cleanGroupRef('https://app.test/friends/groups?group=did%3Aplc%3Acrew'), G)
 })
+
+{
+  const role = (id, permissions = []) => ({ id, displayName: id === 'mod' ? 'Moderator' : '', permissions, canAssign: [], default: false })
+  const roster = {
+    roles: [role('admin', ['include:org.atgrp.authManageAdmin']), role('early', []), role('mod', ['include:org.atgrp.authManageMembers']), role('member')],
+    members: [
+      { did: 'did:plc:a', roles: ['member'], createdAt: '2026-03-01T00:00:00Z', confirmed: true },
+      { did: 'did:plc:b', roles: ['member'], createdAt: null, confirmed: true },
+      { did: 'did:plc:c', roles: ['member', 'early'], createdAt: '2026-01-01T00:00:00Z', confirmed: true },
+      { did: 'did:plc:d', roles: ['member', 'mod'], createdAt: '2026-06-01T00:00:00Z', confirmed: true },
+      { did: 'did:plc:e', roles: ['member', 'admin'], createdAt: '2026-07-01T00:00:00Z', confirmed: true },
+      { did: 'did:plc:f', roles: ['member'], createdAt: '2026-02-01T00:00:00Z', confirmed: true },
+      { did: 'did:plc:g', roles: ['member', 'admin'], createdAt: '2026-01-01T00:00:00Z', confirmed: false },
+      { did: 'did:plc:h', roles: ['member', 'admin'], createdAt: '2026-01-01T00:00:00Z', confirmed: null },
+    ],
+  }
+  const last = (l) => l.map((m) => m.did.at(-1)).join('')
+
+  await check('a group’s members: admins, whoever runs something, a role that is only a name, then by how long; only who confirmed', () => {
+    eq(last(M.groupMembers(roster)), 'edcfab')
+    eq(M.groupMembers(roster).map((m) => m.roles), ['Admin', 'Moderator', 'Early', '', '', ''])
+    eq(M.groupMembers(roster)[1].member.roles, ['member', 'mod'], 'the roster’s own member, for its roles')
+    eq(M.groupMembers(null), [])
+    eq(last(roster.members), 'abcdefgh', 'the roster is left as it was')
+  })
+
+  await check('a private group’s: its owner first, the others as its list has them', () => {
+    const list = ['a', 'b', 'c'].map((x) => ({ did: `did:plc:${x}`, read: true, write: true }))
+    eq(last(M.privateMembers(list, 'did:plc:b')), 'bac')
+    eq(M.privateMembers(list, 'did:plc:b').map((m) => m.owner), [true, false, false])
+    eq(M.privateMembers(null, 'did:plc:b'), [])
+  })
+
+  await check('a member’s row: their roles, else their handle; yours says You; one not known yet, A member', () => {
+    const row = (m, p, me = null) => {
+      const r = M.memberRow({ did: 'did:plc:a', ...m }, p, me)
+      return [r.name, r.sub]
+    }
+    eq(row({}, { displayName: 'Ana', handle: 'ana.test' }), ['Ana', '@ana.test'])
+    eq(row({ roles: 'Admin' }, { displayName: 'Ana', handle: 'ana.test' }), ['Ana', 'Admin'])
+    eq(row({}, { displayName: '', handle: 'ana.test' }), ['@ana.test', ''], 'never the handle twice')
+    eq(row({}, { displayName: 'Ana', handle: 'ana.test' }, 'did:plc:a'), ['You', ''])
+    eq(row({}, undefined), ['A member', ''])
+  })
+
+  await check('a search over them: name, handle, role or you, every word of it, names beginning with it first', () => {
+    const rows = [
+      M.memberRow({ did: 'did:plc:a', roles: 'Admin' }, { displayName: 'Susan Ortega', handle: 'sortega.bsky.social' }, 'did:plc:x'),
+      M.memberRow({ did: 'did:plc:b', roles: '' }, { displayName: 'José Dufour', handle: 'runs.example.com' }, 'did:plc:x'),
+      M.memberRow({ did: 'did:plc:c', roles: 'Pace setter' }, { displayName: 'Ana Prado', handle: 'prado.bsky.social' }, 'did:plc:x'),
+      M.memberRow({ did: 'did:plc:x', roles: '' }, { displayName: 'Alex', handle: 'alexr.bsky.social' }, 'did:plc:x'),
+      M.memberRow({ did: 'did:plc:o', owner: true }, { displayName: '', handle: 'quiet.bsky.social' }, 'did:plc:x'),
+    ]
+    const find = (q) => last(M.findMembers(rows, q))
+    eq(find('  '), 'abcxo', 'nothing typed is everyone')
+    eq(find('jose'), 'b', 'accents and case')
+    eq(find('an'), 'ca', 'Ana before Susan')
+    eq(find('ana pra'), 'c', 'every word')
+    eq(find('ana ortega'), '')
+    eq(find('so'), 'a', 'not everyone at .bsky.social')
+    eq(find('.bsky'), 'acxo', 'once a dot is typed')
+    eq(find('@prado'), 'c')
+    eq(find('@ana'), '', 'an @ is a handle')
+    eq(find('@'), 'abcxo')
+    eq(find('pace'), 'c')
+    eq(find('owner'), 'o')
+    eq(find('you'), 'x')
+    eq(find('alex'), 'x', 'your own name too')
+    eq([M.membersLine(168, false), M.membersLine(1, false), M.membersLine(2, true), M.membersLine(1, true)], ['168 members', '1 member', '2 matches', '1 match'])
+    eq(M.nobodyWords(' zed '), 'Nobody here matches “zed”')
+  })
+}
 
 await check('the profile counts only the group’s own about and config', () => {
   const meta = `at:space/${G}/org.atgrp.meta/self`
