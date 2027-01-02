@@ -425,7 +425,7 @@ skip on the occurrence and writes no entry (D-2).
 ## D-22 · What a signed-out visitor sees on a shared link
 
 Shared posts and invites link to public pages: a profile, a tracker, a board,
-a challenge. On Bluesky the link unfurls as a card (`/s` and `api/og.js`), but
+a challenge. On Bluesky the link unfurls as a card (`/s` and `api/og.js` then; D-44 since), but
 opening it signed out shows the sign-in page first; after signing in you land
 on the page. Everything those pages show is already public on the network.
 
@@ -1608,9 +1608,21 @@ app's existing rules and is recorded here so they are not re-argued.
    The index not answering: the page's card without a figure, kept a minute.
    The account's host not answering: the app's own card, kept a minute.
 
+**Share on a profile (the owner, 2027-01-01).** It gives the profile's own
+address, `ethogram.app/profile/dame.is`, and nothing after it. It gave a `/s`
+link, which was long, and whose card knew a name and no trackers. The referral
+code went with it.
+
+**Every other link too (the owner, the same day: "lets update all links").**
+None goes through `/s` now: an invite is `ethogram.app/?ref=dame.is`, a
+challenge is its page (`/challenge/…`), a chart is its tracker's page, a board
+and a check-in's summary are your profile. They keep `?ref=`, so they still
+credit you. Two defaults in it. A pasted invite shows the app's own card, not
+"Join @dame.is on Ethogram". And where a link opens is what it was: a tracker's
+own post still opens Home. Links already sent keep working (`api/share.js`).
+
 **Not done, and the owner's to ask for.** A Share button on a tracker's
-page; the app's own share links pointing at real addresses instead of `/s`;
-a share link's card in its tracker's colour and emoji (the link doesn't
+page; a post's card in its tracker's colour and emoji (its params don't
 carry them); an area's page (someone else's opens their profile, so it gets
 the profile's card).
 

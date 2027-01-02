@@ -304,7 +304,7 @@ drawing, `src/ui/brandMark.js`, and `sw-push.js`, `sw-install.js` and
 kit for use outside the app: icons, profile pictures and banners, written by
 `scripts/brand/render-brand.mjs`; `brand/README.md`) and three Vercel
 functions, `api/og.js` (a link preview's card), `api/page.js` (the shell with
-a page's tags, for link readers) and `api/share.js` (the `/s` page), with
+a page's tags, for link readers) and `api/share.js` (the `/s` page, for links made before 2027-01-01), with
 what the first two are made of in `og/` (`docs/OG.md`, D-44).
 The app's name (D-14) is in `constants/app.js`; its mark (D-42) is
 `ui/BrandMark.jsx` over `ui/brandMark.js`.

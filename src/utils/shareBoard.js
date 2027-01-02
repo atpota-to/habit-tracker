@@ -28,7 +28,8 @@ import { APP_NAME, fitPostLines, inSpace, profileSharePath, shareableTracker, wi
 import { broadcastRows, fieldOnBroadcast, goalInputs, goalOnBroadcast, partKeysOf, rollupInputs, rollupVisibility } from './fieldPrivacy.js'
 import { forOthers } from './format.js'
 import { externalEmbed } from './richtext.js'
-import { ogImageUrl, shareUrl } from './og.js'
+import { ogImageUrl } from './og.js'
+import { buildAppLink } from './appLink.js'
 
 const clip = (s, n) => {
   const pts = Array.from(String(s || '').replace(/\s+/g, ' ').trim())
@@ -149,7 +150,7 @@ export function boardSharePayload({ dashboard, widgets = [], trackers = [], entr
   const message = fitPostLines({ head: `${name}:`, lines: shown.map((c) => chartLine(c.w, c.tracker, c.entries, now)) })
   const headings = [...new Set(shown.map((c) => tileOf(c.w, c.tracker, c.entries, now).heading))]
   const og = { kind: 'log', title: name, subtitle: clip(headings.join(' · '), 120), handle: session?.handle }
-  const link = shareUrl({ ...og, ref: session?.handle || session?.did, to: profileSharePath(session) })
+  const link = buildAppLink({ ref: session?.handle || session?.did, path: profileSharePath(session) })
   return {
     kind: 'log',
     message,

@@ -224,30 +224,28 @@ import UIKit
     /// `share.js` under Node, over the same people.
     @Test func theLinks() {
         #expect(share.inviteLink(me)?.absoluteString
-            == "https://app.example/s?kind=referral&title=Track+with+me&handle=alex.test&to=%2F&ref=alex.test")
+            == "https://app.example/?ref=alex.test")
         #expect(share.inviteLink(nameless)?.absoluteString
-            == "https://app.example/s?kind=referral&title=Track+with+me&to=%2F&ref=did%3Aplc%3Ame")
-        #expect(share.inviteLink(nil)?.absoluteString == "https://app.example/s?kind=referral&title=Track+with+me&to=%2F")
+            == "https://app.example/?ref=did%3Aplc%3Ame")
+        #expect(share.inviteLink(nil)?.absoluteString == "https://app.example/")
         let mira = PersonRef(did: "did:plc:mira", handle: "mira.test", name: "Mira & co")
-        #expect(share.profileLink(mira, me)?.absoluteString
-            == "https://app.example/s?kind=profile&title=Mira+%26+co&handle=mira.test&to=%2Fprofile%2Fmira.test&ref=alex.test")
-        #expect(share.profileLink(PersonRef(did: "did:plc:mira", handle: "", name: ""), nameless)?.absoluteString
-            == "https://app.example/s?kind=profile&title=A+profile&to=%2Fprofile%2Fdid%253Aplc%253Amira&ref=did%3Aplc%3Ame")
-        #expect(share.profileLink(PersonRef(did: "did:plc:mira", handle: "mira.test"), nil)?.absoluteString
-            == "https://app.example/s?kind=profile&title=mira.test&handle=mira.test&to=%2Fprofile%2Fmira.test")
+        #expect(share.profileLink(mira)?.absoluteString == "https://app.example/profile/mira.test")
+        #expect(share.profileLink(PersonRef(did: "did:plc:mira", handle: "", name: ""))?.absoluteString
+            == "https://app.example/profile/did%3Aplc%3Amira")
     }
 
     /// A build with no web app has nothing to link to.
     @Test func withNoWebApp() {
         let share = ShareActions(links: AppLinks(origin: nil), toasts: toasts)
         #expect(!share.isAvailable && share.inviteLink(me) == nil)
+        #expect(share.profileLink(PersonRef(did: "did:plc:mira")) == nil)
         #expect(!share.copyLink(share.inviteLink(me)))
         #expect(toasts.toasts.map(\.message) == ["Couldn’t copy the link"] && toasts.toasts.first?.kind == .error)
     }
 
     @Test func whatACopySays() {
         #expect(share.copyLink(share.inviteLink(me), what: "Invite link"))
-        #expect(share.copyLink(share.profileLink(PersonRef(did: "did:plc:mira"), me)))
+        #expect(share.copyLink(share.profileLink(PersonRef(did: "did:plc:mira"))))
         #expect(toasts.toasts.map(\.message) == ["Invite link copied", "Link copied"])
         #expect(toasts.toasts.allSatisfy { $0.kind == .success })
     }

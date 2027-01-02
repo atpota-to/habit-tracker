@@ -10,13 +10,11 @@ import Testing
 @Suite struct OGTests {
     private let links = AppLinks(origin: nil)
 
-    @Test func shareURLs() {
-        #expect(links.shareURL([("kind", "challenge"), ("title", "Autumn kilometres"),
-                                ("to", "/profile/did:plc:mira/app.ethogram.challenge/c1")], ref: "@alex.test")
-            == "/s?kind=challenge&title=Autumn+kilometres&to=%2Fprofile%2Fdid%3Aplc%3Amira%2Fapp.ethogram.challenge%2Fc1&ref=alex.test")
+    @Test func addresses() {
+        #expect(links.buildAppLink(ref: "@alex.test", path: "/challenge/did:plc:mira/c1") == "/challenge/did:plc:mira/c1?ref=alex.test")
         #expect(links.ogImageURL([("kind", "log"), ("title", "B"), ("subtitle", "1 chart"), ("handle", nil)])
             == "/api/og?kind=log&title=B&subtitle=1+chart")
-        #expect(AppLinks(origin: "https://app.test/").shareURL([("title", "x")], ref: nil) == "https://app.test/s?title=x")
+        #expect(AppLinks(origin: "https://app.test/").ogImageURL([("title", "x")]) == "https://app.test/api/og?title=x")
         #expect(links.buildAppLink(ref: "@alex", path: "invite", params: [("c", "at://x"), ("e", "")])
             == "/invite?ref=alex&c=at%3A%2F%2Fx")
         #expect(AppLinks(origin: "https://app.test").buildAppLink(ref: nil) == "https://app.test/")

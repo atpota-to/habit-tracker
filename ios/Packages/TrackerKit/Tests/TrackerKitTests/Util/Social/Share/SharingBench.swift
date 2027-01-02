@@ -13,7 +13,7 @@ enum SharingBench {
     static let metric = F.metric, imperial = F.imperial
     /// check-sharing sets no reader: the device's units, and nobody's pin.
     static let session = ShareSession(did: ME, handle: "alexrivera.bsky.social")
-    /// `/s?…` and `/api/og?…`: a build that names no origin (C-35).
+    /// `/profile/…` and `/api/og?…`: a build that names no origin (C-35).
     static let links = AppLinks(origin: nil)
     static let MIRA = "did:plc:mira7okafor7fixturez"
     static let SPACE = F.PERSONAL

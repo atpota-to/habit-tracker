@@ -1,8 +1,9 @@
 // Sharing a link from Friends and a profile: the system share sheet where
-// there is one, else the clipboard. The links go through the /s share route
-// (utils/og.js#shareUrl) with your referral code, so they unfurl anywhere
-// and a sign-up through one is credited to you (data-map §3.6).
-import { shareUrl } from '../../utils/og.js'
+// there is one, else the clipboard. An invite is the app's address with your
+// referral code, so a sign-up through one is credited to you (data-map §3.6).
+// A profile's link is the profile's own address and nothing more: that address
+// has a preview of its own, drawn from the public trackers (D-44, docs/OG.md).
+import { buildAppLink } from '../../utils/appLink.js'
 import { profilePath } from '../../app/nav.js'
 import { pushToast } from '../../state/toastStore.js'
 
@@ -10,12 +11,12 @@ const refOf = (session) => session?.handle || session?.did || undefined
 
 /** The app's invite link with your referral code. */
 export function inviteLink(session) {
-  return shareUrl({ kind: 'referral', title: 'Track with me', handle: session?.handle, ref: refOf(session), to: '/' })
+  return buildAppLink({ ref: refOf(session) })
 }
 
-/** A profile's public link, carrying your referral code. */
-export function profileLink({ did, handle, name }, session) {
-  return shareUrl({ kind: 'profile', title: name || handle || 'A profile', handle, ref: refOf(session), to: profilePath(handle || did) })
+/** A profile's public link: its own address, by handle where there is one. */
+export function profileLink({ did, handle }) {
+  return buildAppLink({ path: profilePath(handle || did) })
 }
 
 /** Copy words to the clipboard; resolves true when it worked. */

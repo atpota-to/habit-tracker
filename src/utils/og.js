@@ -1,18 +1,17 @@
-// Builders for the app's dynamic Open Graph surfaces (served by Vercel functions
-// at /api/og and /s, in api/og.js and api/share.js):
+// The picture on a post's card, drawn by the app's own function at /api/og
+// (api/og.js):
 //
-//   • ogImageUrl(...)  → a PNG card (1200×630) for a challenge / an invite / progress
-//                        / a goal / a record / a streak / a referral / a profile. Used as the
-//                        Bluesky embed thumbnail (uploaded as a blob) and as the
-//                        og:image on share landing pages.
-//   • shareUrl(...)    → a /s landing page that serves route-specific og:*/twitter:*
-//                        meta (so pasted links unfurl anywhere) then redirects a
-//                        human into the app, preserving the ?ref= referral code.
+//   ogImageUrl(...)   a PNG card (1200×630) for a challenge / an invite / progress
+//                     / a goal / a record / a streak / a referral / a profile,
+//                     uploaded as the Bluesky embed's thumbnail.
 //
-// Everything is same-origin with the frontend, so the client can fetch the PNG
-// (to upload as a thumb) without CORS. Degrades gracefully: if the functions
-// aren't deployed the image/landing just 404 and callers fall back (no thumb,
-// plain link).
+// Same-origin with the frontend, so the client can fetch the PNG without CORS.
+// Where the function isn't deployed it 404s and the post goes with no picture.
+//
+// A link itself is a page's own address (utils/appLink.js#buildAppLink), whose
+// preview is that page's (D-44, docs/OG.md). Until 2027-01-01 links went
+// through /s, with the card's words in the address; api/share.js still answers
+// the ones already out there.
 
 import { appOrigin } from './appLink.js'
 import { coarseRoute } from './route.js'
@@ -41,11 +40,4 @@ export function ogImageUrl(params = {}) {
 // label id) goes beside it.
 export function ogRouteParam(polyline) {
   return coarseRoute(polyline, { maxPoints: 80, precision: 4 }) || undefined
-}
-
-// A share landing URL that unfurls (og meta) and redirects into the app. `ref`
-// is the referrer code; `params` are the same display fields the og image uses
-// (so the landing can build the matching og:image) plus an optional `to` path.
-export function shareUrl({ ref, ...params } = {}) {
-  return `${appOrigin()}/s?${qs({ ...params, ref: ref ? String(ref).replace(/^@/, '') : undefined })}`
 }
