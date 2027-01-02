@@ -146,13 +146,14 @@ function refusalWords(body) {
 // the directory names now. A refusal carries its `status`, and `code:
 // 'RecordNotFound'` when there is no such record, as the host says or as its
 // list shows (recordNotFound.js): a 404 without it is no answer (it is what a
-// server in front of the host says).
-export async function getRecordFromPds(handleOrDid, collection, rkey, { own = false } = {}) {
+// server in front of the host says). `whole`: uncut, with nothing else of
+// `own` (the app's own news, D-68: services/newsService.js).
+export async function getRecordFromPds(handleOrDid, collection, rkey, { own = false, whole = own } = {}) {
   const did = await didOf(handleOrDid)
-  return fromTheirHost(did, (pdsEndpoint) => recordAt(pdsEndpoint, did, collection, rkey, own), { fresh: own })
+  return fromTheirHost(did, (pdsEndpoint) => recordAt(pdsEndpoint, did, collection, rkey, own, whole), { fresh: own })
 }
 
-async function recordAt(pdsEndpoint, did, collection, rkey, own) {
+async function recordAt(pdsEndpoint, did, collection, rkey, own, whole) {
   const url = `${pdsEndpoint}/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(
     did,
   )}&collection=${encodeURIComponent(collection)}&rkey=${encodeURIComponent(rkey)}`
@@ -170,13 +171,14 @@ async function recordAt(pdsEndpoint, did, collection, rkey, own) {
     pdsEndpoint,
     uri: data?.uri || `at://${did}/${collection}/${rkey}`,
     cid: data?.cid || null,
-    value: (own ? data?.value : foreign(data?.value)) || {},
+    value: (whole ? data?.value : foreign(data?.value)) || {},
   }
 }
 
 // Public, unauthenticated list of a collection from an owner's PDS (one page),
-// its records held to what one can say (foreign.js).
-export async function listRecordsFromPds(pdsEndpoint, did, collection, { cursor, limit = 100 } = {}) {
+// its records held to what one can say (foreign.js), or as they are (`whole`,
+// as getRecordFromPds's).
+export async function listRecordsFromPds(pdsEndpoint, did, collection, { cursor, limit = 100, whole = false } = {}) {
   const params = new URLSearchParams({ repo: did, collection, limit: String(limit) })
   if (cursor) params.set('cursor', cursor)
   const res = await fetch(`${pdsEndpoint}/xrpc/com.atproto.repo.listRecords?${params}`)
@@ -186,5 +188,5 @@ export async function listRecordsFromPds(pdsEndpoint, did, collection, { cursor,
     throw err
   }
   const page = await res.json()
-  return page?.records ? { ...page, records: foreign(page.records) } : page
+  return page?.records && !whole ? { ...page, records: foreign(page.records) } : page
 }

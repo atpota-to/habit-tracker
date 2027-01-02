@@ -343,9 +343,22 @@ export class BackendOAuthClient {
   // stopped honouring, an upstream service refusing auth) and leaves the
   // session alone: signing in again couldn't fix it.
   _failure(res, data, fallback) {
+    const err = this._refusal(res, data, fallback)
+    if (res.status === 401 && SIGN_IN_CODES[err.code]) this._doubtSession(SIGN_IN_CODES[err.code])
+    if (err.code === 'SCOPE_MISSING') {
+      if (err.base) this._setSignIn('scope')
+      else if (err.collection && this.grants) {
+        // What we believed was wrong; forget it until the next session check.
+        this.grants = { ...this.grants, collections: (this.grants.collections || []).filter((n) => n !== err.collection) }
+      }
+    }
+    return err
+  }
+  // The same as an Error alone, which says nothing of the session this page is
+  // in: what a call made as another account here (agentFor) is refused with.
+  _refusal(res, data, fallback) {
     let code = data?.code
     if (res.status === 401 && !SIGN_IN_CODES[code] && data?.authenticated === false) code = 'FRONTEND_SESSION_INVALID'
-    if (res.status === 401 && SIGN_IN_CODES[code]) this._doubtSession(SIGN_IN_CODES[code])
     const err = new Error(data?.error || fallback)
     err.code = code
     err.status = res.status
@@ -358,11 +371,6 @@ export class BackendOAuthClient {
       err.collection = data?.collection || null
       err.actions = data?.actions || []
       err.base = data?.base === true
-      if (err.base) this._setSignIn('scope')
-      else if (err.collection && this.grants) {
-        // What we believed was wrong; forget it until the next session check.
-        this.grants = { ...this.grants, collections: (this.grants.collections || []).filter((n) => n !== err.collection) }
-      }
     }
     return err
   }
@@ -1319,13 +1327,15 @@ export class BackendOAuthClient {
    * @param {object} body             request body (POST)
    * @param {object} [opts]            { atprotoProxy, whole }: `whole` resolves
    *   { data, limit }, `limit` where the host's own limit on writes stands
-   *   ({ limit, remaining, resetIn }), when it said
+   *   ({ limit, remaining, resetIn }), when it said. `as`: the DID of another
+   *   account signed in on this device to make the call as (agentFor)
    */
   async proxyCall(httpMethod, xrpcMethod, params = {}, body = null, opts = {}) {
     if (this._settling) await this._afterCheck()
-    if (!this.sessionToken) throw new Error('Not authenticated')
+    const token = opts.as ? this._tokenOfOther(opts.as) : this.sessionToken
+    if (!token) throw new Error('Not authenticated')
     const headers = {
-      Authorization: `Bearer ${this.sessionToken}`,
+      Authorization: `Bearer ${token}`,
       'X-XRPC-Method': xrpcMethod,
     }
     if (opts.atprotoProxy) headers['X-Atproto-Proxy'] = opts.atprotoProxy
@@ -1344,10 +1354,13 @@ export class BackendOAuthClient {
 
     const res = await fetch(url, init)
     const data = await res.json().catch(() => ({}))
-    if (!res.ok || data.success === false) throw this._failure(res, data, `Proxy call failed (${res.status})`)
+    if (!res.ok || data.success === false) {
+      const said = `Proxy call failed (${res.status})`
+      throw opts.as ? this._refusal(res, data, said) : this._failure(res, data, said)
+    }
     // A page in the backend's place (a hotel's sign-in) is no answer to a batch of deletes.
     if (opts.whole && data.success !== true) throw new Error('No answer from the backend')
-    this._noteSuccess()
+    if (!opts.as) this._noteSuccess()
     return opts.whole ? { data: data.data, limit: data.limit || null } : data.data
   }
 
@@ -1477,6 +1490,73 @@ export class BackendOAuthClient {
     return res.blob()
   }
 
+  // `bytes`: a Blob, or what one holds. A picture is the request's body as
+  // it is. A backend that can't read one fails without saying what it was
+  // given (`form`, backend/api/oauth/upload-blob.js): it gets the picture
+  // once more, in base64 in JSON, a third longer, and the next ones so too.
+  // `as` is proxyCall's.
+  async _uploadBlob(bytes, opts = {}) {
+    if (this._settling) await this._afterCheck()
+    const token = opts.as ? this._tokenOfOther(opts.as) : this.sessionToken
+    const encoding = opts.encoding || 'application/octet-stream'
+    const send = async (type, body) => {
+      const res = await fetch(`${this.backendUrl}/oauth/upload-blob`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': type,
+        },
+        body,
+      })
+      return [res, await res.json().catch(() => ({}))]
+    }
+    const asItIs = /^image\//i.test(encoding) && !this._picturesInJson
+    let [res, data] = asItIs ? await send(encoding, bytes) : []
+    if (!asItIs || ((res.status === 400 || res.status >= 500) && data.form !== 'bytes')) {
+      if (asItIs) this._picturesInJson = true
+      let binary = ''
+      const arr = new Uint8Array(bytes instanceof Blob ? await bytes.arrayBuffer() : bytes)
+      for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i])
+      ;[res, data] = await send('application/json', JSON.stringify({ blob: btoa(binary), encoding }))
+    }
+    if (!res.ok || data.success === false) throw opts.as ? this._refusal(res, data, 'uploadBlob failed') : this._failure(res, data, 'uploadBlob failed')
+    return { data: data.data }
+  }
+
+  // The token of another account signed in here, read as the call is made: it
+  // may have been signed out of in another tab since.
+  _tokenOfOther(did) {
+    const token = this._tokenFor(did)
+    if (!token) throw Object.assign(new Error('That account is signed out here'), { code: 'FRONTEND_SESSION_INVALID', status: 401 })
+    return token
+  }
+
+  /**
+   * An agent for an account signed in on this device: the page's own for the
+   * account in use, else a small one that writes records and pictures as that
+   * account, with its own session, or null where it isn't signed in here. Its
+   * refusals are only its own: they never end the session in use, and the
+   * ones about a sign-in are about that account's. The app's news is published
+   * through it (src/state/newsWriter.js, D-68).
+   */
+  agentFor(did) {
+    if (!did) return null
+    if (did === this.userDid && this.sessionToken) return this.agent
+    if (!this._tokenFor(did)) return null
+    const call = (method, params) => this.proxyCall('POST', method, {}, params, { as: did }).then((data) => ({ data }))
+    return {
+      com: {
+        atproto: {
+          repo: {
+            putRecord: (params) => call('com.atproto.repo.putRecord', params),
+            deleteRecord: (params) => call('com.atproto.repo.deleteRecord', params),
+          },
+        },
+      },
+      uploadBlob: (bytes, opts = {}) => this._uploadBlob(bytes, { ...opts, as: did }),
+    }
+  }
+
   /** An object shaped like an @atproto/api Agent for the calls this app makes. */
   _buildAgent() {
     const self = this
@@ -1552,37 +1632,7 @@ export class BackendOAuthClient {
           },
         },
       },
-      // `bytes`: a Blob, or what one holds. A picture is the request's body as
-      // it is. A backend that can't read one fails without saying what it was
-      // given (`form`, backend/api/oauth/upload-blob.js): it gets the picture
-      // once more, in base64 in JSON, a third longer, and the next ones so too.
-      uploadBlob: async (bytes, opts = {}) => {
-        if (self._settling) await self._afterCheck()
-        const token = self.sessionToken
-        const encoding = opts.encoding || 'application/octet-stream'
-        const send = async (type, body) => {
-          const res = await fetch(`${self.backendUrl}/oauth/upload-blob`, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': type,
-            },
-            body,
-          })
-          return [res, await res.json().catch(() => ({}))]
-        }
-        const asItIs = /^image\//i.test(encoding) && !self._picturesInJson
-        let [res, data] = asItIs ? await send(encoding, bytes) : []
-        if (!asItIs || ((res.status === 400 || res.status >= 500) && data.form !== 'bytes')) {
-          if (asItIs) self._picturesInJson = true
-          let binary = ''
-          const arr = new Uint8Array(bytes instanceof Blob ? await bytes.arrayBuffer() : bytes)
-          for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i])
-          ;[res, data] = await send('application/json', JSON.stringify({ blob: btoa(binary), encoding }))
-        }
-        if (!res.ok || data.success === false) throw self._failure(res, data, 'uploadBlob failed')
-        return { data: data.data }
-      },
+      uploadBlob: (bytes, opts) => self._uploadBlob(bytes, opts),
     }
     return agent
   }

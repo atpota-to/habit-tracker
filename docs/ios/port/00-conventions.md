@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 and I-170; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-171, and I-173; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -40,8 +40,10 @@ findings, I-161 that of the web's feedback board, I-162 that of the web's
 sheet of what a friend logged, I-163 that of the web's 12-hour times and
 I-166 that of the web's You as your profile (all twenty-three
 2027-01-01), I-167 that of the web's Friends opening on All, I-169
-that of a group's members on the web and I-170 that of the web's
-challenges won by the longest streak (all three 2027-01-02).
+that of a group's members on the web, I-170 that of the web's
+challenges won by the longest streak, I-171 that of the web's Updates and
+I-173 that of the web's page of the groups on our own host (all five
+2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -938,6 +940,22 @@ is unchanged. Everything else is new files (`utils/feedback.js`,
 `screens/feedback/`). `scripts/check-feedback.mjs` asserts it.
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
+
+**Updates (2027-01-02; web plan P42, web D-68, web spec §10.80).** Not carried
+(I-171). The web has a page of news about the app at `/updates`, written in it
+and kept as standard.site's records (`site.standard.publication`, `…document`)
+in the app's own account, and lists them in Notifications. What the specs quote
+that changed: (1) Settings' rows gain `Updates` (12's settings rows) and the
+landing's foot a link; (2) Notifications has a row of a new type, `news`, which
+the web makes on the device and the index never sends, so the app meets none;
+(3) the unread count is the web's own, so a device of each app can differ by an
+update nobody read; (4) the privacy policy has a line for it, with
+`POLICY_DATE` and `TERMS_VERSION` as they were; (5) the backend declares two
+more collections (`backend/lib/scopes.js`' `INTEGRATIONS.standard`), asked for
+by the web's step-up and never at sign-in, so the app's sign-in is unchanged;
+(6) `utils/feedback.js`'s way of counting characters is `utils/graphemes.js`
+now. Everything else is new files. `scripts/check-news.mjs` asserts it. No
+Swift changed.
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -5882,6 +5900,33 @@ group's members" at the end.
   who is ahead. Touches 03, 06 §3, 13. I-168 was left to the web's branch open
   that day.
 
+**Updates** (web plan P42, web D-68, web spec §6 and §10.80, 2027-01-02)
+
+- **I-171 The news about the app.** On the web since 2027-01-02 (the owner:
+  "some sort of system … by which I'm able to send out announcements about new
+  features and things added to the app … in everyone's notifications"): a page
+  at `/updates`, each update a public record in the app's own account, a row in
+  everyone's Notifications, and writing them for whoever has that account signed
+  in on their device. The app has none of it: someone using only the app hears
+  of nothing. Options: (a) left so; (b) reading them: `News` in TrackerKit held
+  to `utils/news.js` and `utils/markdown.js` by fixtures, the page, one update and
+  the row in Notifications, with writing left to the web; (c) writing them too,
+  which needs the step-up the app doesn't have (I-161 says the same of
+  feedback). **Default: (a)** until the web's has met real use, then (b): the
+  records are public and the read needs no sign-in, so it is small. An update
+  about the web alone would then show here too, so each would have to say which
+  app it is about. Touches 02, 06, 12, 13.
+
+**The groups on our own host** (web D-70, web spec §10.82, 2027-01-02)
+
+- **I-173 Groups we host** (web D-70, spec §10.82). Settings on the web has a
+  page for a moderator or an admin with the groups on our own group host and how
+  many people are in each. Options: (a) not in the app, as People with full
+  access isn't (I-156); (b) the page and its row, over `GET
+  /api/admin/groups`, with `hostedGroups.js` ported and held by a fixture.
+  **Default: (a)**: it is for a few people looking after the host, who have the
+  web. The privacy policy's words the app opens are the web's. Touches 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5893,6 +5938,13 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Groups we host (2027-01-02; web D-70, plan P44.1 to P44.3).** A page in the
+web's Settings for moderators and admins; none of it is carried. §8: I-173 new.
+`Terms.policyDate` is January 4, 2027, the day the policy's line about it takes
+effect, and `terms.json` was written again. No other Swift changed. The next
+free numbers are 334 for a ruling and 174 for an owner question (164, 165 and
+168 are free; 172, with the web's D-69, is #278's).
 
 **Challenges won by the longest streak (2027-01-02; web D-67, plan P41.1 to
 P41.3).** The front matter says what the web changed and that none of it is
@@ -6160,7 +6212,8 @@ there, the app only parsed. `main` took C-311 to C-324 and I-147 to I-166
 meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
 and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), so it is C-334, and the next
-owner's question I-170.
+owner's question I-171, in since too (Updates), and I-173 (Groups we host; I-172 is
+#278's), so it is I-174.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

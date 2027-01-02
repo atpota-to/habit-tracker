@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-67, all
+- `docs/design/decisions.md`: product decisions D-1 to D-70, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's and D-67's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's and D-70's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -105,7 +105,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
-    feedback board, P35), and `shared/` for what several draw
+    feedback board, P35; `news/` Updates, the news about the app, P42), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `TilePicture`, `OrderList`, a
     list while its order is changed, `rowAction`, a tracker's row button built
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
@@ -115,7 +115,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
     records, P10; `feedbackService.js`, the feedback board's records,
-    userinput.app's, P35), `utils/` (pure models,
+    userinput.app's, P35; `newsService.js`, the updates', standard.site's, P42), `utils/` (pure models,
     most asserted by a check script; `keptPictures.js`, the page's side of the worker's
     picture cache; `chunkFiles.js`, a lazy chunk's file asked for again when it
     didn't come; `bskyPictures.js`,
@@ -128,7 +128,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `countedSources.js`, what was last counted from a connected
     tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
-    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, the
+    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js`, `newsStore.js` (the updates, read), `newsWriter.js` (written) and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, `news.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
@@ -146,7 +146,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `favicon.svg` and `favicon.ico`, all written by `scripts/icons/render-icons.mjs` from the
   mark's one drawing (`src/ui/brandMark.js`, D-42), never edited by hand
   (browsers keep a tab icon by its address, so `index.html`'s links carry the
-  drawing's hash, `vite.config.js#iconMark`), and
+  drawing's hash, `vite.config.js#iconMark`), the address that vouches for
+  the updates' publication (`.well-known/site.standard.publication/updates`,
+  D-68), and
   the app's own parts of the service worker, which the build puts into `sw.js` ahead
   of Workbox's code (`vite.config.js#oneWorker`): `sw-push.js` (reminder pushes, and
   the message that lets a waiting build in), `sw-install.js` (an update's files six at
@@ -162,7 +164,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   reminders), `api/moderation/report.js` (private reports) and
   `api/moderation/review.js` (a moderator's queue and actions, D-66), `api/stripe/*`
   and `api/appstore/*` (supporters through Stripe and the App Store),
-  `api/admin/access.js` (who has full access without paying, for an admin; D-55),
+  `api/admin/access.js` (who has full access without paying, for an admin; D-55)
+  and `api/admin/groups.js` (Groups we host, D-70),
   `api/account/delete.js` (Delete account), `api/account/terms.js` and
   `api/account/email.js` (accepting the terms, the account's email choices),
   `api/email/*` (sending through Resend), `api/groups/*` (Atmosphere
@@ -188,7 +191,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `README.md` says where it stands, and the one rule it puts on everything
   else: nothing of ours sets a cookie for `.ethogram.app`. `names.cjs` is what a
   group there may not be called and `gate.cjs` holds every app to it (D-48;
-  Status, "Atmosphere Groups").
+  Status, "Atmosphere Groups"); `census.sql` counts the people in each group
+  for Groups we host (D-70).
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`, which takes every record of the day; number, time, list and dataset trackers; `log` and `log_row` take
@@ -266,7 +270,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `books-and-films.md` the study behind Books and films (D-31, built as
   P10: writing Bookhive's and Popfeed's records from a tracker);
   `FEEDBACK.md` the feedback board: its records, setting it up, moderating
-  it (D-61).
+  it (D-61);
+  `UPDATES.md` the news about the app: its records, setting it up, writing
+  one, and what nobody has seen working yet (D-68).
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
   "The iOS app"). `project.yml` is the source of `Tracker.xcodeproj` (`cd ios
   && xcodegen generate`, then commit what it writes). `Packages/TrackerKit`
@@ -342,7 +348,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `utils/listPresence.js`; also when All stands in for Following, D-65),
   `check-group-names` (what a group may not be called under our domain, the
   gate's calls and limit, the backend's copy, the Caddyfile's and
-  `env.example`'s lists), `check-groups` (its dates are en-GB's; a challenge's window inside one
+  `env.example`'s lists), `check-group-census` (Groups we host, D-70:
+  `group-host/census.sql` over the tables of the release pinned
+  (`scripts/fixtures/group-host/`, to be written again when
+  `GROUP_HOST_VERSION` moves), nobody in its answer, the gate's key, the
+  backend's list and endpoint, the page's words, who has its row, the settings
+  that must agree, the policy's line), `check-groups` (its dates are en-GB's; a challenge's window inside one
   month runs again in processes started in en-US, ja-JP and fa-IR; one won on
   days or weeks, who won, and Do it again, D-67),
   `check-challenge-board` (the public board, `sql/036` and `sql/039` in PGlite,
@@ -510,7 +521,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   fake hosts: a stranger's status counting for nothing, a vote put back when it didn't
   save, what only a moderator or the owner may write, a failed read never an empty
   board, nothing read or written signed out or for an account being deleted; which
-  files must not import any of it); and `check-names` (every name the
+  files must not import any of it); the updates about the app `check-news`
+  (`utils/news.js`, `newsEdit.js`, `markdown.js`: every record they build against
+  standard.site's lexicons, copies in `scripts/fixtures/standard/`; which records are
+  updates and whose notifications they are; the Markdown, no HTML and no unsafe link out
+  of it; every word of the screens used; the store and its writes over a fake host, always
+  in the app's own account; `oauthClient.agentFor`; the address that vouches for them; which
+  files may import what); and `check-names` (every name the
   app's code uses is declared, as written and as the build compiles it for its
   browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
@@ -618,13 +635,17 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   answers), `--referral`, `--share`,
   `--stripe` (`anisota`, `granted` and `anisota-ended` for someone who doesn't
   pay), `--access list|alone|denied|fail` (an admin's list of people with full
-  access, D-55), `--limits <trackers>[/<boards>]` (the free limits, D-43),
+  access, D-55), `--hosted-groups list|crowd|stale|unset|nocount|none|denied|fail`
+  (Groups we host, D-70; brings `--groups`, and an admin unless `--moderator`), `--limits <trackers>[/<boards>]` (the free limits, D-43),
   `--prices usd|cents|jpy|monthly|failed|none` (what the plans cost in that
   answer, D-47: made-up figures, the real ones are Stripe's), `--pictures`
   (faces and covers as flat colours; an address the real servers wouldn't
   answer fails the run),
   `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]`
   (the feedback board over fake hosts, D-61; `/feedback`, `feedback:clock`),
+  `--news [open|writer|switch|owner|setup|ask|empty|error]` (the updates about the
+  app over a fake host, D-68; `/updates`, `news:files`, `edit-news:files`; `--social`
+  for a signer's name),
   `--report`, `--moderator` (the account is a moderator, D-66: the menus'
   items, `/settings/moderation` with sample reports; brings `--social`) and
   `--moderated <marks>` (what a moderator did before the page opened:
@@ -1304,6 +1325,10 @@ web and the iOS app, on since 2027-01-02: "Moderation", below.
 Phase 41 is challenges won by the longest streak or by the weeks that count,
 who won, and doing one again (P41.1 to P41.4, D-67), on the web only: "Won on
 days", below.
+Phase 42 is Updates, the news about the app, written in it (P42.1 to P42.3, D-68),
+on the web only: "Updates", below; the owner has still to set it up (P42.4).
+Phase 44 is Groups we host (P44.1 to P44.3, D-70), on the group host, the
+server and the web: "Atmosphere Groups", below; its count waits for the owner (P44.4).
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1347,13 +1372,13 @@ the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]
 and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
 and your own folder's permalink as its area's page, `screens/area/`; someone
 else's opens their profile);
-`/settings` with `/blocked`, `/spaces`, `/invites`, `/access` (an admin's) and `/delete-account`; `/notifications`,
-`/achievements`, `/leaderboard`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
+`/settings` with `/blocked`, `/moderation`, `/spaces`, `/invites`, `/access` (an admin's), `/groups` (Groups we host) and `/delete-account`; `/notifications`,
+`/achievements`, `/leaderboard`, `/feedback[/:did/:rkey]`, `/updates[/:rkey[/edit]]` and `/updates/new`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
 `/create-account`, which go to `/` once signed in. The legacy paths redirect
 (`/feed`, `/insights` (to Insights since D-51), `/challenges`, `/folder/*`, `/log`, `/quick-log`, `/record`).
 Signed out (`app/gate.js#signedOutView`) a profile and its tabs, a tracker and its
-`/history`, a challenge and a check-in are public pages (`app/nav.js#publicPageOf`):
+`/history`, a challenge, a check-in and the updates are public pages (`app/nav.js#publicPageOf`):
 the route renders as signed in and `Shell` draws it in `app/PublicLayout.jsx`, no
 places, no account, no shortcuts, under one bar (`app/PublicBar.jsx`: Create an
 account and Sign in, the foot on a phone, a banner with the brand on desktop).
@@ -2563,8 +2588,9 @@ handedness, tab-order or colour-scheme setting. Keyboard shortcuts are per devic
 Check-ins, Pause check-ins, New trackers start as, Who can like and reply, Show my
 streak on my profile, Private spaces, Post to Bluesky as you log, Theme, Units,
 Time format, Keyboard shortcuts, Vibrate on a tap where the device can, Accounts, Notifications,
-Blocked accounts, Your data, Agent access, Delete account, Support the app, You were
-invited, Invite friends, Feedback, Replay first run, the version, Sign out; a row with nothing
+Blocked accounts, Groups we host (whoever looks after the host, D-70), Your data, Agent
+access, Delete account, Support the app, You were
+invited, Invite friends, Feedback, Updates, Replay first run, the version, Sign out; a row with nothing
 behind it is left out; every row is one line, its title and its value, never a line
 under them: what a choice reaches or leaves public is said in the sheet it opens,
 spec §10.49). You has none of them, only the button that leads there (D-63, You,
@@ -2840,7 +2866,7 @@ scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scop
 **Link previews** (P19.1, D-44; `docs/OG.md`, read it before touching any of
 this). A link pasted anywhere shows a card and a title, and there are three
 kinds. A page a visitor can open signed out (a profile, a tracker, a
-challenge, an entry, a group) shows its own, on its own address; a `/s?…` link
+challenge, an entry, a group, the updates) shows its own, on its own address; a `/s?…` link
 (the app made them until 2027-01-01, and `api/share.js` still answers them,
 keeping `?ref=` and never leaving the site) shows its params'; every other address shows the app's own. One look
 for all three, the Board: the light canvas, an ink panel saying who or what
@@ -3132,6 +3158,54 @@ this app has written no real record yet (P35.5), and
 every detail of D-61 is a default the owner hasn't reviewed. Preview:
 `--feedback [mode]`; `check-feedback`.
 
+**Updates** (P42, D-68; `docs/UPDATES.md`, read it first; web only, iOS spec
+00's I-171; no artboard, spec §6 "Updates", §10.80). The news about the app: a
+page at `/updates`, each update a public record written from inside the app,
+and a row for it in everyone's Notifications. In the code it is **news**
+(`constants/news.js`), since an update there is a new build. The records are
+standard.site's, unchanged: one `site.standard.publication` at a key the app
+knows (`NEWS_PUBLICATION_RKEY`) and a `site.standard.document` for each, its
+text in Markdown, **all in the repo of the app's own account**
+(`NEWS_OWNER_DID`, `ethogram.app`; a build's `VITE_NEWS_OWNER_DID` names
+another). One signed by a person names them in `contributors`, and is in that
+account all the same. **No lexicon, table or server of ours.**
+
+Three rules (architecture rule 27). **Records are built only in
+`utils/newsEdit.js`** (pure; every word of the screens too, `NEWS_COPY`) **and
+written only through `state/newsWriter.js`**, over the network, never the
+outbox. **Who may write is whoever has the app's account signed in on this
+device**, from it or from another account there: the write goes with that
+account's own token (`oauthClient.agentFor(did)`, null where it isn't signed
+in here; for nothing else), so there is no list, and being a moderator (D-66) or
+having full access (D-55) has nothing to do with it. **The shell loads only
+`utils/news.js` and `state/newsStore.js`**: how one is written, its words and
+the Markdown reader (`utils/markdown.js`, blocks as data, never HTML, a link
+only by `safeHref`) come with the screens.
+
+Notifications are worked out on the device, with nothing sent to anyone:
+`app/effects/NewsSync.jsx` reads the newest ten from the account's host five
+seconds after a launch and as the app comes back to the screen, once an hour at
+most, keeps them on the device (`tracker-news-v1`, the same for every account
+here), and `utils/news.js#newsRows` makes the rows: only what came out after
+`preferences.onboardedAt`, none for the app's account nor for whoever signed it.
+No push and no email. Permission isn't part of sign-in
+(`backend/lib/scopes.js`' `INTEGRATIONS.standard`): `screens/news/parts.jsx#useNewsGate`
+asks at the first write, in the app's account, or offers the switch to it.
+
+UI (`screens/news/`, a page under You in `ui/SubColumn`, from Settings'
+Updates row, the landing's foot and Search and commands): `News.jsx` the list and
+Set up updates, `NewsItem.jsx` one at `/updates/:rkey`, `NewsEditor.jsx`
+(`/updates/new`, `/updates/:rkey/edit`: From, Title, Summary, Text with Write |
+Preview, Picture; a new one kept on the device as it is typed, an edit asking
+before it is left), over `hooks/useNews.js`. The list and each update are public
+signed out (`publicPageOf`: `updates`, `update`) with link cards of their own;
+`vercel.json` has a second rule for them, for whatever sends no
+`sec-fetch-dest`, so a program checking a page against its record gets the
+`<link rel="site.standard.…">` tags. Built over fakes alone: the publication
+isn't made, no real host has been asked, and the `rel` names come from other
+people's write-ups. Every detail of D-68 is a default the owner hasn't reviewed.
+Preview: `--news [mode]`; `check-news`.
+
 **Moderation** (`sql/021`, `sql/038`, `docs/MODERATION.md`), four parts. **(1) Private
 reports**: the one sensitive artifact that is deliberately NOT a PDS record.
 `services/reportService.js` posts to the BFF (`backend/api/moderation/report.js`,
@@ -3367,6 +3441,23 @@ a day for one person) and by `/groups/rpc` and `/groups/act`, which refuse with
 into `names.cjs#CALLS` and the Caddyfile's list. `check-group-names` holds all of
 it together; given names, it prints what each gets. The gate is not on the
 droplet yet (`docs/SETUP.md`'s status).
+
+**Groups we host** (D-70; web only, iOS spec 00's I-173; spec §6, §10.82).
+`/settings/groups`, its row in Settings, for a moderator (D-66) or an admin
+(D-55) where the host is ours (`capabilities.hostsGroups`): the groups on our
+host and how many people are in each. **It never says who**, nor who runs a
+group, what is in it or when it was last used, and it changes nothing. The
+host counts for itself: `group-host/census.sql`, every 15 minutes by a timer,
+into one file that `gate.cjs` answers at `/gate/census` to whoever holds
+`GROUP_HOST_CENSUS_KEY` (the droplet's `.env` and the backend's environment).
+`backend/lib/group-census.js` passes on only what it names, keeps nothing, and
+without a count gives the host's public list with every figure null, never 0;
+`api/admin/groups.js` checks who asks at every call. Words and rules are
+`utils/hostedGroups.js` (pure; `check-group-census`); a name and a picture are
+read from the group itself as the person looking, and only where it lets
+anyone. Anything more it says goes into the privacy policy's "Groups we host"
+first. Not on yet: the gate, the key and the count are the owner's to put in
+(`group-host/README.md`, "Counting the groups"). Preview: `--hosted-groups`.
 
 State is `state/groupStore.js` over `services/groupService.js`, all over the
 network, never the outbox; a failed read keeps what was there and says so. A launch
