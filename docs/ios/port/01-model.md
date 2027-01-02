@@ -725,7 +725,9 @@ still lists it, then the folder's other members in the folder's order.
 **challenge** (`tid`): `name` (R) string(200/100); `description`
 string(3000/1500); `substrate` (R) enum[`number`,`time`,`list`,`dataset`,`project`]
 (no `game`: new challenges never use it, `CHALLENGE_SUBSTRATES` excludes it);
-`goal` `#goal` (absent = "track together", no ranking); `template` `#template`;
+`goal` `#goal` (absent = "track together", no ranking); `winBy` string(64)
+known[`run`,`periods`], no default (absent = `run`; web D-67), read and kept
+here, not acted on (00 §8, I-170); `template` `#template`;
 `startDate` (R) datetime; `endDate` (R) datetime; `allowlist` array(500) of did
 (advisory); `icon` string(64); `visibility` enum default **`public`**;
 `createdAt` (R), `updatedAt`.
@@ -2278,6 +2280,7 @@ public enum GoalScope: String, LexEnum { case current, overall }
 public enum GoalCountFrom: String, LexEnum { case all, start }      // #goal.countFrom (P9.3; knownValues, open: absent or unknown = all)
 public enum ReachedKind: String, LexEnum { case goal, checkpoint, project }      // #reached.kind (web D-46; knownValues, open)
 public enum TilePicture: String, LexEnum { case progress, week, calendar, year, figure }  // a tracker's `tile` (web D-58; knownValues, open)
+public enum ChallengeWinBy: String, LexEnum { case run, periods }                // a challenge's `winBy` (web D-67; knownValues, open: absent = run)
 public enum CadenceFrequency: String, LexEnum { case daily, weekly, monthly, yearly }
 public enum PresetOp: String, LexEnum { case set, add }
 public enum EntryControlMethod: String, LexEnum { case manual, slider, dropdown, cycle }
@@ -2623,6 +2626,7 @@ public struct ChallengeValue: LexiconRecord {    // .challenge
     name: String (""); descriptionText: String?; substrate: Substrate?; goal: Goal?; template: ChallengeTemplate?
     startDate: String?; endDate: String?; allowlist: [String]?; icon: String?; visibility: TrackerVisibility?
     createdAt: String?; updatedAt: String?
+    winBy: ChallengeWinBy?                                // web D-67
     var effectiveVisibility: TrackerVisibility { visibility ?? .public }
 }
 public struct ChallengeTemplate: LexiconObject { // #template (+ off-lexicon icon)
@@ -5004,6 +5008,12 @@ Web D-54. §1.2, §2.2, §2.3 and §4.6: `#precision`, on number and the dataset
 tracker's `Kinds.allowedKeys`. Web D-58. §2.3, §4.5 and §4.6: `tile`, on the six tracker lexicons,
 is `TilePicture`; `TrackerValue.tile`; one of `Kinds.allowedKeys`' shared keys. Both are read and
 kept, and neither is acted on (00 §8, I-155 and I-159). Suites: `LexiconFixtureTests`, `LensRoundTripTests`, `KindsTests`.
+
+## Update log (2027-01-02: how a challenge is won)
+
+Web D-67. §2.5, §4.5 and §4.7: `winBy`, on the challenge, is `ChallengeWinBy`;
+`ChallengeValue.winBy`. Read and kept, not acted on (00 §8, I-170). Suites:
+`LexiconFixtureTests`, `LensRoundTripTests`.
 
 ## Update log (2027-01-01: how a clock time reads)
 
