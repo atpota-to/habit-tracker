@@ -85,6 +85,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-73 | One group on our own host after logging on seven days; five at a time for supporters | New group, the Support sheet, the backend, the group host's gate, `sql/041` | the rule and its numbers **decided** 2027-01-02; the numbered details are defaults |
 | D-74 | A yes or no to do so many times a month shows this month, a slot for each time | Trackers' board and list, a tracker's page, Home, the check-in's card, New tracker's preview | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-77 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-79 | Trackers are dragged into your own order on the board | Trackers' board and list, an area, a check-in, the six tracker lexicons | asked for by the owner 2027-01-02; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -3496,3 +3497,48 @@ sensible other one.
 10. **In the iOS app, only first run** (iOS spec 00, I-179).
 
 Spec §10.89 has what it leaves open.
+
+## D-79 · Trackers are dragged into your own order on the board
+
+The board drew an area's trackers in the area's order, a check-in's in the order
+it asks, and the ones in neither by which was edited last. The first two could be
+changed a place at a time, on the area's page and in the check-in's setup; the
+last not at all.
+
+**The owner, 2027-01-02**, with a phone shot of the sheet Edit on the board opens
+(D-58), "How Books is drawn": "This should read “displayed” instead of drawn",
+and "I'd like to be able to drag trackers to reorder on there also."
+
+**Decision.** The words say displayed. With Edit on, holding a tile lifts it, and
+it is dragged to another place among the tiles of its group.
+
+**Where the order is kept.** Each kind of group had one place to keep it or none:
+
+- An area's is its members, and its private part where it has one (D-27).
+- A check-in's is the order it asks in.
+- **The trackers in no area, or in no check-in**, get an optional `position` on
+  each of the six tracker lexicons: a whole number, the lower the earlier. (a) One
+  list of them in the preferences was the other way, and would have named private
+  trackers in a public record (the leak rule). (b) This device alone would have
+  lost it on the next one.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A tile moves within its own group.** Dragging one from Body to Home would
+   change which area it is in, which the area's page and the tracker's settings
+   do. To ask for, if it is missed.
+2. **Grouped by check-in, a drag changes the order that check-in asks in.** The
+   line over the board says so.
+3. **The list follows the same order**, and has no dragging of its own.
+4. **A new tracker goes first** among those in no area, as it did. So does a
+   copy: `position` is left out of Duplicate, Track this too and a challenge.
+5. **A mouse lifts a tile as soon as it moves; a finger holds for a fifth of a
+   second**, so a swipe still scrolls and a press still opens the sheet.
+6. **The same without dragging**: the tile's sheet says "2 of 3 in Home", with
+   Move earlier and Move later.
+7. **Not while a search is on**, since it hides some of the tiles.
+8. **Moving one is not an edit**: `updatedAt` stays, so nothing else reorders.
+9. **Only the web** (iOS spec 00, I-181), and not on a custom board, whose Arrange
+   has arrows.
+
+Spec §10.91 has what it leaves open.

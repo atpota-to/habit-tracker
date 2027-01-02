@@ -226,6 +226,13 @@ iOS app only first run's typed ideas have it (P51.4, iOS spec 00, I-179). What i
 leaves open is spec §10.89. D-75, D-76, Phases 49 and 50, §10.87,
 §10.88 and I-178 were left to two branches open that day (#283, #285).
 
+**Phase 53** (2027-01-02) is D-79: with Edit on, the board's tiles are dragged into
+your own order, each in its own group, and the sheet's words say displayed. Built
+on the web (P53.1, P53.2), its lexicon field published by the push to `main`. Not in
+the iOS app (P53.3, iOS spec 00, I-181), and not tried on a real phone (P53.4). What
+it leaves open is spec §10.91. D-78, Phase 52, §10.90 and I-180 were left to a
+branch open that day (#285).
+
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
 rather than this week's seven bars. Built on the web (P32.1, P32.2), its
@@ -2159,6 +2166,21 @@ is written is the `icon` and `color` there always were.
 - [ ] **P51.5** To ask for: word lists in other languages; picking a colour your
   other trackers don't wear.
 
+## Phase 53 · Trackers dragged into your own order (D-79)
+
+No artboard (spec §10.91). One lexicon field, `position`, on the six trackers;
+nothing on the server.
+
+- [x] **P53.1** The order. `utils/trackerOrder.js` (pure: what a move writes),
+  `trackerStore.js#arrangeTrackers` for the trackers in no group, and
+  `screens/trackers/moveTile.js`, which writes a move where its group keeps its
+  order; the board and the list draw it (`boardGroups.js`).
+- [x] **P53.2** The drag. `hooks/useTileDrag.js` over `utils/tileDrag.js` (pure:
+  where a tile would land), Move earlier and Move later in the tile's sheet, the
+  words "displayed", and the harness's `--drag`. `scripts/check-tile-order.mjs`.
+- [ ] **P53.3** iOS: reading `position`, and the drag (iOS spec 00, I-181).
+- [ ] **P53.4** Owner: try it on your phone.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -2166,6 +2188,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | claude/wonderful-knuth-7mzqwv | P53.1, P53.2: trackers dragged into your own order on the board, and "displayed" (D-79; web) | **The owner, with a phone shot of the sheet "How Books is drawn"**: "This should read “displayed” instead of drawn", and "I'd like to be able to drag trackers to reorder on there also". With Edit on, a tile is held and dragged to another place in its group, and its sheet has Move earlier and Move later; the sheet, its tiles' names and the line over the board say displayed. **Worth knowing**: a move is written where that group keeps its order, so by check-in it changes the order that check-in asks in, and the line says so; the trackers in no area or check-in had no order of their own (the last edited came first) and get a `position` on their record, one lexicon field published by the push to `main`; a tile isn't dragged from one area to another (D-79.1). **Found on the way**: a tile held against the right edge of a 320px screen made the page 2px wider, so a held tile keeps inside its grid. **Checked**: `check-tile-order` (new), `check-tracker-models` with a move in each kind of group, every check over what it touched, and the places it works out against Chromium's own grid (728 of 728); dragged in Chromium with a mouse and with touch events through the harness's new `--drag`: both themes, phone, desktop and 320px, offline, over the Esc key, a swipe, two in a row, an area with a private part, and against a production build; axe and the focus walk clean. **Not seen**: a real phone, Safari, a screen reader, a real account. Not in the iOS app (I-181), whose model keeps the field |
 | 2027-01-02 | #286, claude/serene-davinci-2j9lfp | P48.1: a yes or no to do so many times a month shows this month (D-74; web) | **The owner, with three phone shots of a yes or no at "0 months" with the goal 4 times a month**: "the default visualization of the tracker, should be better like reflect the current state of it." Its tile said "0 month streak" over the week's days. Now it says "0 of 4 this month" over four empty slots that fill, and its page, row, Home and the check-in's card say the same count (`utils/timesGoal.js`). **Worth knowing**: the streak is said only once a whole period is behind this one; once a period reads Done or Not yet; the week's days are still a pick in Edit on the board; a daily goal is untouched, and so are counts, amounts, journals, forms and clocks (P48.3). **Checked**: `check-tile-views` (five groups new) and the other checks over what it touched, every route shot with `--variant times`, the board, page, Home, inspector, tile sheet, settings preview and check-in card read in the harness. **Not checked**: a real account. iOS unchanged (I-177). |
 | 2027-01-02 | #284, claude/dreamy-davinci-slpzl8 | P47.1 to P47.3: who may start a group on our own host (D-73) | **The owner: free people should have to earn a group on our host, and supporters have up to five; "we just need to make sure that, yeah, someone can't easily generate groups arbitrarily on the host."** Built as days and not XP: a made-up year of logs reaches any level in a minute, and its logs all first reach the index on one day. **Found**: group-host's invite codes can't count, so its gate asks our server instead; a group can get onto the host five ways, not one; and the host checks a token before it reads what came with it, so it can say who is calling before anyone is asked about. **Checked**: `check-group-room` (new, 324, `sql/041` run for real), `check-group-names` with the gate between a host and a server in memory (42), every other web and backend check, the SQL ones with PGlite, `npm run build`; the gate's settings in a real `docker compose config`; New group's states shot in both themes and sizes with axe; asked of the live host: a forged token is refused before its body is read, and `getRepoStatus` names an account that isn't there. At the owner's word, `sql/041` was then applied and read back, and `GROUP_GATE_SECRET` set on the backend, before the merge. **Not done**: the gate isn't on the droplet, so it has never stood before the real host, and no real account has met the rule. |
 | 2027-01-02 | #282, claude/adoring-johnson-mpw7jm | P46.1, P46.2: which Bluesky app things open in (D-72; web) | **The owner: "Can we add the Aturi waypoints package … when you tap to share something to Blue Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a pre-built list of client options that we curate, as well as a setting that would allow someone to choose their default."** Built: a list of seven apps (`constants/bskyApps.js`, ours to change), opened from a profile's More, View on a post just made, and a new Open in another app in the composer; each row copies that app's link; Always use the one I pick, and a Bluesky app row in Settings, kept with the account. **Worth knowing**: with an app picked no list shows; posting still happens in this app's own composer; the address is made before the press, or a browser blocks the window; the package's addresses and marks are 60 kB in chunks of their own, and `/app.js` holds neither. **Checked**: `check-bsky-apps` (new), the other checks over what it touched, the build, and the whole path in the harness (the list, the tick, the setting, and the address each press opened, for a profile, a post and a draft), in both themes and sizes with axe and a Tab walk. The iOS model reads and keeps the field (I-175). **Not checked**: the seven apps themselves, most of which this container can't reach (P46.3 is the owner's), and a phone with one of them installed. |

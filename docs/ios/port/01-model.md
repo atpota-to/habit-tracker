@@ -604,6 +604,7 @@ Common keys (all six unless noted):
 | `goal` | `#goal` | o | o | o | o | o | n/a (no goal) |
 | `reached` | array(500) of `#reached` | o | o | o | o | o | o |
 | `tile` | string(64) known[`progress`,`week`,`calendar`,`year`,`figure`] (web D-58), read and kept, not acted on (00 §8, I-159) | o | o | o | o | o | o |
+| `position` | integer (web D-79), read and kept, not acted on (00 §8, I-181) | o | o | o | o | o | o |
 | `source` | `#source` | o | o | o | o | o | o |
 | `share` | `#share` | (written, undeclared) | o | (written, undeclared) | (written, undeclared) | o | o |
 | `reminders` | array(16) `#reminder` | o | o | n/a | n/a | o | n/a |
@@ -5041,3 +5042,10 @@ Web D-50. §1.1, §3.1, §4.8: `app.ethogram.privateSettings` is
 `PreferencesValue.inPrivateSpace` (00, C-319). The app reads and writes none of the private
 ones yet (00, I-148). Suites: `CollectionsTests`, `SpacesTests`, `LexiconFixtureTests`,
 `LensRoundTripTests`, `LeakRuleTests`.
+
+## Update log (2027-01-02: where a tracker was put on the board)
+
+Web D-79. §2.3, §4.5 and §4.6: `position`, on the six tracker lexicons, is an `Int?`
+(the lower the earlier): `TrackerValue.position`; one of `Kinds.allowedKeys`' shared keys.
+Read and kept, not acted on (00 §8, I-181). Suites: `LexiconFixtureTests`,
+`LensRoundTripTests`, `KindsTests`.

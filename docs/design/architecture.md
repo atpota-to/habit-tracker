@@ -186,7 +186,9 @@ src/
     trackers/           the place's three views under one header
                         (TrackersTop.jsx, ViewSwitch.jsx): Trackers.jsx (the
                         list), Board.jsx, Insights.jsx (D-51);
-                        TileSheet.jsx (how one tile is drawn, D-58)
+                        TileSheet.jsx (how one tile is displayed, D-58,
+                        and its place); moveTile.js (a tile to another
+                        place in its group, D-79)
     challenge/          also HowItsGoing.jsx: a challenge's lines against
                         the pace, and a group's week together (D-51)
     shared/             pieces several areas draw: MissingRecord, LoadNotice,
@@ -728,6 +730,13 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     by `utils/bskyLinks.js` and `screens/bluesky/marks.js`, both behind
     `loadChunk`: together they are 60 kB nothing else needs.
     `check-bsky-apps` holds all three.
+30. **A tile is moved where its group keeps its order** (D-79):
+    `screens/trackers/moveTile.js` writes an area's members, the order a
+    check-in asks in, or, for the trackers in neither, `position` on the
+    trackers themselves. Nothing else writes `position`, and it is read only
+    through `trackerOrder.js#byPosition`, so a list of trackers that should be
+    in their owner's order takes it from `boardGroups.js`. Whatever can be
+    dragged can be moved without dragging too.
 
 ## Theme
 

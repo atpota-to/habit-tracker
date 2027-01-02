@@ -521,7 +521,7 @@ function BadgeStates() {
   return (
     <div className={s.phoneBoard}>
       <Board label="Tiles with a badge">
-        <Tile as="li" color="mustard" title="Books" value="3" unit="of 24 books" note="21 books to go" onSelect={noop} linkLabel="Books. Change how it’s drawn" badge={<Icons.pencil size={14} />}>
+        <Tile as="li" color="mustard" title="Books" value="3" unit="of 24 books" note="21 books to go" onSelect={noop} linkLabel="Books. Change how it’s displayed" badge={<Icons.pencil size={14} />}>
           <ProgressBar value={3} max={24} tone="tint" />
         </Tile>
         <Tile as="li" color="mustard" title="Progress" meta="Default" value="3" unit="of 24 books" note="21 books to go" badge={<Icons.check size={14} strokeWidth={3.2} />}>

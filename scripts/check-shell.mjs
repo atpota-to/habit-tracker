@@ -1817,6 +1817,7 @@ else if (bundled) {
       ['updateTracker', () => store.updateTracker(run, { name: 'Run far' }), undefined],
       ['setGoal', () => store.setGoal(run, { type: 'reach', target: 20 }), undefined],
       ['toggleArchive', () => store.toggleArchive(run), { ok: false }],
+      ['arrangeTrackers', () => store.arrangeTrackers([reading.uri, run.uri], run.uri), undefined],
       ['deleteTracker', () => store.deleteTracker(run), undefined],
       ['createChallenge', () => store.createChallenge({ name: 'Autumn', substrate: 'number' }), null],
       ['updateChallenge', () => store.updateChallenge(challenge, { name: 'Winter' }), undefined],

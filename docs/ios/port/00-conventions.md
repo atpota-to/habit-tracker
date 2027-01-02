@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-177 and I-179; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-177, I-179 and I-181; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -46,8 +46,9 @@ I-172 that of the web's trackers that count records naming you,
 I-173 that of its page of the groups on our own host, I-174 that of
 its Admin page, I-175 that of which Bluesky app things open in there,
 I-176 that of who may start a group on our own host, I-177 that of
-its yes or nos to do so many times a month and I-179 that of its emoji
-and colour following a tracker's name (all eleven 2027-01-02).
+its yes or nos to do so many times a month, I-179 that of its emoji
+and colour following a tracker's name and I-181 that of its trackers
+dragged into another order (all twelve 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1003,6 +1004,19 @@ holds Next for one (11 to 13 still describe the app's, which does:
 `trackerForm.js#createBlocker` and its `EMOJI_BLOCKER` stand); (4) the web's emoji
 sheet has no Cancel and "Use 🎸", while `pickers.js#useEmojiWords` stays for the
 app's. `check-tracker-mark.mjs` asserts the web's.
+
+**Trackers dragged into your own order (2027-01-02; web plan P53, web D-79, web
+spec §10.91).** Not carried (I-181). On the web's board Edit lets a tile be dragged
+to another place in its group, or moved by two buttons in its sheet, whose title is
+"How Books is displayed" now. What the specs quote that changed: (1) an area's move
+is a write of its members and a check-in's of the order it asks in, as they always
+were, so the app draws both; (2) the trackers in no area or no check-in may carry a
+`position` (an integer, on all six tracker lexicons; the lower the earlier, those
+without one first), and `boardGroups.js`' `checkinGroups` and `folderGroups` draw
+them by it, where the app's `BoardGroups` still draws the last edited first;
+(3) `copyTracker` never copies it, the app's either (02 §2.15). The model reads and
+keeps it (01 §2.3), and nothing else acts on it. No exporter's output changed.
+`check-tile-order.mjs` asserts the web's.
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -6048,6 +6062,18 @@ group's members" at the end.
   apart, and the sheet's one tap. **Default: (a)**, until it can be built and seen
   on a Mac; (b) is what the owner asked of the web. Touches 05 §2.7.5, 12.
 
+**Trackers dragged into your own order** (web D-79, web spec §10.91, 2027-01-02)
+
+- **I-181 Your own order, and dragging.** On the web since 2027-01-02 (the owner:
+  "I'd like to be able to drag trackers to reorder on there also"). An order made
+  there for an area or a check-in shows in the app, which reads both; one made for
+  the trackers in neither doesn't, since it is their `position`, which the app keeps
+  and doesn't read. Options: (a) left so; (b) reading it (`byPosition` in
+  `BoardGroups`, in the core and testable on Linux); (c) that and the drag, with the
+  system's own reordering, and `positionsFor` ported for what it writes. **Default:
+  (a)** until a session takes it up; then (c), and (b) first if there is no Mac.
+  Touches 05, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -6059,6 +6085,14 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Trackers dragged into your own order (2027-01-02; web D-79, plan P53.1 and
+P53.2).** The front matter says what the web changed. §8: I-181 new. The model reads
+and keeps `position` (01 §2.3, §4.5 and §4.6), which `LexiconFixtureTests`,
+`LensRoundTripTests` and `KindsTests` ask for, and `copyTracker` leaves it out of
+every copy (02 §2.15). The exporter was run and wrote nothing. The next free numbers
+are 335 for a ruling and 182 for an owner question (164, 165, 168, 178 and 180 are
+free, or an open branch's).
 
 **The emoji and colour follow the name (2027-01-02; web D-77, plan P51.1 to
 P51.3).** The front matter says what is carried: first run's typed ideas, in the
@@ -6381,7 +6415,8 @@ The next free ruling was C-330; C-330 to C-333 are in since (the log above), the
 so it is C-335; and the next owner's question I-171, in since too (Updates), I-172
 (records that name you), I-173 (Groups we host), I-174 (the web's Admin page), I-175
 (which Bluesky app things open in there), I-176 (who may start a group), I-177
-(so many times a month) and I-179 (the emoji and colour follow the name), so it is I-180.
+(so many times a month), I-179 (the emoji and colour follow the name) and I-181 (trackers
+dragged into your own order; I-180 was an open branch's), so it is I-182.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

@@ -226,7 +226,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 334 rulings (§7, C-1 to C-334). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-335, and a new question I-180.
+   free number, C-335, and a new question I-182.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2326,6 +2326,10 @@ stands on its default until you answer. These matter most:
   emoji sheet takes one press. Here only first run's typed ideas do; New
   tracker still asks for an emoji. Left so until it can be built and seen on a
   Mac.
+- **I-181 Trackers dragged into your own order** (web plan P53, web D-79,
+  2027-01-02): on the web's board a tile can be dragged to another place in its
+  group. An order made there for an area or a check-in shows here too; one made for
+  the trackers in neither doesn't yet, and nothing here is dragged.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in
