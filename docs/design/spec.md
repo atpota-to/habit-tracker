@@ -1197,7 +1197,7 @@ Just you).
     says that Off your profile is still public data.
   - **A tracker you have** isn't asked about: its settings show what it is, and
     renaming it to a health word changes nothing.
-- **What each tap adds** (P7.22; D8 drew it as a stepper beside Unit). A
+- **What each tap adds** (P7.23; D8 drew it as a stepper beside Unit). A
   count's Unit has the whole row, and under it is a sentence, "Each tap adds 1"
   ("Each tap adds 5 pages"; beside a 1 the unit is left out), with an outline
   **Change** at the end of its row. Change puts the Stepper in the sentence's
@@ -5417,6 +5417,13 @@ accessibility, product and privacy, a first-time user) led to:
       come name no file, so there the error page's reload is all there is.
     - **One missing stylesheet holds every screen not yet loaded**, each
       costing a reload, since the page can't tell whose it is.
+    - **An older page under newer code** (the owner, 2027-01-02, a shot of You
+      with its tiles one a row and no space between them, two minutes after the
+      deploy that changed the grid's file) was the same look from another
+      cause, no file having failed: the page was the build before's, its code
+      the new one's. The code now puts its own stylesheet in before anything is
+      drawn (data-map §5.5). Made again in Chromium with the real worker; not
+      seen in Safari.
 70. **The ideas** (§6 "Ideas"; D-60, every detail a default the owner hasn't
     reviewed). D0a draws first run's chips on one line and More ideas as one
     fold holding every group; New tracker's first step is not drawn with
@@ -6047,7 +6054,7 @@ accessibility, product and privacy, a first-time user) led to:
       area with the last edited first.
     - Tried in Chromium with a mouse and with touch events, not on a real phone.
       Preview: `/trackers/board --click Edit --drag "li:has-text('Run')=0,260"`.
-95. **A goal typed as what each tap adds** (P7.22; a person's feedback, passed on
+95. **A goal typed as what each tap adds** (P7.23; a person's feedback, passed on
     by the owner, 2027-01-02, with a phone shot). They wanted to do two things 26
     times each, and both trackers came out with a "+26" button; they pressed one
     to see, it added 26, and nothing offered to take it back. Two causes:

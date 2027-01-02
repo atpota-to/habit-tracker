@@ -1038,7 +1038,7 @@ your other apps' records says whose host is asked for a publication's name,
 `POLICY_DATE` as it was. `utils/publications.js` and `hooks/usePublications.js`
 are new. `scripts/check-connection.mjs` asserts it.
 
-**What each tap of a count adds (2027-01-02; web plan P7.22, web spec §10.95).**
+**What each tap of a count adds (2027-01-02; web plan P7.23, web spec §10.95).**
 Not carried (I-185). Somebody typed their goal, 26, into New tracker's "Each tap
 adds", then pressed the "+26" it made and had no way back. What the specs quote that
 changed: (1) a count's details and How you log it (12 §10.5 and
@@ -6148,7 +6148,7 @@ group's members" at the end.
   and held by a fixture, and the two reads it makes. **Default: (a)**, until the
   web's has been used with a real account. Touches 03, 05, 12.
 
-**What each tap of a count adds** (web plan P7.22, web spec §10.95, 2027-01-02)
+**What each tap of a count adds** (web plan P7.23, web spec §10.95, 2027-01-02)
 
 - **I-185 A goal typed as a step, and a plus with no Undo.** On the web since
   2027-01-02, after somebody's feedback. The app has both faults: its stepper is
@@ -6172,7 +6172,7 @@ group's members" at the end.
 
 ## Review notes
 
-**What each tap of a count adds (2027-01-02; web plan P7.22).** The front matter says
+**What each tap of a count adds (2027-01-02; web plan P7.23).** The front matter says
 what the web changed. §8: I-185 new, taken clear of the open pull requests (183 and
 184 are theirs). No Swift changed, and the exporter was run and wrote nothing. The
 next free numbers are 336 for a ruling (338 and 339 are taken) and 183 for an owner

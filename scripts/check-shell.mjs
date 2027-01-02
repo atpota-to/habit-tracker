@@ -3602,7 +3602,8 @@ else {
   // `gone`: files the server doesn't have. `kept`: files it has, for which the
   // browser kept a failure, until something asks past it. `stubborn`: a
   // browser that answers a link from what it kept even after that.
-  const pretend = ({ gone = [], kept = [], stubborn = false, chrome = true } = {}) => {
+  // `page`: the stylesheets the page itself came with, in and drawn from.
+  const pretend = ({ gone = [], kept = [], stubborn = false, chrome = true, page = [] } = {}) => {
     const server = { gone: new Set(gone) }
     const keeps = new Set(kept)
     const asked = []
@@ -3633,6 +3634,7 @@ else {
       },
       querySelectorAll: () => head.filter((l) => l.rel === 'stylesheet'),
     }
+    for (const href of page) head.push(Object.assign(doc.createElement(), { rel: 'stylesheet', href, sheet: { cssRules: [{}] } }))
     const fetch = async (url, init) => {
       const there = !server.gone.has(url)
       asked.push(`fetch ${url} ${init?.cache} ${there ? 200 : 404}`)
@@ -3796,6 +3798,36 @@ else {
     const loading = p.files.load(board)
     ok(board.calls === 1, 'the import is made at once')
     ok((await outcome(loading)) === 'Board' && p.asked.every((a) => a.startsWith('link')), 'and nothing is fetched')
+  })
+
+  // The new code under the old page (data-map §5.5): each stylesheet named by its hash.
+  await group('chunkFiles · a page that came with another build’s stylesheet', async () => {
+    const [OLD, OWN, ADDON] = ['/assets/index-Cj9HaVYU.css', '/assets/index-CftRWARi.css', 'chrome-extension://abc/dark.css']
+    const hrefs = (p) => p.head.map((l) => l.href).join(' ')
+    const whole = pretend({ page: [OWN] })
+    ok(whole.files.page(OWN) === null && !whole.asked.length && hrefs(whole) === OWN, 'one that has this build’s waits for nothing, and nothing is asked')
+    ok(pretend({ page: [OLD] }).files.page('') === null, 'nor does the dev server’s, whose code names none')
+
+    const mixed = pretend({ page: [OLD, ADDON] })
+    const coming = mixed.files.page(OWN)
+    ok(hrefs(mixed) === `${OLD} ${ADDON}`, 'the other’s stays while this build’s is on its way')
+    ok((await coming) === true && hrefs(mixed) === `${OWN} ${ADDON}` && mixed.styled(OWN), `then this build’s has its place, and what an extension put there is left: ${hrefs(mixed)}`)
+    ok(mixed.files.page(OWN) === null, 'once')
+    ok((await outcome(mixed.files.load(mixed.chunk('Board', BOARD)))) === 'Board' && mixed.head[0].href === OWN, 'and a screen’s own styles come after it')
+
+    const late = pretend({ page: [OLD] })
+    const slow = late.files.page(OWN)
+    const board = late.files.load(late.chunk('Board', BOARD))
+    ok((await slow) && (await outcome(board)) === 'Board' && late.head[0].href === OWN, 'as they do when the two are asked for at once')
+
+    const kept = pretend({ page: [OLD], kept: [OWN] })
+    ok((await kept.files.page(OWN)) === true && hrefs(kept) === OWN, 'one the browser kept a failure for is had past it')
+    const gone = pretend({ page: [OLD], gone: [OWN] })
+    ok((await gone.files.page(OWN)) === false && hrefs(gone) === OLD, 'and where the server hasn’t got it the page keeps what it came with')
+    ok((await outcome(gone.files.load(gone.chunk('Home', ['assets/Home.js'])))) === 'Home', 'and its screens still load')
+
+    const main = readFileSync(path.join(ROOT, 'src/main.jsx'), 'utf8')
+    ok(/const first = \[[^\n]*pageStyles\(\)\]\.filter\(Boolean\)\nif \(first\.length\) Promise\.all\(first\)\.then\(draw\)\nelse draw\(\)/.test(main), 'main.jsx draws nothing before it, and at once where there is nothing to wait for')
   })
 
   await group('chunkFiles · every lazy chunk goes through it', () => {

@@ -3182,6 +3182,24 @@ with the legacy CSS.
   plays both faults to a real build in a browser. Seen in Chromium only. The
   worker's own install still fails on a kept 404 until it runs out
   (`public/sw-install.js` asks with the browser's cache).
+- The page and `/app.js` can be of two builds, and then the code brings its own
+  stylesheet (`utils/chunkFiles.js#pageStyles`, before the first drawing:
+  `main.jsx`). The old worker answers the page, the new one takes over before the
+  page's first script runs, and `/app.js`, which has one name in every build, is
+  the new one's. Nothing tells the page: the change of worker came before
+  anything there could hear it, so neither the update gate nor `versionService`
+  reloads. The old page's stylesheet still comes (a deployment carries it), and
+  a CSS module's class names change with its file, so each part of the shell and
+  of `ui/` whose styles the deploy had touched was drawn with none. So the build
+  writes the name of its stylesheet into the entry (`vite.config.js#ownStyles`),
+  and where the page hasn't got that one it is fetched, linked where the other
+  was, and the other taken out; the first drawing waits for it, 4 s at most
+  (`PAGE_STYLES_MS`; the new worker has it in its precache). A page that came
+  whole waits for nothing. Such a page then is the new build but for what
+  `index.html` itself holds, so Settings says the older commit until the next
+  launch. What it costs: an edit to the page's stylesheet alone changes the
+  entry too. `check-build` holds the entry to its page's stylesheet,
+  `check-shell` the swap, and `serve-built.mjs --page <older build>` plays it.
 - The files of the screen a visitor arrives at are asked for beside the entry
   instead of after it: the build writes their names into `index.html` with a
   line that adds them as `modulepreload` links (`vite.config.js`,

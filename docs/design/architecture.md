@@ -162,7 +162,7 @@ src/
                         AddSheet.jsx, an app overlay, over the pure
                         utils/addSheet.js; a log made by the press itself,
                         its toast and its Undo are hooks/logNow.js, which a
-                        count's own plus goes through too (P7.22)
+                        count's own plus goes through too (P7.23)
     feedback/           the feedback board (P35, D-61; rule 25): Feedback.jsx
                         (the board), FeedbackItem.jsx (one piece of feedback
                         and its replies), FeedbackSheet.jsx (Send feedback, an

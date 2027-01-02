@@ -22,6 +22,10 @@
 //                     requests, which turns the browser's own cache off, so
 //                     the kept answer is played here.)
 //   --times <n>       only the first n matching requests fail
+//   --page <build>    the page is this other build's, and so are the files under
+//                     /assets/ that the one served hasn't got: an older page
+//                     running newer code, which is what a service worker that
+//                     takes over between the two leaves (data-map §5.5)
 //
 // GET /__fault answers { hits: [{ path, failed, dest }] }, what was asked for
 // among the failing files; /__fault?clear=1 forgets it, /__fault?times=<n>
@@ -34,12 +38,13 @@ const args = process.argv.slice(2)
 const flag = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback)
 const root = args[0]
 if (!root || root.startsWith('--')) {
-  console.error('usage: serve-built.mjs <build folder> [--port n] [--fail regex] [--mode gone|kept] [--times n]')
+  console.error('usage: serve-built.mjs <build folder> [--port n] [--fail regex] [--mode gone|kept] [--times n] [--page <build folder>]')
   process.exit(2)
 }
 const port = Number(flag('--port', '4317'))
 const fail = flag('--fail', null) ? new RegExp(flag('--fail')) : null
 const mode = flag('--mode', 'gone')
+const pageOf = flag('--page', root)
 let left = flag('--times', null) === null ? Infinity : Number(flag('--times'))
 const hits = []
 const asked = new Set()
@@ -82,10 +87,10 @@ createServer(async (req, res) => {
     }
   }
   try {
-    const body = await readFile(join(root, path))
+    const body = await readFile(join(path === '/index.html' ? pageOf : root, path)).catch((e) => (asset && pageOf !== root ? readFile(join(pageOf, path)) : Promise.reject(e)))
     res.writeHead(200, { ...(asset ? ASSET : PAGE), 'content-type': TYPES[extname(path)] || 'application/octet-stream' }).end(body)
   } catch {
     if (asset) return missing(res, ASSET)
-    res.writeHead(200, { ...PAGE, 'content-type': TYPES['.html'] }).end(await readFile(join(root, 'index.html')))
+    res.writeHead(200, { ...PAGE, 'content-type': TYPES['.html'] }).end(await readFile(join(pageOf, 'index.html')))
   }
 }).listen(port, '127.0.0.1', () => console.log(`serving ${root} at http://127.0.0.1:${port}`))
