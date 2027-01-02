@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-173; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-173 and I-175; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -42,8 +42,9 @@ I-166 that of the web's You as your profile (all twenty-three
 2027-01-01), I-167 that of the web's Friends opening on All, I-169
 that of a group's members on the web, I-170 that of the web's
 challenges won by the longest streak, I-171 that of the web's Updates,
-I-172 that of the web's trackers that count records naming you and
-I-173 that of its page of the groups on our own host (all six
+I-172 that of the web's trackers that count records naming you,
+I-173 that of its page of the groups on our own host and I-175 that of
+which Bluesky app things open in there (all seven
 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
@@ -957,6 +958,21 @@ by the web's step-up and never at sign-in, so the app's sign-in is unchanged;
 (6) `utils/feedback.js`'s way of counting characters is `utils/graphemes.js`
 now. Everything else is new files. `scripts/check-news.mjs` asserts it. No
 Swift changed.
+
+**Which Bluesky app things open in (2027-01-02; web plan P46, web D-72, web spec
+§10.84).** Not carried (I-175). On the web a profile's Open on Bluesky, View on a
+post just made and the composer's new Open in another app go to the Bluesky app
+picked in Settings, or open a list of seven to pick from. What the specs quote that
+changed: (1) `utils/shareCompose.js#bskyPostUrl` is gone from the web (06), where
+an app's address is `utils/bskyLinks.js`'s, over Aturi's `@aturi.to/waypoints`;
+the app keeps `ShareCompose.bskyPostUrl` and goes to bsky.app; (2) a profile's
+More says `Open in Anisota` once an app is picked; (3) the composer has a
+second small button beside Copy link; (4) Settings' Sharing gains `Bluesky app`
+after Post to Bluesky as you log; (5) one optional field is new, `bskyApp`, on
+`app.ethogram.preferences` and `app.ethogram.privateSettings`: the model reads and
+keeps it (01 §2.7) and nothing acts on it; (6) the privacy policy's Bluesky posts
+line says what an app you take a post to gets, `POLICY_DATE` as it was. No
+exporter reads any of it. `scripts/check-bsky-apps.mjs` asserts it.
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -5940,6 +5956,18 @@ group's members" at the end.
   **Default: (a)**: it is for a few people looking after the host, who have the
   web. The privacy policy's words the app opens are the web's. Touches 13.
 
+**Which Bluesky app things open in** (web D-72, web spec §10.84, 2027-01-02)
+
+- **I-175 A Bluesky app to open things in.** On the web since 2027-01-02 (the
+  owner: "a pre-built list of client options that we curate, as well as a setting
+  that would allow someone to choose their default"). The app opens bsky.app, which
+  the Bluesky app takes over where it is installed, and keeps the account's pick
+  (`bskyApp`) without acting on it. Options: (a) left so; (b) the web's: the list,
+  the row and the three places, with the seven apps' addresses for a profile, a
+  post and a draft written in TrackerKit and held to the package by a fixture, and
+  their marks as assets. **Default: (a)**, until the web's list has been used and
+  the owner has settled which apps are on it. Touches 06, 12, 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5951,6 +5979,13 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Which Bluesky app things open in (2027-01-02; web D-72, plan P46.1 and P46.2).**
+The front matter says what the web changed and that none of it is carried. §8:
+I-175 new. The model reads and keeps `bskyApp` (01 §2.7 and §4.7), which
+`LexiconFixtureTests` and `LensRoundTripTests` ask for. No exporter was run (none
+reads what changed). The next free numbers are 335 for a ruling and 176 for an
+owner question (164, 165 and 168 are free; 174 is the web's #279's).
 
 **Trackers that count records naming you (2027-01-02; web D-69, plan P43.1 and
 P43.2).** §7: C-334 new; §8: I-172 new; 01 §2.2. The web's From another app counts

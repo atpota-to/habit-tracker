@@ -3961,7 +3961,7 @@ export function setTimeFormat(format) {
   if (!TIME_FORMATS.includes(format)) return Promise.resolve()
   return savePreferences({ timeFormat: format })
 }
-// The Bluesky app that profiles and posts open in (D-70; synced, in the private
+// The Bluesky app that profiles and posts open in (D-72; synced, in the private
 // settings where they can be kept), or 'ask' for the list each time. Absent,
 // the list.
 export function setBskyApp(app) {

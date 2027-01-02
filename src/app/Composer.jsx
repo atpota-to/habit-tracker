@@ -15,7 +15,7 @@
 //                   only once it has loaded), the host, the title, the words
 //   Copy link       the share link, with a toast naming what was copied
 //   Open in another app   the words and the link taken to another Bluesky app
-//                   to post from there (D-70): the one picked in Settings
+//                   to post from there (D-72): the one picked in Settings
 //                   ("Open in Anisota"), else the list of them. It closes
 //                   here once it has gone. Not in a first auto-share's
 //                   preview, where only Post says yes to the later ones; it
@@ -69,13 +69,13 @@ import { getOverlays, setOverlayBusy } from './overlays.js'
 import s from './Composer.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
-/** View, once it is posted: in the app picked, else the list of them (D-70). */
+/** View, once it is posted: in the app picked, else the list of them (D-72). */
 const viewPost = ({ uri, handle }) => openOnBluesky({ kind: 'post', uri, handle })
 
 export default function Composer({ open, payload, onClose }) {
   const p = payload || {}
   const c = useBskyCompose(payload, { onView: viewPost })
-  // The Bluesky app picked in Settings (D-70), which View and the way to another app go to.
+  // The Bluesky app picked in Settings (D-72), which View and the way to another app go to.
   const bskyApp = useBskyApp()
   const { trackers } = useTrackers()
   // The tracker the post is about: an auto-share's, or a preview's `subject`.
@@ -167,7 +167,7 @@ export default function Composer({ open, payload, onClose }) {
     if (!panel?.contains(document.activeElement)) postRef.current?.focus()
   }
 
-  // To another app (D-70): its words are over there now, so this one closes.
+  // To another app (D-72): its words are over there now, so this one closes.
   const take = () =>
     openOnBluesky(
       { kind: 'compose', text: c.taken },

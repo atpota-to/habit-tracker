@@ -26,7 +26,7 @@
 // tracker about to be copied, askWhoCanSee, D-35) and 'supporter' (what a
 // supporter badge means, openSupporter, D-47: it only says, so it opens
 // signed out too) and 'bskyApps' (which Bluesky app to open something in, or
-// to always use, openBskyApps, D-70: signed out it opens a profile). A
+// to always use, openBskyApps, D-72: signed out it opens a profile). A
 // group's members
 // are a block on the group page (screens/groups/GroupPage.jsx, whose sheets
 // for adding people and naming the group are its own), and the double-stop
@@ -153,7 +153,7 @@ export function openSupporter({ name = '', own = false } = {}) {
 }
 
 /**
- * The Bluesky apps (D-70): which one to open `target` in (a profile, a post,
+ * The Bluesky apps (D-72): which one to open `target` in (a profile, a post,
  * or a post still to be written: utils/bskyApps.js); with none, the setting,
  * which one to always use. `onOpened` is told when an app was opened. Ask for
  * a target through app/bluesky.js#openOnBluesky, which goes straight to the

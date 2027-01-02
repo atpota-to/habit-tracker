@@ -1,4 +1,4 @@
-// The Bluesky apps the app offers (D-70): what someone may open a Bluesky
+// The Bluesky apps the app offers (D-72): what someone may open a Bluesky
 // profile or a post in, or take a post to, in the order they are listed.
 // This list is ours to curate, and the one place to change it: `id` is the
 // app's in Aturi's catalogue (@aturi.to/waypoints), which knows its addresses

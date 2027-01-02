@@ -1,5 +1,5 @@
-// The Bluesky apps to choose from (D-70; no artboard, spec §6 "Bluesky
-// apps"), an app overlay with two uses:
+// The Bluesky apps to choose from (D-72; no artboard, spec §6 "Which Bluesky
+// app"), an app overlay with two uses:
 //
 //   with a target   "Open in" (@mira.test, or the post you just made) or
 //                   "Write it in": a row an app, each a real link that opens it there,

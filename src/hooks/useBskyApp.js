@@ -1,4 +1,4 @@
-// The Bluesky app the account picked (D-70: an id of constants/bskyApps.js,
+// The Bluesky app the account picked (D-72: an id of constants/bskyApps.js,
 // or null for the list each time), for a control that opens something there:
 // what makes its addresses is loaded ahead, so the press can open it at once
 // (app/bluesky.js). `need` false while the control isn't on screen.

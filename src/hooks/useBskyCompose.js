@@ -36,7 +36,7 @@ import { composeBlocker, copiedWords, draftBudget, draftChanged, postableMention
  * - `copyLink()` copies `payload.link` and toasts what it copied ("Challenge
  *   link copied"); `copied` is true for 2 s.
  * - `dirty`: the draft has moved from what the payload opened with.
- * - `taken`: the draft as words for another Bluesky app (D-70,
+ * - `taken`: the draft as words for another Bluesky app (D-72,
  *   utils/bskyApps.js#takenText), '' with nothing to take.
  *
  * `onView({ uri, handle })` opens the post it made, from the toast's View.

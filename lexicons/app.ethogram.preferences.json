@@ -35,7 +35,7 @@
           "bskyApp": {
             "type": "string",
             "maxLength": 64,
-            "description": "The Bluesky app the account opens Bluesky profiles and posts in, and takes a post to (decision D-70): an app's id in the @aturi.to/waypoints catalogue, such as 'bluesky' or 'anisota', or 'ask' for the list each time. Absent, or an app the client doesn't offer = ask. Kept in app.ethogram.privateSettings instead where the account can (D-50)."
+            "description": "The Bluesky app the account opens Bluesky profiles and posts in, and takes a post to (decision D-72): an app's id in the @aturi.to/waypoints catalogue, such as 'bluesky' or 'anisota', or 'ask' for the list each time. Absent, or an app the client doesn't offer = ask. Kept in app.ethogram.privateSettings instead where the account can (D-50)."
           },
           "scheme": {
             "type": "string",

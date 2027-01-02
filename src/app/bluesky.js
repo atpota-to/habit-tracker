@@ -1,4 +1,4 @@
-// Opening something in a Bluesky app (D-70): a profile, a post, or a post
+// Opening something in a Bluesky app (D-72): a profile, a post, or a post
 // still to be written (the targets are utils/bskyApps.js's). With an app
 // picked in Settings it opens there; else the list of them comes up
 // (screens/bluesky/AppSheet.jsx, the overlay 'bskyApps').

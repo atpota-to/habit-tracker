@@ -1,4 +1,4 @@
-// The Bluesky apps' own marks (D-70), from Aturi's catalogue: SVG strings
+// The Bluesky apps' own marks (D-72), from Aturi's catalogue: SVG strings
 // that draw in currentColor. Named one by one, so the build takes only these;
 // Anisota's alone is 34 kB, so nothing but the list's sheet
 // (screens/bluesky/AppSheet.jsx, its own chunk) imports this file. An app

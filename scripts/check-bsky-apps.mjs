@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-bsky-apps: which Bluesky app things open in (D-70): the list we
+ * check-bsky-apps: which Bluesky app things open in (D-72): the list we
  * curate, held to Aturi's catalogue, and the account's pick.
  *
  *   the list       every app on it is in @aturi.to/waypoints under the same
@@ -12,8 +12,9 @@
  *   the draft      the words another app is given
  *   the opener     app/bluesky.js over a fake store: straight to the app
  *                  picked, inside the press, else the list
- *   the code       who may import the catalogue and the marks, and that no
- *                  screen writes a Bluesky address of its own
+ *   the code       who may import the catalogue and the marks, that no
+ *                  screen writes a Bluesky address of its own, and the
+ *                  privacy policy's line
  *
  *   node scripts/check-bsky-apps.mjs     → exits 0, prints a line per group
  */
@@ -220,6 +221,7 @@ await group('the catalogue and the marks are loaded only where they are needed',
   eq(importing(/from ['"][^'"]*\/marks\.js['"]/), ['src/screens/bluesky/AppSheet.jsx'], 'the marks are the list’s')
   eq(importing(/import\(['"][^'"]*bluesky\/AppSheet\.jsx['"]\)/), ['src/app/OverlayHost.jsx'], 'which is a chunk of its own')
   eq(importing(/from ['"][^'"]*AppSheet\.jsx['"]/), [], 'never part of another')
+  ok(/take a post to another Bluesky app[^']*gets its words/.test(read('src/constants/legal.js')), 'the privacy policy says what an app you take a post to gets')
   eq(importing(/bsky\.app\/(profile|intent)/).filter((f) => !f.startsWith('src/ui/gallery/')), [], 'no screen writes a Bluesky address of its own')
 })
 

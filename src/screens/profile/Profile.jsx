@@ -355,7 +355,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
   const followersKnown = live && p.countsKnown.followers && !(isFollowing(did) && p.followerCount === 0)
   const followers = countWords(p.followerCount, followersKnown, 'followers')
   const following = countWords(p.followingCount, live && p.countsKnown.following, 'following')
-  // In the app picked in Settings, else the list of them (D-70). Signed out
+  // In the app picked in Settings, else the list of them (D-72). Signed out
   // it is always the list, and all that's left: Report, Block and Invite need
   // an account.
   const bskyApp = useBskyApp()

@@ -1,4 +1,4 @@
-// A target's address in a Bluesky app (D-70), from Aturi's catalogue
+// A target's address in a Bluesky app (D-72), from Aturi's catalogue
 // (@aturi.to/waypoints): the one file that imports it. The catalogue is 15 kB
 // with every Atmosphere app in it, so only what is loaded when it is needed
 // imports this: the list (screens/bluesky/AppSheet.jsx) and, for an account

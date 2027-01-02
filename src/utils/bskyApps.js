@@ -1,4 +1,4 @@
-// Which Bluesky app things open in (D-70): the account's pick, and every word
+// Which Bluesky app things open in (D-72): the account's pick, and every word
 // of the list, its setting and the controls that lead to either.
 //
 // A target is what is being opened:
