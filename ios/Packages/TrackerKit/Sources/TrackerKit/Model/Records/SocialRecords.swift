@@ -34,6 +34,8 @@ public struct ChallengeValue: LexiconRecord {
     public var descriptionText: String? { get { read("description") } set { write("description", newValue) } }
     public var substrate: Substrate? { get { read("substrate") } set { write("substrate", newValue) } }
     public var goal: Goal? { get { read("goal") } set { write("goal", newValue) } }
+    /// The longest run, or how many count (web D-67): kept, not acted on yet.
+    public var winBy: ChallengeWinBy? { get { read("winBy") } set { write("winBy", newValue) } }
     public var template: ChallengeTemplate? { get { read("template") } set { write("template", newValue) } }
     public var startDate: String? { get { read("startDate") } set { write("startDate", newValue) } }
     public var endDate: String? { get { read("endDate") } set { write("endDate", newValue) } }

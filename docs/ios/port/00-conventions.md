@@ -5871,8 +5871,8 @@ group's members" at the end.
   challenge lexicon) over days, weeks or months, scored by
   `utils/challengeStreaks.js`; a yes or no won that way counts with any
   tracker; an ended one says who won and can be done again. The app's port
-  (06) still ranks a streak by the days logged, a No among them, doesn't read
-  `winBy`, and now that `sql/039` is in shows that view's `days_logged` on a public
+  (06) still ranks a streak by the days logged, a No among them, keeps `winBy`
+  without acting on it, and now that `sql/039` is in shows that view's `days_logged` on a public
   board beside the web's longest run: the same challenge, two different
   standings. Options: (a) left so; (b) the port: `ChallengeStreaks.swift` in
   TrackerKit, held to the web's file by a fixture, read by `Groups`,
@@ -5901,8 +5901,9 @@ reads it: `PreviewAppView` scores the public board as the web's harness does
 now (`sql/039`: the longest run, or the periods that count; `rank_by` always
 `total`), since `PreviewWorldTests` holds the two to each other. The exporters
 were run with Node 22 and wrote the two preview worlds, `fixture-default.json`'s
-list of variants and a new `fixture-streaks.json`. `LexiconFixtureTests` and
-`LensRoundTripTests` name `winBy` beside the other fields the app doesn't read.
+list of variants and a new `fixture-streaks.json`. The model reads and keeps
+`winBy` since (01 §2.5, §4.5 and §4.7: `ChallengeWinBy`), and does nothing with
+it: without it `LexiconFixtureTests` and `LensRoundTripTests` failed on `main`.
 The next free numbers are 334 for a ruling (moderators' controls took 325 to 329,
 the iPhone app's speed 330 to 333) and 171 for an owner question (164, 165 and 168
 are free).

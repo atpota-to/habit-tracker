@@ -53,6 +53,10 @@ public enum ReachedKind: String, LexEnum { case goal, checkpoint, project }
 /// A tracker's `tile` (knownValues, web D-58): how its owner has it drawn on
 /// their board. The app keeps it and doesn't act on it yet (00 §8, I-159).
 public enum TilePicture: String, LexEnum { case progress, week, calendar, year, figure }
+/// A challenge's `winBy` (knownValues, open; web D-67): what wins one whose
+/// goal is a streak; absent is `run`. The app keeps it and doesn't act on it
+/// yet (00 §8, I-170).
+public enum ChallengeWinBy: String, LexEnum { case run, periods }
 public enum CadenceFrequency: String, LexEnum { case daily, weekly, monthly, yearly }
 public enum PresetOp: String, LexEnum { case set, add }
 
