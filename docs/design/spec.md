@@ -6396,8 +6396,8 @@ accessibility, product and privacy, a first-time user) led to:
       it, a card row like any way to somewhere else. At first it was "See what others
       sent", a text button, and the owner, with the form open, asked for a way to the
       board: it was bold words with no mark, right over the bold Kind, and read as a
-      heading; and it named only half of what is there. So the plus brings people to the board and someone may find their bug there and
-      vote for it. One entry and not two: the sheet is for starting things, and a second
+      heading; and it named only half of what is there. So the plus brings people to
+      the board, and someone may find their bug there and vote for it. One entry and not two: the sheet is for starting things, and a second
       tile for a page would be the sixth.
     - **Going to look costs nothing.** What was typed is kept in memory, for that account,
       and is in the form when it is next opened; Send feedback is the board's first
