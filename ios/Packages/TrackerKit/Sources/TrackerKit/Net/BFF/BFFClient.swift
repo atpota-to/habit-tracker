@@ -14,6 +14,11 @@
 //   - `needsSignIn` with its `signInReason`: the session is over, or its
 //     grant is out of date. The app stays usable and its writes keep queuing.
 //
+// A launch may open on the saved session with its check still out
+// (`initialize(ahead:)`). Until that is answered nothing that carries the
+// session's token is sent but a sign-out: every call waits (`token(for:)`),
+// and whoever sends the token itself asks for it with `settledToken`.
+//
 // The web reloads its page to change account; here the same client moves
 // (`moveIn`), so an answer that arrives late never speaks for the next one:
 // it touches the sign-in state only while the token it was asked with is
@@ -40,6 +45,10 @@ public actor BFFClient {
     public private(set) var grants: BFFGrants?
     /// Where this session's account signs in; nil until the backend says.
     public private(set) var issuer: String?
+    /// The origin of the account's host, which answers its public records with
+    /// no sign-in (`ownReads`); nil until the backend says, and once it
+    /// refuses the session. Never kept on the device.
+    private(set) var pds: String?
     /// The newest version of the terms the account had accepted when this
     /// launch's own check, or the sign-in or change of account that opened the
     /// app on it, asked; nil when that isn't known. A later check never moves
@@ -64,6 +73,11 @@ public actor BFFClient {
 
     /// The check under way, and the token it asks about.
     private var revalidating: (token: String, task: Task<AuthStatus, Never>)?
+    /// The token the launch's own check asks about, until that is answered.
+    private var launchAsks: String?
+    /// The launch opened on the saved session, and its check is still out:
+    /// whoever waits to hear whether the session stands (`settled`).
+    private var settling: [CheckedContinuation<Bool, Never>]?
     private var checkingAccounts: Task<Void, Never>?
     /// The sign-out under way, and the token it ends: asked for twice at
     /// once, it leaves one account, not the next one too.
@@ -79,6 +93,7 @@ public actor BFFClient {
     /// How long the session check may take before the launch goes ahead
     /// offline: a connection that hangs would hold the app on its boot screen.
     private static let sessionCheckTimeout: TimeInterval = 8
+    private typealias SessionAnswer = (response: HTTPResponse, said: SessionResponse)
     private static let profilePrefix = "tracker-backend-profile-"
     static let notConfigured = "VITE_BACKEND_URL is not set."
     static let notItsSession = "The sign-in came back without a session of its account."
@@ -126,7 +141,12 @@ public actor BFFClient {
     /// The launch: restores the active account's session and asks the backend
     /// about it. Only a definite answer signs out; no answer (offline, a
     /// timeout, a 5xx) launches offline on the saved session.
-    public func initialize() async -> InitializeResult {
+    ///
+    /// - Parameter ahead: whether the app may open on the account with the
+    ///   answer still out, by what this device kept of its session
+    ///   (`LaunchAhead`). Asked while the backend is. An answer that comes
+    ///   first is waited for no longer, and goes the ordinary way.
+    public func initialize(ahead: (@Sendable (_ did: String, _ saved: SavedSession) async -> Bool)? = nil) async -> InitializeResult {
         guard config.backendURL != nil else {
             authError = Self.notConfigured
             return InitializeResult(authenticated: false)
@@ -137,8 +157,17 @@ public actor BFFClient {
         }
         guard let token = sessionToken, let did = userDid else { return InitializeResult(authenticated: false) }
         if isKnownOffline() { return enterOffline(did) }
-        guard let (response, answer) = try? await checkSession(token), !isTransientStatus(response.status) else {
-            return token == sessionToken ? enterOffline(did) : current
+        launchAsks = token
+        // From here on, whether or not the app opens before the answer.
+        settling = settling ?? []
+        let check = Task { await self.askForLaunch(token) }
+        if let ahead, let saved = savedSession(did), await ahead(did, saved), token == sessionToken, launchAsks == token {
+            return openAhead(did, token: token, check)
+        }
+        guard let (response, answer) = await check.value, !isTransientStatus(response.status) else {
+            guard token == sessionToken else { return current }
+            defer { settle(true) }
+            return enterOffline(did)
         }
         guard token == sessionToken else { return current }
         guard response.ok, answer.isSignedIn(as: did) else {
@@ -158,6 +187,7 @@ public actor BFFClient {
         termsAccepted = answer.termsAccepted
         // An error the trip brought back is stale once the session checks out.
         authError = nil
+        settle(true)
         return InitializeResult(authenticated: true, session: session, offline: false)
     }
 
@@ -210,20 +240,93 @@ public actor BFFClient {
     }
 
     private func askAgain(_ token: String) async -> AuthStatus {
-        let result = try? await checkSession(token)
-        if revalidating?.token == token { revalidating = nil }
-        guard let (response, answer) = result, !isTransientStatus(response.status), token == sessionToken,
-              let did = userDid else { return status() }
-        if response.ok, answer.isSignedIn(as: did) {
-            apply(answer, for: did)
-        } else if !hearsDeleted(answer, token: token, of: did) {
-            offline = false
-            needsSignIn = true
-            signInReason = SignInReason.ofCode(answer.code) ?? .expired
-        }
-        statusOut.yield(status())
+        takeIn(try? await checkSession(token), of: token)
         return status()
     }
+
+    /// What a check says of the session the app is open on. No answer leaves
+    /// everything as it was, but for a launch that opened ahead: that one is
+    /// an offline launch from then on.
+    private func takeIn(_ answer: SessionAnswer?, of token: String) {
+        if revalidating?.token == token { revalidating = nil }
+        guard token == sessionToken, let did = userDid else { return }
+        guard let (response, answer) = answer, !isTransientStatus(response.status) else {
+            guard settling != nil else { return }
+            offline = true
+            statusOut.yield(status())
+            return settle(true)
+        }
+        var stands = response.ok && answer.isSignedIn(as: did)
+        if stands {
+            apply(answer, for: did)
+        } else {
+            pds = nil
+            if !hearsDeleted(answer, token: token, of: did) {
+                offline = false
+                needsSignIn = true
+                signInReason = SignInReason.ofCode(answer.code) ?? .expired
+                // The server still has the session where it is the host that asks.
+                stands = signInReason != .expired
+                noteEnded(did)
+            }
+        }
+        statusOut.yield(status())
+        settle(stands)
+    }
+
+    // MARK: A launch that didn't wait for its check
+
+    private func askForLaunch(_ token: String) async -> SessionAnswer? {
+        let answer = try? await checkSession(token)
+        if launchAsks == token { launchAsks = nil }
+        return answer
+    }
+
+    /// `_openAhead`: signed in on the saved session while the backend is still
+    /// being asked. What it says is taken in as any later check's is, and
+    /// `revalidate` shares it.
+    private func openAhead(_ did: String, token: String, _ check: Task<SessionAnswer?, Never>) -> InitializeResult {
+        launchAsks = nil
+        settling = settling ?? []
+        let session = useSaved(did)
+        termsAccepted = savedSession(did)?.termsAccepted
+        revalidating = (token, Task {
+            self.takeIn(await check.value, of: token)
+            return self.status()
+        })
+        return InitializeResult(authenticated: true, session: session, offline: false)
+    }
+
+    /// Lets go of everything that waited for the launch's check. Nothing goes
+    /// out with a session on its way out of here.
+    private func settle(_ stands: Bool) {
+        guard let waiting = settling else { return }
+        settling = nil
+        let isLeaving = sessionToken != nil && signingOut?.token == sessionToken
+        for call in waiting { call.resume(returning: stands && !isLeaving) }
+    }
+
+    /// Waits while the launch's check is out: whether its session stands. No
+    /// answer stands, as an offline launch's does.
+    private func stands() async -> Bool {
+        guard settling != nil else { return true }
+        return await withCheckedContinuation { settling?.append($0) }
+    }
+
+    /// Whether what goes out as `did` may go: at once, but for an account the
+    /// launch opened ahead, whose check is waited for. False when that said
+    /// the session is over, or the app has left the account since: nothing of
+    /// it is to be sent or read then.
+    public func settled(as did: String) async -> Bool {
+        guard settling != nil, inSession(did) else { return true }
+        let waited = sessionToken, isFine = await stands()
+        // One signed in to again meanwhile has a session just confirmed.
+        return inSession(did) && (isFine || sessionToken != waited)
+    }
+
+    /// The token for a service that sends it itself (support, reports); nil
+    /// when there is none to send, or it isn't to be.
+    public func settledToken(as did: String? = nil) async -> String? { try? await token(for: did) }
 
     // MARK: An account whose data was deleted (§4.6)
 
@@ -298,7 +401,7 @@ public actor BFFClient {
     /// Whether our server can delete what it keeps of `did`, asked now and not
     /// remembered: a deletion that couldn't be finished never begins.
     func canDelete(_ did: String) async -> Bool {
-        guard inSession(did), let token = sessionToken, let (response, answer) = try? await checkSession(token),
+        guard await settled(as: did), inSession(did), let token = sessionToken, let (response, answer) = try? await checkSession(token),
               token == sessionToken else { return false }
         guard response.ok, answer.isSignedIn(as: did) else {
             if hearsDeleted(answer, token: token, of: did) { statusOut.yield(status()) }
@@ -312,6 +415,7 @@ public actor BFFClient {
     /// What the session says of `did`, for its deletion; nil while the backend
     /// hasn't confirmed it, which is asked for here.
     func deletionSession(_ did: String) async -> DeletionSession? {
+        guard await settled(as: did) else { return nil }
         if inSession(did), offline { await revalidate() }
         guard inSession(did), !offline, session != nil else { return nil }
         return DeletionSession(spaces: capabilities.spaces, uncovered: grants?.missingAppCollections ?? [])
@@ -333,11 +437,14 @@ public actor BFFClient {
 
     /// Nothing of the session is left in memory but whose it was.
     private func clearSession() {
+        settle(false)
+        launchAsks = nil
         sessionToken = nil
         session = nil
         capabilities = BFFCapabilities()
         grants = nil
         issuer = nil
+        pds = nil
         termsAccepted = nil
         isEmailHeld = false
         offline = false
@@ -349,15 +456,25 @@ public actor BFFClient {
     /// `_enterOffline`: signed in on the saved token without the backend's
     /// word, as the last confirmed answer left the account.
     private func enterOffline(_ did: String) -> InitializeResult {
+        let session = useSaved(did)
+        offline = true
+        return InitializeResult(authenticated: true, session: session, offline: true)
+    }
+
+    /// `_useSaved`: the session as the last confirmed answer left it. What it
+    /// said of the terms is the caller's to take: a launch asks nobody on an
+    /// old answer.
+    private func useSaved(_ did: String) -> BFFSessionInfo {
         let cached = readProfile(did)
         let saved = BFFSessionInfo(json: cached?["session"])
         let session = saved?.did == did ? saved! : BFFSessionInfo(did: did)
         self.session = session
         capabilities = BFFCapabilities(json: cached?["capabilities"])
         grants = BFFGrants(json: cached?["grants"])
-        offline = true
+        issuer = cached?["issuer"]?.stringValue
+        isEmailHeld = cached?["email"]?.objectValue?["held"] == .bool(true)
         remember(session)
-        return InitializeResult(authenticated: true, session: session, offline: true)
+        return session
     }
 
     /// `_applySession`: a confirmed answer.
@@ -368,20 +485,21 @@ public actor BFFClient {
         capabilities = answer.capabilities
         grants = answer.grants
         issuer = answer.issuer
+        pds = answer.oauthSessionMissing ? nil : answer.pds
         isEmailHeld = answer.isEmailHeld
         offline = false
         // The token is good but the grant behind it is gone: every read and
         // write will be refused until someone signs in again, so say so now.
         needsSignIn = answer.oauthSessionMissing
         signInReason = answer.oauthSessionMissing ? .reauth : nil
-        writeProfile(session)
+        writeProfile(session, termsAccepted: answer.termsAccepted)
         remember(session)
     }
 
     /// GET /oauth/session with a saved token. Throws when nothing answered the
     /// question: no response, or a page some other server put there, which
     /// must not sign anyone out.
-    private func checkSession(_ token: String) async throws -> (HTTPResponse, SessionResponse) {
+    private func checkSession(_ token: String) async throws -> SessionAnswer {
         let request = HTTPRequest(method: .GET, url: try endpoint("/oauth/session"), headers: ["Authorization": "Bearer \(token)"],
                                   timeout: Self.sessionCheckTimeout)
         let response = try await transport.send(request)
@@ -655,17 +773,46 @@ public actor BFFClient {
         accountsOut.yield(accounts())
     }
 
-    // MARK: The confirmed profile, for an offline launch
+    // MARK: The confirmed profile, for a launch with no answer yet, or none
 
     private func readProfile(_ did: String) -> JSONObject? {
         kv.string(forKey: Self.profilePrefix + did).flatMap { try? TrackerJSON.decode(Data($0.utf8)) }?.objectValue
     }
 
-    private func writeProfile(_ session: BFFSessionInfo) {
+    /// What the account last accepted goes in as the server has it now, which
+    /// the next launch goes by, whatever this one's gate does
+    /// (`termsAccepted`).
+    private func writeProfile(_ session: BFFSessionInfo, termsAccepted: Int?) {
         let profile = OrderedJSON.object([
             .init("session", session.json), .init("capabilities", capabilities.json), .init("grants", grants?.json ?? .null),
+            .init("issuer", issuer.map(OrderedJSON.string) ?? .null), .init("terms", Self.terms(termsAccepted)),
+            .init("email", .object([.init("held", .bool(isEmailHeld))])),
         ])
         kv.setString(profile.stringify(), forKey: Self.profilePrefix + session.did)
+    }
+
+    private static func terms(_ accepted: Int?) -> OrderedJSON {
+        accepted.map { .object([.init("accepted", .int($0))]) } ?? .null
+    }
+
+    /// Puts one more thing in it; nothing where there is none.
+    private func addToProfile(_ did: String, _ key: String, _ value: OrderedJSON) {
+        guard var profile = readProfile(did) else { return }
+        profile[key] = value.json
+        kv.setString(OrderedJSON(.object(profile)).stringify(), forKey: Self.profilePrefix + did)
+    }
+
+    /// `_noteEnded`: the server said this session is over, so no launch opens
+    /// on it until it has answered again. A confirmed one writes the profile
+    /// anew.
+    private func noteEnded(_ did: String) { addToProfile(did, "ended", .bool(true)) }
+
+    /// What a launch may judge the saved session by; nil with none kept.
+    private func savedSession(_ did: String) -> SavedSession? {
+        readProfile(did).map {
+            SavedSession(did: BFFSessionInfo(json: $0["session"])?.did, hasEnded: $0["ended"] == .bool(true),
+                         termsAccepted: $0["terms"]?.objectValue?["accepted"]?.intValue)
+        }
     }
 
     private func clearProfile(_ did: String) {
@@ -698,7 +845,7 @@ public actor BFFClient {
 
     private func proxy(_ method: HTTPMethod, _ nsid: String, params: QueryItems, body: JSONObject?, atprotoProxy: String?,
                        as did: String?) async throws -> (response: HTTPResponse, data: JSONObject) {
-        let token = try token(for: did)
+        let token = try await token(for: did)
         var headers = ["Authorization": "Bearer \(token)", "X-XRPC-Method": nsid]
         if let atprotoProxy, !atprotoProxy.isEmpty { headers["X-Atproto-Proxy"] = atprotoProxy }
         var request = HTTPRequest(method: method, url: try endpoint("/oauth/proxy", query: method == .POST ? [] : params))
@@ -721,7 +868,7 @@ public actor BFFClient {
         ]
         if let dids { body.append(.init("dids", .array(dids.map(OrderedJSON.string)))) }
         let reader = did ?? userDid
-        let answer = try await post("/spaces/read", body, token: try token(for: did)) { "Space read failed (\($0))" }
+        let answer = try await post("/spaces/read", body, token: try await token(for: did)) { "Space read failed (\($0))" }
         guard let read = SpaceReadResult(json: answer["data"], reader: reader) else { throw Self.unreadable("The space wasn't read") }
         return read
     }
@@ -733,7 +880,7 @@ public actor BFFClient {
     func deleteAccount(_ did: String, recordsKept: Bool) async throws -> DeletionAnswer {
         var body: [OrderedJSON.Member] = [.init("did", .string(did))]
         if recordsKept { body.append(.init("recordsKept", .bool(true))) }
-        return DeletionAnswer(json: try await post("/account/delete", body, token: try token(for: did), timeout: 120) {
+        return DeletionAnswer(json: try await post("/account/delete", body, token: try await token(for: did), timeout: 120) {
             "Delete failed (\($0))"
         })
     }
@@ -754,11 +901,12 @@ public actor BFFClient {
             .init("version", .int(version)), .init("policyDate", .string(policyDate)), .init("client", .string("ios")),
         ]
         if news { body.append(.init("news", .bool(true))) }
-        let answer = try await post("/account/terms", body, token: try token(for: did), timeout: Self.accountTimeout) { "No answer (\($0))" }
+        let answer = try await post("/account/terms", body, token: try await token(for: did), timeout: Self.accountTimeout) { "No answer (\($0))" }
         guard answer["success"] == .bool(true) else { throw Self.unreadable("The terms weren't answered") }
         let accepted = answer["accepted"]?.intValue ?? version
         if inSession(did) {
             termsAccepted = accepted
+            addToProfile(did, "terms", Self.terms(accepted))
             statusOut.yield(status())
         }
         return accepted
@@ -767,14 +915,14 @@ public actor BFFClient {
     /// The address kept for `did` and its two choices (`GET /account/email`).
     /// It is never kept on the device.
     func emailChoices(as did: String) async throws -> EmailChoices {
-        let token = try token(for: did)
+        let token = try await token(for: did)
         return try Self.choices(await ask(HTTPRequest(method: .GET, url: try endpoint("/account/email"), headers: ["Authorization": "Bearer \(token)"],
                                                       timeout: Self.accountTimeout), token: token) { "No answer (\($0))" }.data)
     }
 
     /// Turns one of them on or off.
     func setEmailChoice(_ key: EmailChoices.Key, _ on: Bool, as did: String) async throws -> EmailChoices {
-        try Self.choices(await post("/account/email", [.init(key.rawValue, .bool(on))], token: try token(for: did), timeout: Self.accountTimeout) {
+        try Self.choices(await post("/account/email", [.init(key.rawValue, .bool(on))], token: try await token(for: did), timeout: Self.accountTimeout) {
             "No answer (\($0))"
         })
     }
@@ -792,7 +940,7 @@ public actor BFFClient {
     /// over raises the sign-in and keeps those words, and otherwise the error
     /// has none (`message` is ""), so the screen says its own (00 C-77).
     public func uploadBlob(_ bytes: Data, encoding: String?, as did: String? = nil) async throws -> JSONValue {
-        let type = encoding.flatMap { $0.isEmpty ? nil : $0 } ?? "application/octet-stream", token = try token(for: did)
+        let type = encoding.flatMap { $0.isEmpty ? nil : $0 } ?? "application/octet-stream", token = try await token(for: did)
         do {
             let answer = try await post("/oauth/upload-blob", [
                 .init("blob", .string(bytes.base64EncodedString())), .init("encoding", .string(type)),
@@ -822,7 +970,7 @@ public actor BFFClient {
         let answer = try await post("/oauth/step-up", [
             .init("collections", .array(collections.map(OrderedJSON.string))),
             .init("redirect_uri", .string(config.oauthCallbackURL.absoluteString)),
-        ], token: try token(for: nil), stepUp: true) { "Couldn’t ask for access (\($0))" }
+        ], token: try await token(for: nil), stepUp: true) { "Couldn’t ask for access (\($0))" }
         guard !jsTruthy(answer["already"]), jsTruthy(answer["authUrl"]) else { return .already }
         guard let url = Self.webAddress(answer["authUrl"]) else {
             throw XRPCError(status: nil, code: nil, message: "Couldn’t ask for access (200)")
@@ -840,14 +988,24 @@ public actor BFFClient {
 
     private static let noBackend = XRPCError(status: nil, code: nil, message: notConfigured)
 
+    private static let accountChanged = XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account.")
+
     /// The token a call goes out with, before anything is sent. The account
     /// the app is in goes by the one in hand: this device may not have kept it.
-    func token(for did: String?) throws -> String {
+    /// Nothing goes out with one the launch is still asking about: when that
+    /// says it is over, the call is refused as the server would refuse it, so
+    /// the outbox keeps its op; and the app gone to another account meanwhile,
+    /// this one's call is dropped.
+    func token(for did: String?) async throws -> String {
+        if settling != nil, let account = userDid, did == nil || did == account {
+            let waited = sessionToken, isFine = await stands()
+            guard account == userDid, let sessionToken else { throw did == nil ? XRPCError.notAuthenticated : Self.accountChanged }
+            guard isFine || sessionToken != waited else { throw XRPCError.sessionEnded }
+            return sessionToken
+        }
         if let sessionToken, did == nil || did == userDid { return sessionToken }
         guard let did else { throw XRPCError.notAuthenticated }
-        guard let token = tokens.token(for: did) else {
-            throw XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account.")
-        }
+        guard let token = tokens.token(for: did) else { throw Self.accountChanged }
         return token
     }
 
@@ -937,10 +1095,13 @@ public actor BFFClient {
     }
 
     /// `_noteSuccess`: the backend is reachable and the session works. An
-    /// expired token can't succeed, so only `reauth` clears here.
+    /// expired token can't succeed, so only `reauth` clears here. The session
+    /// is asked about again after either: the last answer said nothing of
+    /// where the account's host is.
     func noteSuccess() {
-        if signInReason == .reauth { setSignIn(nil) }
-        if offline { Task { await self.revalidate() } }
+        let isGranted = signInReason == .reauth
+        if isGranted { setSignIn(nil) }
+        if offline || isGranted { Task { await self.revalidate() } }
     }
 
     /// A body as an object; nil for anything else.

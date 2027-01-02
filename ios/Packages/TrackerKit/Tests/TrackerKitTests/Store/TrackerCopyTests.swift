@@ -147,6 +147,21 @@ import Testing
         #expect(store.createTracker(.number, fields: ["name": "Sleep", "visibility": "public"])?.value["visibility"] == "public")
     }
 
+    /// How its owner has its tile drawn is theirs (D-58): a duplicate keeps it,
+    /// a copy of someone else's doesn't. How precise it is names the unit it is
+    /// for, so it stays (D-54).
+    @Test func howItsTileIsDrawn() async throws {
+        await world.signInThenOffline()
+        let films: JSONObject = ["name": "Films", "inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3,
+                                 "tile": "calendar", "precision": ["unit": "km", "places": 0]]
+        func copy(_ source: TrackerSource?) throws -> JSONObject {
+            try #require(store.copyTracker(.number, record: films, source: source)).value
+        }
+        let mine = try copy(nil), theirs = try copy(TrackerSource(raw: ["uri": "at://did:plc:mira/app.ethogram.number/x", "did": "did:plc:mira"]))
+        #expect(mine["tile"] == "calendar" && theirs["tile"] == nil)
+        #expect(mine["precision"] == films["precision"] && theirs["precision"] == films["precision"])
+    }
+
     @Test func aWorkoutsHeartRate() async throws {
         await world.signInThenOffline()
         let run: JSONObject = ["name": "Running", "inputMethod": "form", "entryMode": "workout", "sport": "run",

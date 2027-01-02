@@ -151,8 +151,8 @@ private let offline = "info This needs a connection."
         page.stop()
     }
 
-    /// The web offers to ask to join a group you are in, for as long as its
-    /// members can't be read.
+    /// For as long as its members can't be read, it is one you're in: never
+    /// offered to join, nor told that it is for its members as a stranger is.
     @Test func oneOfYoursBeforeItsMembersAreRead() async throws {
         let at = try await Rig.open(Rig.crew(tracking: true))
         at.set { $0.roster = nil }
@@ -161,11 +161,14 @@ private let offline = "info This needs a connection."
         at.backend.refuse("read", 503, nil, "down")
         let page = await at.page()
         #expect(page.standing == .reading && page.isIn && !page.showsJoin && page.membersState == .loading && page.members.isEmpty)
+        let words = (note: "Only the group’s members can open what’s in it.", policy: "People ask, and an admin lets them in")
+        #expect(page.note == words.note && page.policyLabel == words.policy)
         // Its space was kept, so what is in it shows meanwhile.
         guard case .list(Rig.tracking, _, _) = page.challenges else { return #expect(Bool(false), "no challenges") }
         for gate in gates { gate.open() }
         await at.settle()
         #expect(page.standing == .reading && page.membersState == .failed && page.run == nil)
+        #expect(page.note == words.note && page.policyLabel == words.policy)
         at.backend.accept("read")
         page.retry()
         await at.settle()
@@ -174,6 +177,7 @@ private let offline = "info This needs a connection."
         // Put out of it, by a host that then has nothing to say.
         at.set { ($0.roster, $0.rosterState) = (nil, .closed) }
         #expect(at.groups.mine == [crew] && !page.isIn && page.standing.action == "Ask to join" && page.challenges == nil)
+        #expect(page.note == "What’s in the group is for its members." && page.policyLabel.isEmpty)
         page.stop()
     }
 

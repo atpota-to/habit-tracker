@@ -51,6 +51,7 @@ import Observation
             guard let self, ask?.isShown == true else { return }
             Task { [groups = cx.groups] in await groups.loadDiscover() }
         }
+        watch.followMemberCounts(cx)
     }
 
     public func stop() { watch.stop() }
@@ -58,6 +59,7 @@ import Observation
     /// Reads the groups, the invites and Find a group again.
     public func refresh() async {
         await cx.groups.refresh()
+        await cx.groups.loadMemberCounts()
         await cx.groups.loadDiscover()
     }
 
@@ -107,8 +109,8 @@ import Observation
     }
 
     private func row(_ did: String) -> Row {
-        let roster = cx.groups.groups[did]?.roster, me = roster?.member(cx.store.did)
-        return row(did, line: AtGroups.rowLine(roles: roster?.rolesWords(me) ?? "", count: roster?.confirmedCount,
+        let entry = cx.groups.groups[did], roster = entry?.roster, me = roster?.member(cx.store.did)
+        return row(did, line: AtGroups.rowLine(roles: roster?.rolesWords(me) ?? "", count: entry?.memberCount,
                                                state: me?.isConfirmed == false ? .confirm : .member))
     }
 

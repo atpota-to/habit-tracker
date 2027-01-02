@@ -313,7 +313,7 @@ import Testing
         let rig = await Deed.open(), store = rig.store
         #expect(await store.admit(Self.crew, Self.casey, roles: ["member", "captain"]))
         let casey = try #require(store.groups[Self.crew]?.roster?.member(Self.casey))
-        #expect(Set(casey.roles) == ["member", "captain"] && !casey.isConfirmed && casey.createdAt == GroupBackend.now)
+        #expect(Set(casey.roles) == ["member", "captain"] && casey.isConfirmed == false && casey.createdAt == GroupBackend.now)
         #expect(store.groups[Self.crew]?.requests == [] && !store.noticeRows.contains { $0["type"] == "group_requests" })
         let other = await Deed.open()
         #expect(await other.store.deny(Self.crew, Self.casey))

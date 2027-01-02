@@ -219,7 +219,7 @@ import Observation
     /// nil where there is no group to say it of.
     public var kicker: String? {
         guard body == .page, head != .loading else { return nil }
-        return AtGroupPage.kicker(members: entry?.roster?.confirmedCount, joinPolicy: joinPolicy)
+        return AtGroupPage.kicker(members: entry?.memberCount, joinPolicy: joinPolicy)
     }
 
     /// Its picture (`AtGroupPictures`); nil for none.
@@ -240,7 +240,7 @@ import Observation
     private var joinPolicy: String? { entry?.profile?.config?.joinPolicy }
 
     /// How people join it, said to its members; "" where that isn't known.
-    public var policyLabel: String { standing.isMember ? AtGroups.joinPolicyLabel(joinPolicy) : "" }
+    public var policyLabel: String { standing.countsAsMember ? AtGroups.joinPolicyLabel(joinPolicy) : "" }
 
     // MARK: How you stand with it
 
@@ -283,7 +283,7 @@ import Observation
     private var mayAnswer: Bool { member != nil && isSignedIn && abilities.admit }
     private var showsVisibility: Bool { member != nil && isSignedIn && online && abilities.editVisibility }
 
-    public var note: String { AtGroupPage.note(member: standing.isMember) }
+    public var note: String { AtGroupPage.note(member: standing.countsAsMember) }
 
     // MARK: What it is doing together
 
@@ -321,14 +321,14 @@ import Observation
     }
 
     public var membersState: GroupPage.Members {
-        entry?.roster != nil ? .list : entry?.rosterState == .error ? .failed : .loading
+        entry?.roster?.hasAskedAll == true ? .list : entry?.rosterState == .error ? .failed : .loading
     }
 
-    /// Those who said yes too.
+    /// Those who said yes too, once everyone was asked.
     public var members: [Member] {
-        guard let roster = entry?.roster else { return [] }
+        guard let roster = entry?.roster, roster.hasAskedAll else { return [] }
         let abilities = abilities, isSignedIn = isSignedIn
-        return roster.members.filter(\.isConfirmed).map { member in
+        return roster.members.filter { $0.isConfirmed == true }.map { member in
             let person = people.person(member.did), isYou = me.map { JSText.utf8Equal($0, member.did) } == true
             let words = AtGroupPage.memberRow(roles: roster.rolesWords(member), displayName: person.displayName, handle: person.handle, you: isYou)
             let may = AtGroupPage.memberActions(member, abilities: abilities, signedIn: isSignedIn, you: isYou)
@@ -338,8 +338,8 @@ import Observation
 
     /// How many were let in and haven't said yes, for whoever lets people in.
     public var unconfirmed: String? {
-        guard let roster = entry?.roster, abilities.admit else { return nil }
-        return AtGroupPage.unconfirmed(roster.members.count - roster.confirmedCount)
+        guard let roster = entry?.roster, roster.hasAskedAll, abilities.admit else { return nil }
+        return AtGroupPage.unconfirmed(roster.members.count { $0.isConfirmed == false })
     }
 
     /// Someone may be missing from the list (`GroupPage.partial`).
@@ -375,7 +375,7 @@ import Observation
 
     /// Everyone the page names.
     private var named: [String] {
-        (entry?.roster?.members.filter(\.isConfirmed).map(\.did) ?? []) + (mayAnswer ? entry?.requests?.map(\.member) ?? [] : [])
+        (entry?.roster?.members.filter { $0.isConfirmed == true }.map(\.did) ?? []) + (mayAnswer ? entry?.requests?.map(\.member) ?? [] : [])
     }
 
     // MARK: Run the group

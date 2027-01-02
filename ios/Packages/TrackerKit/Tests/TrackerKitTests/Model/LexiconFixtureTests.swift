@@ -405,7 +405,7 @@ struct LexiconFixtureTests {
             "cadence": ["frequency"], "rating": ["min", "max"], "field": ["key", "label", "type"],
             "rollup": ["key", "expr"], "milestone": ["id", "title"], "metric": ["key", "label", "basis", "aggregation", "period"],
             "checkpoint": ["value"], "reached": ["kind", "at"],
-            "routeSettings": ["visibility"], "source": ["uri"], "preset": ["value"], "entryOption": ["value"],
+            "routeSettings": ["visibility"], "precision": ["unit", "places"], "source": ["uri"], "preset": ["value"], "entryOption": ["value"],
             "reminder": ["time"], "connection": ["collection"], "connectionFilter": ["path"], "share": ["enabled"],
             "fieldValue": ["key"], "image": ["image"], "route": ["polyline"], "trackerItem": ["uri", "size"],
             "folderItem": ["id", "name"], "checkin": ["id", "name", "trackers", "schedule"], "pause": ["start"],
@@ -456,6 +456,7 @@ struct LexiconFixtureTests {
         case ("preferences", "#main.units"): return (all(UnitSystem.self), true)
         case ("preferences", "#main.hand"): return (all(Hand.self), false)
         case (_, "#main.theme"): return (all(ThemePreference.self), false)
+        case (_, "#main.timeFormat"): return (all(TimeFormat.self), true)
         case ("preferences", "#main.scheme"): return (all(PaletteScheme.self), false)
         case ("preferences", "#main.uiStyle"): return (all(UIStyle.self), false)
         case ("preferences", "#main.navOrder[]"): return (all(NavTab.self), false)
@@ -483,6 +484,7 @@ struct LexiconFixtureTests {
         case (_, "#goal.scope"): return (all(GoalScope.self), false)
         case (_, "#goal.countFrom"): return (all(GoalCountFrom.self), true)
         case (_, "#reached.kind"): return (all(ReachedKind.self), true)
+        case (_, "#main.tile"): return (all(TilePicture.self), true)
         case (_, "#cadence.frequency"): return (all(CadenceFrequency.self), false)
         case (_, "#field.type"): return (all(FieldType.self), false)
         case (_, "#metric.basis"): return (all(MetricBasis.self), true)
@@ -490,7 +492,7 @@ struct LexiconFixtureTests {
         case (_, "#metric.period"): return (all(MetricPeriod.self), true)
         default:
             if last == "dimension" { return (all(MeasureDimension.self), true) }
-            if last == "unitOverride" { return (all(MeasureUnit.self), true) }
+            if last == "unitOverride" || path == "#precision.unit" { return (all(MeasureUnit.self), true) }
             return nil
         }
     }

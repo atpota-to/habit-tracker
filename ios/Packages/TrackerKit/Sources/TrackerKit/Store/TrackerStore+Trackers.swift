@@ -86,6 +86,7 @@ public extension TrackerStore {
     ///   original.
     /// - Someone else's routes setting is theirs (D-28): Track this too starts
     ///   with routes off. Duplicate keeps your own.
+    /// - So is how they have its tile drawn on their board (D-58).
     ///
     /// - Parameters:
     ///   - record: the original's own record.
@@ -130,7 +131,7 @@ public extension TrackerStore {
             if let handle = source.handle, !handle.isEmpty { from["handle"] = .string(handle) }
             fields["source"] = .object(from)
         }
-        if isForeign { fields["routes"] = nil }
+        if isForeign { for key in ["routes", "tile"] { fields[key] = nil } }
         return createTracker(substrate, fields: HealthData.withHeartVisibility(fields, heart), space: space)
     }
 

@@ -154,6 +154,31 @@ import Testing
             == ["2026-10-16 1", "2026-10-17 1", "2026-10-17 2", "2026-10-17 3", "2026-10-17 4", "2026-10-18 3"])
     }
 
+    /// All a streak asks: the days of those that were finished, as reading every
+    /// one whole gives them.
+    @Test func theDaysItWasFinished() {
+        func rec(_ rkey: String?, _ value: JSONObject) -> OccurrenceRecord { OccurrenceRecord(rkey: rkey, value: value) }
+        let done = B.iso("2026-10-16", "21:04")
+        let odd = [
+            rec("evening-2026-10-16-1", ["checkin": "evening", "date": "2026-10-16", "n": 1, "finishedAt": .string(done), "answered": [5, .null, "x", "x"]]),
+            rec("evening-2026-10-16-2", ["checkin": "evening", "date": "2026-10-16", "n": 2, "finishedAt": .string(done)]),
+            rec("evening-2026-10-15-1", ["checkin": "evening", "date": "2026-10-15", "n": 1]),
+            rec("evening-2026-10-14-1", ["checkin": "evening", "date": "2026-10-14", "n": 1, "finishedAt": "garbage"]),
+            rec("evening-2026-10-13-1", ["finishedAt": .string(done)]), rec("evening-2026-02-30-1", ["finishedAt": .string(done)]),
+            // The record's own check-in wins over its key's, either way round.
+            rec("3kabc", ["checkin": "evening", "date": "2026-10-12", "n": 1, "finishedAt": .string(done)]),
+            rec("evening-2026-10-11-1", ["checkin": "morning", "date": "2026-10-11", "n": 1, "finishedAt": .string(done)]),
+            rec("evening-2-2026-10-10-1", ["checkin": "evening-2", "date": "2026-10-10", "n": 1, "finishedAt": .string(done)]),
+            OccurrenceRecord(uri: "at://\(B.DID)/\(B.NS).checkin/evening-2026-10-09-1", value: ["finishedAt": .string(done)]),
+            rec(nil, [:]),
+        ]
+        #expect(Self.m.finishedDays(in: odd, of: "evening") == ["2026-10-16", "2026-10-16", "2026-10-13", "2026-10-12", "2026-10-09"])
+        for id in ["evening", "morning", "evening-2", "Bad Id", ""] {
+            let whole = Self.m.occurrences(in: B.RECORDS + odd, of: id).filter(\.finished).map(\.date)
+            #expect(Self.m.finishedDays(in: B.RECORDS + odd, of: id).sorted() == whole.sorted(), "\(id)")
+        }
+    }
+
     // MARK: Local days
 
     @Test func days() {

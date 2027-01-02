@@ -80,7 +80,7 @@ extension BFFClient {
     /// A picture in a group's space, read as the person. The answer is the
     /// picture itself, so only a refusal of it is JSON.
     public func groupBlob(space: String, repo: String, cid: String, as did: String? = nil) async throws -> AtGroupPicture {
-        let token = try token(for: did)
+        let token = try await token(for: did)
         let response = try await transport.send(HTTPRequest(
             method: .GET, url: try endpoint("/groups/blob", query: [
                 ("space", .string(space)), ("repo", .string(repo)), ("cid", .string(cid)),
@@ -102,7 +102,7 @@ extension BFFClient {
 
     /// `_groups`, a GET: a parameter with nothing in it is left out.
     private func groups(_ action: String, _ query: [(String, String)] = [], as did: String?) async throws -> JSONValue {
-        let token = try token(for: did)
+        let token = try await token(for: did)
         let url = try endpoint("/groups/\(action)", query: query.map { ($0.0, $0.1.isEmpty ? nil : .string($0.1)) })
         let answer = try await ask(HTTPRequest(method: .GET, url: url, headers: ["Authorization": "Bearer \(token)"]), token: token,
                                    fallback: Self.groupFailed).data
@@ -111,7 +111,7 @@ extension BFFClient {
 
     /// `_groups`, a POST.
     private func groups(_ action: String, body: [OrderedJSON.Member], as did: String?) async throws -> JSONValue {
-        let token = try token(for: did)
+        let token = try await token(for: did)
         return heard(try await post("/groups/\(action)", body, token: token, fallback: Self.groupFailed), token: token)
     }
 

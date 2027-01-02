@@ -8,7 +8,8 @@
 //
 // A page that fails fails its whole read: a list is never part of one. Reads
 // of whole collections leave the caller's actor, since a repo holds tens of
-// thousands of entries.
+// thousands of entries, and the two long ones are read in ranges side by side
+// where the host allows it (`OwnReadCuts`).
 
 import Foundation
 
@@ -69,8 +70,14 @@ public struct TrackerService: Sendable {
 
     /// Every record of one collection, in the host's order.
     @concurrent public func loadOwnCollection(did: String, collection: String) async throws -> [RepoRecord] {
+        try await loadWhole(did, collection, cuts: nil)
+    }
+
+    /// - Parameter cuts: where the list may be cut into ranges, for one longer
+    ///   than a page.
+    @concurrent private func loadWhole(_ did: String, _ collection: String, cuts: (@Sendable () async -> [String])?) async throws -> [RepoRecord] {
         var out: [RepoRecord] = []
-        try await eachPage(did, collection) { out += $0 }
+        try await eachPage(did, collection, cuts: cuts) { out += $0 }
         return out
     }
 
@@ -99,8 +106,15 @@ public struct TrackerService: Sendable {
     public func loadDashboardWidgets(did: String) async throws -> [RepoRecord] { try await loadNewest(did, .dashboardWidget) }
 
     /// Every check-in occurrence, oldest first (a listing can't be asked for some days only).
-    @concurrent public func loadCheckinRecords(did: String) async throws -> [RepoRecord] {
-        try await loadOwnCollection(did: did, collection: TrackerCollection.checkin.nsid).inOccurrenceOrder()
+    ///
+    /// - Parameter setup: the same load's read of the setup's record, which
+    ///   says how the list may be cut; nil for none, or a read that failed.
+    @concurrent public func loadCheckinRecords(
+        did: String, setup: @escaping @Sendable () async -> JSONObject? = { nil }
+    ) async throws -> [RepoRecord] {
+        let now = clock.now()
+        return try await loadWhole(did, TrackerCollection.checkin.nsid, cuts: { OwnReadCuts.occurrences(setup: await setup(), now: now) })
+            .inOccurrenceOrder()
     }
 
     // MARK: Singletons
@@ -154,7 +168,8 @@ public struct TrackerService: Sendable {
 
     /// Every entry by the tracker it names, each list in entry-time order.
     @concurrent public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]] {
-        try await loadOwnCollection(did: did, collection: TrackerCollection.entry.nsid).byTracker { $0.value }
+        let now = clock.now()
+        return try await loadWhole(did, TrackerCollection.entry.nsid, cuts: { OwnReadCuts.entries(now: now) }).byTracker { $0.value }
     }
 
     public func deleteEntry(did: String, rkey: String) async throws {
@@ -217,10 +232,15 @@ public struct TrackerService: Sendable {
         return RepoRecord(uri: uri, rkey: rkey, cid: written.cid, collection: collection, value: record)
     }
 
-    /// Each page of a collection as it is read.
-    private func eachPage(_ did: String, _ collection: String, _ body: ([RepoRecord]) -> Void) async throws {
+    /// Each page of a collection as it is read. One read in ranges comes as
+    /// one page, in the same order.
+    private func eachPage(_ did: String, _ collection: String, cuts: (@Sendable () async -> [String])? = nil,
+                          _ body: ([RepoRecord]) -> Void) async throws {
+        var ranged = if let cuts { try await agent.listInRanges(repo: did, collection: collection, cuts: cuts) } else { ListRecordsOutput?.none }
         try await eachCursor { cursor in
-            let page = try await agent.listRecords(repo: did, collection: collection, cursor: cursor)
+            let page = if let held = ranged.take() { held } else {
+                try await agent.listRecords(repo: did, collection: collection, cursor: cursor)
+            }
             body(page.records.map { row in
                 RepoRecord(uri: row.uri, rkey: lastSegment(row.uri), cid: row.cid, collection: collection, value: row.value)
             })

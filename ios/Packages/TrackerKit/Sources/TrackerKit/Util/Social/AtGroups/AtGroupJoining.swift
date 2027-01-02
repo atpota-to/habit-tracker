@@ -18,9 +18,9 @@ public enum AtGroupJoinState: String, Sendable, Hashable, CaseIterable {
     /// Its join policy couldn't be read, or isn't one the app knows.
     case unknown
 
-    public init(member: Bool = false, isConfirmed: Bool = false, pending: Bool = false, invited: Bool = false,
+    public init(member: Bool = false, isConfirmed: Bool? = nil, pending: Bool = false, invited: Bool = false,
                 joinPolicy: String? = nil) {
-        self = if member { isConfirmed ? .member : .confirm }
+        self = if member { isConfirmed == false ? .confirm : .member }
             else if pending { .pending }
             else if invited { .invited }
             else {

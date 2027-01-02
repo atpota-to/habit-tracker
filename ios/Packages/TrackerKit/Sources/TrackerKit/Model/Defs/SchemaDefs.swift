@@ -21,6 +21,8 @@ public struct FieldDef: LexiconObject {
     public var dimension: MeasureDimension? { get { read("dimension") } set { write("dimension", newValue) } }
     /// Dataset and challenge copies; display only, the owner's pin (D-25).
     public var unitOverride: String? { get { read("unitOverride") } set { write("unitOverride", newValue) } }
+    /// The dataset copy only (web D-54).
+    public var precision: PrecisionDef? { get { read("precision") } set { write("precision", newValue) } }
     public var min: Int? { get { read("min") } set { write("min", newValue) } }
     public var max: Int? { get { read("max") } set { write("max", newValue) } }
     public var labels: [String]? { get { read("labels") } set { write("labels", newValue) } }

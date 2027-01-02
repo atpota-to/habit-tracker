@@ -66,9 +66,9 @@ import Testing
                 list: { try await self.read($0.did, $1) },
                 run: { _, _ in .ok(written: []) },
                 trackers: { store.trackers },
-                count: { tracker, records, capped in
+                count: { tracker, count in
                     self.counted.append(tracker.uri)
-                    await store.syncLibraryCount(tracker, records: records, capped: capped)
+                    await store.syncLibraryCount(tracker, records: count.records, capped: count.capped, before: count.before, began: count.began)
                 },
                 now: { LibraryStoreTests.readAt })
         }
