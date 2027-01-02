@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared by setup.sh, upgrade.sh and backup.sh: sourced, never run on its own.
+# Shared by setup.sh, upgrade.sh, backup.sh and census.sh: sourced, never run on its own.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -8,6 +8,9 @@ cd "$HERE"
 IMAGE=ghcr.io/bluesky-social/group-host
 SOURCE=https://raw.githubusercontent.com/bluesky-social/group-host
 HEALTH=http://127.0.0.1:2600/xrpc/_health
+# What census.sh counted, apart from the host's own files: the gate is given this folder and
+# never those, which have the keys in them.
+CENSUS=/var/lib/group-host-census
 
 say() { echo "== $*"; }
 die() {
@@ -26,6 +29,11 @@ setting() {
 	v=${v#\"}
 	printf '%s' "$v"
 }
+
+# As the host's own user, for whatever opens its database. That is in WAL mode, where every
+# reader writes beside it: run as root, sqlite3 could leave files there that the host can't
+# write, and it would stop.
+as_host() { env HOME=/nonexistent setpriv --reuid=1000 --regid=1000 --clear-groups "$@"; }
 
 is_version() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
 
@@ -55,6 +63,15 @@ check_gate() {
 	asked="http://127.0.0.1:2602/xrpc/org.atgrp.internal.checkAddress?address=ethogram-help$handles"
 	curl -fsS --retry 10 --retry-delay 1 --retry-all-errors "$asked" 2>/dev/null | grep -q '"available":false' ||
 		die 'the gate does not answer, or lets a refused address by: docker compose logs --tail 50 gate'
+}
+
+# That the gate hands the count to whoever has the key, $1, and to nobody else.
+check_census() {
+	local asked=http://127.0.0.1:2602/gate/census out
+	# The key goes in on stdin, so it isn't in the list of running commands.
+	out=$(printf 'header = "Authorization: Bearer %s"\n' "$1" | curl -fsS --max-time 10 -K - "$asked") || true
+	[[ $out == '{"v":1,'* ]] || die 'the gate does not hand over the count: docker compose logs --tail 50 gate'
+	! curl -fsS --max-time 10 "$asked" >/dev/null 2>&1 || die 'the gate hands the count to anyone'
 }
 
 # Waits up to $1 seconds for the host to answer, then prints what it said: its version and commit.

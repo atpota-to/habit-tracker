@@ -39,6 +39,10 @@
 
 	import gate
 
+	# How many people are in each group here, for our app's own server, which has its key
+	# (README.md, "Counting the groups"). At this address alone, never at a group's.
+	reverse_proxy /gate/census 127.0.0.1:2602
+
 	# lb_try_duration holds a request through the second or two the host is down in a restart.
 	@host path /xrpc/* /oauth/* /.well-known/* /img/*
 	reverse_proxy @host 127.0.0.1:2600 {

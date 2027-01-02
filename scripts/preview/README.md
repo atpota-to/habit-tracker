@@ -404,6 +404,9 @@ accessibility tree).
                      admin) or anisota-ended (a membership over ten days ago)
 --access <mode>      an admin's list of people with full access (D-55): list, alone (the only
                      admin, and nobody through Anisota), denied or fail; brings --stripe granted
+--hosted-groups <mode>  the groups on our own group host (D-70): list, crowd, stale, unset,
+                     nocount, none, denied or fail; brings --groups, and --access list unless
+                     --moderator is given
 --feedback [mode]    the feedback board over fake hosts (D-61, below): open (the bare flag) |
                      moderator | owner | setup | closed | empty | ask | partial | error
 --news [mode]        the updates about the app over a fake host (D-68, below): open (the bare flag) |
@@ -617,7 +620,7 @@ starts `space-`), and `--spaces off` adds `-spaces-off`
 without it), so a signed-out run with a variant needs its own `--out`. The
 run-wide flags add theirs, in this
 order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referral`, `-referrals-<n>`,
-`-stripe-<mode>`, `-access-<mode>`, `-bsky-profile`, `-pictures`, `-offline`, `-cold` (alone) or
+`-stripe-<mode>`, `-access-<mode>`, `-hosted-groups-<mode>`, `-bsky-profile`, `-pictures`, `-offline`, `-cold` (alone) or
 `-first-load-<mode>[-warm]` (`-warm` with `--no-cold`), `-fail-writes-<kind>[-<collection>]`,
 `-report-<mode>`, `-share-<tracker>[-<trigger>]` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
 `friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`, `home-first-load-fail-phone-light.png`).
@@ -1391,6 +1394,23 @@ kept for the run, by the server's rules.
 node scripts/preview/shoot.mjs --social --access list /settings/access --click "Jonas Berg" --tag person
 node scripts/preview/shoot.mjs --social --access list /settings/access --click "Add people" --click "Who to add" --type row --press Enter --click "Add" --tag added
 node scripts/preview/shoot.mjs --social --access alone /settings/access --click "re:Alex Rivera" --tag last-admin
+```
+
+## `--hosted-groups <list|crowd|stale|unset|nocount|none|denied|fail>`
+
+The groups on the group host we run (D-70), for an admin (or, with
+`--moderator`, a moderator): Settings has the row, and `/settings/groups`
+answers nine groups with how many people are in each, one each switched off,
+taken down and moving here (`list`), 150 more (`crowd`), a count that stopped
+five hours ago (`stale`), the list with no counts (`unset`, no key yet;
+`nocount`, the count didn't come), no groups (`none`), a refusal (`denied`) or
+nothing (`fail`). The fake host's own five open, and say their names where
+anyone may read them.
+
+```
+node scripts/preview/shoot.mjs --hosted-groups list /settings/groups --full --size both --theme both
+node scripts/preview/shoot.mjs --hosted-groups list /settings/groups --click "Largest" --tag largest
+node scripts/preview/shoot.mjs --moderator --hosted-groups list /settings --full
 ```
 
 ## `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]` (D-61)

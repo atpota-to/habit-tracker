@@ -36,10 +36,14 @@ services:
       PORT: "2602"
       NEW_GROUPS_PER_DAY: ${GROUP_HOST_NEW_PER_DAY:-5}
       OPERATORS: ${GROUP_HOST_ADMINS:-}
+      CENSUS_KEY: ${GROUP_HOST_CENSUS_KEY:-}
     volumes:
       # Read once, as it starts: after a change to either, docker compose restart gate.
       - ./gate.cjs:/gate/gate.cjs:ro
       - ./names.cjs:/gate/names.cjs:ro
+      # What census.sh counted, and never the host's own folder, which has every group's keys.
+      # The folder, not the file: each count is a new file moved over the last.
+      - /var/lib/group-host-census:/census:ro
     ports:
       - "127.0.0.1:2602:2602"
     depends_on:

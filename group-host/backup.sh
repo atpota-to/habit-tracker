@@ -19,10 +19,6 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 [[ -f $DATA/host.sqlite ]] || die "no database at $DATA/host.sqlite"
 install -d -o 1000 -g 1000 -m 700 "$DEST"
 
-# As the host's own user. The database is in WAL mode, where every reader writes beside it:
-# run as root, sqlite3 could leave files there that the host can't write, and it would stop.
-as_host() { env HOME=/nonexistent setpriv --reuid=1000 --regid=1000 --clear-groups "$@"; }
-
 # Copying host.sqlite while the host runs can give a broken file. VACUUM INTO gives a whole one.
 snapshot=$DEST/host-$stamp.sqlite
 as_host sqlite3 "$DATA/host.sqlite" "VACUUM INTO '$snapshot'"
