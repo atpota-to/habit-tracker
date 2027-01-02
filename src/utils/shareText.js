@@ -43,7 +43,8 @@
 
 import { externalEmbed, POST_MAX_GRAPHEMES } from './richtext.js'
 import { ogImageUrl, ogRouteParam } from './og.js'
-import { buildAppLink } from './appLink.js'
+import { appOrigin, buildAppLink } from './appLink.js'
+import { invitePath } from './inviteLink.js'
 import { rankDescriptor } from './challenge.js'
 import { figureUnit, measuredFigure } from './figures.js'
 import { pluralize } from './format.js'
@@ -266,11 +267,12 @@ export function shareableTracker(tracker) {
 const lowerFirst = (t) => `${String(t || '').charAt(0).toLowerCase()}${String(t || '').slice(1)}`
 
 // The invite body in the new UI's words. `challengeInviteText` above keeps
-// the legacy screens' "league" until they are deleted.
-function challengeInviteMessage({ challengeName, unit, goalType, wins } = {}) {
+// the legacy screens' "league" until they are deleted. `mine`: the one
+// inviting made it.
+function challengeInviteMessage({ challengeName, unit, goalType, wins, mine = true } = {}) {
   const name = challengeName || 'a challenge'
   const how = goalType === 'streak' ? `the ${lowerFirst(wins)}` : goalType === 'limit' ? 'staying under the cap' : unit ? `the most ${unit}` : 'the top spot'
-  return `I started a challenge on ${APP_NAME}: “${name}”. Come compete for ${how}.`
+  return `${mine ? 'I started' : 'I’m in'} a challenge on ${APP_NAME}: “${name}”. Come compete for ${how}.`
 }
 
 function challengeInviteEmbed({ link, challengeName, description }) {
@@ -302,28 +304,32 @@ export function cleanMentions(mentions = []) {
  * The Bluesky invite to a challenge: the invitees @-mentioned (`mentions`:
  * `[{ did, handle }]`; rows without a handle are dropped, since a mention
  * facet needs one), the challenge link card, and its OG image. `challenge` is
- * the record (`{ uri, value }`) or its value. Null for a challenge in a
+ * the record (`{ uri, value }`) or its value. The link is an invite's own
+ * address (D-78, utils/inviteLink.js) and the picture is that address's card,
+ * so the post and a pasted link look the same. Null for a challenge in a
  * space: a public post would name a door nobody outside the space can open,
  * so nothing is ever posted for one.
  */
-export function challengeInvitePayload({ challenge, mentions = [], session = null, to = null } = {}) {
+export function challengeInvitePayload({ challenge, mentions = [], session = null } = {}) {
   if (inSpace(challenge)) return null
   const v = challenge?.value ?? challenge ?? {}
-  const og = {
-    kind: 'challenge',
-    title: v.name || 'Challenge',
-    subtitle: v.description || rankDescriptor(v),
-    handle: session?.handle,
-  }
-  const link = buildAppLink({ ref: refOf(session), path: to || challengeSharePath(challenge) })
+  const at = PUBLIC_RECORD.exec(String(challenge?.uri || ''))
+  const path = (at && invitePath({ ref: refOf(session), to: { kind: 'challenge', actor: at[1], rkey: at[3] } })) || challengeSharePath(challenge)
+  const link = `${appOrigin()}${path}`
   return {
     kind: 'challenge',
     // Composed once for everyone, in the inviter's units (D-25): "the most mi".
-    message: challengeInviteMessage({ challengeName: v.name, unit: figureUnit(v.template || {}), goalType: v.goal?.type, wins: rankDescriptor(v) }),
+    message: challengeInviteMessage({
+      challengeName: v.name,
+      unit: figureUnit(v.template || {}),
+      goalType: v.goal?.type,
+      wins: rankDescriptor(v),
+      mine: !at || !session?.did || at[1] === session.did,
+    }),
     mentions: cleanMentions(mentions),
     embed: challengeInviteEmbed({ link, challengeName: v.name, description: v.description }),
     link,
-    ogImageUrl: ogImageUrl(og),
+    ogImageUrl: ogImageUrl({ path }),
     subject: challenge?.uri || undefined,
   }
 }
@@ -533,21 +539,41 @@ function summaryRoute(shown) {
 // ---- the plain invite to the app (the invites page, P6.15) ----
 
 /**
- * "Come and track with me": `referralInviteText`, the invite card and a link
- * carrying your referral code (`?ref=<handle>`, else your DID), landing on
- * Home. Null without a session (there is no code to carry).
+ * "Come and track with me": `referralInviteText`, the invite card and your
+ * invite link (D-78: an address of its own that names you, by handle, else by
+ * DID), its picture that address's card. Null without a session (there is
+ * nobody to credit).
  */
-export function referralInvitePayload({ session = null, to = '/' } = {}) {
-  const ref = refOf(session)
-  if (!ref) return null
-  const handle = handleOf(session)
-  const og = { kind: 'referral', title: `Join ${handle ? `@${handle}` : 'me'} on ${APP_NAME}`, subtitle: TAGLINE, handle }
-  const link = buildAppLink({ ref, path: to })
+export function referralInvitePayload({ session = null } = {}) {
+  const path = invitePath({ ref: refOf(session) })
+  if (!path) return null
+  const link = `${appOrigin()}${path}`
   return {
     kind: 'invite',
     message: referralInviteText(),
-    embed: inviteCardEmbed({ link, handle }),
+    embed: inviteCardEmbed({ link, handle: handleOf(session) }),
     link,
-    ogImageUrl: ogImageUrl(og),
+    ogImageUrl: ogImageUrl({ path }),
+  }
+}
+
+/**
+ * The same to an Atmosphere Group (D-34): `group` is `{ did, handle, name }`.
+ * Writing this post says in public that you are in the group, which nothing
+ * else here does, so the Invite sheet says so beside it. Null with nobody to
+ * credit or a group with no address.
+ */
+export function groupInvitePayload({ session = null, group = null } = {}) {
+  const to = { kind: 'group', actor: group?.handle || group?.did }
+  const path = group ? invitePath({ ref: refOf(session), to }) : null
+  if (!path || path === invitePath({ ref: refOf(session) })) return null
+  const link = `${appOrigin()}${path}`
+  const name = String(group.name || '').trim() || 'my group'
+  return {
+    kind: 'invite',
+    message: `I’m in ${name} on ${APP_NAME}, a group that tracks together. Come and join us.`,
+    embed: externalEmbed({ uri: link, title: `Join ${name} on ${APP_NAME}`, description: TAGLINE }),
+    link,
+    ogImageUrl: ogImageUrl({ path }),
   }
 }

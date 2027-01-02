@@ -59,6 +59,11 @@
   text-wrap: balance;
 }
 
+/* The way that costs nothing, under the plans. */
+.free {
+  align-self: center;
+}
+
 /* ---- the pitch ---- */
 .pitch {
   display: flex;

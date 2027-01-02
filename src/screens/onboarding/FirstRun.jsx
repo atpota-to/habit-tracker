@@ -5,6 +5,9 @@
 // out from under the person while it seeds trackers.
 //
 // Steps, in this screen's state (Back and the count move between them):
+//   0 invited only for someone who came by an invite (D-78): whether the
+//             person who sent it is who invited them (InvitedStep). First,
+//             while they remember, and asked nowhere else once it was
 //   1 ideas   D0a: what to keep track of (IdeasStep), with what the
 //             account's other apps suggest (D-45: hooks/useAppSuggestions.js)
 //   2 you     how friends see you, and a pending invite (ProfileStep); left
@@ -75,7 +78,9 @@ import { useBskyGraph } from '../../hooks/useBskyGraph.js'
 import { useAppSuggestions } from '../../hooks/useAppSuggestions.js'
 import { commitOnboardingProfile, useProfileDraft } from '../../hooks/useProfileDraft.js'
 import { syncReminders } from '../../hooks/useReminders.js'
+import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { PRIVATE_SPACE_OFFLINE } from '../../hooks/useTrackerSettings.js'
+import { getPendingRef, markPendingAsked } from '../../services/referralService.js'
 import {
   areaGateFor,
   areaMembersOf,
@@ -130,6 +135,7 @@ import { returnPathFor } from '../auth/authWords.js'
 import Brand, { APP_NAME } from '../auth/Brand.jsx'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import IdeasStep from './IdeasStep.jsx'
+import InvitedStep, { LOOKUP_MS } from './InvitedStep.jsx'
 import ProfileStep from './ProfileStep.jsx'
 import SetupStep from './SetupStep.jsx'
 import s from './FirstRun.module.css'
@@ -177,7 +183,9 @@ export default function FirstRun() {
   // Who can see each check-in this makes, where that was said (D-50): { evening: 'space' }.
   const [checkinVis, setCheckinVis] = useState({})
   const [mode, setMode] = useState('sync')
-  const [step, setStep] = useState('ideas')
+  // Who invited them is asked first, of an account's own first run.
+  const [invited, setInvited] = useState(() => looksFirstRun(store) && !!(store.pendingReferrer?.did || getPendingRef()))
+  const [step, setStep] = useState(invited ? 'invited' : 'ideas')
   const [busy, setBusy] = useState(null)
   const [tried, setTried] = useState(false)
   const [confirmSkip, setConfirmSkip] = useState(false)
@@ -240,9 +248,37 @@ export default function FirstRun() {
     if (store.pendingReferrer?.did) setReferrer((r) => r || store.pendingReferrer)
   }, [store.pendingReferrer])
 
+  const invite = useReferralInvite(referrer)
+  // The invite's sender is looked up by the load, so the step may be up before
+  // it knows who to write down: after LOOKUP_MS it lets them go on, and the
+  // question is asked beside the profile instead. An invite from nobody the
+  // network knows, or from themselves, is let go of, and the step with it.
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (!invited) return undefined
+    if (referrer) {
+      markPendingAsked() // it can be answered now: the app won't ask again (effects/InviterPrompt.jsx)
+      return undefined
+    }
+    const t = setTimeout(() => setLate(true), LOOKUP_MS)
+    return () => clearTimeout(t)
+  }, [invited, referrer])
+  const nobody = invited && !referrer && !store.pendingReferrer && !getPendingRef()
+  useEffect(() => {
+    if (!nobody) return
+    setInvited(false)
+    setStep((x) => (x === 'invited' ? 'ideas' : x))
+  }, [nobody])
+  // Answered on a step of its own, it isn't asked or said again with the profile.
+  const [askedFirst, setAskedFirst] = useState(false)
+  const askLater = askedFirst ? null : referrer
+
   const [askedYou, setAskedYou] = useState(false)
   const showProfile = !hasProfile
-  const steps = useMemo(() => ['ideas', ...(showProfile || referrer || askedYou ? ['you'] : []), 'setup'], [showProfile, referrer, askedYou])
+  const steps = useMemo(
+    () => [...(invited ? ['invited'] : []), 'ideas', ...(showProfile || (askLater && (late || !invited)) || askedYou ? ['you'] : []), 'setup'],
+    [invited, late, showProfile, askLater, askedYou],
+  )
   const index = Math.max(0, steps.indexOf(step))
   useEffect(() => {
     if (step === 'you') setAskedYou(true)
@@ -523,8 +559,18 @@ export default function FirstRun() {
     },
   }
 
+  const settle = async (answer) => {
+    const r = await (answer === 'yes' ? invite.yes() : invite.no())
+    if (!r || r.error) return // the step says why
+    setAskedFirst(true)
+    pushToast(r.words, 'info', 4000)
+    next()
+  }
+
   const stepBody =
-    step === 'ideas' ? (
+    step === 'invited' ? (
+      <InvitedStep titleId={titleId} titleRef={titleRef} invite={invite} late={late} />
+    ) : step === 'ideas' ? (
       <IdeasStep
         titleId={titleId}
         titleRef={titleRef}
@@ -570,7 +616,7 @@ export default function FirstRun() {
         }}
         draft={stepDraft}
         session={session}
-        referrer={referrer}
+        referrer={askLater}
         online={online !== false}
         graph={graph}
         graphSettings={graphNow}
@@ -601,7 +647,27 @@ export default function FirstRun() {
     )
 
   let foot
-  if (step === 'ideas') {
+  if (step === 'invited') {
+    foot = (
+      <div className={s.footRow}>
+        {!isMobile && <span className={s.count} />}
+        {invite.answer || (late && !referrer) ? (
+          <Button onClick={next} full={isMobile} className={isMobile ? undefined : s.next}>
+            Next
+          </Button>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={() => settle('no')} disabled={!referrer || invite.busy}>
+              No thanks
+            </Button>
+            <Button full={isMobile} busy={invite.busy} busyLabel="Saving" onClick={() => settle('yes')} disabled={!referrer} className={isMobile ? undefined : s.next}>
+              Yes, they did
+            </Button>
+          </>
+        )}
+      </div>
+    )
+  } else if (step === 'ideas') {
     const ask = !tried ? '' : ideas.length ? over : 'Pick one or more to go on, or skip for now.'
     foot = (
       <>

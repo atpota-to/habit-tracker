@@ -16,8 +16,9 @@ Settings (`screens/settings/SettingsRows.jsx`). Each opens the Support sheet
 - **Patreon**: a plain outbound link (no tracking); a Patreon supporter's
   badge is entered by hand (Patreon, below).
 
-Two more ways in cost nothing: a list admins keep, and a membership of
-Anisota ("Full access without paying", below).
+Three more ways in cost nothing: a list admins keep, a membership of
+Anisota ("Full access without paying", below), and bringing friends ("Earned
+by inviting friends", below).
 
 All are optional. If neither Stripe nor Patreon is configured (no
 `VITE_BACKEND_URL`, or the backend's status says Stripe isn't set up, and
@@ -166,6 +167,49 @@ one admin).
   037's header says what to drop first; run 037 again after.
 - **Checks**: `cd backend && npm run check` runs `check-access` (the SQL for real,
   over PGlite, and the endpoint); `node scripts/check-full-access.mjs` the web.
+
+## Earned by inviting friends (D-78)
+
+Three friends give three months of everything a supporter has, ten give a year
+(`sql/042`). Asked for and decided by the owner on 2027-01-02.
+
+- **The numbers** are `STEPS` and `DAYS` in `backend/lib/invites.js`, and go out
+  with the status, so changing them needs no SQL and no release of either app.
+  The apps promise nothing where the status says nothing (`invites: null`: no
+  `sql/042`, an older backend, a read that failed).
+- **A friend counts** when their account says who invited them (the public
+  `app.ethogram.referral` record), they are new (they first accepted the terms
+  after the person who invited them did, and said so within 14 days of it), they
+  have made a tracker, and they have logged by hand on three different days. A
+  day is the day our index first heard of the log, and the log is for that day or one
+  of the two before it, so it takes three days of use and not one evening.
+- **Who never counts**: an account that only logs in a private space, since the
+  index never hears of it; one whose trackers only count themselves; yourself.
+- **It is worked out when the person's app asks** for their status
+  (`trackerapp_invites`, called by `api/stripe/status.js`): who counts is
+  written to `trackerapp_invited_friends` (private), and a step that has been
+  reached becomes a row of `trackerapp_supporter_entitlements`, `provider =
+  'invites'`, `external_id` `<DID>/<friends>`, with its end. No job runs for it.
+- **Each step once, the highest reached.** At ten it is a year from that day.
+- **Beside other support it waits.** Somebody who pays, or was given full access,
+  earns the step and it begins at the first ask after that ends (`waiting` in
+  the answer). If they start paying while it runs, it runs on beside it.
+- **Everything else is as for any support**: the public badge, the limits, 30
+  days after it ends, `endedAt`. `source` is `invites` only when nothing that is
+  paid for counts.
+- **By hand**: to take one back, set its row's `state` to `expired` and
+  `expires_at` to now; the step isn't given again, since its row is there.
+- **Delete account** deletes the friends they brought and the rows it earned.
+  When it was the friend who deleted theirs, the count stays and who it was is
+  taken off.
+- **The status's answer**: `invites: { steps, days, joined, counted, given,
+  until, waiting, granted, friends: [{ did, state }] }`, `state` being
+  `counted`, `started` or `before` (here before the invite). Only ever the
+  asker's own.
+- **The words** are `src/utils/invites.js` (pure; `scripts/check-invites.mjs`);
+  the SQL, run for real over PGlite, is `backend/scripts/check-invites.mjs`.
+- **After any re-run** of 028, 031, 032, 034, 038, 040 or 041, run `sql/042` again: it makes
+  two of their functions with its table in them.
 
 ## How it fits together
 

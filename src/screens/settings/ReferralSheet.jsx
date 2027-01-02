@@ -27,10 +27,8 @@ import { useEffect, useId, useState } from 'react'
 import { Button, Card, Checkbox, PrivacyNote, ResponsiveSheet } from '../../ui'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { pushToast } from '../../state/toastStore.js'
-import { INVITE_PUBLIC, inviteQuestion } from '../../utils/referrals.js'
+import { CREDIT, INVITE_PUBLIC, inviteQuestion } from '../../utils/referrals.js'
 import s from './ReferralSheet.module.css'
-
-const CREDIT = 'Say yes and they get the credit for bringing you here.'
 
 function FollowBox({ inv }) {
   if (!inv.canFollow) return null

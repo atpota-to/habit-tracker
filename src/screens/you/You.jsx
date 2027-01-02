@@ -20,7 +20,8 @@
 //   Badges      the level card with your check-in streak and your badges,
 //               both opening Achievements, and the badge you wear.
 // The Support card ends the page for someone who doesn't support the app
-// (D-47).
+// (D-47), and the Invite card is over the tabs (D-78), saying that nobody else
+// sees it.
 //
 // What is yours alone is never on it: a tracker off your profile or in a
 // space, and a form's private columns (hooks/useFriendsFeed#useOwnItems). The
@@ -54,6 +55,7 @@ import { badgeGallery, badgesWord, levelCardProps, showStreakOf, stackOrder, str
 import FeedSkeleton from '../friends/FeedSkeleton.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import { profileLink, shareLink } from '../friends/share.js'
+import InviteCard from '../invite/InviteCard.jsx'
 import CheckinList from '../profile/CheckinList.jsx'
 import { ProfileHead, ProfileTabs } from '../profile/ProfileHead.jsx'
 import PublicTiles from '../profile/PublicTiles.jsx'
@@ -343,6 +345,8 @@ export default function You() {
             <SyncStatus layout="phone" />
           </div>
         )}
+        {/* Yours alone, and it says so: everything else here is what others see. */}
+        <InviteCard note="Only you see this." className={s.inviteCard} />
         <ProfileTabs tab={tab} hrefOf={youPath} />
         <ScreenBody className={p.body}>
           <div ref={wrap}>
