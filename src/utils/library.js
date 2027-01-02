@@ -28,6 +28,7 @@
 
 import { getByPath, recordLocalDate } from './connection.js'
 import { formatNum, starWords } from './format.js'
+import { isLinked } from './linkSources.js'
 import { typedDigits } from './scale.js'
 
 export const BOOKHIVE_BOOK = 'buzz.bookhive.book'
@@ -131,7 +132,7 @@ export function libraryConnection(id) {
  * Bookhive counted without the finished condition) is a plain connection.
  */
 export function libraryOfConnection(conn) {
-  if (!conn?.collection) return null
+  if (!conn?.collection || isLinked(conn)) return null
   if ((conn.metric || 'count') !== 'count') return null
   for (const id of LIBRARY_IDS) {
     const want = LIBRARIES[id].connection

@@ -578,7 +578,7 @@ export function windowCrossesMidnight(w) {
 export function notAskedWhy(t, apart = false) {
   if (!t) return ''
   if (outOfReach(t, apart)) return outOfReach(t, true) ? 'In a group’s space, so a check-in can’t ask about it' : 'Private, so only a private check-in can ask about it'
-  if (hasConnection(t)) return `Logs itself from ${sourceName(t.value?.connection?.collection)}, so a check-in doesn’t ask it`
+  if (hasConnection(t)) return `Logs itself from ${sourceName(t.value?.connection)}, so a check-in doesn’t ask it`
   if (t.value?.archivedAt) return 'Archived, so it isn’t asked'
   if (t.overLimit) return 'Read only, so it isn’t asked'
   return ''

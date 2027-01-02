@@ -186,14 +186,19 @@ to P42.3). **The owner's to do before anyone sees one** (P42.4,
 `@ethogram.app`, press Set up updates, write the first. Not in the iOS app
 (P42.6, iOS spec 00, I-171). What it leaves open is spec §10.80.
 
+**Phase 43** (2027-01-02) is D-69: a tracker can count the records in other
+people's accounts that name you, new Bluesky followers first, with a goal. Built
+on the web (P43.1, P43.2), its lexicon field published by the push to `main`. Not
+in the iOS app (P43.3, iOS spec 00, I-172), which leaves one alone. What it
+leaves open is spec §10.81.
+
 **Phase 44** (2027-01-02) is D-70: Groups we host, a page in Settings for a
 moderator or an admin, with the groups on our own group host and how many
 people are in each, never who. Built on the host, the server and the web (P44.1
 to P44.3). **The count needs the owner**, on the droplet and the backend
 (P44.4), and goes in with the gate (P23.2); until then the page lists the groups with
 no figures. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
-open is spec §10.82. Phase 43, D-69 and §10.81 were left to a
-branch open that day (#278).
+open is spec §10.82.
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -1983,6 +1988,28 @@ scopes the backend declares.
   on, the newsletter sent from an update, a schedule, the Bluesky post named in
   the record so its replies can be shown.
 
+## Phase 43 · Trackers that count records naming you (D-69)
+
+No artboard. One optional field on `#connection` (`linkPath`, the number and
+challenge lexicons); no table, no consumer or backend change.
+
+- [x] **P43.1** The count. `utils/linkSources.js` (new, pure: the links we can
+  name, a record's day from its key, what is never offered),
+  `services/linkIndex.js` (new: every question to Constellation, the feedback
+  board's too), `connectionService.js#listLinkedRecords`, `readSource` and
+  `sourceMark`, `trackerStore.js#readFor`; `tid.js#tidMillis`. `check-links`
+  (new), and four cases in `check-sync`.
+- [x] **P43.2** The screens: From other people and See what else names you in From
+  another app (`ConnectionFields.jsx`, `connectionForm.js`), the two ideas, New
+  followers and Mentions (`onboardingPresets.js`), the privacy policy. The
+  harness's fake index in every run, `--links`, `--variant followers`.
+- [ ] **P43.3** iOS: counting them (iOS spec 00, I-172). Built so far: it never
+  takes one for the owner's own records.
+- [ ] **P43.4** The owner's look at the defaults (D-69), with a real account: a
+  new follower counted, one who leaves, Bring in past history.
+- [ ] **P43.5** To ask for: how many followers you have as a reading; more
+  special trackers.
+
 ## Phase 44 · Groups we host (D-70)
 
 No artboard. No lexicon, SQL or consumer change, and nothing kept anywhere.
@@ -2012,7 +2039,8 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-02 | claude/festive-thompson-n19uch | P19.6: link cards for feedback and the plain public pages (D-44; web) | **The owner: "some of our pages or routes in the app are missing their own OG image. Like we now have the feedback board … and its routes probably need it as well, like dynamic to reflect the content."** Asked from outside first (`curl` as Slackbot): `/feedback`, each piece of feedback, the legal pages and Create an account all answered with the app's default. Built: the board's card is its top four with votes, kind and status; a piece of feedback's is what it says, by whom, with its status and votes; the other four have their heading and a line. **The same rules as the page**: only the owner's and the named moderators' repos say what is pinned, hidden or decided; hidden gets the app's card byte for byte; a failed read is never "no feedback". **Left with the app's card**: the sign-in, Groups with no group named, and the leaderboard, which names people and is for someone signed in. **Checked** with `check-link-previews` (seven new cases over the harness's board), every card drawn and looked at, long titles and handles too, and `vercel.json` put through Vercel's own route compiler. **Not checked**: a deployment, Microcosm's answers from Vercel's edge, and a real piece of feedback (the board has none). |
+| 2027-01-02 | #280, claude/festive-thompson-n19uch | P19.6: link cards for feedback and the plain public pages (D-44; web) | **The owner: "some of our pages or routes in the app are missing their own OG image. Like we now have the feedback board … and its routes probably need it as well, like dynamic to reflect the content."** Asked from outside first (`curl` as Slackbot): `/feedback`, each piece of feedback, the legal pages and Create an account all answered with the app's default. Built: the board's card is its top four with votes, kind and status; a piece of feedback's is what it says, by whom, with its status and votes; the other four have their heading and a line. **The same rules as the page**: only the owner's and the named moderators' repos say what is pinned, hidden or decided; hidden gets the app's card byte for byte; a failed read is never "no feedback". **Left with the app's card**: the sign-in, Groups with no group named, and the leaderboard, which names people and is for someone signed in. **Checked** with `check-link-previews` (seven new cases over the harness's board), every card drawn and looked at, long titles and handles too, and `vercel.json` put through Vercel's own route compiler. **Not checked**: a deployment, Microcosm's answers from Vercel's edge, and a real piece of feedback (the board has none). |
+| 2027-01-02 | #278, claude/zealous-einstein-t2cpk8 | P43.1, P43.2: trackers that count records naming you (D-69; web) | **The owner: "in addition to being able to … make a tracker that is linked to a specific lexicon, we could probably also do this for backlinks using microcosm or constellation … the ability to track how many new followers that they get and have a goal for new followers on Blue Sky".** **Built** (D-69, spec §10.81): a connection may say where in other people's records you are named (`linkPath`), and counts those from Constellation; New followers (a goal for the year, 100) and Mentions as ideas; From other people and See what else names you in From another app; the privacy policy, its date moved on. **Two things the index taught**: a follow's own date can be wrong (one of four real ones said January for December), so a day comes from the record's key; and a page can be short with more to come, so a read goes by the cursor. **Checked**: `check-links` (85, new), `check-sync` whole (193, four new cases), and every check script over what it touched; the catalogue's counts in five of them moved by the two ideas. Seen in the harness in both themes and sizes, axe and the Tab walk clean, and the whole flow with its writes. **Not done**: the app's code has not asked the real index (this container can't reach it; its answers for a real account were read another way), and nobody has used it signed in (P43.4). The iOS app leaves such a tracker alone (C-334, I-172), its core tested on Linux and its two screens only parsed. Numbered after #277, which took D-68 the same day. |
 | 2027-01-02 | #276, claude/upbeat-wozniak-91rxtn | P44.1 to P44.3: Groups we host (D-70; the group host, the server and the web) | **The owner: "I need to have some sort of way to monitor atmosphere groups that are created and hosted on our host … within the admin side of the app for the brand account and any moderators or admins maybe … how many people are in the groups, while still respecting their privacy, obviously."** Built as a page in Settings for a moderator or an admin: each group on our host, how many people are in it, when it came and whether it is running; People in them, each counted once. **Never who**: the host counts for itself with one query and only its answer leaves the droplet, so there is no key of ours that opens a group, and a group that keeps its profile to its members is listed by its address. Which groups there are was public already (`listRepos`). **Found while building**: `census.sql` gave its list of groups as a string in a newer sqlite than Ubuntu 24.04's; it is right in both now, and the check runs it in Node's own. **Checked**: `check-group-census` (new, 25: the query over the release's own tables, the gate, the backend over fakes, the words, the policy), every other web check, the backend's `npm run check` (without the SQL ones that need PGlite; no SQL changed), `npm run build`; the page's eight states in the harness, the list in both sizes and themes with axe and a Tab walk; `--all` on a phone; the gate's route through a real Caddy with this Caddyfile; the two public questions asked of the real host, which named its one group. **Not checked**: the count over the real host's file; `setup.sh` and the timer, for want of systemd; the page signed in. The iOS core's tests on the policy date passed on Linux. Written as D-68 and P42; #277 (Updates) took those, so it was merged over and every check run again. **Next**: P44.4, the owner's, with P23.2: the droplet has neither the gate nor the count yet. |
 | 2027-01-02 | claude/blissful-planck-fkdxpd | P42.1 to P42.3: Updates, the news about the app (D-68; web) | **The owner: "some sort of system in place by which I'm able to send out announcements about new features and things added to the app … create those and post them from my account or the brand account from within the app itself … appear maybe in everyone's notifications … a page for all app-related updates and news, and we could use standard site".** Built: `/updates`, writing, editing and deleting one in the app, a row in everyone's Notifications, all as standard.site's records in the brand account's repo; a person's update is signed in the record, since a publication's documents live in one repo. **Worth knowing**: who may write is whoever has `@ethogram.app` signed in on their device, with no list; `oauthClient.agentFor(did)` is new, and the one place the app acts with an account that isn't in use; `utils/graphemes.js` came out of `utils/feedback.js` and `hooks/useRevealField.js` out of Edit profile. **Checked**: `check-news` (new, 244 assertions), every other check script with `check-shell`, `check-palette`, `check-link-previews` and `check-feedback` taught the new pages, the backend's, `check-build`; every new screen read in both themes and sizes, axe and a Tab walk on each (two faults mended: the text box named twice, and Tab landing on it under the Publish bar), and what Set up, Publish, Edit and Delete write. **Not checked**: a real account, a real host's permission, the address that vouches for the publication and the new rule in `vercel.json` once deployed, another app showing one. **The owner's next** (P42.4, `docs/UPDATES.md`): deploy, sign in as `@ethogram.app`, Set up updates. iOS: not carried (I-171). |
 | 2027-01-02 | claude/lucid-ptolemy-bng4ke, after #271 | P41.5, its first step only: the iOS model keeps `winBy` | #271 put `winBy` on the challenge lexicon and nothing in Swift read it, so three of the iOS core's tests failed on `main` (`LexiconFixtureTests`' items 11 and 13, `LensRoundTripTests`' item 14). `ChallengeValue.winBy` is `ChallengeWinBy` now, read and kept as `tile` and `precision` are. No screen and no rule changed: the app still ranks these challenges by days logged (I-170). |
