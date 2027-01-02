@@ -1312,6 +1312,10 @@ app counts nothing.
   A desktop sub-page of rows (Settings, Check-ins, Notifications) sits in
   `ui/SubColumn`, 680px at the page's left edge, and a title's size goes by
   how far in the page is (spec §3.4), not by which screen it is.
+  On a touch device a sheet opens with the keyboard down, which would cover it (spec
+  §8): pass its field as `initialFocus` and `ui/Sheet` decides, and where a step of a
+  sheet moves focus go through `utils/mobileAutofocus.js#sheetFocus`. `data-tap-focus`
+  is for a field a tap opens in the page, never one in a sheet (`check-shell` has the list).
   Flows (a check-in and its summary, New tracker, New challenge, New group, and
   first run, which the gate draws rather than a route) use `FocusLayout` with a way
   out (`Esc`). Signed out, a public page uses `PublicLayout` (no tabs, no
@@ -1339,8 +1343,8 @@ last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
 P7.11: its Low ones, spec §10.66), a card that leaves Friends' feed
 (P7.13, spec §10.59), a screen's file that didn't come asked for again
-(P7.17, P7.22, spec §10.69), and a goal no longer typed as what each tap adds
-(P7.23, spec §10.95).
+(P7.17, P7.22, spec §10.69), a goal no longer typed as what each tap adds
+(P7.23, spec §10.95), and no keyboard over a sheet that just opened (P7.24, spec §10.96).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),

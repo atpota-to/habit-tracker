@@ -37,7 +37,9 @@
 //   state/celebrationStore.js  a celebration taken back (retractCelebration)
 //   utils/mobileAutofocus.js  autoFocusedField over fake elements: what a
 //                     touch device blurs (a field that mounted focused) and
-//                     keeps (data-tap-focus, a time or date picker, a radio)
+//                     keeps (data-tap-focus, a time or date picker, a radio);
+//                     sheetFocus: what a sheet gives focus to as it opens,
+//                     never a keyboard field on touch, and who may opt out
 //   utils/keyboardFill.js  what covers the page under a bottom sheet on an
 //                     iPhone while the keyboard is up: when the keyboard is
 //                     up (not a toolbar, not a pinch), where the fill goes
@@ -127,7 +129,7 @@
 // Shaped like check-checkin.mjs: ok(cond, what) inside group(name, fn), a
 // final count, exit 1 on any failure. Plain Node: the modules are imported as
 // they ship (React and React Router load but nothing renders).
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -1540,7 +1542,7 @@ await group('celebrationStore · retractCelebration', () => {
 })
 
 await group('mobileAutofocus · autoFocusedField (what a touch device blurs)', async () => {
-  const { autoFocusedField, opensKeyboard } = await load('src/utils/mobileAutofocus.js')
+  const { autoFocusedField, opensKeyboard, sheetFocus } = await load('src/utils/mobileAutofocus.js')
   // Fake elements: a tag, attributes and a parent; closest() knows "[attr]" only.
   const el = (tag, attrs = {}, parent = null) => {
     const e = { nodeType: 1, tagName: tag.toUpperCase(), parentElement: parent }
@@ -1565,8 +1567,8 @@ await group('mobileAutofocus · autoFocusedField (what a touch device blurs)', a
   const amount = el('input', { type: 'text', inputmode: 'decimal', 'data-tap-focus': '' }, dial)
   ok(!blurred(amount), 'the amount field a tap opened keeps focus')
   ok(!blurred(dial, amount), '…also when its wrapper is the node added')
-  const sheet = el('div', { 'data-tap-focus': '' })
-  ok(!blurred(el('textarea', {}, sheet)), 'a field inside a data-tap-focus wrapper (the note sheet) keeps focus')
+  const change = el('div', { 'data-tap-focus': '' })
+  ok(!blurred(el('textarea', {}, change)), 'a field inside a data-tap-focus wrapper (what each tap adds) keeps focus')
 
   // Add a time focuses the new time: a picker, not the keyboard (home-checkin-2).
   for (const type of ['time', 'date', 'datetime-local', 'month', 'week']) ok(!blurred(el('input', { type })), `type="${type}" opens a picker and keeps focus`)
@@ -1583,6 +1585,38 @@ await group('mobileAutofocus · autoFocusedField (what a touch device blurs)', a
   ok(autoFocusedField(el('div'), el('input')) === null, 'focus outside the node added: nothing is blurred')
   ok(autoFocusedField(el('div'), null) === null && autoFocusedField({ nodeType: 3 }, el('input')) === null, 'no active element, or a text node added: nothing')
   ok(opensKeyboard(el('input', { type: 'email' })) && !opensKeyboard(el('select')), 'opensKeyboard: an email field yes, a select no')
+
+  // A sheet opens, and changes its step, with no keyboard over it (spec §8).
+  const panel = el('div', { role: 'dialog' })
+  const name = el('input', { type: 'text' }, panel)
+  ok(sheetFocus(name, panel, true) === panel, 'sheetFocus: on touch a text field gives its turn to the sheet')
+  ok(sheetFocus(el('textarea', {}, panel), panel, true) === panel, '…a note\'s words too')
+  ok(sheetFocus(name, panel, false) === name, '…and with a mouse the field takes it')
+  for (const type of ['radio', 'date']) {
+    const choice = el('input', { type }, panel)
+    ok(sheetFocus(choice, panel, true) === choice, `…type="${type}" opens no keyboard, so it takes it on touch`)
+  }
+  const button = el('button', {}, panel)
+  ok(sheetFocus(button, panel, true) === button, '…and so does a button')
+  const search = el('input', { 'data-tap-focus': '' }, panel)
+  ok(sheetFocus(search, panel, true) === search, '…and a field marked data-tap-focus (Search and commands)')
+  ok(sheetFocus(null, panel, true) === panel && sheetFocus(undefined, panel, false) === panel, '…no field: the sheet')
+  ok(sheetFocus(null) === null, '…nothing at all: nothing')
+
+  // Who may mark a field: a sheet that did would open with the keyboard over it.
+  const src = path.join(ROOT, 'src')
+  const marked = readdirSync(src, { recursive: true })
+    .filter((f) => f.endsWith('.jsx') && readFileSync(path.join(src, f), 'utf8').includes('data-tap-focus='))
+    .map((f) => f.split(path.sep).join('/'))
+    .sort()
+  const may = [
+    'screens/friends/PeopleSearch.jsx', // Find people, in Friends' header
+    'screens/palette/Palette.jsx', // pinned to the top; the one sheet
+    'screens/tracker/settings/ConnectionFields.jsx', // a condition just added
+    'screens/tracker/settings/InputFields.jsx', // Change, what each tap adds
+    'ui/AmountInput.jsx', // the big number, tapped to type it
+  ]
+  ok(eq(marked, may), `data-tap-focus is on fields a tap opens in the page, and in no sheet but Search and commands (${marked.join(', ')})`)
 })
 
 await group('keyboardFill · what covers the page under a sheet while the keyboard is up', async () => {

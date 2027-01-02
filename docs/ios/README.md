@@ -2358,6 +2358,11 @@ stands on its default until you answer. These matter most:
   added, with Undo, wherever it is. Here the details have the stepper and the
   plus logs in silence but for the sheet behind the tab bar's. Worth doing at the
   next session that touches the app, the Undo first.
+- **I-186 A sheet opens with the keyboard down** (web plan P7.24, web spec §10.96,
+  2027-01-02): on the web no sheet takes keyboard focus as it opens on a touch
+  device, since the keyboard covered it. Here the system moves a sheet above the
+  keyboard, so New board's name, a note's words and New area's name still take it.
+  Left so until you have seen them on a phone.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in
