@@ -413,8 +413,9 @@ export function dayInWords(key, now = new Date()) {
   return `${DAY_SHORT[d.getDay()]} ${d.getDate()} ${MONTH_SHORT[d.getMonth()]}${year}`
 }
 
-// What a bucket is called when it is picked.
-function whenWords(b, now) {
+// What a bucket (`{ start, bucket }`) is called when it is picked. The admins'
+// usage charts (utils/usage.js) name theirs with it and with tickWords.
+export function whenWords(b, now) {
   const d = b.start
   const year = d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''
   if (b.bucket === 'day') return dayInWords(d, now)
@@ -425,7 +426,7 @@ function whenWords(b, now) {
 
 // The label under the axis, only where one fits: a week's Monday on a run of
 // days, a month's name where it begins, every month or every year.
-function tickWords(b, i, list) {
+export function tickWords(b, i, list) {
   const d = b.start
   if (b.bucket === 'day') return d.getDay() === 1 ? `${d.getDate()} ${MONTH_SHORT[d.getMonth()]}` : ''
   if (b.bucket === 'week') {

@@ -33,6 +33,7 @@
       "updated_at",
       "withheld"
     ],
+    "trackerapp_account_seen": ["did","first_day","last_day"],
     "trackerapp_appstore_accounts": ["app_account_token","created_at","did"],
     "trackerapp_appstore_notifications": [
       "environment",
@@ -468,6 +469,7 @@
       "uri",
       "visibility",
       "vocabulary"
-    ]
+    ],
+    "trackerapp_usage_opened": ["people","start","unit"]
   }
 }
