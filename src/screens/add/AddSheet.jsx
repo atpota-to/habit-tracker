@@ -7,9 +7,10 @@
 //
 // A press closes the sheet first and then does its work: what it opens (the
 // log sheet, a page) comes over the page and not over this, and a log is
-// confirmed by a toast with Undo (logNow.js).
+// confirmed by a toast with Undo (hooks/logNow.js).
 import { useEffect, useState } from 'react'
 import { Icons, ResponsiveSheet, labelAttr } from '../../ui'
+import { logNow } from '../../hooks/logNow.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { useSpaces } from '../../state/spaceStore.js'
@@ -20,7 +21,6 @@ import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { openInvite, openLibrarySheet, openLogSheet } from '../../app/overlays.js'
 import { openCreate, openNewChallenge, openNewGroup, openTracker } from '../../app/nav.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
-import { logNow } from './logNow.js'
 import s from './AddSheet.module.css'
 
 function press(tile) {

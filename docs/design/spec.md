@@ -1197,6 +1197,20 @@ Just you).
     says that Off your profile is still public data.
   - **A tracker you have** isn't asked about: its settings show what it is, and
     renaming it to a health word changes nothing.
+- **What each tap adds** (P7.23; D8 drew it as a stepper beside Unit). A
+  count's Unit has the whole row, and under it is a sentence, "Each tap adds 1"
+  ("Each tap adds 5 pages"; beside a 1 the unit is left out), with an outline
+  **Change** at the end of its row. Change puts the Stepper in the sentence's
+  place, labelled "Each tap adds", with the unit beside its figure, and takes
+  focus there. It is the same in New tracker's details, its one page and How you
+  log it. Never draw it as a figure on its own in the details: it is read as the
+  goal, which the next step asks for (§10.95).
+- **A count's plus says what it did.** Pressed in a row (Trackers, an area,
+  Home), on a board's tile or at the foot of its page, a toast says "Added 1 to
+  Water" with Undo, 8 seconds, which takes back what that press added and keeps
+  whatever was logged since. The day's figure is beside the button, so the toast
+  leaves it out; the plus in the tab bar, whose page may not show it, says it
+  ("The plus", below).
 - **Units** (D-24, D-25, P8.1). No artboard draws these controls: they are
   built from Select, Field and Button, with the read row and lock line How
   you log it already uses.
@@ -6103,3 +6117,29 @@ accessibility, product and privacy, a first-time user) led to:
     - **Someone else's Coffee tracker** shows its days and not its brews.
     - **Web only** (iOS spec 00, I-184). Preview: `--variant coffee
       "detail:Coffee"`, and `--variant coffee-new` for its first day.
+95. **A goal typed as what each tap adds** (P7.23; a person's feedback, passed on
+    by the owner, 2027-01-02, with a phone shot). They wanted to do two things 26
+    times each, and both trackers came out with a "+26" button; they pressed one
+    to see, it added 26, and nothing offered to take it back. Two causes:
+    - **The details asked for one figure, and it wasn't the goal.** "Each tap
+      adds" was a stepper as large as a goal's, beside the unit, and the step
+      that does ask for the goal comes after it and is marked optional. It is a
+      sentence now, with Change (§6 "What each tap adds"). No idea in the
+      catalogue sets one, and most counts go up by 1.
+    - **A count's plus logged in silence.** A yes or no's button takes its press
+      back; a count's had no way to. It has the toast and Undo the tab bar's plus
+      had already (§6 "A count's plus says what it did").
+    What it leaves open:
+    - **Trackers made this way before** keep their step: a step of 26 may be
+      meant, so nothing is changed or asked. Their owner sets it back in How you
+      log it, and deletes the log from its row in History.
+    - **A toast for every press of a count.** Each takes the last one's place, and
+      only the last press can be undone. Said for every count rather than only for
+      steps over 1, since a press by mistake is as likely on either. A default.
+    - **"This year" in a goal's Counts** shows only once the goal is "in all",
+      which is where someone wanting 26 in a year has to find it.
+    - **Not in the iOS app** (iOS spec 00, I-185), whose details have the stepper
+      and whose count buttons log in silence.
+    - Seen in Chromium with the harness, not on a phone or with the person who
+      wrote. Preview: `/trackers/new --click "A count" --click Next`,
+      `/trackers --click "Add 1 to Water"`.

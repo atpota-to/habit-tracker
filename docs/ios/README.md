@@ -244,7 +244,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 337 rulings (§7, C-1 to C-339, 336 and 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-185 (I-183 is in an open pull request).
+   free number, C-336, and a new question I-186 (I-183 is in an open pull request).
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2352,6 +2352,12 @@ stands on its default until you answer. These matter most:
   2027-01-02): on the web's board a tile can be dragged to another place in its
   group. An order made there for an area or a check-in shows here too; one made for
   the trackers in neither doesn't yet, and nothing here is dragged.
+- **I-185 What each tap of a count adds** (web plan P7.23, web spec §10.95,
+  2027-01-02): on the web a count's details say "Each tap adds 1" as a sentence
+  with Change, after somebody typed their goal there, and its plus says what it
+  added, with Undo, wherever it is. Here the details have the stepper and the
+  plus logs in silence but for the sheet behind the tab bar's. Worth doing at the
+  next session that touches the app, the Undo first.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in
@@ -4432,4 +4438,4 @@ What the research could not confirm without Xcode, and what the build found:
 - 2027-01-02 (Linux cloud session, no Xcode), the web's Coffee, kept in Arabica (web plan P56, web D-82, web spec §10.94).
   - Not carried (I-184, new). The exporters leave it out (`ios/Tools/export-trackerkit-data.mjs`, `preview-fixtures.mjs`), and were
     run: one more name in `tracker-marks.json`, whose mark comes from a word the list had. No Swift changed or was compiled.
-  - The next free numbers: C-336 (338 and 339 are taken) and I-185 (183 is in an open pull request).
+  - The next free numbers: C-336 (338 and 339 are taken) and I-186 (183 is in an open pull request).

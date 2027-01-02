@@ -9,7 +9,7 @@
  *   already done is opened and never taken back, the order and that it holds
  *   while the sheet is up, the room for More, every name and word, what Undo
  *   writes, what can be started.
- *   The log itself (screens/add/logNow.js) over the real store, its outbox and
+ *   The log itself (hooks/logNow.js) over the real store, its outbox and
  *   toasts stood in for: a glass, and another, and Undo of each; a yes or no;
  *   one that said no; a day another app logged; one ticked meanwhile.
  *   The wiring: the shell's copy of the button's name, the sheet loaded ahead,
@@ -239,7 +239,7 @@ export const ensurePersonalSpace = async () => null
   }
   const stubs = Object.fromEntries(Object.entries(STUBS).map(([k, v]) => [path.join(ROOT, k), v]))
   const out = await esbuild.build({
-    stdin: { contents: "export * from './src/state/trackerStore.js'\nexport { logNow } from './src/screens/add/logNow.js'", loader: 'js', resolveDir: ROOT, sourcefile: 'check-add-sheet-store.js' },
+    stdin: { contents: "export * from './src/state/trackerStore.js'\nexport { logNow, stepNow } from './src/hooks/logNow.js'", loader: 'js', resolveDir: ROOT, sourcefile: 'check-add-sheet-store.js' },
     bundle: true,
     write: false,
     format: 'esm',
@@ -338,6 +338,14 @@ export const ensurePersonalSpace = async () => null
     ok(!op, 'and nothing of it is still to be sent')
     toasts.length = 0
 
+    // The plus of its row, its tile on the board or its page (hooks/logNow.js#stepNow).
+    const classes = () => S().trackers.find((t) => t.uri === uri('water'))
+    await store.stepNow(classes(), 26)
+    eq([day('water'), say()], [[26], ['Added 26 to Water']], 'a count’s own plus says what it added, and not the day’s figure beside it')
+    toasts[0].action.onAction()
+    ok(await until(() => day('water').length === 0), 'and Undo takes it back')
+    toasts.length = 0
+
     await store.logNow(tile('stretch'))
     eq([day('stretch'), say()], [[1], ['Stretch done']], 'a yes or no is done')
     const before = tile('stretch')
@@ -373,6 +381,10 @@ export const ensurePersonalSpace = async () => null
 }
 
 await group('the wiring', () => {
+  // A count's plus has no second press that takes it back, so none is silent.
+  for (const f of ['src/hooks/useOneTap.js', 'src/screens/trackers/BoardTile.jsx', 'src/screens/tracker/TrackerFoot.jsx']) {
+    ok(/\bstepNow\(tracker, /.test(read(f)) && !/\bstepCounter\b/.test(read(f)), `${f}: a count’s plus goes through stepNow, with Undo`)
+  }
   const shell = read('src/app/Shell.jsx')
   ok(shell.includes(`const ADD_LABEL = '${A.ADD_WORDS.open}'`), 'the shell’s copy of the button’s name')
   ok(!/utils\/addSheet|screens\/add\//.test(shell.replace(/^\/\/.*$/gm, '')), 'and it doesn’t import the sheet or its model')

@@ -1,11 +1,14 @@
-// A log made by the press itself, from the sheet behind the tab bar's plus
-// (D-76): a count goes up by its step, a yes or no is done. The sheet has
-// closed by then, so a toast says what was logged and where the day stands,
-// with Undo. What is said and what Undo writes are utils/addSheet.js's.
-import { clearDay, editDay, entriesFor, stepCounter, tapToggle, trackerByUri } from '../../state/trackerStore.js'
-import { dismissToast, pushToast } from '../../state/toastStore.js'
-import { dayKey } from '../../utils/dates.js'
-import { ADD_WORDS, loggedWords, undoFor } from '../../utils/addSheet.js'
+// A log made by the press itself: from the sheet behind the tab bar's plus
+// (D-76), where a count goes up by its step and a yes or no is done, and a
+// count's own plus wherever it is drawn (a row, a board's tile, its page's
+// foot). A toast says what was logged, with Undo: a yes or no's button takes
+// its press back, a count's has no other way to. Over the sheet's page it says
+// where the day stands too; beside a count's own plus the page shows it.
+// What is said and what Undo writes are utils/addSheet.js's.
+import { clearDay, editDay, entriesFor, stepCounter, tapToggle, trackerByUri } from '../state/trackerStore.js'
+import { dismissToast, pushToast } from '../state/toastStore.js'
+import { dayKey } from '../utils/dates.js'
+import { ADD_WORDS, loggedWords, undoFor } from '../utils/addSheet.js'
 
 /** The day's figure as stored, null with none. */
 function dayValue(uri, date) {
@@ -29,8 +32,11 @@ export async function logNow(tile) {
   if (!res?.ok) return
   if (said != null) dismissToast(said)
   const undo = isDone ? null : { label: ADD_WORDS.undo, onAction: () => takeBack(tile, date, before) }
-  said = pushToast(loggedWords(tile, tracker, res.value), 'success', 2500, undo)
+  said = pushToast(loggedWords(tile, tracker, tile.inView ? null : res.value), 'success', 2500, undo)
 }
+
+/** A count's own plus: its step (scaled, as stepCounter takes it) added to today. */
+export const stepNow = (tracker, step) => logNow({ uri: tracker.uri, name: tracker.value?.name || 'Untitled', press: 'step', step: step || 1, inView: true })
 
 /** Undo: the day as it was, less whatever has been logged since. */
 function takeBack(tile, date, before) {

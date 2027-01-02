@@ -1477,6 +1477,21 @@ export const moreIdeasWords = (n) => `Show ${n} more`
    ========================================================================== */
 
 /**
+ * What a count's tap does, as its settings say it: "Each tap adds 1", "Each
+ * tap adds 5 pages". A sentence, never a figure on its own beside the unit:
+ * under a tracker's name that read as its goal ("rides 26"). A unit is its
+ * owner's word, so beside a 1 it is left out (addSheet.loggedWords).
+ */
+export function tapAddsWords(draft) {
+  const step = tapStep(draft)
+  const unit = (draft?.config?.unit || '').trim()
+  return `Each tap adds ${formatNum(step)}${unit && step !== 1 ? ` ${unit}` : ''}`
+}
+
+/** What a count's tap adds, as the record will hold it: a whole number, 1 or more. */
+export const tapStep = (draft) => Math.max(1, Math.floor(Number(draft?.config?.step) || 1))
+
+/**
  * What a draft serializes to, as the goal editor and the preview read it:
  * `{ substrate, inputMethod, name, unit, scale, rating, fields, rollups,
  * presets, categories, vocabulary, milestones, connection }` (stored shapes,

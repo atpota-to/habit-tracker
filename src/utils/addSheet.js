@@ -119,15 +119,18 @@ export const opensSheet = (tile) => tile?.press === 'sheet' || tile?.press === '
  * where the day stands, since the page behind may not show it: "Added 1 to
  * Water, 6 glasses today". A unit is its owner's word, kept as they typed it,
  * so beside a 1 it is left out rather than read "1 glasses". `total` is the
- * day's figure as stored.
+ * day's figure as stored; null where the page shows it beside the button that
+ * was pressed (a count's own plus): "Added 1 to Water".
  */
 export function loggedWords(tile, tracker, total) {
   const name = tile.name
   if (tile.press === 'done') return numberSavedWords('yesno', '', name, { yes: true })
   const scale = tracker?.value?.scale || 0
+  const added = `Added ${formatNum(fromStored(tile.step || 1, scale))} to ${name}`
+  if (total == null) return added
   const day = fromStored(Number(total) || 0, scale)
   const unit = day === 1 ? '' : tracker?.value?.unit
-  return `Added ${formatNum(fromStored(tile.step || 1, scale))} to ${name}, ${formatNum(day)}${unit ? ` ${unit}` : ''} today`
+  return `${added}, ${formatNum(day)}${unit ? ` ${unit}` : ''} today`
 }
 
 /**
