@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getRecordFromPds } from '../utils/didResolver.js'
-import { remoteReadFailure } from '../utils/trackerPage.js'
+import { remoteReadFailure } from '../utils/whyMissing.js'
 import { useOnline } from '../state/syncStore.js'
 
 /**

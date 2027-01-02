@@ -301,8 +301,9 @@ src/
                         catalogService.js (Bookhive's search, Wikidata's
                         films) and libraryService.js (another app's
                         records read whole and written in order, P10);
-                        accountDeletionService.js (Delete account's run,
-                        and an account taken off this device, D-32)
+                        accountDeletionRunner.js (Delete account's run) and
+                        accountDeletionService.js (an account taken off this
+                        device, D-32; in the first file, never on demand)
   constants/            the kept vocabulary and presets (kinds.js, schemes.js,
                         spaces.js, ...) and app.js: the app's name, short
                         name, tagline and description (D-14)

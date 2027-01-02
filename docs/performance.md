@@ -159,6 +159,13 @@ answering in 150 ms.
    could go out under the name it had with other bytes in it, so a device kept the
    old one and asked for a stylesheet that was gone at every launch
    (`vite.config.js#namesHold`).
+6. **The app's first file leaves out what no launch needs** (P22.18): Home's, a
+   profile's and a tracker page's models, of which the shell used a few small
+   functions (`utils/homeWords.js`, `profileTabs.js`, `whyMissing.js`); every word
+   of the legal pages (`constants/legalFacts.js`); the run of a deletion, which now
+   comes with the pages that draw it. 493 KB compressed became 447, its stylesheet
+   the same bytes. It had been 354 after the second round: what is built since is in
+   it, so look at it again now and then.
 
 Found on the way and mended: a public challenge's board, the leaderboard, Discover,
 Starting soon and the people you follow on Bluesky named people before it was known
@@ -193,14 +200,14 @@ L longer.
 
 | What | Gain | Effort |
 |---|---|---|
-| **A stranger opening a shared link loads the whole app first.** The page's reads start from the address now; what is left is an entry of its own for visitors, without the store and the sign-in. Care: a held deletion, a sign-in's return and the update gate must always get the whole app. | on slow 4G a tracker in 2.3 s rather than 3.8 s and the landing drawn 1.6 s sooner, 0.3 to 0.5 s on fast 4G, at best | L |
+| **A stranger opening a shared link loads the whole app first.** A small app of their own was built and tried on 2027-01-02 and is not in: a second entry, the public screens over stand-ins for the store, the sign-in, spaces and groups, 138 KB. It gave what it should, but every change to a public screen then has a second place to keep, and a name missing there stopped the whole build, twice on the day it was written. To take it up again, let a build go out without it when it can't be made. | a first visit alone: on slow 4G a page's words in 2.5 s rather than 3.6, on fast 4G 1.0 rather than 1.3; 100 to 196 KB more fetched in all | M |
 
 ### Smaller, and cheap
 
 | What | Gain | Effort |
 |---|---|---|
 | A check-in's record is read back before each of its writes | a third of a check-in's requests, nothing to see | S |
-| Code in the first file that it doesn't need: legal words, unused primitives, the deletion service, the composer | 68 KB less, about 0.3 s on slow 4G | M |
+| Code in the first file that it doesn't need: unused primitives (10 KB) and the composer (5.5 KB). Both move styles out of the first stylesheet, and what comes first decides how a screen looks ("Looked at and left alone") | 15 KB less | M |
 | iOS: a HealthKit wake for a tracker that is copied to the account still reads the whole account first | copying finishes in the background | M, and only with a proof that a run logged by hand is never copied twice |
 | iOS: a deleted tracker and its entries are queued in two writes; one `enqueueBatch`, then requests of many (`outboxBatch.js`) | nothing left behind by an app closed between them | S, M |
 
@@ -293,6 +300,9 @@ Supabase, so it is the owner's to approve.
   file. Ten minutes gives most of the gain.
 - **Fewer, bigger files.** With unchanged files no longer renamed, it makes
   updates larger.
+- **Marking `src/ui` as free of side effects.** 10 KB less, but 18 primitives' styles
+  then load with the screens, and where a primitive's come after a screen's the screen's
+  own look loses: You's row of badges went grey.
 - **Two variable fonts in place of seven files.** 53 KB, and no time anyone
   would notice.
 

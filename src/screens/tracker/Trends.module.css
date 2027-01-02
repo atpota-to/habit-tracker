@@ -141,7 +141,7 @@
   color: var(--dim);
 }
 
-/* ---- the month, shaded (TrackerBody's MonthSection) -------------------- */
+/* ---- the month, shaded (MonthSection.jsx) ------------------------------ */
 
 .legend {
   display: flex;
