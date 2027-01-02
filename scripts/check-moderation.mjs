@@ -809,8 +809,9 @@ check('moderator: the app asks the server, and shows nobody what stands against 
   ok(!/INSERT INTO trackerapp\.trackerapp_notifications/.test(sqlFile), 'sql/038 writes no notification')
   ok(!/notif/i.test(file('backend/api/moderation/review.js').replace(/Nothing here\s+\*?\s*writes a notification[^\n]*/g, '')), 'nor does the endpoint')
   // The row and the page are for moderators.
-  // Settings' rows are drawn on Settings alone since You became the profile (D-63).
-  ok(/staff\.moderator\s*\? \{ id: 'moderation'/.test(file('src/screens/settings/SettingsRows.jsx')), 'the Settings row, for a moderator alone')
+  // Settings has one row for whoever looks after the app, Admin (D-71), and this is on that page.
+  ok(/staff\.moderator && \{ id: 'moderation'/.test(file('src/screens/settings/Admin.jsx')) && !/MODERATION_PATH/.test(file('src/screens/settings/SettingsRows.jsx')), 'the row on Admin, for a moderator alone')
+  eq([null, { loadedAt: null, reports: [] }, { loadedAt: 1, reports: [] }, { loadedAt: 1, reports: [{}] }].map(MD.reportsWord), ['', '', 'No reports', '1 report'], 'its value, nothing until they are read')
   ok(!/SettingsRows|moderat/i.test(file('src/screens/you/You.jsx')), 'and nothing of it on You')
   ok(/settings\/moderation/.test(file('src/app/routes.jsx')) && /MODERATION_PATH = '\/settings\/moderation'/.test(file('src/app/nav.js')), 'its address')
 })

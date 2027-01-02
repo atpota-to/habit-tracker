@@ -13,7 +13,7 @@
 //                           is never an empty one, a read begun before a
 //                           change never lands over it, nothing is asked for
 //                           an account on its way out
-//   the sources             the row is an admin's and Settings' alone, the
+//   the sources             the row is an admin's and Admin's alone, the
 //                           page keeps nothing on the device, the policy
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -232,8 +232,8 @@ if (esbuild) {
 }
 
 await group('the sources', () => {
-  const rows = code('src/screens/settings/SettingsRows.jsx')
-  ok(/supportPlaces\.admin \? \{ id: 'access'[^}]*href: ACCESS_PATH \}/.test(rows) && !/SettingsRows|ACCESS_PATH/.test(code('src/screens/you/You.jsx')), 'the row is an admin’s, and Settings’ alone')
+  ok(/\n    admin && \{ id: 'access'[^}]*href: ACCESS_PATH \}/.test(code('src/screens/settings/Admin.jsx')), 'the row is an admin’s')
+  for (const f of ['src/screens/settings/SettingsRows.jsx', 'src/screens/you/You.jsx']) ok(!/ACCESS_PATH/.test(code(f)), `and on Admin alone (D-71), not in ${f}`)
   ok(/path: 'settings\/access', element: page\(S\.Access\)/.test(read('src/app/routes.jsx')), 'its page')
   for (const f of ['src/hooks/useFullAccess.js', 'src/services/accessService.js', 'src/screens/settings/Access.jsx']) ok(!/localStorage|sessionStorage|indexedDB|enqueue|console\./.test(code(f)), `${f} keeps nothing on the device, queues nothing and logs nothing`)
   const info = code('src/hooks/useSupportInfo.js')

@@ -204,7 +204,7 @@ async function call(handler, req, deps) {
 
 /* ── The list ────────────────────────────────────────────────────────────── */
 
-await group('every table of sql/ is in the list, and 028 (or 031, 032, 034, 037) names it where the list says', () => {
+await group('every table of sql/ is in the list, and 028 (or 031, 032, 034, 037, 038, 040) names it where the list says', () => {
   const files = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f));
   const made = new Set();
   for (const f of files) {
@@ -215,7 +215,7 @@ await group('every table of sql/ is in the list, and 028 (or 031, 032, 034, 037)
   const listed = new Map(ACCOUNT_TABLES.map((t) => [t.table, t]));
   for (const t of made) ok(listed.has(t), `${t} is in scripts/account-tables.mjs (and §3.2)`);
   for (const t of listed.keys()) ok(made.has(t), `${t} is a table of sql/`);
-  // As the last file to make each function has it: 028, or 031, 032, 034 and 037 after it.
+  // As the last file to make each function has it: 028, or 031, 032, 034, 037, 038 and 040 after it.
   const last = files.sort().filter((f) => f >= '028').map((f) => readFileSync(join(SQL, f), 'utf8').replace(/--.*$/gm, '')).reverse();
   const body = (fn) => { const at = (t) => t.indexOf(`FUNCTION trackerapp.${fn}(`); const t = last.find((x) => at(x) >= 0); return t ? t.slice(at(t), t.indexOf('$$;', at(t))) : ''; };
   ok(/starts_with\(sub, 'group:' \|\| p_did/.test(body('trackerapp_forget_private')), 'their sessions as groups go with them');

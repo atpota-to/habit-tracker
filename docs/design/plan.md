@@ -2038,6 +2038,31 @@ No artboard. No lexicon, SQL or consumer change, and nothing kept anywhere.
   change over time, a group nobody has used in a while, the page in Search and
   commands (with P40.5's).
 
+## Phase 45 · Admin, and how much the app is used (D-71)
+
+No artboard (spec §6 "Admin", §10.83). No lexicon and no consumer change.
+
+- [x] **P45.1** The counting. `sql/040_usage.sql`: `trackerapp_account_seen` (an
+  account's first and last day) and `trackerapp_usage_opened` (a number for each
+  day, week and month), both private; `trackerapp_seen`, which counts an open once
+  a day; `trackerapp_usage`, every figure the page shows in one answer; and the two
+  deletion functions again. `backend/lib/usage.js`: the open is counted beside
+  `/oauth/session`'s other reads, never in a launch's way. `GET /api/admin/usage`,
+  an admin's alone. `backend/scripts/check-usage.mjs` runs the SQL for real.
+- [x] **P45.2** The page. Settings' Moderation, Groups we host and People with full
+  access rows are one, Admin, and their pages go back to it (`nav.js#YOU_PARENTS`);
+  `screens/settings/Admin.jsx` and `Usage.jsx` over `utils/usage.js` (every word
+  and figure), `services/usageService.js` and `hooks/useUsage.js`. A measure's
+  chart is a tracker's Trends section, with its model. `scripts/check-usage.mjs`,
+  the harness's `--usage <mode>`.
+- [x] **P45.3** The privacy policy says what is kept for it and how long
+  (`POLICY_DATE` January 4, 2027; `TERMS_VERSION` as it was).
+- [x] **P45.4** `sql/040` applied and the days set to Eastern time, at the owner's
+  word (2027-01-02, `docs/SETUP.md`'s status). Left: the owner's look at the page
+  signed in.
+- [ ] **P45.5** To ask for: by kind of tracker, by app, who came back, who joined;
+  the iOS app (iOS spec 00's I-174).
+
 ## Phase 46 · The emoji and colour follow the name (D-72)
 
 No artboard (spec §6 "Emoji and colour", §10.84). No lexicon or server change: what
@@ -2066,6 +2091,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #279, claude/practical-cray-wkf4zl | P45.1 to P45.3: Admin, and how much the app is used (D-71; web and server) | **The owner: "improve the admin side of the app … different sections … a little dashboard of trackers that are basically like internal trackers … usage of the app over time … number of active users … day, week, month … top users".** Built: one Admin row in Settings, its page with a row for each part, and Usage for an admin: eight tiles drawn as the board draws a tracker, each with a page drawn as a tracker's. **Worth knowing**: more than half of the people who opened the app on 2 January had logged nothing in public, so opens are counted apart (a first and a last day for each account and a number for each period, never which days). The figures are the server's, in its own time zone, and distinct people are never added up on the client. A new row for whoever looks after the app goes on Admin, and `check-you` fails on a second one in Settings. Numbered D-71, P45, §10.83 and I-174, since #276 and #278 had the ones before; #276 was merged first and its row moved onto Admin here. `sql/040` applied the same day, at the owner's word, its days in Eastern time. Open: the page seen signed in. |
 | 2027-01-02 | #281, claude/modest-hypatia-mzz1g7 | P46.1 to P46.3: a new tracker's emoji and colour follow its name (D-72; web, and the iOS core for first run) | **The owner: "I'd like the picking emoji flow to be a lot simpler or smarter, as well as like the color … when someone is typing in a tracker name, it maybe like auto picks an emoji for them based on the keywords … picks a color that complements the emoji automatically … subtly animated … But then they can customize the emoji and the color if they wanted to."** Built as asked. **The words are our own**: the emoji set's keywords, which the sheet searches, gave 26 of the catalogue's 159 ideas the emoji chosen for them by hand, and the new list gives 141. **What went**: "Pick an emoji" holding Details, the sheet's Cancel and Use, and `emojiForWords`. First run's typed ideas get a colour too; every one of them was grey. **Checked**: `check-tracker-mark` (new) and every other check script, the design checks, the lexicon lint, a build; the harness in both themes and sizes, with the crossfade shot mid-way, axe, a Tab walk, the sheet by keyboard, a pick by hand kept over a new name, Books, a suggestion from another app, a tracker's settings left alone by a rename, and the record it writes. iOS: the core built and its 6,489 tests run on Linux, where the usual four `TypedNumberTests` checks fail; `SetupStepView` parsed only. **Not seen**: a phone, Apple's emoji (the colours were worked out from Google's), a screen reader. |
 | 2027-01-02 | #280, claude/festive-thompson-n19uch | P19.6: link cards for feedback and the plain public pages (D-44; web) | **The owner: "some of our pages or routes in the app are missing their own OG image. Like we now have the feedback board … and its routes probably need it as well, like dynamic to reflect the content."** Asked from outside first (`curl` as Slackbot): `/feedback`, each piece of feedback, the legal pages and Create an account all answered with the app's default. Built: the board's card is its top four with votes, kind and status; a piece of feedback's is what it says, by whom, with its status and votes; the other four have their heading and a line. **The same rules as the page**: only the owner's and the named moderators' repos say what is pinned, hidden or decided; hidden gets the app's card byte for byte; a failed read is never "no feedback". **Left with the app's card**: the sign-in, Groups with no group named, and the leaderboard, which names people and is for someone signed in. **Checked** with `check-link-previews` (seven new cases over the harness's board), every card drawn and looked at, long titles and handles too, and `vercel.json` put through Vercel's own route compiler. **Not checked**: a deployment, Microcosm's answers from Vercel's edge, and a real piece of feedback (the board has none). |
 | 2027-01-02 | #278, claude/zealous-einstein-t2cpk8 | P43.1, P43.2: trackers that count records naming you (D-69; web) | **The owner: "in addition to being able to … make a tracker that is linked to a specific lexicon, we could probably also do this for backlinks using microcosm or constellation … the ability to track how many new followers that they get and have a goal for new followers on Blue Sky".** **Built** (D-69, spec §10.81): a connection may say where in other people's records you are named (`linkPath`), and counts those from Constellation; New followers (a goal for the year, 100) and Mentions as ideas; From other people and See what else names you in From another app; the privacy policy, its date moved on. **Two things the index taught**: a follow's own date can be wrong (one of four real ones said January for December), so a day comes from the record's key; and a page can be short with more to come, so a read goes by the cursor. **Checked**: `check-links` (85, new), `check-sync` whole (193, four new cases), and every check script over what it touched; the catalogue's counts in five of them moved by the two ideas. Seen in the harness in both themes and sizes, axe and the Tab walk clean, and the whole flow with its writes. **Not done**: the app's code has not asked the real index (this container can't reach it; its answers for a real account were read another way), and nobody has used it signed in (P43.4). The iOS app leaves such a tracker alone (C-334, I-172), its core tested on Linux and its two screens only parsed. Numbered after #277, which took D-68 the same day. |

@@ -93,7 +93,7 @@ on a server of its own) — plus **Supabase**.
   an official-looking group name from any app. Written, not on the droplet yet:
   `group-host/README.md`, "Putting the gate in". Until then only our backend
   refuses them, so our app does and the host's console and other apps don't.
-- ⬜ **The count of groups on that host** (D-70, 2027-01-02), for Settings'
+- ⬜ **The count of groups on that host** (D-70, 2027-01-02), for Admin's
   Groups we host: how many people are in each, never who. Goes in with the gate
   above: a key (`openssl rand -hex 32`) in the droplet's `.env` as
   `GROUP_HOST_CENSUS_KEY`, `./setup.sh` and `docker compose restart caddy`
@@ -117,6 +117,14 @@ on a server of its own) — plus **Supabase**.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
+- ✅ **`sql/040_usage.sql` is applied** (D-71, 2027-01-02, on
+  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_040_usage`), just before the backend and
+  the web app that use it were merged, for Admin's Usage: how many people open the
+  app, and every other figure there (§9c). Checked there: its three functions are
+  the file's, by hash (its comments were shortened as it was sent); the app's key
+  can read neither table nor call any of them; the figures come back; and, in a
+  transaction rolled back, an open counted once and not twice. Opens are counted
+  from 1 January 2027, Eastern time. Not seen yet: the page signed in.
 - ✅ **`sql/039_challenge_streaks.sql` is applied** (D-67, 2027-01-02, on
   `zdzjtziydmwkxbzlkwxv`, as `trackerapp_039_challenge_streaks`), after `038` and
   just before the web app that reads it was merged: the public board for a
@@ -254,6 +262,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/035_level_scoring.sql` | the `trackerapp_levels` view under D-46's scoring (`src/utils/leveling.js`); after 023, with the web app that has the same rules | (a view, `security_invoker`) |
 | `sql/036_challenge_kinds.sql` | `trackerapp_challenge_leaderboard` again (D-57): besides 025's totals and days it scores an average, a form's or a workout's rows or one of its columns, and a project's steps, and says which in a new column, `measure`; after 025, before or after the web app that reads it | (a materialized view, public SELECT) |
 | `sql/039_challenge_streaks.sql` | `trackerapp_challenge_leaderboard` again (D-67): 036's, with a challenge won on days scored by its longest run or by how many days, weeks or months count (`measure` `run` or `periods`), a No never a day; after 036, before or after 038 (whose view over the board it puts back), before or after the web app that reads it, and again after any re-run of 036. **Applied 2027-01-02** | (a materialized view; public SELECT until 038, which closes it) |
+| `sql/040_usage.sql` | how much the app is used (D-71, §9c): `trackerapp_account_seen` (the first and the last day each account opened the app) and `trackerapp_usage_opened` (a number for each day, week and month), `trackerapp_seen`, which counts an open, `trackerapp_usage`, which answers the admins' page, and 038's `trackerapp_account_dids` and `trackerapp_forget_private` again. After 038; before or after the backend that reads it (without it opens aren't counted and the page says so), and again after any re-run of 028, 031, 032, 034 or 038. **Applied 2027-01-02** | both on, **no policies**, service-role only |
 | `sql/037_full_access.sql` | full access without paying (D-55): the `grant` provider on `…_supporter_entitlements`, `trackerapp_set_access` (the only thing that writes one), the private view `trackerapp_anisota_members` over Anisota's `public.membership_tiers`, and 027's `trackerapp_supporters` and 028's `trackerapp_delete_account` again; after 034, before the backend that reads it, and again after any re-run of 027_supporters_apple or 028_account_deletion | (views and functions; the members' view is service-role only) |
 | `sql/038_moderation_actions.sql` | `trackerapp_moderation_actions` (what moderators hid, who is kept off feeds and who isn't shown, D-66; `docs/MODERATION.md` §4) and `action_id` on `trackerapp_reports`; the schema `trackerapp_private` with the three functions the read rules ask (never expose it); the "Public read access" policy of sixteen index tables made again to leave out hidden records, stopped accounts and what points at either; the challenge leaderboard closed to the app's key, read through `…_challenge_standings` from then on; `trackerapp_feed_entries` and `trackerapp_tracker_discovery` again, less the accounts kept off feeds, and five new views (`…_profile_entries`, `…_profile_trackers`, `…_xp_leaderboard`, `…_challenge_discovery`, `…_challenge_standings`); `trackerapp_moderated`, `trackerapp_moderate`, `trackerapp_moderation_lift`; `trackerapp_forget_private` and `trackerapp_account_dids` again. After 035, and **after** the backend and the web app that know it are deployed (a build from before it can't read a challenge's board once it is in). **Applied 2027-01-02** | the table on, **no policies**, service-role only; the views `security_invoker` |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
@@ -416,6 +425,7 @@ import the same repo twice.
 | `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in, and signing in as a group: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in (not a group's, which brings no session back) forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
 | `STRIPE_PORTAL_CONFIGURATION` | optional, the billing portal configuration for this app; the Stripe account is shared with Anisota, whose own is the default (`docs/SUPPORTERS.md`) |
+| `USAGE_TIME_ZONE` | optional, whose midnight a day starts at on the admins' Usage page (D-71, §9c): a name such as `Europe/London`. Unset or not a zone, Eastern time (`America/New_York`) |
 | `FREE_TRACKERS`, `FREE_BOARDS` | optional, the free limits (D-43): active trackers and custom boards without supporting the app. Unset, no limit; neither applies until Stripe can take a payment |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `app.ethogram` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
 | `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, only on a backend with its own Supabase project, never one sharing production's `SUPABASE_URL`: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge, and production's session tokens work there too) |
@@ -886,7 +896,7 @@ too:
    DID and each moderator's, separated by commas. A DID, not a handle: a
    handle can change hands. Then **Redeploy**: a changed environment variable
    goes live only with one (§3).
-5. Sign in as one of them: Settings has a Moderation row, and every More menu
+5. Sign in as one of them: Settings has an Admin row with Moderation in it, and every More menu
    that carries Report has the moderator's items. Someone signed in before
    the Redeploy sees them at their next launch.
 
@@ -918,6 +928,26 @@ the sixteen tables (`038` §4 lists them), `GRANT SELECT ON
 trackerapp.trackerapp_challenge_leaderboard TO anon, authenticated`, and run
 `033` and `014_tracker_discovery` again for the two feed views. The five new
 views can stay; nothing older reads them.
+
+## 9c. How much the app is used (D-71)
+
+Settings → Admin → Usage, for an admin (`docs/SUPPORTERS.md`, "Full access
+without paying"). It needs one migration and nothing else.
+
+1. **Apply `sql/040_usage.sql`** in the SQL editor, after `038` (done on
+   2027-01-02). It can be run
+   again. It starts the count of who opens the app with everyone already here:
+   their first day is when they accepted the terms or first signed in, and
+   today's, this week's and this month's numbers start from the sessions used in
+   them. Opens from before it can't be known.
+2. **Deploy the backend** that has `api/admin/usage.js` (a push to `main` does).
+   Either order is safe.
+3. Days start at midnight Eastern time (`America/New_York`, the owner's). To move
+   that, set **`USAGE_TIME_ZONE`** (§3) and Redeploy: a day already counted isn't
+   counted again.
+
+Check it: `select * from trackerapp.trackerapp_usage_opened order by start desc;`
+goes up by one the first time each account opens the app in a day.
 
 ## 10. Private spaces, private fields, routes and areas (optional)
 

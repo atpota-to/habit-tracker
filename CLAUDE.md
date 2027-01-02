@@ -43,7 +43,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-72, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's and D-72's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's and D-72's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -167,7 +167,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `api/moderation/review.js` (a moderator's queue and actions, D-66), `api/stripe/*`
   and `api/appstore/*` (supporters through Stripe and the App Store),
   `api/admin/access.js` (who has full access without paying, for an admin; D-55)
-  and `api/admin/groups.js` (Groups we host, D-70),
+  and, beside it, `groups.js` (Groups we host, D-70) and `usage.js` (how much the app
+  is used, for an admin; D-71),
   `api/account/delete.js` (Delete account), `api/account/terms.js` and
   `api/account/email.js` (accepting the terms, the account's email choices),
   `api/email/*` (sending through Resend), `api/groups/*` (Atmosphere
@@ -210,7 +211,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `039`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `040`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -240,7 +241,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   header names, run `038` again), `039` the challenge board again, for one
   won by the longest streak or by the weeks that count (D-67; before or after
   `038`, whose view over the board it puts back; after any re-run of `036`, run
-  `039` again; applied 2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
+  `039` again; applied 2027-01-02), `040` how much the app is used (D-71: two
+  private tables and the one function that answers the admins' Usage page; it
+  makes `038`'s `trackerapp_account_dids` and `trackerapp_forget_private` again:
+  after any re-run of `028`, `031`, `032`, `034` or `038`, run `040` again;
+  applied 2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -472,7 +477,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   as, the order, the only admin, the words; what the Support sheet, its row, your
   badge and the limits say to someone who doesn't pay; the service and the hook
   over a fake backend, a failed read never an empty list; the row an admin's and
-  Settings' alone); trackers
+  the Admin page's alone); how much the app is used `check-usage` (`utils/usage.js`,
+  D-71: the server's answer read, a period with nothing in it against one from
+  before it was counted, the tiles, a measure's page and its chart, who logged the
+  most, every word; the service and the hook over a fake backend; the one Admin row
+  and who sees what behind it); trackers
   suggested from the account's
   other apps `check-app-suggestions` (`utils/appSuggestions.js`: the
   catalogue, a suggestion by the dates inside the records, teal.fm's two
@@ -560,7 +569,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   OAuth library; `check-session`, `/oauth/session`'s reads and the preflight's
   two hours; `check-skip-build`, when Vercel may skip a push;
   `check-appstore`, App Store supporters; `check-access`, full access without
-  paying, `sql/037` run for real; `check-account-delete` and
+  paying, `sql/037` run for real; `check-usage`, `sql/040` run for real (what an open
+  counts, every figure, who may ask) and its endpoint; `check-account-delete` and
   `check-account-sql`, Delete account; `check-account-terms`, accepting
   the terms, the `ENABLE_EMAIL` switch and its ladder, the address kept at
   sign-in and `withheld`; `check-moderation`, a moderator's endpoint over
@@ -648,7 +658,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--stripe` (`anisota`, `granted` and `anisota-ended` for someone who doesn't
   pay), `--access list|alone|denied|fail` (an admin's list of people with full
   access, D-55), `--hosted-groups list|crowd|stale|unset|nocount|none|denied|fail`
-  (Groups we host, D-70; brings `--groups`, and an admin unless `--moderator`), `--limits <trackers>[/<boards>]` (the free limits, D-43),
+  (Groups we host, D-70; brings `--groups`, and an admin unless `--moderator`),
+  `--usage year|new|off|denied|fail` (how much the app is used, D-71;
+  `/settings/admin`, `/settings/admin/usage/logs`; brings `--access list`), `--limits <trackers>[/<boards>]` (the free limits, D-43),
   `--prices usd|cents|jpy|monthly|failed|none` (what the plans cost in that
   answer, D-47: made-up figures, the real ones are Stripe's), `--pictures`
   (faces and covers as flat colours; an address the real servers wouldn't
@@ -1345,6 +1357,8 @@ Phase 43 is trackers that count records naming you, new Bluesky followers first
 (P43.1, P43.2, D-69), on the web only: "Records that name you", below.
 Phase 44 is Groups we host (P44.1 to P44.3, D-70), on the group host, the
 server and the web: "Atmosphere Groups", below; its count waits for the owner (P44.4).
+Phase 45 is Admin, one page for the app's own side, and how much the app is used
+(P45.1 to P45.3, D-71), on the server and the web: "Admin and Usage", below.
 Phase 46 is a new tracker's emoji and colour following its name (P46.1 to P46.3,
 D-72), on the web, and in the iOS app for first run alone: "Emoji and any colour", below.
 The iOS app is built too: "The iOS app", below.
@@ -1390,7 +1404,7 @@ the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]
 and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
 and your own folder's permalink as its area's page, `screens/area/`; someone
 else's opens their profile);
-`/settings` with `/blocked`, `/moderation`, `/spaces`, `/invites`, `/access` (an admin's), `/groups` (Groups we host) and `/delete-account`; `/notifications`,
+`/settings` with `/blocked`, `/spaces`, `/invites`, `/admin` and `/admin/usage/:measure`, `/moderation`, `/access` (an admin's), `/groups` (Groups we host) and `/delete-account`; `/notifications`,
 `/achievements`, `/leaderboard`, `/feedback[/:did/:rkey]`, `/updates[/:rkey[/edit]]` and `/updates/new`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
 `/create-account`, which go to `/` once signed in. The legacy paths redirect
@@ -2635,9 +2649,8 @@ handedness, tab-order or colour-scheme setting. Keyboard shortcuts are per devic
 Check-ins, Pause check-ins, New trackers start as, Who can like and reply, Show my
 streak on my profile, Private spaces, Post to Bluesky as you log, Theme, Units,
 Time format, Keyboard shortcuts, Vibrate on a tap where the device can, Accounts, Notifications,
-Blocked accounts, Groups we host (whoever looks after the host, D-70), Your data, Agent
-access, Delete account, Support the app, You were
-invited, Invite friends, Feedback, Updates, Replay first run, the version, Sign out; a row with nothing
+Blocked accounts, Your data, Agent access, Delete account, Support the app, You were
+invited, Invite friends, Feedback, Updates, Admin (for whoever looks after the app, D-71), Replay first run, the version, Sign out; a row with nothing
 behind it is left out; every row is one line, its title and its value, never a line
 under them: what a choice reaches or leaves public is said in the sheet it opens,
 spec §10.49). You has none of them, only the button that leads there (D-63, You,
@@ -3072,8 +3085,40 @@ their support ended (`limits.js#endedWords`, the reading's `via`). `admin` in th
 status decides only what is drawn; `backend/lib/access.js` asks again on every
 call. UI: `/settings/access` (`screens/settings/Access.jsx`,
 `hooks/useFullAccess.js`, `services/accessService.js`, `utils/fullAccess.js`), a row
-in Settings for an admin, never on You; spec §6, §10.62. iOS has the words and not
+on Admin (D-71) for an admin; spec §6, §10.62. iOS has the words and not
 the page (iOS spec 00, C-322, I-156). Preview: `--access list`, `--stripe anisota`.
+
+**Admin and Usage** (P45, D-71; web and server, iOS spec 00's I-174; no artboard,
+spec §6 "Admin", §10.83). Whatever is for whoever looks after the app is behind one
+Settings row, **Admin** (`/settings/admin`, `screens/settings/Admin.jsx`), drawn for a
+moderator (D-66) or an admin (D-55), two lists on purpose: a row there for each part
+each may open, its page going back by `useYouBack('admin')`. A new part is a row in
+`Admin.jsx`'s `rows`, never a second one in Settings (`check-you` fails on it).
+
+Under the rows, for an admin, **Usage**: eight tiles drawn as the board draws a
+tracker, by day, week or month (`?by=`), who logged the most, and a page for each
+measure (`/settings/admin/usage/:measure`, `Usage.jsx`) drawn as a tracker's page is,
+its chart `screens/tracker/Trends.jsx#TrendsSection` over a model of its own. They
+only look like trackers: no record is written and nothing is kept on the device.
+`utils/usage.js` (pure; `check-usage`) has the measures and every word, over
+`hooks/useUsage.js` and `services/usageService.js`.
+
+The figures are `sql/040`'s, one answer (`trackerapp_usage`) through `GET
+/api/admin/usage` (`backend/lib/usage.js`), which asks the database who is an admin at
+every call. Logs, trackers and the rest are counted from the index, backfill left
+out. **Opening the app is counted apart**, since about half of the people who open it
+on a day log nothing in public: `/oauth/session` calls `trackerapp_seen` beside its
+reads, never waited for past its own answer, which keeps an account's first and last
+day and a number for each day, week and month, so which days someone opened it can't
+be read back. Three rules: people counted in a day are **never added up** into a week
+(the server counts each period by itself); a period from before something was counted
+says "Not counted then", never 0 (rule 9); and the page never says who only opened the
+app, its one list being who logged the most in public. Days run in Eastern
+time (`lib/usage.js#ZONE`, which `sql/040` starts its counts in too), or
+`USAGE_TIME_ZONE`'s zone. What it keeps is in the privacy policy ("How many people
+use") and goes with Delete account. Live since 2027-01-02, and not yet
+seen signed in.
+Preview: `--usage <mode>`.
 
 **Free limits** (P18, D-43; `docs/SUPPORTERS.md`, "The free limits"). Without
 supporting the app, so many active trackers and custom boards can be used at
@@ -3346,7 +3391,7 @@ the lists of challenges you joined ask through `useTakenDown`) and draws
 in every More menu that carries it (`screens/moderation/items.jsx#moderatorItems`
 over `utils/moderator.js`, pure, every word; a hide at once with Undo, the
 two account actions through `ModerateSheet.jsx`, `openModerate`), and
-`/settings/moderation` from a Moderation row in Settings drawn only for a
+`/settings/moderation` from a Moderation row on Admin (D-71) drawn only for a
 moderator (`screens/settings/Moderation.jsx`: Reports grouped by subject,
 Hidden, Log; `state/moderationStore.js`, in memory only, asking `mayWrite`).
 Deleting your data deletes what was undone or dismissed but keeps whatever
@@ -3496,7 +3541,7 @@ it together; given names, it prints what each gets. The gate is not on the
 droplet yet (`docs/SETUP.md`'s status).
 
 **Groups we host** (D-70; web only, iOS spec 00's I-173; spec §6, §10.82).
-`/settings/groups`, its row in Settings, for a moderator (D-66) or an admin
+`/settings/groups`, its row on Admin (D-71), for a moderator (D-66) or an admin
 (D-55) where the host is ours (`capabilities.hostsGroups`): the groups on our
 host and how many people are in each. **It never says who**, nor who runs a
 group, what is in it or when it was last used, and it changes nothing. The
@@ -3625,8 +3670,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/039` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01,
-038 and 039 on 2027-01-02;
+through `sql/040` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01,
+038, 039 and 040 on 2027-01-02;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
 admin made, the same day; `sql/038` is applied and `MODERATOR_DIDS` set since

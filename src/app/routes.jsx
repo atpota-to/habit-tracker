@@ -66,6 +66,8 @@ export const SHELL_ROUTES = [
   { path: 'space/:authority/:type/:skey/:did/:nsid/:rkey/*', element: <RecordRoute /> },
   { path: 'settings', element: page(S.Settings) },
   { path: 'settings/blocked', element: page(S.Blocked) },
+  { path: 'settings/admin', element: page(S.Admin) },
+  { path: 'settings/admin/usage/:measure', element: page(S.Usage) },
   { path: 'settings/moderation', element: page(S.Moderation) },
   { path: 'settings/spaces', element: page(S.Spaces) },
   { path: 'settings/invites', element: page(S.Invites) },

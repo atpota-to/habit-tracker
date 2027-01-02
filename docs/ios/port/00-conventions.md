@@ -43,8 +43,9 @@ I-166 that of the web's You as your profile (all twenty-three
 that of a group's members on the web, I-170 that of the web's
 challenges won by the longest streak, I-171 that of the web's Updates,
 I-172 that of the web's trackers that count records naming you,
-I-173 that of its page of the groups on our own host and I-175 that of its
-emoji and colour following a tracker's name (all seven 2027-01-02).
+I-173 that of its page of the groups on our own host, I-174 that of
+its Admin page and I-175 that of its emoji and colour following a
+tracker's name (all eight 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -802,7 +803,7 @@ quote that changed: (1) `/api/stripe/status`'s `source` may be `anisota` or
 answer has `admin`; (2) `limits.js#cleanReading` keeps `via` for those two
 alone and `endedWords(via)` begins `withoutSupportWords`'s sentence, which is
 as it was for everyone else; (3) the privacy policy has a paragraph and a line
-more, and `POLICY_DATE` is January 3, 2027 (`Terms.policyDate`;
+more, and `POLICY_DATE` is January 4, 2027 (`Terms.policyDate`;
 `TERMS_VERSION` is unchanged, so nobody is asked again). Carried (C-322): the
 sheet's sentence, the row's word, `SupportReading.via` and the words of what ended, held to
 the web by `limits.json`. Not carried (I-156): the page that keeps the list.
@@ -5932,6 +5933,18 @@ group's members" at the end.
   records are public and the read needs no sign-in, so it is small. An update
   about the web alone would then show here too, so each would have to say which
   app it is about. Touches 02, 06, 12, 13.
+- **I-174 The app's own side, and how much the app is used.** On the web since
+  2027-01-02 (the owner: "improve the admin side of the app … a little dashboard of
+  trackers that are basically like internal trackers"): one Admin row in Settings
+  in place of Moderation, Groups we host and People with full access, its page with
+  a row for each,
+  and for an admin eight tiles of usage, each with a page of its own. The app keeps
+  its Moderation row and has neither the page nor the figures; its own opens are
+  counted, since it asks `/oauth/session` as the web does. Options: (a) left so;
+  (b) the Admin row and page, `UsageModel` in TrackerKit held to `utils/usage.js`
+  by fixtures, the tiles drawn by the board's and a measure's page by
+  `TrendsSection`'s port, which the app doesn't have (I-149). **Default: (a)** until
+  the owner says otherwise. Touches 03, 13, 28.
 
 - **I-172 Trackers that count records naming you** (web D-69, spec §10.81).
   On the web From another app can count the records in other people's accounts
@@ -5983,7 +5996,7 @@ core. §8: I-175 new. New: `Util/Trackers/TrackerMark.swift` and
 `Resources/tracker-words.json`; `FirstRun.ideaMark`; first run's setup step draws
 its swatch in that colour. The exporter was run (the resource and
 `tracker-marks.json`, which gained `marks`, `markColours` and a typed idea's
-`color`). The next free numbers are 335 for a ruling and 175 for an owner
+`color`). The next free numbers are 335 for a ruling and 176 for an owner
 question (164, 165 and 168 are free).
 
 **Trackers that count records naming you (2027-01-02; web D-69, plan P43.1 and
@@ -6274,8 +6287,8 @@ meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
 and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), then C-334 (records that name you),
 so it is C-335; and the next owner's question I-171, in since too (Updates), I-172
-(records that name you), I-173 (Groups we host) and I-175 (the emoji and colour
-follow the name), so it is I-176.
+(records that name you), I-173 (Groups we host), I-174 (the web's Admin page) and
+I-175 (the emoji and colour follow the name), so it is I-176.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is
