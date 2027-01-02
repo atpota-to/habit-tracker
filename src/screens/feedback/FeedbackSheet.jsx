@@ -12,9 +12,10 @@
 //     starts the trip to the account's server first, before anything is
 //     typed, and comes back to the board with the form open (`?send=1`).
 //   - The one public-record sentence sits over the button and never scrolls.
-//   - See what others sent, first, leads to the board, where someone may have
-//     asked for the same: a vote says it better than a second copy. Not over
-//     the board itself, nor over an edit, nor while there is nothing there.
+//   - Open the feedback board, first, a card row with a chevron as every way
+//     to somewhere else is: your own feedback is there, and someone may have
+//     asked for the same, where a vote says it better than a second copy. Not
+//     over the board itself, nor over an edit.
 //     What was typed is kept in memory, and is there when the form is next
 //     opened.
 //   - Sent: the sheet closes and a toast says so, with See it. A failure says
@@ -23,7 +24,7 @@
 //     couldn't send.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { AlertIcon, Button, ChoiceCard, ChoiceGroup, Empty, Field, Icons, Loading, PrivacyNote, ResponsiveSheet, SkeletonText, TextArea } from '../../ui'
+import { AlertIcon, Button, ChoiceCard, ChoiceGroup, Empty, Field, Icons, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonText, TextArea } from '../../ui'
 import { FEEDBACK_PATH, feedbackItemPath, fromHere, go } from '../../app/nav.js'
 import { getOverlays, setOverlayBusy } from '../../app/overlays.js'
 import { FEEDBACK_LIMITS } from '../../constants/feedback.js'
@@ -142,10 +143,16 @@ export default function FeedbackSheet({ open, uri = null, onClose }) {
     onClose()
     go(FEEDBACK_PATH, { state: fromHere() })
   }
-  const boardLink = !uri && pathname !== FEEDBACK_PATH && fb.items.length > 0 && (
-    <Button variant="text" size="sm" className={s.toBoard} disabled={busy} onClick={seeBoard}>
-      {COPY.board}
-    </Button>
+  // Not while it is being sent: what was typed would be kept, and sent twice.
+  const boardLink = !uri && pathname !== FEEDBACK_PATH && (
+    <ListRow
+      as="div"
+      variant="card"
+      title={COPY.board}
+      subtitle={COPY.boardLine}
+      leading={<RowIcon tone="neutral" icon={<Icons.bubble size={20} />} />}
+      onClick={() => !busy && seeBoard()}
+    />
   )
 
   // Not allowed yet: say why, and go and ask, before anything is typed.

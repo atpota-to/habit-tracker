@@ -3384,9 +3384,10 @@ Just you).
     expected."), and one button whose words say what is missing ("Pick a
     kind", "Add a title", then "Send"). It says the public-record sentence
     above the button. Sending toasts "Sent. Thank you." with See it, and
-    the sender's own vote is cast with it. Over the fields, "See what others
-    sent" leads to the board, from anywhere but the board itself and only
-    where there is something on it; what was typed is there again when the
+    the sender's own vote is cast with it. Over the fields, from anywhere but
+    the board itself, a card row with a chevron leads to the board: "Open the
+    feedback board", and under it "What you sent, and what everyone else
+    did" (Yours, and Top and New). What was typed is there again when the
     form is next opened. Edit feedback is the same sheet
     over your own. A draft holds an app update back, as every editor does.
   - **The first time** someone sends, votes or replies, a sheet says why
@@ -6391,8 +6392,11 @@ accessibility, product and privacy, a first-time user) led to:
       Feedback share the second. "Start something" over them says the "New". It is as
       tall as the four were before Feedback came. At 320px each of the four is 66px wide
       and "Challenge", the longest, about 59px.
-    - **The form leads to the board.** "See what others sent" is the first thing in it,
-      so the plus brings people to the board and someone may find their bug there and
+    - **The form leads to the board.** "Open the feedback board" is the first thing in
+      it, a card row like any way to somewhere else. At first it was "See what others
+      sent", a text button, and the owner, with the form open, asked for a way to the
+      board: it was bold words with no mark, right over the bold Kind, and read as a
+      heading; and it named only half of what is there. So the plus brings people to the board and someone may find their bug there and
       vote for it. One entry and not two: the sheet is for starting things, and a second
       tile for a page would be the sixth.
     - **Going to look costs nothing.** What was typed is kept in memory, for that account,
