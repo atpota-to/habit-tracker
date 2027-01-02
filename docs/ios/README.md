@@ -244,7 +244,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 337 rulings (§7, C-1 to C-339, 336 and 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-188.
+   free number, C-336, and a new question I-189.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2373,6 +2373,10 @@ stands on its default until you answer. These matter most:
   had. Here it says so once Make is pressed. An admin starting a group with a name
   kept for us works here too, since the server decides. Worth doing at the next
   session on a Mac.
+- **I-188 Sharing one tracker or one log** (web plan P19.7, web D-44, 2027-01-02):
+  on the web the three dots on a log, a tracker and a public tile begin with Share,
+  its own page's link. Here those menus have none. Worth doing at the next session
+  on a Mac.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in

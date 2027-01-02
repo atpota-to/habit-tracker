@@ -1635,6 +1635,15 @@ node scripts/preview/shoot.mjs --social --report hold /friends --click "More: re
 node scripts/preview/shoot.mjs --social "challenge:100 km in November" --click "More: Jonas Berg" --click "Report this note" --tag note   # someone else's note
 ```
 
+Share (P19.7) is the first row of the same menus, where the tracker or the log is
+public. Chromium has no share sheet here, so it reads "Copy link":
+
+```
+node scripts/preview/shoot.mjs --social /friends --click "More: report or block" --click "Copy a link"   # a card of several asks which
+node scripts/preview/shoot.mjs detail:Run --click "More: share"          # your own; detail:Mood, off your profile, has no three dots
+node scripts/preview/shoot.mjs detail:Run --click "Change or share the entry"
+```
+
 ## `--moderator` and `--moderated <marks>` (D-66)
 
 Moderators' controls (`docs/MODERATION.md` §4). Both bring `--social`: the

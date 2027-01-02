@@ -275,6 +275,8 @@ export function feedItemFromRecords(entry, tracker, profile, { did = null, rkey 
     createdAt: ev.createdAt || null,
     type: 'entry',
     rkey: rkey || rkeyOfUri(entry.uri),
+    // Off its owner's profile, it or its tracker: its link has no card of its own (utils/recordShare.js).
+    ...(entryOnProfile({ uri: tracker?.uri || ev.tracker || null, space: tracker?.space, value: tv }, entry) ? {} : { offProfile: true }),
     // A public route only (P8.6): this is Activity's head, a broadcast surface.
     ...routeKey({ uri: tracker?.uri || ev.tracker || null, ...(tracker?.space ? { space: tracker.space } : {}), value: tv }, entry),
   }

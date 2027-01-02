@@ -15,12 +15,14 @@ import { Button, HBar, Icons, List, ListRow, Menu, Section } from '../../../ui'
 import { cancelClock, deleteTimeEntry, entriesFor, isLocalClock, restoreClock, restoreEntry, useClock, useTimerConflicts, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { trackerPath } from '../../../app/nav.js'
+import { useAuth } from '../../../hooks/useAuth.js'
 import { useLiveSeconds, useTrackerClock } from '../../../hooks/useTrackerClock.js'
 import { deleteEntry } from '../../../utils/entryActions.js'
 import { formatDurationPadded } from '../../../utils/duration.js'
 import { clockModel, liveConflicts, todaySessions, weekByCategory } from '../../../utils/timeTracking.js'
 import { formatElapsed } from '../../../ui'
 import { editEntry } from '../History.jsx'
+import { shareEntryItem } from '../../shared/shareItems.jsx'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import ReconcileCard from './ReconcileCard.jsx'
 import { isReadOnly } from '../../../utils/limits.js'
@@ -147,6 +149,7 @@ export function TimeTop({ tracker, headingLevel = 2, compact = false, conflicts:
 /** After the rows: this week by category, and today's sessions. */
 export default function TimeParts({ tracker, entries, now, headingLevel = 2, compact = false }) {
   const { running } = useClock()
+  const { session } = useAuth()
   useLiveSeconds(tracker.uri) // ticks, so the split's running share is always this second's
   const listRef = useRef(null)
   const split = weekByCategory(entries, now, { running, trackerUri: tracker.uri, nowMs: Date.now() })
@@ -182,26 +185,30 @@ export default function TimeParts({ tracker, entries, now, headingLevel = 2, com
           {today.length ? (
             <div ref={listRef}>
             <List label="Today's sessions">
-              {today.map((x, i) => (
-                <ListRow
-                  key={x.id}
-                  size="sm"
-                  title={x.title}
-                  subtitle={x.subtitle}
-                  value={x.value}
-                  trailing={
-                    tracker.value?.archivedAt ? undefined : (
-                      <Menu
-                        label={`Change ${x.label}`}
-                        items={[
-                          { label: 'Edit', onSelect: () => editEntry(tracker, x.entry) },
-                          { label: 'Delete', onSelect: () => remove(x, i) },
-                        ]}
-                      />
-                    )
-                  }
-                />
-              ))}
+              {today.map((x, i) => {
+                const share = shareEntryItem(tracker, x.entry, { session })
+                return (
+                  <ListRow
+                    key={x.id}
+                    size="sm"
+                    title={x.title}
+                    subtitle={x.subtitle}
+                    value={x.value}
+                    trailing={
+                      tracker.value?.archivedAt ? undefined : (
+                        <Menu
+                          label={`Change ${share ? 'or share ' : ''}${x.label}`}
+                          items={[
+                            { label: 'Edit', onSelect: () => editEntry(tracker, x.entry) },
+                            ...(share ? [share] : []),
+                            { label: 'Delete', onSelect: () => remove(x, i) },
+                          ]}
+                        />
+                      )
+                    }
+                  />
+                )
+              })}
             </List>
             </div>
           ) : (

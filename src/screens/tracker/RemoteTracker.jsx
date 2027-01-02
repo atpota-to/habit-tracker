@@ -24,8 +24,9 @@
 // public profile, which never lists it. On a phone the sync words (spec
 // §10.5: "Offline" while the held record shows) sit in the hero's back row,
 // since the page has no ScreenHeader to carry them; on desktop they are in
-// the sidebar. Beside them, More: report the tracker (the one report sheet,
-// screens/moderation) and block its owner. A blocked pair never sees each
+// the sidebar. Beside them, More: share it (its own link and card, P19.7; only
+// a Public one has them, utils/recordShare.js), report the tracker (the one
+// report sheet, screens/moderation) and block its owner. A blocked pair never sees each
 // other: once you block the owner the page says so, with Unblock; if they
 // blocked you (once the AppView can say), it says the tracker isn't
 // available. Neither offers Track this too. Until the AppView's block read
@@ -116,6 +117,7 @@ import { spaceOfUri } from '../../utils/spaceUri.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { dayWords, foreignCopy, goalRowWords, metricTiles } from '../../utils/trackerPage.js'
 import { trackerHead } from '../../utils/friendsProfile.js'
+import { orWords } from '../../utils/friendsFeed.js'
 import { metricsOf } from '../../utils/trackerMetrics.js'
 import { isWorkout, sportOf } from '../../utils/workout.js'
 import { metricShownToOthers, viewerRows } from '../../utils/fieldPrivacy.js'
@@ -127,6 +129,7 @@ import { useModerator } from '../../hooks/useModerator.js'
 import { moderatorItems, reportItem } from '../moderation/items.jsx'
 import { TakenDown } from '../moderation/TakenDown.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
+import { shareTrackerItem } from '../shared/shareItems.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord, { madeState } from '../shared/MissingRecord.jsx'
 import TrackerSkeleton from './TrackerSkeleton.jsx'
@@ -348,8 +351,9 @@ export default function RemoteTracker({ uri }) {
   const waits = copy ? null : TRACK_TOO_WAITS[own] || null
   const held = !!waits && own !== 'wait'
 
-  // More: report it, and block whoever it belongs to. Never on your own,
-  // nor signed out (both need an account).
+  // More: share it, report it, and block whoever it belongs to. Never on your
+  // own, nor signed out (the last two need an account, and the address itself
+  // is the link).
   const report = signedOut
     ? null
     : reportItem(
@@ -357,12 +361,17 @@ export default function RemoteTracker({ uri }) {
         session?.did || null,
         'Report this tracker',
       )
-  const blockRow = { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }
+  const shareRow = signedOut ? null : shareTrackerItem(tracker, { session, who: person.name || (person.handle ? `@${person.handle}` : '') })
+  if (report && shareRow) report.separated = true
+  const blockRow = { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person), separated: !report && !!shareRow }
   // A moderator: hide it for everyone, or keep its owner off feeds (D-66). Never in a space.
   const staffItems = mine || signedOut || space ? [] : moderatorItems(staff, { type: 'tracker', uri, did: p.did, handle: person.handle, name: person.name, label: name })
   const more =
     mine || signedOut ? null : (
-      <Menu label={`More: ${report ? `report ${name}, ` : ''}${staffItems.length ? 'hide it, ' : ''}block ${personWords(person)}`.replace(/, block/, ' or block')} items={[report, blockRow, ...staffItems].filter(Boolean)} />
+      <Menu
+        label={`More: ${orWords([shareRow && `share ${name}`, report && (shareRow ? 'report it' : `report ${name}`), staffItems.length && 'hide it', `block ${personWords(person)}`].filter(Boolean))}`}
+        items={[shareRow, report, blockRow, ...staffItems].filter(Boolean)}
+      />
     )
   // Whose it is, signed out: the name, else the handle; neutral until the profile answers.
   const ownerKnown = !!(ownerProfile?.displayName?.trim() || ownerProfile?.handle)

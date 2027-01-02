@@ -3214,9 +3214,19 @@ profile's own address and nothing after it (`friends/share.js#profileLink`,
 P19.4), an invite an address of its own (`/invite/…`, D-78), and every other link
 the app gives is a page's own address with `?ref=`
 alone (P19.5; `docs/OG.md`, "The links the app gives"): never build one with a
-title or a figure in it. Not built (P19.3): a Share button on a tracker's page, a
-tracker's own post opening its page rather than Home, a post's card in its
-tracker's colour.
+title or a figure in it. Not built (P19.3): a tracker's own post opening its page
+rather than Home, a post's card in its tracker's colour.
+
+**Sharing one tracker or one log** (P19.7; web only, iOS spec 00's I-188; spec §6
+"Sharing a link", §10.98). A menu behind three dots begins with Share wherever that
+tracker or log has a card of its own, and nowhere else: `utils/recordShare.js` (pure;
+`check-sharing`) says which, so never one off a profile or in a space, and has the
+words ("Copy link" where there is no share sheet). Build the item with
+`screens/shared/shareItems.jsx` (`shareTrackerItem`, `shareEntryItem`) and the link
+with `friends/share.js#trackerLink` or `entryLink`, by DID. A card of several logs
+asks which (`friends/ShareSheet.jsx`). **What a share sheet is told goes to another
+app**, so name a log with `entryShareName`, never with a row's own words, which your
+private columns are joined into.
 
 **Referrals** (`sql/018`; Inviting friends, below, is what stands on it). Every shared
 link but a profile's carries `?ref=<handle>`, or is an invite's own address; `main.jsx`

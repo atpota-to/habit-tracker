@@ -1698,8 +1698,17 @@ never that there is no feedback. `/privacy`, `/terms`, `/contact` and
 `/create-account` show their own heading and a line. The leaderboard keeps the
 app's card: it names people, and only someone signed in sees it.
 
-**Not done, and the owner's to ask for.** A Share button on a tracker's
-page; a post's card in its tracker's colour and emoji (its params don't
+**Share behind the three dots (the owner, 2027-01-02: "you should be able to
+tap 3 dots on entries and trackers and stuff to share a link to that specific
+entry, log, or tracker").** Each menu that has one begins with Share: the
+page's own address, with who shared it in `?ref=`. The defaults in it: it is
+there only where the link has a card of its own, so never for what is off a
+profile or in a space; anyone's public tracker or log can be shared, not only
+yours; the address is by DID, which outlives a handle; a card of several logs
+asks which, since each has a page and the card has none; notes, replies and
+area pages have none, having no card of their own.
+
+**Not done, and the owner's to ask for.** A post's card in its tracker's colour and emoji (its params don't
 carry them); an area's page (someone else's opens their profile, so it gets
 the profile's card).
 

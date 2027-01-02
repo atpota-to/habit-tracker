@@ -5,8 +5,11 @@
 // (data-map §3.6).
 // A profile's link is the profile's own address and nothing more: that address
 // has a preview of its own, drawn from the public trackers (D-44, docs/OG.md).
+// A tracker's link and a log's are their pages' own addresses too, by DID, as
+// the app shows them (a handle can change, and the link outlives it), with
+// who shared it in `?ref=` (P19.7).
 import { buildAppLink, buildInviteLink } from '../../utils/appLink.js'
-import { profilePath } from '../../app/nav.js'
+import { activityPath, profilePath, trackerPath } from '../../app/nav.js'
 import { pushToast } from '../../state/toastStore.js'
 
 /** Your invite link: to the app, or with `to` to a challenge or a group (utils/inviteLink.js). */
@@ -18,6 +21,16 @@ export function inviteLink(session, to = null) {
 export function profileLink({ did, handle }) {
   return buildAppLink({ path: profilePath(handle || did) })
 }
+
+// A record's page, crediting whoever shares it. A DID keeps its colons, which
+// an address may hold: the link is read by people.
+const recordLink = (path, session) => buildAppLink({ path: path.replace(/%3A/gi, ':'), ref: session?.handle || session?.did || undefined })
+
+/** One public tracker's link, yours or anyone's (utils/recordShare.js says which have one). */
+export const trackerLink = (uri, session) => recordLink(trackerPath(uri), session)
+
+/** One public log's link: its own page, with its replies. */
+export const entryLink = (uri, session) => recordLink(activityPath(uri), session)
 
 /** Copy words to the clipboard; resolves true when it worked. */
 export async function copyText(text) {

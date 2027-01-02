@@ -2414,6 +2414,16 @@ Just you).
   Tracking it once you have a copy. Your own has no About and nothing to copy:
   its foot is the way to your tracker ("Open Water"). On a check-in's own page
   the sheet leaves the replies to the page. Signed out it only reads.
+  **Sharing a link** (D-44, P19.7, §10.98; no artboard). A menu behind three
+  dots begins with Share wherever the tracker or the log has a page of its own
+  that shows a card: a friend's card and yours, a tracker's page, a history row,
+  a journal entry, today's sessions, and a tile on a profile or in Discover.
+  "Share this tracker", "Share this check-in", and Share alone in a row's menu
+  beside Edit and Delete; where the device has no share sheet it copies, and
+  reads "Copy link". A card of several logs reads "Share a link" and opens a
+  sheet of them to pick from. The sheet of what a friend logged has the same as
+  a round button before Track this too. What is off a profile or in a space has
+  no Share. Signed out there is none: the address is the link.
   DD5's "You follow them on Bluesky" (D-56, §10.63) lists the people you
   follow on Bluesky who are here and whom you don't follow here yet, out of
   your whole list: on desktop the rail card, three of them with what they
@@ -4618,7 +4628,7 @@ accessibility, product and privacy, a first-time user) led to:
       `?ref=` and nothing else (the owner, the same day; `docs/OG.md`, "The
       links the app gives"). A pasted invite has an address and a card of its
       own since D-78 (§10.90).
-    - **No Share button on a tracker's page** (plan P19.3).
+    - **Sharing a tracker or a log** is behind the three dots since P19.7 (§10.98).
     - **Feedback's cards** (plan P19.6) are drawn over the harness's board
       only: the real one has no feedback yet. What is finished is left off
       the board's card, as off the page's Active, and a piece's card keeps
@@ -6269,3 +6279,20 @@ accessibility, product and privacy, a first-time user) led to:
       real account. Preview: `"/friends/groups/new-group?kind=own" --groups --click
       'sel:input[maxlength="64"]' --type "Run Club"`, and with `--access list` as an
       admin.
+98. **Sharing one tracker or one log** (§6 "Sharing a link"; P19.7, D-44; the owner,
+    2027-01-02, with two phone shots of the menus). No artboard. Share comes first,
+    over a hairline where Report or Block follows. What it leaves open:
+    - **A card of several logs has no link of its own.** A check-in has no page of
+      its own, so the sheet asks which of its logs.
+    - **Your own tracker's page has three dots for Share alone**, after Edit, and
+      none where the tracker isn't public: nothing there says that making it public
+      would bring them.
+    - **A menu opens downward whatever is under it**, as before, so one near the foot
+      of a phone's screen can run under the tab bar until the page is scrolled. It
+      is a row longer now.
+    - **No Share** on You's own tiles, a project's steps, a book, a film or a coffee,
+      a reply or a note: each is a press from a page that has it, or has no page.
+    - **Web only** (iOS spec 00, I-188). Seen in the preview harness, where the
+      browser copies; never with a phone's own share sheet. Preview: `--social
+      /friends --click "More: report or block" --click "Copy a link"`, `detail:Run
+      --click "More: share"`.
