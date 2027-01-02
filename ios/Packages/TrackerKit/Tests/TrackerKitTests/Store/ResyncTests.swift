@@ -1,5 +1,5 @@
 // When the account is read, how often, and when what was read is applied
-// (docs/ios/port/02-store.md §2.10; C-325; `scripts/check-sync.mjs`, the cases
+// (docs/ios/port/02-store.md §2.10; C-330; `scripts/check-sync.mjs`, the cases
 // on a launch's one read and on a session that ended): a launch reads the
 // account once whenever it hears which spaces there are, the app coming back
 // to the front doesn't begin a read beside one that is out, and nothing read

@@ -1,6 +1,6 @@
 // The account's own public records read straight from its host, with nothing
 // stubbed between the store and the wire (docs/ios/port/03-services.md §3.5a,
-// 02-store.md §2.10; C-325): what goes to the host and what stays with the
+// 02-store.md §2.10; C-330): what goes to the host and what stays with the
 // backend, and what a session that is over leaves on the device.
 
 import Foundation

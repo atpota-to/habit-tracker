@@ -1,6 +1,6 @@
 // Whether a launch may open on the saved session while the server is still
 // being asked about it (docs/ios/port/03-services.md §2.2, "Opening ahead";
-// 00-conventions.md C-327; `src/hooks/useAuth.js#opensAhead`,
+// 00-conventions.md C-332; `src/hooks/useAuth.js#opensAhead`,
 // `oauth-client-backend.js#initialize`).
 //
 // The account, its records and the code are on the phone, and the answer can

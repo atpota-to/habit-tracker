@@ -388,7 +388,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `attachConnectivityListeners` | private | `online` → `if (agent && did) resync()`. Nothing else: the online flag itself is `syncStore.js`'s, whose own `online`/`offline` listeners attach at module load (signed in or out) and run first, so the flag is already true when the resync starts (§1.17) |
 | `resync` | `async ()` (private; exported as `refresh`) | `_lastResyncAt = Date.now(); await flush(); await load()`, then `sendWaitingShares()` (§2.12), not waited for |
 | `startForegroundResync` | `({ minIntervalMs = 30000 } = {}) → stop()` | On `visibilitychange` to visible (or `pageshow` with `persisted`): if agent && did && online && `Date.now() - _lastResyncAt >= minIntervalMs` → `resync()` |
-| | Swift (C-325) | `refresh()` is the web's `resync`; the numbers of the resyncs are `Resyncs` (`Store/Core/Resyncs.swift`). Its load is followed by another where the set of spaces moved on meanwhile (§2.10), and `foregroundResync` begins none while one is out: that one's answer is as new. When it brings nothing, one begins as it ends. One out for two minutes (`StoreLimits.resyncStands`) holds nothing up |
+| | Swift (C-330) | `refresh()` is the web's `resync`; the numbers of the resyncs are `Resyncs` (`Store/Core/Resyncs.swift`). Its load is followed by another where the set of spaces moved on meanwhile (§2.10), and `foregroundResync` begins none while one is out: that one's answer is as new. When it brings nothing, one begins as it ends. One out for two minutes (`StoreLimits.resyncStands`) holds nothing up |
 | `useForegroundResync` | hook | mounts the above once |
 | `load` | `async ()` | §2.5 |
 | `flush` | `() → Promise` | No agent/did → resolved. Re-entrant: returns the in-flight `_flushP` (callers awaiting it really wait). Else `_flushP = _drainOutbox().finally(clear if same)` |
@@ -774,7 +774,7 @@ is sent like the rest (iOS: C-241).
 |---|---|---|
 | `subscribeSpaces(l)` / `getSpaceState()` / `useSpaces()` | | |
 | `allSpaceUris()` | `→ string[]` | `[personal, ...groups.map(g => g.uri)].filter(Boolean)` (personal first) |
-| `initSpaces` | `async (client, did)` | needs `client.agent` and did; sets oauthClient/agent/did; same DID → return; `loadedFor = did`; cache → `set({ supported: !!c.supported, personal, groups, labelsBySpace, status: c.supported ? 'ready' : 'checking' })` (a kept no is asked about again at each launch, so until then nothing is known: `c8fe5884`, C-327), else `set({ status: 'checking' })`; `await refreshSpaces()`. An address or a name in the cache that isn't `isSpaceUri` is left out: an earlier build kept it in the alpha's form (C-290) |
+| `initSpaces` | `async (client, did)` | needs `client.agent` and did; sets oauthClient/agent/did; same DID → return; `loadedFor = did`; cache → `set({ supported: !!c.supported, personal, groups, labelsBySpace, status: c.supported ? 'ready' : 'checking' })` (a kept no is asked about again at each launch, so until then nothing is known: `c8fe5884`, C-332), else `set({ status: 'checking' })`; `await refreshSpaces()`. An address or a name in the cache that isn't `isSpaceUri` is left out: an earlier build kept it in the alpha's form (C-290) |
 | `resetSpaces` | `({ forgetCache = false })` | forget cache when asked; `gen++`; clear agent/did/client/loadedFor and `nameReads`; `spaces.resetSupportCache(did)`; reset state to idle defaults. Swift forgets the support only with `forgetCache`: nothing on the web calls it without, and here a switch does, which there only opens the page anew |
 | `forgetSpacesCacheOf` | `(did)` | P9.1. Falsy or the bound DID → nothing; else remove `tracker-spaces-<did>` and `spaces.resetSupportCache(did)` (signing out of another account, §2.30) |
 | `refreshSpaces` | `async ({ force = false }) → { answered, listed }` | §2.23 |
@@ -1418,7 +1418,7 @@ away together don't come back together. A write that lands starts the wait over.
 - The timer and its spread come from `StoreTimers`, so a test turns them by hand
   (`RetryTests`).
 
-**A launch that opened ahead** (03 §2.2 "Opening ahead"; 00 C-327). `initialize`
+**A launch that opened ahead** (03 §2.2 "Opening ahead"; 00 C-332). `initialize`
 binds, paints and starts its resync as ever, and each thing that sends or reads
 asks `services.sessionStands(did:)` first, which waits while the launch's check is
 out and answers at once otherwise: `flush()` before it takes the queue, `load()`
@@ -1759,7 +1759,7 @@ Gotchas:
 - `subscribeSpaces` can trigger a second `load()` while one is in flight, when
   no resync is out; the sequence numbers make the newest win. While one is out
   it only notes that the spaces moved (§2.10).
-- **The session beside a load** (web `c8fe5884`, C-325). The public records may
+- **The session beside a load** (web `c8fe5884`, C-330). The public records may
   come straight from the account's host (03 §3.5a), which asks nobody whether
   the session still stands. So every load but the launch's, whose session was
   asked about a moment before, asks the backend once beside its reads
@@ -2267,7 +2267,7 @@ merge that begins after the news reads those spaces itself (`_spacesRead`, the
 set a load's merge began with), and where it began before, or the load failed,
 the resync loads once more before it ends. A merge that began before the spaces
 were known at all counts as none (Swift: `spacesRead` nil). A resync taken for
-lost (C-325) holds nothing up: the news loads, as it does with none out.
+lost (C-330) holds nothing up: the news loads, as it does with none out.
 Where nothing of the account has begun to be read (a start for Apple Health,
 §3.9), the key is only noted: the first read takes the spaces with it.
 
@@ -3179,7 +3179,7 @@ at most, where it is signed in as the group. Profiles and rosters are read eight
 groups at a time (`readsAtOnce`; the web asks for all of them at once), each
 shown as it comes, and kept together at the end.
 
-**Who is in a group** (web `c8fe5884`; 00 C-326). Who confirmed is in each
+**Who is in a group** (web `c8fe5884`; 00 C-331). Who confirmed is in each
 member's own repo, so a whole roster asks as many hosts as the group has members.
 A launch asks two for each group (`loadOwnRoster`): the group's own, for its roles
 and who was let in, and this account's, for whether it confirmed itself. That is
@@ -4680,7 +4680,7 @@ public final class TrackerStore {
 
   // ---- lifecycle ----
   public func initialize(did: String, handle: String?, reading: Bool = true)   // initTrackers (the agent lives in `services`);
-                                                                    // reading: false paints and doesn't resync (§3.9, C-328)
+                                                                    // reading: false paints and doesn't resync (§3.9, C-333)
   public func readIfUnread()                                       // the resync `reading: false` left out, once
   public func reset(forgetSnapshot: Bool = false)                  // resetTrackers; without forgetSnapshot it first writes
                                                                     // the DID's snapshot now (persistNow, §3.6); keepDeviceSubscription not ported (§2.30)
@@ -5549,7 +5549,7 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   // +Reads: nil where there is no answer; the entry's own state says why
   public func resolve(_ ref: String) async throws -> String?        // nil: no such group; throws when nobody could say
   public func loadProfile(_:) async -> AtGroupProfile?; loadRoster(_:) -> AtGroupRoster?; loadSession(_:) -> AtGroupSession?
-  func loadOwnRoster(_:) async -> AtGroupRoster?; public func loadMemberCounts() async   // C-326
+  func loadOwnRoster(_:) async -> AtGroupRoster?; public func loadMemberCounts() async   // C-331
   public func loadRequests(_:) async -> [AtGroupRequest]?; loadInvitesSent(_:) -> [AtGroupSentInvite]?; loadListed(_:) -> Bool?
   public func loadPolicy(_:space:quiet: Bool = false) async -> AtGroupPolicy?; loadHost() -> AtGroupHost?
   public func loadGroup(_:force: Bool = false) async; loadDetail(_:); loadDiscover()
@@ -5638,7 +5638,7 @@ was given as that one ends (§2.11).
   request a `BGAppRefreshTask` that calls `flush()` (an iOS addition; the JS
   has no background drain).
 - **Boot** (`useBoot`): once a session (DID) is known, which a launch opened ahead says before
-  the server has answered (C-327): `store.initialize(did:
+  the server has answered (C-332): `store.initialize(did:
   handle:)`, `notifications.initialize(did:)`, `spaces.start(did:)`,
   `groups.start(did:)` (neither awaited). Back online, `groups.recheck()`. Each is a no-op for the DID already bound (the store still
   takes a handle it lacked), so the boot glue may run again for the same
@@ -5647,7 +5647,7 @@ was given as that one ends (§2.11).
   `StoreSignOut.switchStores(to:)` (§3.10), or the account left would miss
   its `leaving` call and the clears (`initialize` with another DID resets
   on its own, as `initTrackers` does).
-- **Started by Apple Health** (C-328, 20 §5.4; the web has nothing like it):
+- **Started by Apple Health** (C-333, 20 §5.4; the web has nothing like it):
   `AppContainer.start(reading: false)`, and a scene made while the app is in the
   background starts it the same way. `store.initialize(did:handle:reading: false)`
   binds and paints, and begins no resync, unless nothing was saved here to paint; nor
@@ -8462,7 +8462,7 @@ Web D-46, P21.3; 00 C-305. §1.11 `recordReached`; §2.15 a copy drops `reached`
 
 ## Update log (2027-01-01: the account read once, straight from its host)
 
-00 C-325. §1.3, §2.5, §2.10: one whole read a launch with a space or without
+00 C-330. §1.3, §2.5, §2.10: one whole read a launch with a space or without
 one, none beside another as the app comes back to the front, and nothing of a
 load applied once its session was refused. §2.5, and 03 §3.5a: where the public
 records come from. (`ResyncTests`, `OwnReadsOnADeviceTests`)
@@ -8472,5 +8472,5 @@ records come from. (`ResyncTests`, `OwnReadsOnADeviceTests`)
 §1.6, §2.11, §3.4, §5.20: a source read once for every tracker that counts it, what
 is asked for while a count runs made after it, and a save's count changing only the
 days the save changed (web `c8fe5884`; `SharedSourceTests`, `LibraryStoreTests`).
-§1.17, §2.23a: 00 C-326, who is in a group read by what shows them
+§1.17, §2.23a: 00 C-331, who is in a group read by what shows them
 (`AtGroupMembersTests`).

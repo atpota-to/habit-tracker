@@ -269,7 +269,7 @@ public extension TrackerStore {
     /// after it last loaded. Reads the account again, unless anything did
     /// within `minInterval` seconds, or a read is still out: that one's answer
     /// is as new as another's would be, and when it brings none another is
-    /// begun (C-325).
+    /// begun (C-330).
     func foregroundResync(minInterval: TimeInterval = 30) {
         // Thirty days after support ended may have run out meanwhile.
         countLimits()

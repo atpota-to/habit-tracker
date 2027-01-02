@@ -638,7 +638,7 @@ server (fixed, not sliding; §2.4.12).
 `agent` built; returns `{ authenticated: true, session, offline: true }`.
 `needsSignIn`/`signInReason` are not touched.
 
-**Opening ahead** (the web's `initialize({ ahead })` at `c8fe5884`; C-327). A launch of an
+**Opening ahead** (the web's `initialize({ ahead })` at `c8fe5884`; C-332). A launch of an
 account this device knows doesn't wait for step 6's answer: the check is sent
 first, and the app opens on the saved session while it is out. Only where no
 answer could have drawn another page than the account's own, which
@@ -2722,7 +2722,7 @@ says it can do for this account, nil once the client is in another one.
   here or in `profile`, throws too, with no status: it has one writer, so its
   host didn't answer (`../web-faults.md` AB); my own host's silence alone doesn't,
   and leaves whether I confirmed not known. `rosterForYou` is the first of the two
-  alone, what a launch reads (00 C-326). `ownRoster` is the group's own repo
+  alone, what a launch reads (00 C-331). `ownRoster` is the group's own repo
   alone, for a write that reads again first (00 C-299): it says nothing of who
   confirmed.
 - `confirmMembership`, `removeConfirmation`: `space.putRecord` and
@@ -3681,7 +3681,7 @@ and an object `value`) carry over as they are (14 §3.8). The typed
 Test double: `FakeRepoAgent` (an in-memory repo per collection with TID-ish
 ordering and cursors, scripted errors) in the test support target.
 
-### 3.5a The account's own public records (C-325)
+### 3.5a The account's own public records (C-330)
 
 The web's `src/services/ownRepo.js`, `oauth-client-backend.js#ownReads` and
 `#_sessionStands` at `c8fe5884`. Its rules and their reasons are in
@@ -3956,7 +3956,7 @@ public struct AtGroupService: Sendable {
   public func invites() async throws -> (invites: [AtGroupInvite], isPartial: Bool)
   public func profile(_ group: String) async throws -> AtGroupProfile
   public func roster(_ group: String) async throws -> AtGroupRoster
-  public func rosterForYou(_ group: String) async throws -> AtGroupRoster                 // the group's own repo and my confirmation (00 C-326)
+  public func rosterForYou(_ group: String) async throws -> AtGroupRoster                 // the group's own repo and my confirmation (00 C-331)
   public func ownRoster(_ group: String) async throws -> AtGroupRoster                    // the group's own repo: who confirmed isn't known
   public func requestJoin(_ group: String, message: String? = nil, invite: String? = nil) async throws -> AtGroupJoinOutcome
   public func cancelJoinRequest(_ group: String) async throws
@@ -6021,7 +6021,7 @@ there. §5.6a: the group host the tests stand in with refuses what a real one do
 
 ## Update log (2027-01-01: the account's own records from its own host)
 
-00 C-325. New: §3.5a; §2.8.1 has the cuts, §3.3 `HTTPRequest.idle`, §3.8
+00 C-330. New: §3.5a; §2.8.1 has the cuts, §3.3 `HTTPRequest.idle`, §3.8
 `forOneLoad` and `loadCheckinRecords`. A call that gets through a session which
 had nothing behind it asks about the session again (§2.2), since the answer that
 said so named no host. (`OwnRepoReaderTests`, `OwnReadsTests`)

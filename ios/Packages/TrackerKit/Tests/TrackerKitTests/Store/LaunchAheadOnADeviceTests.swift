@@ -1,6 +1,6 @@
 // A launch on an account this device knows, with its session's check held
 // (docs/ios/port/03-services.md §2.2, "Opening ahead"; 02-store.md §2.1;
-// 00-conventions.md C-327): the whole app over a backend in memory. What it
+// 00-conventions.md C-332): the whole app over a backend in memory. What it
 // draws meanwhile, what leaves and in what order, and what stays behind when
 // the answer, or the person, says otherwise.
 

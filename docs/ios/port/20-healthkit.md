@@ -768,7 +768,7 @@ extension HealthSync {
 }
 ```
 
-**What a change waits for (C-328).** A wake gives about thirty seconds, and reading a
+**What a change waits for (C-333).** A wake gives about thirty seconds, and reading a
 whole account with years of entries takes longer. So where Apple Health starts the app, the
 account is bound and painted from this phone's copy and isn't read (02 §3.9,
 `initialize(did:handle:reading:)`): that waits until the app comes into view.
@@ -1512,7 +1512,7 @@ workout in start order:
 
 **Copying.** Copies run only after a whole load this session (rule 9, `state.loadedAt`),
 because `rows`, `held` and the parts must be complete. A change for trackers that copy nothing
-needs no load (§5.4, C-328). Before that, a row already on the PDS
+needs no load (§5.4, C-333). Before that, a row already on the PDS
 would look absent, and the copy would overwrite its hand-edited fields. For each copy, the
 engine calls `HealthGate.publish(…, day: copy.date, mode:)`: mode `.forward`; 26's job, which
 copies those from before the consent's day, passes `.copyPast` and the `rkey`. A `.hold` copy

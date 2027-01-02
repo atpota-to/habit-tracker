@@ -198,9 +198,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 328 rulings (§7, C-1 to C-328). §4 says where
+   concurrency rules (§6) and 328 rulings (§7, C-1 to C-333). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-329, and a new question I-170.
+   free number, C-334, and a new question I-170.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4068,7 +4068,7 @@ What the research could not confirm without Xcode, and what the build found:
     `SuggestionTests`, `IntelligenceServiceTests` and `SuggestionsUITests`, then look at first run (the chips' second
     line in both themes and at the largest text size, More ideas on iPhone and iPad, the last step's lines) and New
     tracker's first step with a kind picked.
-  - The next free numbers: C-325 and I-161.
+  - The next free numbers: C-330 and I-161.
 - 2027-01-01 (Linux cloud session, no Xcode), the web's feedback board (web plan P35, web D-61, web spec §10.71):
   - The owner asked for a feedback, bug reporting and suggestions area on the web, as Anisota has, in userinput.app's
     records. It is a public board at `/feedback` from a `Feedback` row in Settings: send, vote, reply, and for the
@@ -4078,12 +4078,12 @@ What the research could not confirm without Xcode, and what the build found:
     collections the backend declares for the web's step-up (the app's sign-in is unchanged).
   - `export-trackerkit-data.mjs` was run and wrote nothing.
   - No Swift changed, and nothing was compiled or run.
-  - The next free numbers: C-325 and I-162.
+  - The next free numbers: C-330 and I-162.
 - 2027-01-01 (Linux cloud session, no Xcode), You is your profile on the web (web D-63, web plan P37.1):
   - The owner asked for the web's You to show your profile and feed rather than settings. It is a profile pointed at
     yourself now, and the settings rows are on Settings alone.
   - Not carried: I-166 is the owner's question. No Swift changed; the three exporters were run and wrote nothing.
-  - The next free numbers: C-325 and I-167 (I-162 to I-165 are the open branches' to take).
+  - The next free numbers: C-330 and I-167 (I-162 to I-165 are the open branches' to take).
 - 2027-01-01 (Linux cloud session, no Xcode), Share on a profile gives the profile's own address (web D-44, web plan P19.4):
   - `ShareActions.profileLink(_:)` is `/profile/<handle>` on the web app, with no `/s` and no referral code (13 §1.4);
     `ShareActionsTests.theLinks` and `withNoWebApp` say so. Parsed only: neither has been built or run.
@@ -4109,16 +4109,16 @@ What the research could not confirm without Xcode, and what the build found:
     `TypedNumberTests` checks and the four lexicon tests named in the entries above fail, as they do on `main`. No view
     changed and no exporter reads any of it. The app was not built, run or seen. To look at on a Mac: Friends, where
     someone's songs or posts counted today should have a time and sit among today's cards.
-  - The next free numbers are still C-325 and I-167.
+  - The next free numbers are still C-330 and I-167.
 - 2027-01-02 (Linux cloud session, no Xcode), Friends opens on All on the web (web D-65, web plan P39.1):
   - The owner, from a phone shot of the web's Friends: the button at the top right made no sense, and an empty or quiet
     Following might show All. The web's button says Invite and opens the share sheet; Friends opens on All where nobody
     you follow has logged anything for three days, or you follow nobody, and says so in a line over the feed.
   - Not carried: I-167 is the owner's question, and `00-conventions.md`'s front matter says what 13 §2 quotes that
     changed. No Swift changed; the three exporters were run and wrote nothing.
-  - The next free numbers: C-325 and I-170 (I-164, I-165 and I-168 are the open branches' to take).
+  - The next free numbers: C-330 and I-170 (I-164, I-165 and I-168 are the open branches' to take).
 - 2027-01-01 (Linux cloud session, no Xcode), how fast an account is read and kept, after the web's own (`c8fe5884`).
-  - **The account read once, straight from its host** (C-325; 02 §2.5, §2.10; 03 §3.5a). Your own public records come
+  - **The account read once, straight from its host** (C-330; 02 §2.5, §2.10; 03 §3.5a). Your own public records come
     from your host itself, the entries and the check-ins' occurrences in ranges side by side, and a launch reads them
     once where an account with a private space read them twice. Measured over a pretend host that answers after 60 ms,
     in its time and not a phone's: 3.7 s before and 0.8 s now with three years of entries
@@ -4127,20 +4127,20 @@ What the research could not confirm without Xcode, and what the build found:
     bytes by a writer of its own, byte for byte what it was over the preview's snapshot, every fixture and made-up
     values: 10 ms at three years of entries where it took 73 (a release build on this machine). And a load that
     brought nothing the file doesn't already say writes nothing; a change made here always does.
-  - **A launch's other reads** (C-326; 02 §2.11, §2.23a). A source in your repo is read once for every tracker that
+  - **A launch's other reads** (C-331; 02 §2.11, §2.23a). A source in your repo is read once for every tracker that
     counts it: three over one of 1,950 records ask for 21 pages of it where they asked for 63. A count asked for while another runs is made after it, and a book or film saved over records read
     hours ago changes only its own days. Who is in an Atmosphere Group is read by the screens that show it; a launch
     reads the group's own repo and your own confirmation, and nobody is said to have not confirmed before their host
     was asked.
 - 2027-01-01 (Linux cloud session, no Xcode), the launch, and what the system starts the app for. On top of PR #223.
-  - **A launch on the saved session** (C-327; 03 §2.2 "Opening ahead", 02 §2.4 and §3.9, 11 §2.1): where no answer
+  - **A launch on the saved session** (C-332; 03 §2.2 "Opening ahead", 02 §2.4 and §3.9, 11 §2.1): where no answer
     could have drawn another page, the app opens on this phone's copy while `/oauth/session` is asked beside it, as the
     web does since `c8fe5884`. Nothing with the token leaves before the answer, nor in a launch that stays on its
     loading screen until it comes. Over the tests' transport, with that
     answer held back, the app was up with its trackers and only that one request had been made; before, it showed the
     loading screen for as long as the answer took, 8 s at most. The same 28 requests made up that launch before and
     after, what was queued still sent before the account's records are read.
-  - **A start for Apple Health** (C-328; 20 §5.4, 02 §3.9) paints this phone's copy and doesn't read the account, unless
+  - **A start for Apple Health** (C-333; 20 §5.4, 02 §3.9) paints this phone's copy and doesn't read the account, unless
     what changed is copied to it. Six trackers logged each day for 1, 3 and 5 years, over the
     package's fake server: 46, 90 and 134 requests a wake before (58, 102 and 146 with a private space), 3 now.
   - A group of yours whose member list isn't in yet is spoken of as yours on its page (C-294), as on the web; and someone
@@ -4154,4 +4154,4 @@ What the research could not confirm without Xcode, and what the build found:
     Someone else's `tile` no longer comes with Track this too, nor a column's `precision` with a challenge, as on the web.
   - The package, over `main` at `8ae8cde5`: 6,406 tests in 531 suites, all passing but the four `TypedNumberTests`
     checks that fail on Linux only. The exporters wrote nothing (145 files).
-  - The next free numbers: C-329 and I-170.
+  - The next free numbers: C-334 and I-170.

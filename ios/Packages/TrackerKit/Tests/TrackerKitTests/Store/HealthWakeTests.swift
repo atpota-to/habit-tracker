@@ -1,5 +1,5 @@
 // Apple Health starting the app in the background to say that something
-// changed (docs/ios/port/20-healthkit.md §5.4; 00-conventions.md C-328): what
+// changed (docs/ios/port/20-healthkit.md §5.4; 00-conventions.md C-333): what
 // this phone kept is painted, the account isn't read, and a change that only
 // goes on this phone is done with all the same. One that is copied waits for
 // the account, as it always has.

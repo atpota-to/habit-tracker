@@ -1,5 +1,5 @@
 // When a launch may open on the saved session (docs/ios/port/03-services.md
-// §2.2, "Opening ahead"; C-327). The rule is the web's: `opensAhead` and
+// §2.2, "Opening ahead"; C-332). The rule is the web's: `opensAhead` and
 // `initialize` at c8fe5884 in `src/hooks/useAuth.js` and
 // `oauth-client-backend.js`, one case for each thing either asks.
 

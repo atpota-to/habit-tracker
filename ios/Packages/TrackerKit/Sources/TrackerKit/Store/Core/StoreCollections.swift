@@ -152,7 +152,7 @@ public enum StoreLimits {
     /// foreground asks for.
     public static let foregroundResync: Duration = .seconds(30)
     /// How long a resync that is out stands for the one a return to the front
-    /// would begin (C-325).
+    /// would begin (C-330).
     static let resyncStands: Duration = .seconds(120)
     /// The drain waits this long after an enqueue, so a burst goes as one pass.
     public static let flushDelay: Duration = .milliseconds(200)

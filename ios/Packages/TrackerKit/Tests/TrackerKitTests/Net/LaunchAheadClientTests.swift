@@ -1,5 +1,5 @@
 // A launch that doesn't wait for its session's check
-// (docs/ios/port/03-services.md §2.2, "Opening ahead"; C-327; the web's
+// (docs/ios/port/03-services.md §2.2, "Opening ahead"; C-332; the web's
 // `_openAhead`, `_settle` and `_afterCheck` in `oauth-client-backend.js`): what
 // the client opens with, and that nothing carrying the token leaves before
 // the answer.
