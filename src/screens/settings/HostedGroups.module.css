@@ -1,0 +1,80 @@
+/*
+ * Groups we host (D-70): the figures over the list, drawn as Insights draws
+ * its three (screens/trackers/Insights.module.css): a line each on a phone,
+ * across the column from 1000px. The list is Settings' own.
+ */
+.figures {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.figure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s-3);
+  padding: 14px var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--sunken);
+}
+
+.label {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+}
+
+/* With no note under it, a label is level with its figure. */
+.label:nth-last-child(2) {
+  grid-row: 1 / span 2;
+}
+
+.value {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: var(--fw-heavy);
+  white-space: nowrap;
+}
+
+.note {
+  grid-column: 1;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--dim);
+}
+
+@media (min-width: 1000px) {
+  .figures {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--s-4);
+  }
+
+  .figure {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    row-gap: 2px;
+    padding: var(--s-5);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--fill-2);
+  }
+
+  .label {
+    color: var(--dim);
+  }
+
+  .label:nth-last-child(2) {
+    grid-row: auto;
+  }
+
+  .value {
+    grid-row: auto;
+    grid-column: 1;
+  }
+}

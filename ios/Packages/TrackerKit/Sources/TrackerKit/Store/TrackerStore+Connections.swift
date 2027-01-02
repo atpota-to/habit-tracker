@@ -151,7 +151,7 @@ public extension TrackerStore {
     /// connected, which decides what is past, and that its past was brought in.
     func connectTracker(_ tracker: RepoRecord, connection: ConnectionConfig) async {
         let held = (currentTracker(tracker.uri) ?? tracker).tracker.connection?.raw
-        let isSame = held?["collection"] == connection.raw["collection"]
+        let isSame = held?["collection"] == connection.raw["collection"] && held?["linkPath"] == connection.raw["linkPath"]
         var next = connection.raw
         next["connectedAt"] = .string(nowIso)
         if isSame {
@@ -178,7 +178,7 @@ public extension TrackerStore {
     /// What a connection would count over the whole collection; nil when it
     /// couldn't be read, or names no collection.
     func previewConnection(_ connection: ConnectionConfig, scale: Int = 0) async -> ConnectionPreview? {
-        guard let did, jsTruthy(connection.raw["collection"]) else { return nil }
+        guard let did, jsTruthy(connection.raw["collection"]), !Connections.isLinked(connection.raw) else { return nil }
         return try? await services.previewConnection(did: did, connection: connection, scale: scale)
     }
 
@@ -297,16 +297,19 @@ extension TrackerStore {
     }
 
     private static func source(of tracker: RepoRecord) -> String? {
-        Connections.hasConnection(tracker) ? tracker.tracker.connection.map { jsString($0.raw["collection"]) } : nil
+        guard Connections.hasConnection(tracker), let connection = tracker.tracker.connection, !Connections.isLinked(connection.raw)
+        else { return nil }
+        return jsString(connection.raw["collection"])
     }
 
     /// The tracker as it is now, where its source is to be counted. One that is
     /// archived, or past the free limit, waits: its days are counted once it is
-    /// back.
+    /// back. One that counts records naming the owner is the web's to count
+    /// (`Connections.isLinked`).
     private func toCount(_ tracker: RepoRecord) -> RepoRecord? {
         let current = currentTracker(tracker.uri) ?? tracker
         guard current.substrate?.isConnectable == true, jsTruthy(current.tracker.connection?.raw["collection"]),
-              !current.isReadOnly else { return nil }
+              !Connections.isLinked(current.tracker.connection?.raw), !current.isReadOnly else { return nil }
         return current
     }
 

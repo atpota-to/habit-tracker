@@ -99,7 +99,7 @@ export function refusalFor(tracker) {
   const library = libraryOf(tracker)
   if (library) return `${name} is kept in ${libraryById(library).app}. ${LIBRARY_WORDS[library].add} on its page.`
   if (substrateOf(tracker) === 'number' && hasConnection(tracker)) {
-    return `${name} logs itself from ${sourceName(tracker.value?.connection?.collection)}, so there’s nothing to log by hand.`
+    return `${name} logs itself from ${sourceName(tracker.value?.connection)}, so there’s nothing to log by hand.`
   }
   if (substrateOf(tracker) === 'project') return `${name} is a project. Tick its steps on its page.`
   return ''

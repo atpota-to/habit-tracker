@@ -736,6 +736,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
 | People with full access | not drawn (§10.62) | `/settings/access` | For an admin alone (D-55): who has everything a supporter has without paying, and adding, changing and removing them |
 | Blocked accounts | not drawn | `/settings/blocked` | |
+| Groups we host | not drawn (§10.82) | `/settings/groups` | For a moderator or an admin (D-70): the groups on our own group host and how many people are in each, never who |
 | Moderation | not drawn (§10.78) | `/settings/moderation` | For a moderator alone (D-66): reports, what is hidden, the log |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -2152,7 +2153,7 @@ Just you).
     you’ve already finished while it hasn't been done. The kind, the app
     and what it counts never change.
 - **Ideas** (D-60, P34; first run's chips are D0a, the rest not drawn). The
-  catalogue is `constants/onboardingPresets.js`: 159 ideas in 23 groups, each
+  catalogue is `constants/onboardingPresets.js`: 161 ideas in 23 groups, each
   a whole tracker (its kind, unit, question, emoji and goal).
   - **A goal for the year.** An idea whose goal is "so much a year" is made
     as a total to reach by 31 December, planned from today (§6 "Pace toward
@@ -2242,6 +2243,26 @@ Just you).
     last row pressed filled them in); Books and Films turn the draft into
     that kind. Its past is the form's own choice, Bring in past history, off
     as for any source. Nothing is drawn when there is nothing to suggest.
+- **Records that name you** (D-69, P43; not drawn). Where it counts from, in
+  From another app, is two groups, each under a small heading.
+  - **From other people**: Bluesky followers ("Each person who follows you"),
+    Bluesky mentions ("Each post that mentions you"), then the text button See
+    what else names you, which lists the other kinds of record that do, the
+    most first, each by its collection with how many there are. Under the
+    group: "Each time you open the app it asks Microcosm, a public index, which
+    records name you." and, once one is picked, what taking such a record back
+    does: "Someone who unfollows you comes off the day they followed."
+  - **From your own account**: the sources as before, and the other
+    collections in your account.
+  - **What it counts.** Followers have no choice to make: each is a person. The
+    others are each record, or each new person. None has conditions, a field or
+    a date to pick.
+  - Picking one names an untouched tracker ("New followers") and fills its unit
+    ("followers"). In its settings the source reads Bluesky followers, never
+    with As or Reads. A page, a check-in's setup and a challenge say "your
+    Bluesky followers", and "records that name you" for one we can't name.
+  - **The ideas** New followers (a goal for the year, 100) and Mentions are in
+    Online, and under From another app in New tracker.
 - **Friends.** It opens on the view you last pressed, and on All where that is
   Following and nobody you follow has logged anything for three days, or you
   follow nobody (D-65, §10.76). One line over the feed then says why:
@@ -2781,6 +2802,24 @@ Just you).
     name, and they aren't told. A list that didn't load says so with Try again;
     someone who isn't an admin, or has just taken themselves off, is told so and
     shown none of it.
+- **Groups we host** (D-70, §10.82; `/settings/groups`), a row in Settings'
+  Your account after Moderation, for a moderator or an admin and nobody else,
+  and only where the groups started in this app are on a host we run.
+  - **The figures**, drawn as Insights draws its three: Groups, People in them
+    ("Each counted once") and New in the last 30 days.
+  - **The list**, Newest or Largest: the group's own name where it lets anyone
+    read it, else its address; under it the address and "Here since 1 Jan"
+    (the day it came to this host, with the year once it is another);
+    "12 members" at the right. One that isn't running says so first
+    ("Switched off", "Taken down", "Moving here") and doesn't open; any
+    other opens the group's page, which shows what it shows a stranger.
+  - **Under it, always:** "This never says who is in a group or what they
+    share there.", then when it was counted: "Counted at 8:16 PM.", or, past an
+    hour, "Counted 5 hours ago. The host counts every 15 minutes, so something
+    there has stopped."
+  - **With no count**, the groups are still listed, with the one figure there is
+    and why there are no others. A list that didn't load says so with Try
+    again, and is never "No groups yet".
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -2876,6 +2915,17 @@ Just you).
     a form's row, a note as a quote), with a public route as a line.
   - **A group**: "Group", `@handle`, and one tile, "Sign in to see this
     group." Nothing else about a group is public.
+  - **The feedback board** (D-61): "Feedback" and what it is for in the
+    panel; one white tile with its top four, each the votes under an arrow
+    beside its title and "Suggestion · Planned · 1 reply". Nobody is named.
+    With nothing to show, or when it can't be read, "Found a bug, or want
+    something the app doesn’t do? Say so here.", never that there is none.
+  - **A piece of feedback**: who sent it and the day; the tile has its kind's
+    emoji, "Bug · Under review", its title, the start of its text, and "3
+    votes · 2 replies". Title "… · Feedback". One a moderator hid gets the
+    app's own card.
+  - **The privacy policy, the terms, Contact and Create an account**: the
+    tagline in the panel, and a white tile with the page's heading and a line.
   - **A post the app composes** (and a `/s` link from before 2027-01-01):
     the kind's label, the title and the handle in the panel; the figure and its line in a white tile.
   - **Everything else**, and everything that isn't public: the app's own
@@ -4261,6 +4311,13 @@ accessibility, product and privacy, a first-time user) led to:
       `?ref=` and nothing else (the owner, the same day; `docs/OG.md`, "The
       links the app gives"). A pasted invite shows the app's own card.
     - **No Share button on a tracker's page** (plan P19.3).
+    - **Feedback's cards** (plan P19.6) are drawn over the harness's board
+      only: the real one has no feedback yet. What is finished is left off
+      the board's card, as off the page's Active, and a piece's card keeps
+      the kind's emoji for the three kinds the app offers, else a speech
+      bubble. All defaults.
+    - **The leaderboard keeps the app's card**: it names people, and only
+      someone signed in sees it.
     - **The index is nearly empty**, so most real cards will be the kind
       with no figure until it fills.
     - **iOS** gives the same links (iOS spec 06, 13).
@@ -5483,7 +5540,6 @@ accessibility, product and privacy, a first-time user) led to:
       with real accounts. Preview: `--social --variant streaks`
       (`"challenge:Move three days a week"`, `"challenge:Three weeks of
       stretching"`), and with `--spaces` Morning run crew's two.
-
 80. **Updates** (§6; D-68, the owner, 2027-01-02). No artboard: built from §6's
     patterns for a page under You. Every numbered detail of D-68 is a default
     the owner hasn't reviewed. What it leaves open:
@@ -5505,3 +5561,44 @@ accessibility, product and privacy, a first-time user) led to:
       words, and its own form is kept when it is edited only where this app
       doesn't write the same field: the text becomes Markdown.
     - **Not in the iOS app** (iOS spec 00, I-171).
+81. **Records that name you** (§6; D-69). No artboard draws them. What they
+    leave open:
+    - **The app's own code has not asked the real index from a signed-in
+      account.** What it answers was read for a real account by other means
+      (D-69, "What was and wasn't checked").
+    - **A day can go down.** Whoever unfollows comes off the day they followed,
+      so a goal reached on Monday can be one short on Tuesday. What a tracker
+      reached stays written down (D-46).
+    - **Somebody with very many followers.** At most 4,000 records are read at a
+      time, so past that the oldest days keep what they had, and Bring in past
+      history says it brought in the latest only, as for any source.
+    - **Who** isn't shown: the count is a figure, and nothing lists the people
+      behind a day.
+    - **A browser that blocks microcosm.blue** never counts. The form says it
+      couldn't be read; afterwards the days just stop.
+    - **Web only** (iOS spec 00, I-172). Preview: `--variant followers`
+      (`"detail:New followers"`), `/trackers/new/details?kind=auto`, and
+      `--links error` or `--links none`.
+82. **Groups we host** (D-70; the owner, 2027-01-02). Not drawn; built from
+    Moderation's page, Insights' figures and the rows Groups has. §6 "Groups we
+    host" says what is on it. What it leaves open:
+    - **The count isn't on yet** (plan P44.4): the host's gate and the key are
+      the owner's to put in. Until then the page is the groups and their
+      addresses, and says why.
+    - **Seen in the preview harness, and the count run over the host's own
+      tables, never over the real host's file.** Nobody has opened the page
+      signed in.
+    - **It only looks.** Taking a group down is a command on the droplet. A
+      button here would need our server to act on the host as an operator,
+      which nothing does today.
+    - **No history**, since nothing is kept: New in the last 30 days comes from
+      the day each group arrived, and there is no such thing for people.
+    - **Groups elsewhere aren't in it**: those started at `canopy.site` before
+      2026-12-31, and any on another host. A group that moved to our host is,
+      from the day it came.
+    - **A name is read a row at a time** as the list is drawn, sixty rows at
+      first, each from the group itself. With many hundreds of groups the
+      names would arrive slowly as it is scrolled.
+    - **Not in Search and commands**, like Moderation (plan P40.5).
+    - **Web only** (iOS spec 00, I-173). Preview: `--hosted-groups list`, and
+      `crowd`, `stale`, `unset`, `nocount`, `none`, `denied`, `fail`.

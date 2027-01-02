@@ -218,7 +218,7 @@ public enum TrackerPageLog {
         }
         switch TrackerPage.filledBy(t, device: device) {
         case .records?:
-            let source = TrackerPage.sourceName(Connections.text(t.value["connection"]?.objectValue?["collection"]))
+            let source = TrackerPage.sourceName(connection: t.value["connection"]?.objectValue)
             return "\(name) logs itself from \(source), so there’s nothing to log by hand."
         case .health?: return HealthWords.logsItself(name)
         case nil: break

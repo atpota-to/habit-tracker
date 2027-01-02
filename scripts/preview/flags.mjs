@@ -479,6 +479,7 @@ const unauthorized = (body) => json(body, 401)
  *   /moderation/report, /moderation/review    backend/api/moderation/*.js
  *   /spaces/read                              backend/api/spaces/read.js
  *   /api/stripe/*                             backend/api/stripe/*.js
+ *   /api/admin/*                              backend/api/admin/*.js
  *   /push/* (not GET /push/config)            backend/api/push/*.js
  * `{ response, what }`: the 401 and a few words naming the call.
  */
@@ -487,7 +488,7 @@ export function signedOutRefusal(route, { http = 'GET', xrpc = '' } = {}) {
   if (route === '/oauth/proxy' || route === '/oauth/upload-blob') {
     return { response: unauthorized({ success: false, error: 'Missing or invalid authorization header' }), what: `${route}${xrpc ? ` (${xrpc})` : ''}` }
   }
-  if (route === '/moderation/report' || route === '/moderation/review' || route === '/spaces/read' || route === '/api/stripe/status' || route === '/api/admin/access' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
+  if (route === '/moderation/report' || route === '/moderation/review' || route === '/spaces/read' || route === '/api/stripe/status' || route === '/api/admin/access' || route === '/api/admin/groups' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
     return { response: unauthorized({ success: false, authenticated: false, error: 'Missing authorization' }), what: `${verb} ${route}` }
   }
   if (route.startsWith('/api/stripe/')) return { response: unauthorized({ error: 'Missing session token' }), what: `${verb} ${route}` }
@@ -648,6 +649,7 @@ export function parseLimits(spec) {
  * never overwrite each other: -accounts, -social, -appview-<mode>, -pds-<mode>[-<who>],
  * -unread, -referral, -referrals-<n>, -stripe-<mode>,
  * -limits-<trackers>-<boards> (`no` for no limit), -prices-<set>, -access-<mode>,
+ * -hosted-groups-<mode>,
  * -moderator, -moderated-<marks>,
  * -terms-<mode>, -feedback[-<mode>] and -news[-<mode>] (bare for `open`), -email-<mode>, -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
@@ -677,6 +679,7 @@ export function flagSuffix(sc = {}) {
     sc.limits && `limits-${sc.limits.trackers ?? 'no'}-${sc.limits.boards ?? 'no'}`,
     sc.prices && `prices-${sc.prices}`,
     sc.access && `access-${sc.access}`,
+    sc.hostedGroups && `hosted-groups-${sc.hostedGroups}`,
     sc.terms && `terms-${sc.terms}`,
     sc.feedback && (sc.feedback === 'open' ? 'feedback' : `feedback-${sc.feedback}`),
     sc.news && (sc.news === 'open' ? 'news' : `news-${sc.news}`),

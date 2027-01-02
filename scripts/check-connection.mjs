@@ -623,11 +623,11 @@ group('a connected count reads in its own words', () => {
   // Every tracker the app itself makes that counts records: none reads "1 articles".
   const made = [
     ...APP_SUGGESTIONS.flatMap((s) => s.sources.map((c) => [s.label, s.unit, c.collection])),
-    ...Object.values(PRESETS).filter((p) => p.connection?.metric === 'count').map((p) => [p.name, p.unit, p.connection.collection]),
+    ...Object.values(PRESETS).filter((p) => p.connection?.metric === 'count').map((p) => [p.name, p.unit, p.connection.collection, p.connection.linkPath]),
   ]
   ok(made.length >= 15, `the suggestions and the ideas that count records (${made.length})`)
-  for (const [name, unit, collection] of made) {
-    const t = { value: { unit, connection: { collection, metric: 'count' } } }
+  for (const [name, unit, collection, linkPath] of made) {
+    const t = { value: { unit, connection: { collection, metric: 'count', ...(linkPath ? { linkPath } : {}) } } }
     ok(unitFor(t, 1) !== unit && unit.startsWith(unitFor(t, 1).slice(0, 3)) && unitFor(t, 2) === unit, `${name}: 1 ${unitFor(t, 1)}, 2 ${unit}`)
   }
   ok(unitFor({ value: { unit: 'shows', connection: { collection: 'site.standard.document', metric: 'count' } } }, 1) === 'shows' && unitFor({ value: { unit: 'articles', connection: { collection: 'a.b.c', metric: 'count' } } }, 1) === 'articles', 'and only where the app wrote it')
@@ -719,14 +719,16 @@ group('the code that counts a source is the one COUNTED_AS is of', () => {
   const code = [
     ...from('utils/connection.js', 'OLD_FIELDS', 'fieldPath', 'hop', 'getByPath', 'BARE_DATE', 'recordLocalDate', 'localDateOf', 'testFilter', 'matchesFilters', 'toEntries', 'deriveEntries', 'LAST_FEW', 'reachedDay'),
     ...from('utils/scale.js', 'toStored'),
-    ...from('services/connectionService.js', 'PAGE', 'DEFAULT_MAX_PAGES', 'listForeignRecords'),
-    ...from('state/trackerStore.js', 'toWrite', 'countIn'),
+    ...from('utils/tid.js', 'tidMillis'),
+    ...from('utils/linkSources.js', 'MENTION', 'pathsOf', 'stopsAtADay', 'FIRST_MOMENT', 'AHEAD_MS', 'linkRecord'),
+    ...from('services/connectionService.js', 'PAGE', 'DEFAULT_MAX_PAGES', 'listForeignRecords', 'ENOUGH_OLDER', 'listLinkedRecords'),
+    ...from('state/trackerStore.js', 'readFor', 'connectedDayOf', 'firstDayWanted', 'toWrite', 'countIn'),
   ]
   ok(!code.some((c) => c.startsWith('no ')), code.filter((c) => c.startsWith('no ')).join(', '))
   const mark = createHash('sha256')
   for (const c of code) mark.update(transformSync(c.replace(/^export /, ''), { minifyWhitespace: true }).code)
   const got = mark.digest('hex').slice(0, 12)
-  ok(COUNTED_AS === 1 && got === 'd5d4fed70b30', `it has changed: where the same records now count as anything else, raise COUNTED_AS in src/state/countedSources.js; then this is ${got}`)
+  ok(COUNTED_AS === 1 && got === 'c6565be1f117', `it has changed: where the same records now count as anything else, raise COUNTED_AS in src/state/countedSources.js; then this is ${got}`)
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

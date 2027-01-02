@@ -29,6 +29,8 @@
 //                                 sign-in; both start off, and the newsletter
 //                                 can be turned on at the terms step too;
 //                                 hooks/useEmailChoices)
+//   Groups we host                (for a moderator or an admin,
+//                                 D-70: its page, HostedGroups.jsx)
 //   Bluesky follows and blocks · On   (D-36: whether they count
 //                                 here, BskyGraphSheet; once the AppView can)
 //   Your data · Download          (P6.17: the account as one JSON file)
@@ -57,7 +59,7 @@
 // that can vibrate, and that the app is a beta and its version at the foot.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { ACCESS_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, INVITES_PATH, MODERATION_PATH, NEWS_PATH, SPACES_PATH } from '../../app/nav.js'
+import { ACCESS_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, HOSTED_GROUPS_PATH, INVITES_PATH, MODERATION_PATH, NEWS_PATH, SPACES_PATH } from '../../app/nav.js'
 import { APP_STAGE_LINE } from '../../constants/app.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -139,6 +141,7 @@ import {
 import { BSKY_APP_ROW, bskyAppOf, bskyAppWord } from '../../utils/bskyApps.js'
 import { GRAPH_ROW, graphSettings, graphWord } from '../../utils/bskyGraph.js'
 import { ACCESS_ROW } from '../../utils/fullAccess.js'
+import { HOSTED_ROW, hostedRowShown } from '../../utils/hostedGroups.js'
 import { supportRowWord } from '../../utils/supportPitch.js'
 import AgentSheet from './AgentSheet.jsx'
 import BskyGraphSheet from './BskyGraphSheet.jsx'
@@ -176,7 +179,7 @@ function useRows({ open, theme, referrerName, email }) {
   const supportPlaces = useSupportPlaces()
   const now = useMinute()
   const own = useOwnGraph('block')
-  const { accounts } = useAuth()
+  const { accounts, hostsGroups } = useAuth()
   const staff = useModerator({ load: true })
   const p = settings?.value
   const bsky = graphSettings(p)
@@ -223,6 +226,8 @@ function useRows({ open, theme, referrerName, email }) {
     staff.moderator
       ? { id: 'moderation', group: 'account', title: MOD_ROW, value: staff.state?.loadedAt ? (staff.state.reports.length ? reportsCount(staff.state.reports.length) : 'No reports') : '', href: MODERATION_PATH }
       : null,
+    // How many people are in each group on our own host (D-70). No figure here: it would ask the host each time Settings opens.
+    hostedRowShown({ moderator: staff.moderator, admin: supportPlaces.admin, hosts: hostsGroups }) ? { id: 'hostedGroups', group: 'account', title: HOSTED_ROW, href: HOSTED_GROUPS_PATH } : null,
     graphOffered ? { id: 'bskyGraph', group: 'account', title: GRAPH_ROW, value: when(graphWord(bsky)), ...opens('bskyGraph') } : null,
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
     { id: 'agent', group: 'account', title: 'Agent access', ...opens('agent') },

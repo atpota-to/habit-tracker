@@ -224,9 +224,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 333 rulings (§7, C-1 to C-333). §4 says where
+   concurrency rules (§6) and 334 rulings (§7, C-1 to C-334). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-334, and a new question I-172.
+   free number, C-335, and a new question I-174.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4301,3 +4301,14 @@ What the research could not confirm without Xcode, and what the build found:
     standard.site's records in the app's own account, and a row in everyone's Notifications. Not carried (I-171, new); 00's
     front matter says what the specs quote that changed. No Swift changed and nothing was compiled.
   - The next free numbers: C-334 and I-172.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's trackers that count records naming you (web D-69).
+  - The app counts none of them, and must not take one for your own records: New followers and New follows name the same
+    collection (C-334; `Connections.isLinked`, `LinkedConnectionTests`). Its days show as the web counted them, its
+    settings say it catches up in a browser, and it can be disconnected there.
+  - The two ideas that make one are left out of the app's catalogue by the exporter (`presetsHere()`), and the harness's
+    `followers` variant out of its sample accounts. `Terms.policyDate` is January 4, 2027.
+  - The app target's part, parsed and not compiled: `Screens/Tracker/TrackerPageViewModel.swift` and
+    `Screens/TrackerSettings/ConnectionSection.swift`.
+  - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The exporters
+    wrote the presets, their fields, the marks and the terms.
+  - The next free numbers: C-335 and I-174.
