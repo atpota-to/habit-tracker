@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A tracker's emoji and colour, picked from its name (D-71): utils/trackerMark.js
+// A tracker's emoji and colour, picked from its name (D-72): utils/trackerMark.js
 // over constants/trackerWords.js and constants/emojiColours.js.
 //
 //   node scripts/check-tracker-mark.mjs

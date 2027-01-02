@@ -354,7 +354,7 @@ name and your own on You. Only a sheet takes the sheet title.
   menu drops 4px as it opens and fades back as it closes (120ms); the undo
   strip's words for each new answer fade and rise 4px into place (220ms).
   An emoji that changes while you look at it (New tracker's, as the name is
-  typed; D-71) crossfades: the new one grows in from a little small as the
+  typed; D-72) crossfades: the new one grows in from a little small as the
   old fades, 220ms, and its colour eases over the same time on the button,
   the swatches and the preview. It never plays when a page is first drawn.
   The loading screen a new build held (the launch update gate, §10.5) gives
@@ -896,10 +896,10 @@ Just you).
     over every emoji ("Search every emoji"), nine groups (Smileys, People,
     Nature, Food, Travel, Activity, Objects, Symbols, Flags), and "Suggested
     for Guitar" from the tracker's name above the open group. One press uses
-    an emoji and closes the sheet (D-71); there is no foot. A search with no
+    an emoji and closes the sheet (D-72); there is no foot. A search with no
     answer says "No emoji for “zzzz”. Try another word."; one with more than
     300 says "The first 300 of 412. Add a word to narrow it."
-  - **In New tracker both follow the name** (D-71): type "Guitar" and the
+  - **In New tracker both follow the name** (D-72): type "Guitar" and the
     button wears 🎸 and the colour turns Plum, in the preview too, a third of
     a second after the last key. "Whose pick wins" below has the order. An
     emoji is never asked for and never holds the step back, and the button
@@ -924,7 +924,7 @@ Just you).
     "Use six letters or digits: 0 to 9 and A to F." A colour of your own
     prints its hex beside the Colour label.
   - First run writes an emoji and a colour into every tracker it makes: the
-    idea's own, a typed idea's from its words (D-71), else its kind's.
+    idea's own, a typed idea's from its words (D-72), else its kind's.
 - **The running clock.** One clock runs at a time: starting one stops and
   logs the one running, and says so (a check-in's clock card warns first:
   "Starting it stops Reading at 42m."). Its strip sits at the bottom on a
@@ -5619,7 +5619,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **Not in Search and commands**, like Moderation (plan P40.5).
     - **Web only** (iOS spec 00, I-173). Preview: `--hosted-groups list`, and
       `crowd`, `stale`, `unset`, `nocount`, `none`, `denied`, `fail`.
-83. **The emoji and colour follow the name** (D-71; the owner, 2027-01-02). Not
+84. **The emoji and colour follow the name** (D-72; the owner, 2027-01-02). Not
     drawn. §6 "Emoji and colour" says what it does. What it leaves open:
     - **English only.** The word list is ours, about 1,500 words and phrases
       for what people track. A name in another language picks nothing and
@@ -5638,4 +5638,4 @@ accessibility, product and privacy, a first-time user) led to:
       D-37's stand-in, and its settings don't offer to change it by its name.
     - **The iOS app** has the word list in its core, where first run's typed
       ideas use it. Its New tracker still asks for an emoji (iOS spec 00,
-      I-174).
+      I-175).

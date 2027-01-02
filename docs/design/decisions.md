@@ -80,7 +80,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-68 | Updates: the news about the app, written in it, in standard.site's records | `/updates`, Notifications, Settings, the landing's foot, the backend's scopes, link previews, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-69 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
-| D-71 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-72 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -150,7 +150,7 @@ chosen while building, none yet reviewed.
 D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
 they want to see and that it not go too far; its numbered details are defaults
 chosen while building.
-D-71 (the emoji and colour follow the name) is the owner's of 2027-01-02, in one
+D-72 (the emoji and colour follow the name) is the owner's of 2027-01-02, in one
 message that said what it should feel like; its numbered details are defaults
 chosen while building.
 
@@ -1264,7 +1264,7 @@ owner: "you have to pick an emoji"). How that was built, and where it is
 looser than the words:
 
 - New tracker asks after the name; the step's button reads "Pick an emoji".
-  (Since D-71 it takes one from the name and never asks.)
+  (Since D-72 it takes one from the name and never asks.)
 - A workout, Books and Films start with their own, replaceable.
 - First run, where nobody is asked field by field, writes one for each idea.
 - A tracker made before this is not asked and nothing is written for it: it
@@ -3227,7 +3227,7 @@ figures and says so. Spec §10.82 has what it leaves open.
 
 ---
 
-## D-71 · A new tracker's emoji and colour follow its name
+## D-72 · A new tracker's emoji and colour follow its name
 
 Since D-37 every new tracker needs an emoji, and New tracker stopped at Details
 until one was picked: a sheet of every emoji, a press, then another on "Use 🎸".
@@ -3270,6 +3270,6 @@ sensible other one.
    they are called.
 9. **First run's typed ideas** go by the same list, and get a colour as well,
    where every one of them was grey.
-10. **In the iOS app, only first run** (iOS spec 00, I-174).
+10. **In the iOS app, only first run** (iOS spec 00, I-175).
 
-Spec §10.83 has what it leaves open.
+Spec §10.84 has what it leaves open.

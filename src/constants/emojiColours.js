@@ -1,4 +1,4 @@
-// The label colour that sits best with each emoji (D-71), a letter each in the
+// The label colour that sits best with each emoji (D-72), a letter each in the
 // order of EMOJI_CATEGORIES' lists: b brick, s slate, m mustard, o moss,
 // p plum, k kraft.
 //

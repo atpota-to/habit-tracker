@@ -1,4 +1,4 @@
-// A tracker's mark, picked from its name (pure; D-71): the emoji its words
+// A tracker's mark, picked from its name (pure; D-72): the emoji its words
 // mean and a label colour that goes with it, so nobody has to pick either.
 //
 //   wordMark(name)          the emoji and colour a name asks for, or null

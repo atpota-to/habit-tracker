@@ -28,7 +28,7 @@ const MARK_AFTER = 350
  *
  *   draft       the draft wearing its emoji and colour: the owner's own
  *               picks, else what its name asks for, a moment after the typing
- *               stops (D-71, utils/trackerMark.js). setDraft's updaters are
+ *               stops (D-72, utils/trackerMark.js). setDraft's updaters are
  *               given the draft without them, so what was worked out is never
  *               written back as if it had been picked
  *   form        { draft, setDraft, patch, patchConfig, pickMark, locks: null, mode: 'create',

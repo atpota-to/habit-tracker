@@ -448,7 +448,7 @@ public enum FirstRun {
             }
             // Every tracker starts with an emoji and a colour. Nobody picks
             // them here, so an idea without its own takes the ones its words
-            // ask for (web D-71).
+            // ask for (web D-72).
             let mark = ideaMark(idea)
             draft.icon = mark.emoji
             draft.color = mark.color

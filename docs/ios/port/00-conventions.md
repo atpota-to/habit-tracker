@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-174; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-175; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -43,7 +43,7 @@ I-166 that of the web's You as your profile (all twenty-three
 that of a group's members on the web, I-170 that of the web's
 challenges won by the longest streak, I-171 that of the web's Updates,
 I-172 that of the web's trackers that count records naming you,
-I-173 that of its page of the groups on our own host and I-174 that of its
+I-173 that of its page of the groups on our own host and I-175 that of its
 emoji and colour following a tracker's name (all seven 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
@@ -958,8 +958,8 @@ by the web's step-up and never at sign-in, so the app's sign-in is unchanged;
 now. Everything else is new files. `scripts/check-news.mjs` asserts it. No
 Swift changed.
 
-**The emoji and colour follow the name (2027-01-02; web plan P45, web D-71, web
-spec §10.83).** The core's part is carried, New tracker's is not (I-174). On the
+**The emoji and colour follow the name (2027-01-02; web plan P46, web D-72, web
+spec §10.84).** The core's part is carried, New tracker's is not (I-175). On the
 web a new tracker takes its emoji from the words of its name, and a label colour
 that goes with it, until either is picked by hand, and the emoji sheet takes one
 press. What the specs quote that changed: (1) first run gives a typed idea its
@@ -5954,9 +5954,9 @@ group's members" at the end.
   **Default: (a)**: it is for a few people looking after the host, who have the
   web. The privacy policy's words the app opens are the web's. Touches 13.
 
-**The emoji and colour follow the name** (web D-71, web spec §10.83, 2027-01-02)
+**The emoji and colour follow the name** (web D-72, web spec §10.84, 2027-01-02)
 
-- **I-174 New tracker picks the emoji and colour.** On the web typing "Guitar"
+- **I-175 New tracker picks the emoji and colour.** On the web typing "Guitar"
   puts 🎸 on the button and turns the colour Plum, a pick by hand of either is
   kept, and one press in the emoji sheet uses an emoji. The app's New tracker
   still holds Next until an emoji is picked, and its sheet has Use. Options: (a)
@@ -5977,9 +5977,9 @@ group's members" at the end.
 
 ## Review notes
 
-**The emoji and colour follow the name (2027-01-02; web D-71, plan P45.1 to
-P45.3).** The front matter says what is carried: first run's typed ideas, in the
-core. §8: I-174 new. New: `Util/Trackers/TrackerMark.swift` and
+**The emoji and colour follow the name (2027-01-02; web D-72, plan P46.1 to
+P46.3).** The front matter says what is carried: first run's typed ideas, in the
+core. §8: I-175 new. New: `Util/Trackers/TrackerMark.swift` and
 `Resources/tracker-words.json`; `FirstRun.ideaMark`; first run's setup step draws
 its swatch in that colour. The exporter was run (the resource and
 `tracker-marks.json`, which gained `marks`, `markColours` and a typed idea's
@@ -6274,8 +6274,8 @@ meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
 and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), then C-334 (records that name you),
 so it is C-335; and the next owner's question I-171, in since too (Updates), I-172
-(records that name you), I-173 (Groups we host) and I-174 (the emoji and colour
-follow the name), so it is I-175.
+(records that name you), I-173 (Groups we host) and I-175 (the emoji and colour
+follow the name), so it is I-176.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is
