@@ -674,7 +674,8 @@ artboard.
 - `Sheet` (phone) / `Dialog` (desktop, not drawn: §10.4): `role="dialog"`,
   `aria-modal`, labelled by its title, focus moves in on open and back on
   close (to `<main>` when its opener has gone), Esc closes, the page behind
-  is `inert`. D4b, D14. A `toolbar` sits between the title and the scrolling
+  is `inert`. On a touch device it opens with the keyboard down, whatever
+  field it has (§8, §10.96). D4b, D14. A `toolbar` sits between the title and the scrolling
   body and never scrolls (the emoji sheet's search and groups); a `note`
   stays put between the body and the actions (the log sheet's privacy
   sentence, which a long form used to push out of sight under the
@@ -3558,7 +3559,14 @@ Just you).
   checkboxes' group. A row's note is part of its checkbox's description;
   one already in another tracker is a disabled checkbox. The privacy
   sentence describes Choose files, and a failed import is an alert.
-- Sheets and dialogs: §5.
+- Sheets and dialogs: §5. With a mouse a sheet may open on its field (New
+  board's name, a note's words). On a touch device focus goes to the sheet,
+  and the keyboard comes up when the field is tapped: as it opens, and as one
+  of its steps is drawn (New area's name, Add an account's handle, Back to a
+  book's search). Search and commands alone opens on its field: from 1000px it
+  is pinned to the top, clear of the keyboard, and under that only a key opens
+  it. A press on a sheet's own button that finds something missing still puts
+  focus on the field that is (`utils/mobileAutofocus.js#sheetFocus`).
 - A route change moves focus to the new screen's `<main>`, unless the screen
   put it on a field itself; the first page of a visit starts at the skip
   link. Back to a page (the back link, the browser's Back, Esc out of a
@@ -6143,3 +6151,24 @@ accessibility, product and privacy, a first-time user) led to:
     - Seen in Chromium with the harness, not on a phone or with the person who
       wrote. Preview: `/trackers/new --click "A count" --click Next`,
       `/trackers --click "Add 1 to Water"`.
+96. **The keyboard over a sheet that just opened** (P7.24; the owner, 2027-01-02,
+    with a phone shot of New board: "The inputs shouldn't get automatically
+    focused on mobile because it causes the keyboard on mobile to come up and it
+    covers the sheet initially"). The rule was there and a few sheets were let off
+    it, on the thought that the tap which opened them was a tap to type: New board
+    and Rename, a check-in's note, a journal's words, New area's second step. A
+    sheet sits at the foot of the screen, which is where the keyboard goes, so the
+    shot shows its title and nothing else. None is let off now (§8). What it
+    leaves open:
+    - **One more tap to write a note.** It opens on the whole sheet, and the words
+      wait for a tap.
+    - **An iPad is a touch device too**, so a dialog there opens with the keyboard
+      down, and with a keyboard of its own attached its field isn't focused either
+      (Tab reaches it).
+    - **Found beside it**: Add an account opened saying "Type your handle" before
+      anything was typed, since the press that opened the step also sent its empty
+      form. Mended.
+    - **Not in the iOS app** (iOS spec 00, I-186), whose sheets the system moves
+      above the keyboard.
+    - Seen in Chromium as a touch phone, where no keyboard is drawn, and not on an
+      iPhone.

@@ -40,6 +40,7 @@ import { letGo } from '../../state/outbox.js'
 import { DELETE_WORDS, UNFINISHED } from '../../utils/accountDeletion.js'
 import { loadAccountProfiles, resolveSignInHost } from '../../services/identityService.js'
 import { accountHandle, accountLabel, needsRefresh, switchPendingWords } from '../../utils/accounts.js'
+import { sheetFocus } from '../../utils/mobileAutofocus.js'
 import {
   classifySignInInput,
   continueWords,
@@ -98,15 +99,16 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
     return () => ctrl?.abort()
   }, [open, checkAccounts, oauthClient])
 
-  // Each step puts focus where it starts: the field, the account found, the
-  // way back to the list.
+  // Each step puts focus where it starts: the field (on a touch device the
+  // sheet, or the keyboard would cover it), the account found, the way back
+  // to the list.
   const moved = useRef(false)
   useEffect(() => {
     if (!moved.current) {
       moved.current = true
       return
     }
-    if (step === 'add') field.current?.focus()
+    if (step === 'add') sheetFocus(field.current)?.focus()
     else if (step === 'found') faceRef.current?.focus()
     else if (step === 'list') addRef.current?.focus()
   }, [step])
@@ -256,7 +258,9 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
             {editing ? 'Done' : 'Edit'}
           </Button>
         )}
-        <Button ref={addRef} full onClick={() => go('add')} disabled={editing || !!leaving}>
+        {/* Keyed apart from Continue: the same button turned into a submit
+            one under the press would send the form, empty, as it opened. */}
+        <Button key="add" ref={addRef} full onClick={() => go('add')} disabled={editing || !!leaving}>
           Add an account
         </Button>
       </>
@@ -267,7 +271,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
         <Button variant="secondary" onClick={() => (cancel(), go('list'))} disabled={!!leaving}>
           Back
         </Button>
-        <Button type="submit" form={formId} full busy={finding || leaving?.what === 'anyway'} busyLabel={finding ? 'Looking up the account' : 'Taking you to the account'}>
+        <Button key="continue" type="submit" form={formId} full busy={finding || leaving?.what === 'anyway'} busyLabel={finding ? 'Looking up the account' : 'Taking you to the account'}>
           Continue
         </Button>
       </>
