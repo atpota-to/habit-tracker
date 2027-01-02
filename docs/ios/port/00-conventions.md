@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-180; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177, I-179 and I-180; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -46,8 +46,9 @@ I-172 that of the web's trackers that count records naming you,
 I-173 that of its page of the groups on our own host, I-174 that of
 its Admin page, I-175 that of which Bluesky app things open in there,
 I-176 that of who may start a group on our own host, I-177 that of
-its yes or nos to do so many times a month and I-180 that of its inviting
-friends (all eleven 2027-01-02).
+its yes or nos to do so many times a month, I-179 that of its emoji and
+colour following a tracker's name and I-180 that of its inviting friends
+(all twelve 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1005,6 +1006,20 @@ table of the week ("1 of 4 in Oct"), and `checkinFlow.js#cardMeta`, say the coun
 (4) `dates.js` exports `monthShort`. The exporters were run and wrote nothing:
 none of their fixtures holds these words, and the harness's `times` variant is left
 out of the app's sample accounts (`ios/Tools/preview-fixtures.mjs`).
+
+**The emoji and colour follow the name (2027-01-02; web plan P51, web D-77, web
+spec §10.89).** The core's part is carried, New tracker's is not (I-179). On the
+web a new tracker takes its emoji from the words of its name, and a label colour
+that goes with it, until either is picked by hand, and the emoji sheet takes one
+press. What the specs quote that changed: (1) first run gives a typed idea its
+emoji by the new word list and a colour too, where it had none (05 §2.7.5;
+`FirstRun.ideaMark` over `TrackerMark`, `Resources/tracker-words.json`);
+(2) `emojiSearch.js#emojiForWords` is gone, and `EmojiSearch.emojiForWords` with
+it; (3) on the web New tracker's Details never reads "Pick an emoji" and never
+holds Next for one (11 to 13 still describe the app's, which does:
+`trackerForm.js#createBlocker` and its `EMOJI_BLOCKER` stand); (4) the web's emoji
+sheet has no Cancel and "Use 🎸", while `pickers.js#useEmojiWords` stays for the
+app's. `check-tracker-mark.mjs` asserts the web's.
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -6040,6 +6055,17 @@ group's members" at the end.
   **Default: (a)** until it can be built and seen on a Mac, then (b): the two apps
   say different figures of the same tracker until then. Touches 04, 05, 11, 21.
 
+**The emoji and colour follow the name** (web D-77, web spec §10.89, 2027-01-02)
+
+- **I-179 New tracker picks the emoji and colour.** On the web typing "Guitar"
+  puts 🎸 on the button and turns the colour Plum, a pick by hand of either is
+  kept, and one press in the emoji sheet uses an emoji. The app's New tracker
+  still holds Next until an emoji is picked, and its sheet has Use. Options: (a)
+  left so; (b) the web's: `wornMark` and `pickMark` ported beside `TrackerMark`
+  (the word list is in the core already, for first run), the draft's picks kept
+  apart, and the sheet's one tap. **Default: (a)**, until it can be built and seen
+  on a Mac; (b) is what the owner asked of the web. Touches 05 §2.7.5, 12.
+
 **Inviting friends** (web D-78, web spec §10.90, 2027-01-02)
 
 - **I-180 Inviting friends in the app.** On the web an invite is to the app, a
@@ -6071,9 +6097,18 @@ group's members" at the end.
 words for it; `limits.json` and `terms.json` were written again
 (`Terms.policyDate` is January 5, 2027) and so was the preview's table
 catalogue. Written on Linux: the core built and its suites for support, limits
-and the terms run there; no app file changed. 338 and 180 were taken
-clear of the open pull requests: the next free numbers are still 335 for a ruling
-and 178 for an owner question.
+and the terms run there; no app file changed. 338 was taken clear of the
+open pull requests: the next free numbers are still 335 for a ruling, and 181 for
+an owner question.
+
+**The emoji and colour follow the name (2027-01-02; web D-77, plan P51.1 to
+P51.3).** The front matter says what is carried: first run's typed ideas, in the
+core. §8: I-179 new. New: `Util/Trackers/TrackerMark.swift` and
+`Resources/tracker-words.json`; `FirstRun.ideaMark`; first run's setup step draws
+its swatch in that colour. The exporter was run (the resource and
+`tracker-marks.json`, which gained `marks`, `markColours` and a typed idea's
+`color`). The next free numbers are 335 for a ruling and 180 for an owner
+question (164, 165, 168 and 178 are free).
 
 **So many times a month (2027-01-02; web D-74, plan P48.1).** The front matter says
 what the web changed and that none of it is carried. §8: I-177 new. The exporters
@@ -6383,11 +6418,12 @@ fixtures' `README.md`). Written on Linux: the package built and tested
 there, the app only parsed. `main` took C-311 to C-324 and I-147 to I-166
 meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
 and the web's decision, written as D-49, is D-66.
-The next free ruling was C-330; C-330 to C-333 are in since (the log above), so it is C-334, and the next
-owner's question I-171, in since too (Updates), I-173 (Groups we host; I-172 is
-#278's) and I-174 (the web's Admin page) and I-175 (which
-Bluesky app things open in there), I-176 (who may start a group) and I-177 (so many times a month), so it is I-178 (C-338 and
-I-180, Inviting friends, were taken clear of the open pull requests).
+The next free ruling was C-330; C-330 to C-333 are in since (the log above), then C-334 (records that name you),
+so it is C-335 (C-338, Inviting friends, was taken clear of the open pull requests); and the next owner's question I-171, in since too (Updates), I-172
+(records that name you), I-173 (Groups we host), I-174 (the web's Admin page), I-175
+(which Bluesky app things open in there), I-176 (who may start a group), I-177
+(so many times a month), I-179 (the emoji and colour follow the name) and I-180
+(Inviting friends), so it is I-181.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

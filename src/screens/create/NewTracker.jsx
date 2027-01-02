@@ -23,7 +23,7 @@ import { pushToast } from '../../state/toastStore.js'
 import { useRoom } from '../../state/trackerStore.js'
 import { Button, ResponsiveSheet, ScrollFoot, StepList } from '../../ui'
 import { LIBRARY_IDS } from '../../utils/library.js'
-import { EMOJI_BLOCKER, ONE_PAGE, STEPS, autoPreviewTile, heartToPick, kindById, kindOf, madeWords, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
+import { ONE_PAGE, STEPS, autoPreviewTile, heartToPick, kindById, kindOf, madeWords, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
 import { connectionBlocker } from '../../utils/connectionForm.js'
 import { PICK_WHO } from '../../utils/healthData.js'
 import { roomNote, trackersFullWords } from '../../utils/limits.js'
@@ -178,10 +178,7 @@ export default function NewTracker() {
   // And while it waits for who can see it (D-35), that choice.
   const whoProps = { 'data-who-can-see': '', 'aria-describedby': tried && blocker === PICK_WHO ? whyId : undefined }
   const name = (c.draft.name || '').trim()
-  // A named tracker with no emoji yet (D-37): the button says what is next,
-  // and a press opens the picker rather than only saying why not.
-  const needsEmoji = blocker === EMOJI_BLOCKER
-  const primaryWords = needsEmoji ? 'Pick an emoji' : last ? (name ? `Create ${name}` : 'Create it') : NEXT_WORDS[step]
+  const primaryWords = last ? (name ? `Create ${name}` : 'Create it') : NEXT_WORDS[step]
 
   // A group that still has to be answered: its first radio, the whole of it in view.
   const focusFirst = (group) =>
@@ -211,7 +208,6 @@ export default function NewTracker() {
             el?.focus()
           })
         } else if (!name) nameRef.current?.focus()
-        else if (needsEmoji) formRef.current?.querySelector('[data-emoji-button]')?.click()
         // Who can see a workout's heart rate (its column's card).
         else if (heartToPick(c.draft, c.form.privacy)) focusFirst('[data-undecided]')
       }
@@ -277,7 +273,8 @@ export default function NewTracker() {
             {(step === 'kind' || onePage) && roomNote(room.trackers) && <p className={s.lede}>{roomNote(room.trackers)}</p>}
             {step === 'goal' && <p className={s.lede}>Optional. You can change it any time.</p>}
             {step === 'kind' && <KindStep c={c} kindProps={kindProps} sportProps={sportProps} onIdea={(d) => {
-              c.setDraft(d)
+              // An idea keeps its emoji and colour while it keeps its name (D-77).
+              c.setDraft({ ...d, markName: d.name })
               go('details')
             }} />}
             {step === 'details' && <DetailsStep c={c} isMobile={isMobile} nameRef={nameRef} tried={tried} onPreview={setAutoFacts} />}

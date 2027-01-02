@@ -103,7 +103,7 @@ private struct WhoRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s2)) : AnyLayout(HStackLayout(spacing: Space.s3))
         layout {
             HStack(spacing: Space.s3) {
-                Swatch().trackerLabel(TrackerLabels.colorIdOf(idea.preset.color))
+                Swatch().trackerLabel(TrackerLabels.colorIdOf(FirstRun.ideaMark(idea).color))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: idea.label).type(.row)
                     if !line.isEmpty { Text(verbatim: line).type(.caption, weight: .medium).foregroundStyle(Palette.dim) }

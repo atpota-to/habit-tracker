@@ -353,6 +353,10 @@ name and your own on You. Only a sheet takes the sheet title.
   on a touch screen follows a finger that swipes it away (below); a
   menu drops 4px as it opens and fades back as it closes (120ms); the undo
   strip's words for each new answer fade and rise 4px into place (220ms).
+  An emoji that changes while you look at it (New tracker's, as the name is
+  typed; D-77) crossfades: the new one grows in from a little small as the
+  old fades, 220ms, and its colour eases over the same time on the button,
+  the swatches and the preview. It never plays when a page is first drawn.
   The loading screen a new build held (the launch update gate, §10.5) gives
   way to the app in two beats: "Updating the app" fades as the line it took
   closes and what was under it moves up into place (300ms), then the loading
@@ -895,17 +899,28 @@ Just you).
   swatches and the Any colour circle.
   - **Pick an emoji** (a sheet on a phone, a dialog on desktop): a search
     over every emoji ("Search every emoji"), nine groups (Smileys, People,
-    Nature, Food, Travel, Activity, Objects, Symbols, Flags), "Suggested
-    for Guitar" from the tracker's name above the open group, and the foot
-    Cancel and "Use 🎸". A press chooses, the foot (or Enter, or a double
-    click) uses it. A search with no answer says "No emoji for “zzzz”. Try
-    another word."; one with more than 300 says "The first 300 of 412. Add a
-    word to narrow it."
-  - **An emoji is asked for when a tracker is made**, after its name: the
-    step's button reads "Pick an emoji" and opens the sheet. A workout, Books
-    and Films start with theirs (a run's runner, a ride's cyclist, books,
-    the clapperboard), which a pick replaces. Saving a tracker's settings
-    never asks: one without an emoji keeps its stand-in.
+    Nature, Food, Travel, Activity, Objects, Symbols, Flags), and "Suggested
+    for Guitar" from the tracker's name above the open group. One press uses
+    an emoji and closes the sheet (D-77); there is no foot. A search with no
+    answer says "No emoji for “zzzz”. Try another word."; one with more than
+    300 says "The first 300 of 412. Add a word to narrow it."
+  - **In New tracker both follow the name** (D-77): type "Guitar" and the
+    button wears 🎸 and the colour turns Plum, in the preview too, a third of
+    a second after the last key. "Whose pick wins" below has the order. An
+    emoji is never asked for and never holds the step back, and the button
+    always wears one.
+  - **Whose pick wins**, for each of the two: what you picked by hand, which
+    nothing changes after; then a workout's, Books' or Films' own, whatever
+    the name, and an idea's own while it keeps the name it came with; then
+    what the name's words mean; then the kind's stand-in (a count's 🔢). A
+    colour nobody picked is the one that goes with the emoji worn, so another
+    emoji brings its own colour along. A tracker that exists never changes
+    by its name: in its settings both are changed by hand.
+  - **How a name is read** (`utils/trackerMark.js` over our own word list,
+    `constants/trackerWords.js`): the longest phrase ("Blood pressure",
+    "Walk the dog"), then the first word that says what it is ("Guitar
+    practice"), then the first light word ("Morning", "Practice"); plurals
+    and -ing and -ed forms too. A name it doesn't know picks nothing.
   - **Pick a colour**: the tracker as two of its screens draw it (a solid
     card, a list row), the colour field and its hue, Hex, "Or one of these"
     (the seven), and the foot Cancel and "Use this colour". Under Hex, when
@@ -913,8 +928,8 @@ Just you).
     so the words on it stay readable." (or lighter). A hex that isn't one:
     "Use six letters or digits: 0 to 9 and A to F." A colour of your own
     prints its hex beside the Colour label.
-  - First run writes an emoji into every tracker it makes: the idea's own, a
-    typed idea's from its words, else its kind's.
+  - First run writes an emoji and a colour into every tracker it makes: the
+    idea's own, a typed idea's from its words (D-77), else its kind's.
 - **The running clock.** One clock runs at a time: starting one stops and
   logs the one running, and says so (a check-in's clock card warns first:
   "Starting it stops Reading at 42m."). Its strip sits at the bottom on a
@@ -3471,10 +3486,12 @@ Just you).
   counts for it.", "Unblocked Mira Okafor.", with Undo).
 - **The emoji and colour sheets** (D-37). Pick an emoji: the search takes
   focus on desktop (on touch nothing does, so the keyboard doesn't cover the
-  grid); the groups are a radiogroup, and every emoji is a radio in one
-  radiogroup, so Tab reaches the chosen one and the arrows walk the grid by
-  its rows and columns. Each is named by the emoji itself. Enter in the
-  search takes its first answer, Enter again uses it. Pick a colour: the
+  grid); the groups are a radiogroup, and every emoji is a button in one
+  group (pressed, for the one the tracker wears), a single Tab stop from which
+  the arrows walk the grid by its rows and columns without choosing. Each is
+  named by the emoji itself. When New tracker changes the two by itself it
+  says so, politely: "Emoji 🎸, colour Plum". Enter in the
+  search uses its first answer. Pick a colour: the
   field's thumb is a slider (arrows a step, Shift ten, Home and End the
   palest and the fullest, Page Up and Page Down the lightest and the
   darkest; it says "Saturation 80%, brightness 76%"), the hue a native
@@ -5809,6 +5826,27 @@ accessibility, product and privacy, a first-time user) led to:
       link cards still say the week's days to others. Whether a slot should say
       which day filled it. Not in the iOS app (iOS spec 00, I-177). Preview:
       `--variant times`, `"detail:Out without my phone"`, `"detail:Long walk"`.
+
+89. **The emoji and colour follow the name** (D-77; the owner, 2027-01-02). Not
+    drawn. §6 "Emoji and colour" says what it does. What it leaves open:
+    - **English only.** The word list is ours, about 1,500 words and phrases
+      for what people track. A name in another language picks nothing and
+      wears its kind's stand-in until an emoji is picked by hand, as an
+      unknown English one does.
+    - **A wrong guess is still possible** where a word has two meanings
+      ("Spring", "Bass"). The list is one line an emoji in
+      `constants/trackerWords.js`: a fix is moving a word.
+    - **The colour is worked out from Google's emoji pictures**, then set by
+      hand for the common ones (`PICKED_COLOURS`), since a picture's main
+      colour isn't always what it stands for. Apple draws a few in other
+      colours. Only the six named colours are ever picked.
+    - **Two trackers can come out alike.** Nothing looks at the emoji and
+      colours your other trackers wear.
+    - **Trackers made before keep what they have.** One with no emoji wears
+      D-37's stand-in, and its settings don't offer to change it by its name.
+    - **The iOS app** has the word list in its core, where first run's typed
+      ideas use it. Its New tracker still asks for an emoji (iOS spec 00,
+      I-179).
 90. **Inviting friends** (§6 "Invites"; D-78, the owner, 2027-01-02). No
     artboard: the sheet is built from New tracker's choice cards and the Support
     sheet, the card from the Support card. Every numbered detail of D-78 is a
