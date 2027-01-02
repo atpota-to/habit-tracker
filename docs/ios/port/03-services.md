@@ -659,7 +659,9 @@ to 9. Otherwise the app gets the profile's session, capabilities, grants, issuer
 and `email.held`, with `offline: false`, and:
 
 - **nothing that carries the token leaves before the answer** but a sign-out:
-  every call of `BFFClient`'s waits for it in `token(for:)`, and what would
+  every call of `BFFClient`'s waits for it in `token(for:)`, from the moment the
+  check is asked, so while this device's copy is being read too, and in a launch
+  that stays on its loading screen until the answer; and what would
   otherwise say or mark something first asks `settled(as:)` (the store's
   `flush`, `load` and `refresh`, and the posts that wait: 02 §2.1, §2.3; the
   spaces probe; the check of the other accounts; Delete account's

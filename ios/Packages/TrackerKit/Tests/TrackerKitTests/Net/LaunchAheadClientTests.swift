@@ -150,6 +150,31 @@ private struct Launch {
         #expect(await launch.client.settledToken(as: did) == "tok")
     }
 
+    /// So does one made before the app has opened, while this device's copy is
+    /// read or where the launch waits for the answer anyway.
+    @Test(arguments: [true, false], ["stands", "over", "no answer"])
+    func holdsACallMadeBeforeTheAppIsOpen(_ opens: Bool, _ said: String) async {
+        let launch = await Launch(), reading = Gate(), isOver = said == "over"
+        let opening = Task {
+            await launch.client.initialize { _, _ in
+                try? await reading.wait()
+                return opens
+            }
+        }
+        await launch.settle()
+        let read = launch.read(), token = Task { await launch.client.settledToken(as: did) }
+        await launch.settle()
+        #expect(launch.sent.isEmpty)
+        reading.open()
+        await launch.settle()
+        #expect(launch.sent.isEmpty)
+        launch.answer(isOver ? Launch.over : said == "stands" ? .json(Launch.session) : .offline)
+        #expect(await opening.value.authenticated == (opens || !isOver))
+        #expect(await (read.value == nil) == !isOver)
+        #expect(await token.value == (isOver ? nil : "tok"))
+        #expect(launch.sent == (isOver ? [] : ["/oauth/proxy"]))
+    }
+
     /// A call refused here looks as the server's own refusal does, so the
     /// outbox keeps its op and waits for a sign-in.
     @Test func sendsNothingOfASessionThatIsOver() async {

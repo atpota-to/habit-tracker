@@ -158,12 +158,16 @@ public actor BFFClient {
         guard let token = sessionToken, let did = userDid else { return InitializeResult(authenticated: false) }
         if isKnownOffline() { return enterOffline(did) }
         launchAsks = token
+        // From here on, whether or not the app opens before the answer.
+        settling = settling ?? []
         let check = Task { await self.askForLaunch(token) }
         if let ahead, let saved = savedSession(did), await ahead(did, saved), token == sessionToken, launchAsks == token {
             return openAhead(did, token: token, check)
         }
         guard let (response, answer) = await check.value, !isTransientStatus(response.status) else {
-            return token == sessionToken ? enterOffline(did) : current
+            guard token == sessionToken else { return current }
+            defer { settle(true) }
+            return enterOffline(did)
         }
         guard token == sessionToken else { return current }
         guard response.ok, answer.isSignedIn(as: did) else {
@@ -183,6 +187,7 @@ public actor BFFClient {
         termsAccepted = answer.termsAccepted
         // An error the trip brought back is stale once the session checks out.
         authError = nil
+        settle(true)
         return InitializeResult(authenticated: true, session: session, offline: false)
     }
 
@@ -282,7 +287,7 @@ public actor BFFClient {
     /// `revalidate` shares it.
     private func openAhead(_ did: String, token: String, _ check: Task<SessionAnswer?, Never>) -> InitializeResult {
         launchAsks = nil
-        settling = []
+        settling = settling ?? []
         let session = useSaved(did)
         termsAccepted = savedSession(did)?.termsAccepted
         revalidating = (token, Task {
