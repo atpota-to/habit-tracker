@@ -738,6 +738,7 @@ the comment at the head of its file names any artboard it borrows from.
 | One measure of it | not drawn (§10.83) | `/settings/admin/usage/:measure` | For an admin alone: its figure and its chart, by day, week or month |
 | People with full access | not drawn (§10.62) | `/settings/access` | For an admin alone (D-55): who has everything a supporter has without paying, and adding, changing and removing them |
 | Blocked accounts | not drawn | `/settings/blocked` | |
+| Groups we host | not drawn (§10.82) | `/settings/groups` | For a moderator or an admin (D-70): the groups on our own group host and how many people are in each, never who |
 | Moderation | not drawn (§10.78) | `/settings/moderation` | For a moderator alone (D-66): reports, what is hidden, the log |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -2470,7 +2471,7 @@ Just you).
   Settings, after Updates, for a moderator or an admin and nobody else, its value
   the reports waiting where they are a moderator. It opens a page in the 680px
   column: first a row for each part this account may open (Moderation with its
-  reports, People with full access), then, for an admin:
+  reports, Groups we host, People with full access), then, for an admin:
   - **Usage**, with Day | Week | Month beside the heading (a full row under it
     on a phone; `?by=` on the address). A board of eight tiles, two across on a
     phone and four on desktop, each a board tile as a tracker's is: its emoji and
@@ -2809,6 +2810,24 @@ Just you).
     name, and they aren't told. A list that didn't load says so with Try again;
     someone who isn't an admin, or has just taken themselves off, is told so and
     shown none of it.
+- **Groups we host** (D-70, §10.82; `/settings/groups`), a row on Admin
+  (D-71) after Moderation, for a moderator or an admin and nobody else,
+  and only where the groups started in this app are on a host we run.
+  - **The figures**, drawn as Insights draws its three: Groups, People in them
+    ("Each counted once") and New in the last 30 days.
+  - **The list**, Newest or Largest: the group's own name where it lets anyone
+    read it, else its address; under it the address and "Here since 1 Jan"
+    (the day it came to this host, with the year once it is another);
+    "12 members" at the right. One that isn't running says so first
+    ("Switched off", "Taken down", "Moving here") and doesn't open; any
+    other opens the group's page, which shows what it shows a stranger.
+  - **Under it, always:** "This never says who is in a group or what they
+    share there.", then when it was counted: "Counted at 8:16 PM.", or, past an
+    hour, "Counted 5 hours ago. The host counts every 15 minutes, so something
+    there has stopped."
+  - **With no count**, the groups are still listed, with the one figure there is
+    and why there are no others. A list that didn't load says so with Try
+    again, and is never "No groups yet".
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -5533,6 +5552,30 @@ accessibility, product and privacy, a first-time user) led to:
       words, and its own form is kept when it is edited only where this app
       doesn't write the same field: the text becomes Markdown.
     - **Not in the iOS app** (iOS spec 00, I-171).
+
+82. **Groups we host** (D-70; the owner, 2027-01-02). Not drawn; built from
+    Moderation's page, Insights' figures and the rows Groups has. §6 "Groups we
+    host" says what is on it. What it leaves open:
+    - **The count isn't on yet** (plan P44.4): the host's gate and the key are
+      the owner's to put in. Until then the page is the groups and their
+      addresses, and says why.
+    - **Seen in the preview harness, and the count run over the host's own
+      tables, never over the real host's file.** Nobody has opened the page
+      signed in.
+    - **It only looks.** Taking a group down is a command on the droplet. A
+      button here would need our server to act on the host as an operator,
+      which nothing does today.
+    - **No history**, since nothing is kept: New in the last 30 days comes from
+      the day each group arrived, and there is no such thing for people.
+    - **Groups elsewhere aren't in it**: those started at `canopy.site` before
+      2026-12-31, and any on another host. A group that moved to our host is,
+      from the day it came.
+    - **A name is read a row at a time** as the list is drawn, sixty rows at
+      first, each from the group itself. With many hundreds of groups the
+      names would arrive slowly as it is scrolled.
+    - **Not in Search and commands**, like Moderation (plan P40.5).
+    - **Web only** (iOS spec 00, I-173). Preview: `--hosted-groups list`, and
+      `crowd`, `stale`, `unset`, `nocount`, `none`, `denied`, `fail`.
 
 83. **Admin and Usage** (§6; D-71, the owner, 2027-01-02). No artboard: the
     board's tiles and a tracker's page, over the app's own figures. Every numbered

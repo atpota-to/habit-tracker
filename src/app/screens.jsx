@@ -44,6 +44,7 @@ const LOADERS = {
   Spaces: () => import('../screens/settings/Spaces.jsx'),
   Invites: () => import('../screens/settings/Invites.jsx'),
   Access: () => import('../screens/settings/Access.jsx'),
+  HostedGroups: () => import('../screens/settings/HostedGroups.jsx'),
   DeleteAccount: () => import('../screens/settings/DeleteAccount.jsx'),
   DeletingAccount: () => import('../screens/settings/DeletingAccount.jsx'),
   Notifications: () => import('../screens/notifications/Notifications.jsx'),

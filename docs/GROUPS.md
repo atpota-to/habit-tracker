@@ -360,6 +360,19 @@ and in again asks afresh.
 - **Private-meta groups' names before you join**: a group whose meta space
   only its members read shows its handle, and says only members see the rest.
 
+## Looking after our own host
+
+Settings → Admin has Groups we host (`/settings/groups`, D-70) for a moderator or an
+admin: which groups are on the host we run and how many people are in each. It
+never says who: the host counts for itself and sends our server the figures
+alone (`group-host/README.md`, "Counting the groups"), and a group's name is read
+from the group, as anyone may, only where it lets anyone. It acts on nothing.
+
+`capabilities.hostsGroups` in `/oauth/session` says the host is ours
+(`backend/lib/group-census.js#isOurHost`: under the app's own domain, or one whose
+key we hold). With `GROUP_HOST_URL` naming somebody else's host there is no row
+and the endpoint answers `NO_HOST`.
+
 ## Where it lives
 
 - Backend: `lib/config.js` (the flags and scopes), `lib/group-oauth.js` (the
@@ -367,7 +380,9 @@ and in again asks afresh.
   `lib/spaces.js` (the credentialed reads, the takedown filter),
   `lib/space-notify.js` and `api/space-notify.js` (served at `/xrpc/*`: invites by push),
   `lib/group-names.js` (a copy of `group-host/names.cjs`);
-  `scripts/check-groups.mjs`, and `scripts/check-group-names.mjs` at the root.
+  `lib/group-census.js` and `api/admin/groups.js` (Groups we host);
+  `scripts/check-groups.mjs`, and `scripts/check-group-names.mjs` and
+  `check-group-census.mjs` at the root.
 - SQL: `029_group_notify.sql` (private: the inbox registrations),
   `030_group_declarations.sql` (public: the declarations the consumer
   indexes), `031_groups_account_deletion.sql` (account deletion and the sweep
@@ -391,7 +406,8 @@ and in again asks afresh.
   in and is opened by its handle, `track.groups.test`:
   `scripts/preview/groups.mjs`), `--group-session`, `--group-members <n>` (a
   long list of people in Long Run), `--group-requests <n>` (n people waiting
-  to join it, signed in as the group), and the shortcuts
+  to join it, signed in as the group), `--hosted-groups <mode>` (the groups on
+  our own host, for an admin or a moderator), and the shortcuts
   `group:longrun` and `group:walkers`.
   With `--social` too, the fake AppView indexes the declarations, so Find a
   group shows Lido Early Swimmers (Members Only Rowing keeps its profile to

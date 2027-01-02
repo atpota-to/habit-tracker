@@ -14,6 +14,7 @@ const { acceptedVersion } = require('../../lib/account-terms');
 const { emailHeld } = require('../../lib/account-email');
 const { getSupabaseClient } = require('../../lib/supabase');
 const { isModerator } = require('../../lib/moderators');
+const { isOurHost } = require('../../lib/group-census');
 const { noteSeen } = require('../../lib/usage');
 
 const PUBLIC_APPVIEW_URL = (process.env.PUBLIC_APPVIEW_URL || 'https://public.api.bsky.app').replace(/\/+$/, '');
@@ -191,7 +192,9 @@ module.exports = async (req, res) => {
       // backend can't serve. `spaces` false means no `space:` grant was ever
       // requested at login, so every space call would fail on scope alone.
       // `groups` is the same for Atmosphere Groups, and `groupHost` names where
-      // New group starts one (null: joining only). `groupGrant` says whether
+      // New group starts one (null: joining only). `hostsGroups`: that host is
+      // one we run, so a moderator or an admin has Groups we host in Settings
+      // (D-70; /api/admin/groups asks who is asking). `groupGrant` says whether
       // THIS sign-in holds the group scopes: one made before groups were on
       // doesn't, and needs signing out and in again. `groupNotify`: a group's
       // invite can reach this person's browsers as a push (lib/space-notify.js).
@@ -202,6 +205,7 @@ module.exports = async (req, res) => {
         spaces: config.spacesEnabled === true,
         groups: config.groupsEnabled === true,
         groupHost: config.groupHostUrl ? new URL(config.groupHostUrl).host : null,
+        hostsGroups: isOurHost({ groupHostUrl: config.groupHostUrl, frontendUrl: config.frontendUrl, key: config.groupCensusKey }),
         groupGrant: config.groupsEnabled === true && holds(grants?.scope, 'space:org.atgrp.meta', 'include:org.atgrp.authParticipate'),
         groupNotify: spaceNotifyConfig().enabled === true,
         accountDeletion: validation.canDelete === true,

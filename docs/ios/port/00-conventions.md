@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-171; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-171, I-173 and I-174; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -41,8 +41,9 @@ sheet of what a friend logged, I-163 that of the web's 12-hour times and
 I-166 that of the web's You as your profile (all twenty-three
 2027-01-01), I-167 that of the web's Friends opening on All, I-169
 that of a group's members on the web, I-170 that of the web's
-challenges won by the longest streak, I-171 that of the web's Updates
-and I-174 that of the web's Admin page (all five 2027-01-02).
+challenges won by the longest streak, I-171 that of the web's Updates,
+I-173 that of the web's page of the groups on our own host and I-174 that
+of the web's Admin page (all six 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -5918,7 +5919,8 @@ group's members" at the end.
 - **I-174 The app's own side, and how much the app is used.** On the web since
   2027-01-02 (the owner: "improve the admin side of the app … a little dashboard of
   trackers that are basically like internal trackers"): one Admin row in Settings
-  in place of Moderation and People with full access, its page with a row for each,
+  in place of Moderation, Groups we host and People with full access, its page with
+  a row for each,
   and for an admin eight tiles of usage, each with a page of its own. The app keeps
   its Moderation row and has neither the page nor the figures; its own opens are
   counted, since it asks `/oauth/session` as the web does. Options: (a) left so;
@@ -5926,6 +5928,16 @@ group's members" at the end.
   by fixtures, the tiles drawn by the board's and a measure's page by
   `TrendsSection`'s port, which the app doesn't have (I-149). **Default: (a)** until
   the owner says otherwise. Touches 03, 13, 28.
+
+**The groups on our own host** (web D-70, web spec §10.82, 2027-01-02)
+
+- **I-173 Groups we host** (web D-70, spec §10.82). Settings on the web has a
+  page for a moderator or an admin with the groups on our own group host and how
+  many people are in each. Options: (a) not in the app, as People with full
+  access isn't (I-156); (b) the page and its row, over `GET
+  /api/admin/groups`, with `hostedGroups.js` ported and held by a fixture.
+  **Default: (a)**: it is for a few people looking after the host, who have the
+  web. The privacy policy's words the app opens are the web's. Touches 13.
 
 **Numbers that name no question**
 
@@ -5938,6 +5950,13 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Groups we host (2027-01-02; web D-70, plan P44.1 to P44.3).** A page in the
+web's Settings for moderators and admins; none of it is carried. §8: I-173 new.
+`Terms.policyDate` is January 4, 2027, the day the policy's line about it takes
+effect, and `terms.json` was written again. No other Swift changed. The next
+free numbers are 334 for a ruling and 174 for an owner question (164, 165 and
+168 are free; 172, with the web's D-69, is #278's).
 
 **Challenges won by the longest streak (2027-01-02; web D-67, plan P41.1 to
 P41.3).** The front matter says what the web changed and that none of it is
@@ -6205,8 +6224,8 @@ there, the app only parsed. `main` took C-311 to C-324 and I-147 to I-166
 meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
 and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), so it is C-334, and the next
-owner's question I-171, in since too (Updates), so it is I-172 (I-174, the
-web's Admin page, was written while I-172 and I-173 were in open pull requests).
+owner's question I-171, in since too (Updates), I-173 (Groups we host; I-172 is
+#278's) and I-174 (the web's Admin page), so it is I-175.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

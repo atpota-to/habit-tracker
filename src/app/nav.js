@@ -426,6 +426,8 @@ export const usagePath = (id, by) => `${ADMIN_PATH}/usage/${enc(id)}${by ? `?by=
 export const ACCESS_PATH = '/settings/access'
 /** The moderators' page (D-66): a row on Admin, drawn for a moderator alone. */
 export const MODERATION_PATH = '/settings/moderation'
+/** The groups on our group host (D-70): its row is drawn for a moderator or an admin. */
+export const HOSTED_GROUPS_PATH = '/settings/groups'
 export const NOTIFICATIONS_PATH = '/notifications'
 export const ACHIEVEMENTS_PATH = '/achievements'
 export const LEADERBOARD_PATH = '/leaderboard'

@@ -226,7 +226,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 333 rulings (§7, C-1 to C-333). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-334, and a new question I-172.
+   free number, C-334, and a new question I-174.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4305,4 +4305,4 @@ What the research could not confirm without Xcode, and what the build found:
   - The owner asked for a way to announce new features from inside the app. On the web it is a page at `/updates`, kept as
     standard.site's records in the app's own account, and a row in everyone's Notifications. Not carried (I-171, new); 00's
     front matter says what the specs quote that changed. No Swift changed and nothing was compiled.
-  - The next free numbers: C-334 and I-172.
+  - The next free numbers: C-334 and I-174.

@@ -423,6 +423,7 @@ await group('nav · tabForPath', () => {
     ['/settings', 'you'],
     ['/settings/blocked', 'you'],
     ['/settings/moderation', 'you'],
+    ['/settings/groups', 'you'],
     [nav.ADMIN_PATH, 'you'],
     [nav.usagePath('logs', 'day'), 'you'],
     ['/settings/spaces', 'you'],

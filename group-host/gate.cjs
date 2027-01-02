@@ -10,8 +10,13 @@
  *   caddy   -> gate -> host     the calls names.cjs lists (Caddyfile, "gate")
  *   console -> gate -> host     everything the console asks the host
  *
- * It reads those calls and passes every other one on as it came. It knows no
- * secret and opens no account's data: who someone is, is the host's to check.
+ * It reads those calls and passes every other one on as it came. It knows none
+ * of the host's secrets and opens no account's data: who someone is, is the
+ * host's to check.
+ *
+ * It also answers one question of its own, GET /gate/census, for whoever holds
+ * its key (our app's server): how many people are in each group here, as
+ * census.sh last counted them into a file (README.md, "Counting the groups").
  *
  * Node alone, no packages: it runs in group-host's own image, which has one.
  *
@@ -19,10 +24,14 @@
  *   PORT                                                   2602
  *   NEW_GROUPS_PER_DAY   0: no limit                       5
  *   OPERATORS        DIDs the rules don't hold, comma-separated
+ *   CENSUS_KEY       who may read the count; empty: nobody
+ *   CENSUS_FILE      the count                            /census/census.json
  */
 
 'use strict';
 
+const { createHash, timingSafeEqual } = require('node:crypto');
+const { readFile } = require('node:fs/promises');
 const http = require('node:http');
 const net = require('node:net');
 const { setTimeout: wait } = require('node:timers/promises');
@@ -30,6 +39,9 @@ const { checkAddress, checkCall, CALLS, STARTS } = require('./names.cjs');
 
 const CHECK_ADDRESS = 'org.atgrp.internal.checkAddress';
 const HEALTH = '/gate/health';
+const CENSUS = '/gate/census';
+// A key shorter than this could be guessed at, so it opens nothing.
+const KEY_LEAST = 32;
 const DAY = 24 * 60 * 60 * 1000;
 // The host takes a million bytes of records in one call; a group moving here
 // brings a little more.
@@ -104,6 +116,13 @@ function addressOf(req) {
   return `${all.slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
 
+/** Whether a call carries `key`, compared so that how long it takes says nothing. */
+function holds(req, key) {
+  const given = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '')?.[1];
+  const digest = (text) => createHash('sha256').update(text).digest();
+  return Boolean(given) && timingSafeEqual(digest(given), digest(key));
+}
+
 /** How many groups each person has started in the last day. In memory: a restart begins it again. */
 class Started {
   constructor(most, now) {
@@ -137,9 +156,9 @@ class Started {
 /**
  * The gate, as a server to listen with.
  *
- * @param {{ host: string, perDay?: number, operators?: string[], patience?: number, now?: () => number, log?: (line: object) => void }} options
+ * @param {{ host: string, perDay?: number, operators?: string[], census?: { key?: string, file?: string }, patience?: number, now?: () => number, log?: (line: object) => void }} options
  */
-function createGate({ host, perDay = 5, operators = [], patience = PATIENCE, now = Date.now, log = () => {} }) {
+function createGate({ host, perDay = 5, operators = [], census = {}, patience = PATIENCE, now = Date.now, log = () => {} }) {
   const to = new URL(host);
   const started = new Started(perDay, now);
 
@@ -197,8 +216,23 @@ function createGate({ host, perDay = 5, operators = [], patience = PATIENCE, now
     });
   }
 
+  /** The last count, whole, to whoever holds the key. Without one set there is nothing here to ask. */
+  async function count(req, res) {
+    if (!census.file || (census.key ?? '').length < KEY_LEAST) throw new Refusal(404, 'NotFound', 'Nothing is counted here.');
+    if (!holds(req, census.key)) throw new Refusal(401, 'AuthRequired', 'That isn’t the key.');
+    if (req.method !== 'GET') throw new Refusal(405, 'InvalidRequest', 'This is only read.', { allow: 'GET' });
+    let counted;
+    try {
+      counted = JSON.parse(await readFile(census.file, 'utf8'));
+    } catch {
+      throw new Refusal(503, 'NotCounted', 'The groups haven’t been counted yet.');
+    }
+    json(res, 200, counted);
+  }
+
   async function answer(req, res) {
     if (req.url === HEALTH) return json(res, 200, { ok: true });
+    if (req.url.split('?')[0] === CENSUS) return count(req, res);
     const method = methodOf(req.url);
 
     // What New group and the console ask as an address is typed.
@@ -270,6 +304,7 @@ function json(res, status, said, headers = {}) {
 module.exports = { createGate };
 
 if (require.main === module) {
+  const key = process.env.CENSUS_KEY ?? '';
   const perDay = Number(process.env.NEW_GROUPS_PER_DAY || 5);
   if (!Number.isInteger(perDay) || perDay < 0) throw new Error(`NEW_GROUPS_PER_DAY isn't a whole number: ${process.env.NEW_GROUPS_PER_DAY}`);
   const port = Number(process.env.PORT || 2602);
@@ -277,8 +312,11 @@ if (require.main === module) {
     host: process.env.GROUP_HOST || 'http://host:2600',
     perDay,
     operators: (process.env.OPERATORS ?? '').split(',').map((d) => d.trim()).filter(Boolean),
+    census: { key, file: process.env.CENSUS_FILE || '/census/census.json' },
     log: (line) => console.log(JSON.stringify(line)),
   });
-  server.listen(port, () => console.log(JSON.stringify({ gate: 'listening', port, perDay })));
+  // A key too short is said, and stops nothing: the names are what the gate is for.
+  if (key && key.length < KEY_LEAST) console.log(JSON.stringify({ gate: 'census-off', reason: `CENSUS_KEY is under ${KEY_LEAST} characters` }));
+  server.listen(port, () => console.log(JSON.stringify({ gate: 'listening', port, perDay, census: key.length >= KEY_LEAST })));
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => server.close(() => process.exit(0)));
 }

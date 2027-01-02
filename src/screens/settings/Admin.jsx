@@ -3,6 +3,8 @@
 // Admin row in Settings. Its sections, each drawn only for who may open it:
 //
 //   Moderation                the reports waiting (a moderator; Moderation.jsx)
+//   Groups we host            how many people are in each (either, where the
+//                             host is ours; HostedGroups.jsx)
 //   People with full access   who doesn't pay (an admin; Access.jsx)
 //   Usage                     how much the app is used (an admin): a tile a
 //                             measure, drawn as the board draws a tracker,
@@ -20,7 +22,8 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Avatar, Board, Button, DotLine, Empty, Icons, List, ListRow, Loading, MiniBars, Section, Segmented, Skeleton, SkeletonRow, SubColumn, Tile } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { ACCESS_PATH, MODERATION_PATH, profilePath, usagePath } from '../../app/nav.js'
+import { ACCESS_PATH, HOSTED_GROUPS_PATH, MODERATION_PATH, profilePath, usagePath } from '../../app/nav.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useModerator } from '../../hooks/useModerator.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
@@ -30,6 +33,7 @@ import { FromAdminLink, useYouBack } from '../../hooks/useYouBack.js'
 import { useOnline } from '../../state/syncStore.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { ACCESS_ROW } from '../../utils/fullAccess.js'
+import { HOSTED_ROW, hostedRowShown } from '../../utils/hostedGroups.js'
 import { MOD_ROW, reportsWord } from '../../utils/moderator.js'
 import {
   TOP_SHOWN,
@@ -190,12 +194,15 @@ function UsageSection({ status, usage, reload }) {
 export default function Admin() {
   const back = useYouBack('settings')
   const titleId = useId()
+  const { hostsGroups } = useAuth()
   const staff = useModerator()
   const read = useUsage()
   // The support status says who is an admin; the server's own answer to this page says it too.
   const admin = (useSupportPlaces().admin && read.status !== 'denied') || read.status === 'ready' || read.status === 'off'
   const rows = [
     staff.moderator && { id: 'moderation', title: MOD_ROW, value: reportsWord(staff.state), href: MODERATION_PATH },
+    // No figure: it would ask the host each time this opens (D-70).
+    hostedRowShown({ moderator: staff.moderator, admin, hosts: hostsGroups }) && { id: 'hostedGroups', title: HOSTED_ROW, href: HOSTED_GROUPS_PATH },
     admin && { id: 'access', title: ACCESS_ROW, href: ACCESS_PATH },
   ].filter(Boolean)
   return (
