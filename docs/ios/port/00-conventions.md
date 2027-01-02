@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-183; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177, I-179 to I-183 and I-185; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -49,8 +49,8 @@ I-176 that of who may start a group on our own host, I-177 that of
 its yes or nos to do so many times a month, I-179 that of its emoji and
 colour following a tracker's name, I-180 that of its inviting friends,
 I-181 that of its trackers dragged into another order, I-182 that of
-picking which publications count and I-183 that of its community
-challenges (all fifteen 2027-01-02).
+picking which publications count, I-183 that of its community challenges
+and I-185 that of what each tap of a count adds (all sixteen 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1052,6 +1052,19 @@ publications you picked." where that is why, and `readyConnection`'s blocker has
 your other apps' records says whose host is asked for a publication's name,
 `POLICY_DATE` as it was. `utils/publications.js` and `hooks/usePublications.js`
 are new. `scripts/check-connection.mjs` asserts it.
+
+**What each tap of a count adds (2027-01-02; web plan P7.23, web spec §10.95).**
+Not carried (I-185). Somebody typed their goal, 26, into New tracker's "Each tap
+adds", then pressed the "+26" it made and had no way back. What the specs quote that
+changed: (1) a count's details and How you log it (12 §10.5 and
+§11.4) say "Each tap adds 1" as a sentence with a Change button,
+which opens the stepper (`trackerForm.js#tapAddsWords` and `tapStep`, new), and the
+unit has the row to itself; (2) a count's plus in a row, on a tile and at the foot
+of its page is `hooks/logNow.js#stepNow`, which toasts "Added 1 to Water" with Undo;
+(3) `addSheet.js#loggedWords` takes no day's total (null) and then leaves it out,
+and is otherwise as it was. `logNow.js` moved from `screens/add/` to `hooks/`. No
+exporter's output changed. `check-add-sheet.mjs` and `check-tracker-form.mjs` assert
+the web's.
 
 **Trackers dragged into your own order (2027-01-02; web plan P54, web D-80, web
 spec §10.92).** Not carried (I-181). On the web's board Edit lets a tile be dragged
@@ -6168,6 +6181,18 @@ group's members" at the end.
   a leader and a winner, and never writes the field nor drops it
   (`ChallengeValue.sharedTarget`). Touches 11 and 13.
 
+**What each tap of a count adds** (web plan P7.23, web spec §10.95, 2027-01-02)
+
+- **I-185 A goal typed as a step, and a plus with no Undo.** On the web since
+  2027-01-02, after somebody's feedback. The app has both faults: its stepper is
+  beside Unit in the details (`TrackerSettings/InputFields.swift`), and a count's
+  button in a row (`Shared/OneTapViewModel.swift`), on a tile
+  (`Trackers/BoardTileView.swift`) and on its page
+  (`Tracker/TrackerPageViewModel.swift`) calls `stepCounter` and says nothing.
+  `TrackerStore.logNow(_:)` has the toast and the Undo already, for the sheet behind
+  the plus. Options: (a) left so; (b) the web's, both parts. **Default: (b)** at the
+  next session that touches the app, the Undo first. Touches 11, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -6179,6 +6204,12 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**What each tap of a count adds (2027-01-02; web plan P7.23).** The front matter says
+what the web changed. §8: I-185 new, taken clear of the open pull requests (183 and
+184 are theirs). No Swift changed, and the exporter was run and wrote nothing. The
+next free numbers are 336 for a ruling (338 and 339 are taken) and 183 for an owner
+question; with those pull requests in, 186.
 
 **Trackers dragged into your own order (2027-01-02; web D-80, plan P54.1 and
 P54.2).** The front matter says what the web changed. §8: I-181 new. The model reads

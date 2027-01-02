@@ -166,9 +166,10 @@ src/
                         services/newsService.js and the pure utils/news.js
                         and newsEdit.js
     add/                the sheet behind the tab bar's plus (P50, D-76):
-                        AddSheet.jsx, an app overlay, and logNow.js (a log
-                        made by the press itself, its toast and its Undo),
-                        over the pure utils/addSheet.js
+                        AddSheet.jsx, an app overlay, over the pure
+                        utils/addSheet.js; a log made by the press itself,
+                        its toast and its Undo are hooks/logNow.js, which a
+                        count's own plus goes through too (P7.23)
     feedback/           the feedback board (P35, D-61; rule 25): Feedback.jsx
                         (the board), FeedbackItem.jsx (one piece of feedback
                         and its replies), FeedbackSheet.jsx (Send feedback, an
