@@ -308,6 +308,9 @@ Flags
                        tiles (the board's tiles as the account has picked them, D-58: every
                        picture on a tracker that doesn't start with it; with pace, its Books,
                        Films and Sketchbook too),
+                       times (yes or nos to do so many times a week or a month, D-74:
+                       "detail:Out without my phone", none of four yet, "detail:Long
+                       walk", "detail:Call Mum", "detail:Read before bed"),
                        streaks (challenges won on days, D-67: "challenge:Move three
                        days a week", the most 3-day weeks, counted with Run;
                        "challenge:Three weeks of stretching", which has ended; with

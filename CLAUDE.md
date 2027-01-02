@@ -43,7 +43,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-77, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's and D-77's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's and D-77's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -341,7 +341,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   update, Duplicate, Track this too and a clone; picking how a tile is drawn),
   `check-tile-views` (`utils/tileViews.js`: which goals start as their
   progress, its figures against the page's head, what each kind of tracker
-  offers and draws, a pick that can't be drawn, the lexicons' words),
+  offers and draws, a pick that can't be drawn, the lexicons' words; and
+  `utils/timesGoal.js`, a yes or no to do so many times a week, a month or a
+  year: its count, slots and words, the same on every screen that says it, D-74),
   `check-goal-pace` (pace
   toward a goal: which goals take a date, the plan, behind and At this
   rate, the rate words, checkpoints (missed, undated goals, their marks),
@@ -623,6 +625,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   a near-white and a near-black among them, and one with no emoji; D-37),
   `tiles` (each picture of D-58 on a tracker that doesn't start with it; with
   `pace`, Books, Films and Sketchbook too),
+  `times` (five yes or nos to do so many times a week or a month, D-74:
+  `"detail:Out without my phone"`, none of 4 yet),
   `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
   Resting pulse; `--spaces off`, only the snapshot holds it), `workouts`
@@ -1375,6 +1379,8 @@ Phase 46 is which Bluesky app things open in (P46.1, P46.2, D-72), on the web on
 "Which Bluesky app", below.
 Phase 47 is who may start a group on our own host (P47.1 to P47.3, D-73), on the
 server, in the host's gate and on the web: "Atmosphere Groups", below.
+Phase 48 is a yes or no to do so many times a month showing this month (P48.1, D-74),
+on the web only: Trackers, below.
 Phase 51 is a new tracker's emoji and colour following its name (P51.1 to P51.3,
 D-77), on the web, and in the iOS app for first run alone: "Emoji and any colour", below.
 The iOS app is built too: "The iOS app", below.
@@ -1491,7 +1497,11 @@ absent = drawn to fit, and picking the default takes it away). Ask
 `utils/tileViews.js#drawnTile` for a tile of your own tracker, never
 `tileModel`, and draw it with `screens/shared/TilePicture.jsx` (architecture
 rule 24). The figure is the tile's own whatever the picture, but Progress
-brings the goal's. Each row reads
+brings the goal's. **A yes or no to do so many times a week, a month or a year** (D-74, spec
+§10.86; web only, iOS spec 00's I-177) starts as a slot for each time, "1 of 4 this
+month", never its streak of whole months: `utils/timesGoal.js#timesReading` is the one
+place that says where the period stands, for the tile, the page's head, the rows, Home
+and the check-in's card, and it is null for every other goal. Each row reads
 its figure and takes its one-tap action; search covers name and
 description; archived trackers wait, folded, at the foot, and only there, so
 a link to them names the list (`LIST_PATH`). A tracker's page is its

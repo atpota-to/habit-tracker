@@ -25,6 +25,15 @@ import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 // What a phone gives its whole width: a row of days or months, and a rating's line (D5 "Run", "Mood").
 const WIDE = new Set(['bars', 'line', 'heat'])
 
+// The figure's size: a yes or no's largest beside the small boxes under it,
+// but a word ("Done", "Not yet") or a long figure small enough to keep its
+// unit beside it.
+function sizeOf({ kind, value }, row) {
+  if (row) return 'xl'
+  if (value && (value.length > 6 || !/\d/.test(value))) return 'sm'
+  return kind === 'boxes' || kind === 'times' ? 'lg' : 'md'
+}
+
 export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, phone, selected = false, onSelect, onEdit }) {
   const name = tracker.value?.name || 'Untitled'
   const liveSeconds = useLiveSeconds(tracker.uri)
@@ -52,7 +61,7 @@ export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, 
       meta={meta || undefined}
       value={(compact ? compact.value : model.value) || undefined}
       unit={(compact ? compact.unit : model.unit) || undefined}
-      valueSize={row ? 'xl' : model.kind === 'boxes' ? 'lg' : model.value && model.value.length > 6 ? 'sm' : 'md'}
+      valueSize={sizeOf(model, row)}
       note={(phone ? model.note : (model.deskNote ?? model.note)) || undefined}
       caption={(pastLimit ? model.meta : compact ? compact.caption : model.caption) || undefined}
       action={action}
