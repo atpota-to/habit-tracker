@@ -128,6 +128,7 @@ let _state = {
   termsAccepted: null,
   contact: { offered: false, held: false },
   moderator: false,
+  hostsGroups: false,
 }
 let _initPromise = null
 let _watching = false
@@ -153,6 +154,9 @@ const termsOf = (client) => ({
   // A moderator (D-66): the backend's MODERATOR_DIDS names this account. It
   // only decides what is drawn; the server checks every action itself.
   moderator: client.capabilities?.moderator === true,
+  // The groups started here are on a host we run, so whoever looks after it
+  // has Groups we host in Settings (D-68).
+  hostsGroups: client.capabilities?.hostsGroups === true,
 })
 
 function getClient() {

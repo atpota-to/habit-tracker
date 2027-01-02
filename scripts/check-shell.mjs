@@ -413,6 +413,7 @@ await group('nav · tabForPath', () => {
     ['/settings', 'you'],
     ['/settings/blocked', 'you'],
     ['/settings/moderation', 'you'],
+    ['/settings/groups', 'you'],
     ['/settings/spaces', 'you'],
     ['/settings/invites', 'you'],
     [nav.DELETE_ACCOUNT_PATH, 'you'],

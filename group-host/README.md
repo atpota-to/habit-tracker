@@ -26,7 +26,8 @@ image and fetches its compose file at the pinned release. What is here is ours.
 | `setup.sh` | installs everything on a fresh droplet; safe to run again |
 | `upgrade.sh` | moves to another release |
 | `backup.sh`, `group-host-backup.*` | the daily snapshot and its timer |
-| `common.sh` | what the three scripts share |
+| `census.sh`, `census.sql`, `group-host-census.*` | the count of groups and the people in them, and its timer ("Counting the groups") |
+| `common.sh` | what the scripts share |
 
 ## The names
 
@@ -138,6 +139,7 @@ One droplet, four containers, nothing else on its web ports.
 | --- | --- |
 | `/opt/group-host/` | this folder, `.env`, and group-host's `docker-compose.yml` as fetched |
 | `/var/lib/group-host/` | `host.sqlite` (accounts, repos, spaces, members, tokens), `blobs/`, `host-secrets.json` (the keys), and the host's logs and counts. Owned by uid 1000 |
+| `/var/lib/group-host-census/` | the last count of the groups, one small file ("Counting the groups"), which is all the gate is given to read |
 | `/var/backups/group-host/` | the daily snapshots |
 | docker volume `group-host_caddy_data` | the certificates |
 
@@ -199,11 +201,12 @@ Turn on DigitalOcean's backups for it when creating it ("Backups", below).
    ```
 
    `GROUP_HOST_ADMINS` (your own account's DID), `GROUP_HOST_CONTACT_EMAIL` and `ACME_EMAIL`
-   are the three left empty. Read `GROUP_HOST_INVITE_REQUIRED` ("Who may start a group").
+   are the three that have to be filled in. `GROUP_HOST_CENSUS_KEY` may wait ("Counting the
+   groups"). Read `GROUP_HOST_INVITE_REQUIRED` ("Who may start a group").
 5. **Run `./setup.sh`.** It installs Docker, makes the folders, fetches group-host 0.16.0,
    checks the compose files, the gate and the Caddyfile, opens ports 22, 80 and 443, starts
    the four containers, waits for the host to answer, asks the gate about a name it should
-   refuse, and turns on the daily backup.
+   refuse, and turns on the daily backup, and the count of groups where it has a key.
 6. **Check it from outside:**
 
    ```sh
@@ -235,6 +238,9 @@ In both blocks nine `/xrpc/` paths go to the gate first: the calls that give a g
 address or a name, and the one that asks whether an address is free. The console calls the
 host over docker's network, not through Caddy, so its `GROUP_HOST` is the gate, which passes
 everything else straight on. Nothing else should reach port 2600 with one of those calls.
+
+At `groups.ethogram.app` alone one more path goes to the gate, and is its own rather than the
+host's: `/gate/census` ("Counting the groups").
 
 Caddy runs on the droplet's own network, not docker's, so the address it puts in
 `X-Forwarded-For` is the caller's. The host counts its rate limits by that address.
@@ -316,6 +322,55 @@ and never a group's name.
 Never run a second host over `/var/lib/group-host`, even for a moment: the host makes its
 writes take turns inside its one process, and two would interleave commits to the same repos.
 
+## Counting the groups
+
+Settings has a page in the app, **Groups we host** (`/settings/groups`, D-68), for moderators
+(`MODERATOR_DIDS`) and admins (People with full access) alone: which groups are here and how
+many people are in each. It is for looking after the host, so it says that and no more.
+
+Which groups there are is public already: the host tells anyone (`com.atproto.sync.listRepos`),
+as every atproto host does. How many people are in one isn't, so that is counted here.
+
+1. `census.sh`, every 15 minutes, reads the host's database once with `census.sql`, read only
+   and as the host's own user, and writes `/var/lib/group-host-census/census.json`.
+2. The gate answers `GET https://groups.ethogram.app/gate/census` with that file, to whoever
+   sends `GROUP_HOST_CENSUS_KEY`. It is given the one folder, never the host's, which has
+   every group's keys in it.
+3. Our backend asks with the key (`backend/lib/group-census.js`), after checking that whoever
+   is asking it is a moderator or an admin, and keeps nothing.
+
+**What is counted:** each group's DID and address, the day it came here, how many people are in
+it, whether it is running (`on`, `off`, `down` for taken down, `arriving` for one still being
+moved here) and whether it lets anyone read its name; and how many people that is in all, each
+once.
+
+**What never leaves the host:** who is in a group, who runs it or started it, who asked to join,
+its roles and rules, its name (the app reads that from the group itself, as anyone may, and only
+where the group lets anyone), anything written or tracked in it, and when it was last used.
+`scripts/check-group-census.mjs` runs `census.sql` over the host's own tables and fails if any
+of that is in the answer. Adding a figure means saying so in the privacy policy first
+("Groups we host", `src/constants/legal.js`).
+
+**To turn it on**, once the gate is in ("Putting the gate in"):
+
+1. Make a key, `openssl rand -hex 32`, and put it in `.env` here as `GROUP_HOST_CENSUS_KEY`.
+2. `./setup.sh`, which counts once, starts the timer, gives the gate the key and asks for the
+   count with it and without. Then `docker compose restart caddy`.
+3. Put the same key on the backend's Vercel project (Production) under the same name, and
+   Redeploy.
+
+Until then the page lists the groups with no figures beside them, and says why. To turn it
+off, empty the key and run `./setup.sh` again: the timer stops and the file goes.
+
+```sh
+cat /var/lib/group-host-census/census.json          # the last count
+journalctl -u group-host-census --since today       # why one failed
+```
+
+A count that fails leaves the last one where it is, and the page says how old it is once that
+is over an hour. After an upgrade whose tables `census.sql` can't read, `upgrade.sh` says so
+and goes on.
+
 ## Upgrading
 
 ```sh
@@ -324,7 +379,7 @@ cd /opt/group-host && ./upgrade.sh 0.17.0
 
 Read group-host's `CHANGELOG.md` for the release first. The script backs up, pulls the
 release and its compose file (printing what changed in it), stops the host, starts the new
-one and waits for it. People see a pause of a second or two, which Caddy and the gate hold
+one, waits for it, and counts the groups again where there is a key. People see a pause of a second or two, which Caddy and the gate hold
 requests through. If the new host doesn't come up, the script stops and prints how to go back; it
 doesn't go back by itself, since a release may have changed the database.
 
@@ -383,7 +438,9 @@ the proxy:
 cd /opt/group-host && docker compose up -d && docker compose restart caddy
 ```
 
-`.env` needs nothing new: with no `GROUP_HOST_NEW_PER_DAY` it is five. Then, from anywhere,
+`.env` needs nothing new: with no `GROUP_HOST_NEW_PER_DAY` it is five. To have the app count
+the groups too, do "Counting the groups" now: its `./setup.sh` does the first of those two
+commands itself. Then, from anywhere,
 ask about an address the host alone would call free, one anybody may have, and a taken one:
 
 ```sh
@@ -457,6 +514,16 @@ allowed calls through Caddy at the host's address and at a group's, and through 
 the same path written other ways; five a day, and an operator past it; `checkAddress`; a
 20 MB upload by both routes; a call held through a four-second restart of the host; no
 certificate for a stranger's name. So the real host has never been seen behind it.
+
+**The count** ("Counting the groups") came after that (2027-01-02) and isn't on the droplet
+either. `census.sql` was run over the tables 0.16.0's own migrations leave, made from its
+source, and not over the host's real file: 20,000 people in one group counted in 35 ms with a
+writer at work beside it, the host's files staying its own. It was run with two releases of
+sqlite, 3.45 as Ubuntu 24.04 has and a newer one. The gate's answer was asked for through the
+real Caddy and this Caddyfile. `setup.sh` and the timer were read and not run, since there is
+no systemd or Docker where this was written. The host itself was asked from outside what the app
+falls back on: `listRepos` and `describeRepo` named its one group, `community.ethogram.app`, and
+`/gate/census` is a 404 page of the console's, as it is until the gate is in.
 
 **Not yet run or seen:** the app against this host, so no group started from New group and
 nothing written in a group's space; `upgrade.sh`; a restore. Whether DigitalOcean's backups are on for the droplet was not checked

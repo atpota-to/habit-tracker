@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 and I-170; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-171; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -40,8 +40,9 @@ findings, I-161 that of the web's feedback board, I-162 that of the web's
 sheet of what a friend logged, I-163 that of the web's 12-hour times and
 I-166 that of the web's You as your profile (all twenty-three
 2027-01-01), I-167 that of the web's Friends opening on All, I-169
-that of a group's members on the web and I-170 that of the web's
-challenges won by the longest streak (all three 2027-01-02).
+that of a group's members on the web, I-170 that of the web's
+challenges won by the longest streak and I-171 that of the web's page of
+the groups on our own host (all four 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -5881,6 +5882,15 @@ group's members" at the end.
   Mac; (b)'s rules, without the screens, should go first, since they decide
   who is ahead. Touches 03, 06 §3, 13. I-168 was left to the web's branch open
   that day.
+**The groups on our own host** (web D-68, web spec §10.80, 2027-01-02)
+
+- **I-171 Groups we host** (web D-68, spec §10.80). Settings on the web has a
+  page for a moderator or an admin with the groups on our own group host and how
+  many people are in each. Options: (a) not in the app, as People with full
+  access isn't (I-156); (b) the page and its row, over `GET
+  /api/admin/groups`, with `hostedGroups.js` ported and held by a fixture.
+  **Default: (a)**: it is for a few people looking after the host, who have the
+  web. The privacy policy's words the app opens are the web's. Touches 13.
 
 **Numbers that name no question**
 
@@ -5893,6 +5903,13 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Groups we host (2027-01-02; web D-68, plan P42.1 to P42.3).** A page in the
+web's Settings for moderators and admins; none of it is carried. §8: I-171 new.
+`Terms.policyDate` is January 4, 2027, the day the policy's line about it takes
+effect, and `terms.json` was written again. No other Swift changed. The next
+free numbers are 334 for a ruling and 172 for an owner question (164, 165 and
+168 are free).
 
 **Challenges won by the longest streak (2027-01-02; web D-67, plan P41.1 to
 P41.3).** The front matter says what the web changed and that none of it is

@@ -1,0 +1,8 @@
+[Unit]
+Description=Count the group host's groups and the people in them (/opt/group-host/census.sh)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/group-host/census.sh
+SyslogIdentifier=group-host-census

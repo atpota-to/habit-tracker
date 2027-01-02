@@ -88,6 +88,13 @@ on a server of its own) — plus **Supabase**.
   an official-looking group name from any app. Written, not on the droplet yet:
   `group-host/README.md`, "Putting the gate in". Until then only our backend
   refuses them, so our app does and the host's console and other apps don't.
+- ⬜ **The count of groups on that host** (D-68, 2027-01-02), for Settings'
+  Groups we host: how many people are in each, never who. Goes in with the gate
+  above: a key (`openssl rand -hex 32`) in the droplet's `.env` as
+  `GROUP_HOST_CENSUS_KEY`, `./setup.sh` and `docker compose restart caddy`
+  there, then the same key on the backend's Vercel project under the same
+  name, and a Redeploy (`group-host/README.md`, "Counting the groups"). Until then
+  the page lists the groups with no figures.
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
   group stays hidden until there is one.
@@ -397,6 +404,7 @@ import the same repo twice.
 | `ENABLE_EMAIL` | optional, `true` to ask each account's host for its email address at sign-in (`account:email`) and keep it (D-41, `docs/EMAIL.md`; needs `sql/027_account_email`, `028_email_sending` and `034`). Off, nothing is asked for or kept |
 | `MODERATOR_DIDS` | optional, the accounts that moderate (D-66, §9b): DIDs separated by commas or spaces. Unset, nobody does: `/moderation/review` answers 403 to everyone |
 | `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
+| `GROUP_HOST_CENSUS_KEY` | optional, only with a group host of our own: the key its count of groups is read with, the same as in the droplet's `.env` (D-68, `group-host/README.md` "Counting the groups"). Unset, Groups we host shows no figures |
 | `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
 | `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in, and signing in as a group: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
 | `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in, and signing in as a group: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in (not a group's, which brings no session back) forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |

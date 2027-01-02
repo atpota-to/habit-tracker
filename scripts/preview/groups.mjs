@@ -555,3 +555,47 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), 
     },
   }
 }
+
+/**
+ * --hosted-groups <mode>: what /api/admin/groups answers about the groups on
+ * the host we run (D-68; backend/api/admin/groups.js), the fake host's own
+ * five among them.
+ *   list     counted: nine groups, one each switched off, taken down and
+ *            moving here, and two that keep their profile to their members
+ *   crowd    the same with 150 more
+ *   stale    counted five hours ago, and not since
+ *   unset    the host's count has no key yet: only which groups there are
+ *   nocount  the count didn't come: the same, with Try again
+ *   none     no groups yet
+ *   denied   neither a moderator nor an admin, by the server's word
+ *   fail     nothing came
+ */
+export const HOSTED_MODES = ['list', 'crowd', 'stale', 'unset', 'nocount', 'none', 'denied', 'fail']
+export function hostedGroupsAnswer(route, { mode, now }) {
+  if (route !== '/api/admin/groups' || !mode) return null
+  const say = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  if (mode === 'denied') return say({ success: false, error: 'NOT_STAFF' }, 403)
+  if (mode === 'fail') return say({ success: false, error: 'UNAVAILABLE' }, 503)
+  const day = (ago) => new Date(now.getTime() - ago * 86400000).toISOString().slice(0, 10)
+  const one = (did, address, ago, members, open, state = 'on') => ({ did, address, since: day(ago), members, state, public: open })
+  const made = (key) => `did:plc:previewhosted${key}`
+  const groups = [
+    one(LONGRUN.did, LONGRUN.handle, 3, 14, true),
+    one(WALKERS.did, WALKERS.handle, 9, 58, true),
+    one(SWIMMERS.did, SWIMMERS.handle, 21, 7, true),
+    one(CLOSED.did, CLOSED.handle, 22, 1, false),
+    one(TRACK.did, TRACK.handle, 47, 1204, true),
+    one(made('quiet'), 'quiet-mornings-before-anyone-else-is-up.groups.test', 48, 2, false),
+    one(made('off'), 'sketchbook.groups.test', 60, 5, true, 'off'),
+    one(made('down'), 'free-prizes.groups.test', 2, 31, true, 'down'),
+    one(made('arriving'), 'choir.groups.test', 0, 0, false, 'arriving'),
+    ...(mode === 'crowd' ? Array.from({ length: 150 }, (_, i) => one(made(`crowd${i}`), `crowd-${i}.groups.test`, 61 + i, 2 + ((i * 37) % 90), false)) : []),
+  ]
+  if (mode === 'none') return say({ success: true, host: GROUP_HOST.host, counts: 'ready', at: now.getTime(), people: 0, groups: [] })
+  if (mode === 'unset' || mode === 'nocount') {
+    const listed = groups.map((g) => ({ ...g, address: g.state === 'on' ? g.address : null, since: null, members: null, state: g.state === 'arriving' ? 'off' : g.state, public: null }))
+    return say({ success: true, host: GROUP_HOST.host, counts: mode === 'unset' ? 'unset' : 'failed', at: null, people: null, groups: listed })
+  }
+  const at = now.getTime() - (mode === 'stale' ? 5 * 3600 + 120 : 4 * 60) * 1000
+  return say({ success: true, host: GROUP_HOST.host, counts: 'ready', at, people: mode === 'crowd' ? 6410 : 1268, groups })
+}

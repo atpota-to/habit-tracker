@@ -458,6 +458,25 @@ export async function loadFound(blocked) {
   if (g === gen) finding = false
 }
 
+/**
+ * The names and pictures of these groups, four at a time, for a list of groups
+ * that are mostly nobody's here (Groups we host, D-68). What is held, being
+ * read or was refused isn't asked again. Each is read as this person, so a
+ * group that lets only its members read it stays closed.
+ */
+export async function loadProfiles(dids) {
+  const at = bound()
+  if (!at) return
+  const list = [...dids]
+  const next = async () => {
+    while (holds(at) && list.length) {
+      const d = list.shift()
+      if (!['ready', 'closed', 'loading', 'error'].includes(state.groups[d]?.profileState)) await loadProfile(d)
+    }
+  }
+  await Promise.all([next(), next(), next(), next()])
+}
+
 // ---- one group ----
 
 /** A group named by handle or DID, as its DID (resolving a handle through the backend once). */
