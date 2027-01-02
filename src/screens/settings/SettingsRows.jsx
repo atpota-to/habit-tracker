@@ -15,6 +15,8 @@
 //                                 the one honest line)
 //   Private spaces · Just you     (P6.10: Not available, Just you or 2 groups;
 //                                 always there, so the reason is reachable)
+//   Bluesky app · Ask each time   (D-70: where Bluesky profiles and posts
+//                                 open; screens/bluesky/AppSheet.jsx)
 //   Theme · System                (D-5; applies at once, synced)
 //   Units · Metric                (D-24; synced; the device's region until chosen)
 //   Keyboard shortcuts · On       (spec §8, D-17; this device)
@@ -70,7 +72,7 @@ import { useEmailChoices } from '../../hooks/useEmailChoices.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useModerator } from '../../hooks/useModerator.js'
 import { MOD_ROW, reportsCount } from '../../utils/moderator.js'
-import { openAccounts, openShortcuts, openSupport } from '../../app/overlays.js'
+import { openAccounts, openBskyApps, openShortcuts, openSupport } from '../../app/overlays.js'
 import { accountsRowValue } from '../../utils/accounts.js'
 import {
   applyEngagementToAll,
@@ -134,6 +136,7 @@ import {
   visibilityChoices,
   visibilityWord,
 } from '../../utils/youSettings.js'
+import { BSKY_APP_ROW, bskyAppOf, bskyAppWord } from '../../utils/bskyApps.js'
 import { GRAPH_ROW, graphSettings, graphWord } from '../../utils/bskyGraph.js'
 import { ACCESS_ROW } from '../../utils/fullAccess.js'
 import { supportRowWord } from '../../utils/supportPitch.js'
@@ -200,6 +203,8 @@ function useRows({ open, theme, referrerName, email }) {
     // There even where they don't work, so the reason stays reachable.
     { id: 'spaces', group: 'sharing', title: 'Private spaces', value: spacesRowValue(spaces), href: SPACES_PATH },
     { id: 'autoShare', group: 'sharing', title: 'Post to Bluesky as you log', value: when(p?.autoShareEnabled === false ? 'Paused' : 'On'), ...opens('autoShare') },
+    // Where a Bluesky profile or post opens (D-70): one app, or the list each time.
+    { id: 'bskyApp', group: 'sharing', title: BSKY_APP_ROW, value: when(bskyAppWord(bskyAppOf(p))), onClick: () => openBskyApps(), dialog: true },
     { id: 'theme', group: 'device', title: 'Theme', value: themeWord(theme), ...opens('theme') },
     // Metric or Imperial (D-24): until the account chooses, the device's region.
     { id: 'units', group: 'device', title: 'Units', value: when(unitsWord(unitsOf(p))), ...opens('units') },

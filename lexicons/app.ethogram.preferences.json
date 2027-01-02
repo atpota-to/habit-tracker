@@ -32,6 +32,11 @@
             "knownValues": ["12h", "24h"],
             "description": "How a time of day is written for the account (decision D-64): '12h' (4:47 PM) or '24h' (16:47). Absent = 12h. Never changes what is stored, and the time is always the one on the clock of the device in hand. Kept in app.ethogram.privateSettings instead where the account can (D-50)."
           },
+          "bskyApp": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The Bluesky app the account opens Bluesky profiles and posts in, and takes a post to (decision D-70): an app's id in the @aturi.to/waypoints catalogue, such as 'bluesky' or 'anisota', or 'ask' for the list each time. Absent, or an app the client doesn't offer = ask. Kept in app.ethogram.privateSettings instead where the account can (D-50)."
+          },
           "scheme": {
             "type": "string",
             "enum": ["sky", "indigo", "violet", "ocean", "emerald", "rose", "amber", "slate", "sunset", "nebula", "aurora", "gold"],
@@ -60,7 +65,7 @@
           },
           "inPrivateSpace": {
             "type": "boolean",
-            "description": "True when theme, timeFormat, haptics, defaultVisibility, defaultEngagement and autoShareEnabled are kept in app.ethogram.privateSettings, in the owner's personal space, instead of here (decision D-50). A client that can't read that record must not take their absence for their defaults: until it can, a new tracker starts unlisted and nothing is posted by itself."
+            "description": "True when theme, timeFormat, haptics, bskyApp, defaultVisibility, defaultEngagement and autoShareEnabled are kept in app.ethogram.privateSettings, in the owner's personal space, instead of here (decision D-50). A client that can't read that record must not take their absence for their defaults: until it can, a new tracker starts unlisted and nothing is posted by itself."
           },
           "onboardedAt": {
             "type": "string",

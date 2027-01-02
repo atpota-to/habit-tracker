@@ -1,0 +1,25 @@
+/* The Bluesky apps (D-70): the rows, and the tick under them. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding-bottom: var(--s-2);
+}
+
+/* In line with the rows' marks, which a row insets. */
+.always {
+  padding: 0 6px;
+}
+
+/* Each app's own mark, drawn in the ink around it. They come at their own
+   proportions, so the box is the size and the mark fits in it. */
+.mark {
+  display: inline-flex;
+  color: var(--ink);
+}
+
+.mark > svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}

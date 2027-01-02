@@ -6,7 +6,8 @@ import { useOnline } from '../state/syncStore.js'
 import { sendComposedPost } from '../services/postService.js'
 import { hostOf } from '../utils/richtext.js'
 import { resolveDidToHandle } from '../utils/didResolver.js'
-import { bskyPostUrl, composeBlocker, copiedWords, draftBudget, draftChanged, postableMentions } from '../utils/shareCompose.js'
+import { takenText } from '../utils/bskyApps.js'
+import { composeBlocker, copiedWords, draftBudget, draftChanged, postableMentions } from '../utils/shareCompose.js'
 
 /**
  * The Bluesky composer's state for one `openBskyCompose` payload (data-map
@@ -30,13 +31,17 @@ import { bskyPostUrl, composeBlocker, copiedWords, draftBudget, draftChanged, po
  *   (`trackerUri`), so later posts go out on their own (only a post does
  *   that: closing a first-run preview any other way records nothing),
  *   toasts "Shared to Bluesky" with a View link to the post, and resolves
- *   `{ uri, rkey, url }`. Not posted: the draft stays, `error` says so, and
+ *   `{ uri, rkey }`. Not posted: the draft stays, `error` says so, and
  *   it resolves null.
  * - `copyLink()` copies `payload.link` and toasts what it copied ("Challenge
  *   link copied"); `copied` is true for 2 s.
  * - `dirty`: the draft has moved from what the payload opened with.
+ * - `taken`: the draft as words for another Bluesky app (D-70,
+ *   utils/bskyApps.js#takenText), '' with nothing to take.
+ *
+ * `onView({ uri, handle })` opens the post it made, from the toast's View.
  */
-export function useBskyCompose(payload) {
+export function useBskyCompose(payload, { onView = null } = {}) {
   const { session, oauthClient, needsSignIn } = useAuth()
   const online = useOnline()
   const p = payload || {}
@@ -111,9 +116,8 @@ export function useBskyCompose(payload) {
     try {
       const res = await sendComposedPost(agent, session.did, { message, mentions: people, embed: p.embed, ogImageUrl: p.ogImageUrl })
       if (p.trackerUri) markTrackerShared(p.trackerUri)
-      const url = bskyPostUrl(res?.uri, session.handle)
-      pushToast('Shared to Bluesky', 'success', 6000, url ? { label: 'View', onAction: () => window.open(url, '_blank', 'noopener,noreferrer') } : null)
-      return { ...res, url }
+      pushToast('Shared to Bluesky', 'success', 6000, res?.uri && onView ? { label: 'View', onAction: () => onView({ uri: res.uri, handle: session.handle }) } : null)
+      return res
     } catch {
       setError('That didn’t post. Your message is still here, so you can try again.')
       return null
@@ -141,7 +145,9 @@ export function useBskyCompose(payload) {
   }, [p.link, payload])
 
   const external = p.embed?.external || null
+  const taken = useMemo(() => takenText({ message, mentions: people, link: p.link || external?.uri }), [message, people, p.link, external?.uri])
   return {
+    taken,
     message,
     setMessage,
     mentions,
