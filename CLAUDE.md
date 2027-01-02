@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-82 (there is no D-75; D-80 and D-81 in open pull requests), all
+- `docs/design/decisions.md`: product decisions D-1 to D-82 (there is no D-75, and D-81 is in an open pull request), all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's and D-82's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's, D-80's and D-82's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -352,6 +352,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   offers and draws, a pick that can't be drawn, the lexicons' words; and
   `utils/timesGoal.js`, a yes or no to do so many times a week, a month or a
   year: its count, slots and words, the same on every screen that says it, D-74),
+  `check-tile-order` (`utils/trackerOrder.js` and `tileDrag.js`, D-80: what a move
+  on the board writes, which groups follow it, and where a tile held over the grid
+  would land; what the store writes in each kind of group is in
+  `check-tracker-models`),
   `check-goal-pace` (pace
   toward a goal: which goals take a date, the plan, behind and At this
   rate, the rate words, checkpoints (missed, undated goals, their marks),
@@ -625,6 +629,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   which presses a choice card such as `A workout` or `Run` by its own name
   through its label, `--type`, `--press`, `--goto <path>` without a reload,
   `--swipe "<css>=<dx>,<dy>"`, a touch drag (a toast swiped away),
+  `--drag "<css>=<dx>,<dy>[,hold]"`, something held, carried and let go (a tile of the
+  board after `--click Edit`; `hold` shoots it in the air),
   `--absent`, `--upload <file>[,<file>…]`, which puts files on a file input,
   the import sheet's, or `fixture:<name>`, a sample from
   `scripts/preview/fixtures/` built for the run's `--now`: `run-morning.gpx`,
@@ -1418,6 +1424,8 @@ Phase 52 is inviting friends (P52.1 to P52.4, D-78), on the server and the web:
 "Inviting friends", below; `sql/042` is applied since 2027-01-02, and nobody has come by an invite yet.
 Phase 53 is which publications an articles tracker counts (P53.1 to P53.3, D-79), on
 the web, the iOS app counting by it with no picker: "Which publications", below.
+Phase 54 is trackers dragged into your own order on the board (P54.1, P54.2, D-80),
+on the web only: Trackers, below.
 Phase 56 is Coffee, kept in Arabica (P56.1 to P56.3, D-82), on the web only:
 "Coffee", below; no real account has used it yet.
 The iOS app is built too: "The iOS app", below.
@@ -1555,7 +1563,16 @@ brings the goal's. **A yes or no to do so many times a week, a month or a year**
 §10.86; web only, iOS spec 00's I-177) starts as a slot for each time, "1 of 4 this
 month", never its streak of whole months: `utils/timesGoal.js#timesReading` is the one
 place that says where the period stands, for the tile, the page's head, the rows, Home
-and the check-in's card, and it is null for every other goal. Each row reads
+and the check-in's card, and it is null for every other goal.
+**With Edit on a tile can also be dragged to another place in its group** (D-80, spec
+§10.92; web only, iOS spec 00's I-181): `hooks/useTileDrag.js` (a mouse's move, or a
+finger held 200ms; the grid's nodes never re-ordered while one is up) over the pure
+`utils/tileDrag.js`, and Move earlier and Move later in the tile's sheet for whoever
+can't drag. `screens/trackers/moveTile.js` writes a move where that group keeps its
+order (architecture rule 32): an area's members, the order a check-in asks in, or,
+for the trackers in neither, `position` on the trackers themselves
+(`trackerStore.arrangeTrackers`, `utils/trackerOrder.js`), which no copy carries.
+Each row reads
 its figure and takes its one-tap action; search covers name and
 description; archived trackers wait, folded, at the foot, and only there, so
 a link to them names the list (`LIST_PATH`). A tracker's page is its

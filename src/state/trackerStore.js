@@ -54,6 +54,7 @@ import { importTimes, isRouteShape } from '../utils/route.js'
 import { isHealthRecord, isHeartKey, startsAs, withHeartVisibility } from '../utils/healthData.js'
 import { areaMembers, areaPartGate, areasWith, canJoinArea, folderPartFor, folderPartOf as partOfFolder, folderPartUri, isAreaFolder, joinedOrder, partsOfGoneFolders, privateUnsavedWords, splitMembers, templateFolderMembers, templateSeedItems } from '../utils/areas.js'
 import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
+import { positionsFor } from '../utils/trackerOrder.js'
 import * as spaceSvc from '../services/spaceService.js'
 import { getSpaceState, allSpaceUris, ensurePersonalSpace, personalKeeps, subscribeSpaces } from './spaceStore.js'
 import { SPACE_TYPES, spaceAcceptsCollection } from '../constants/spaces.js'
@@ -5821,6 +5822,8 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   if (foreign && 'routes' in fields) delete fields.routes
   // So is how its tile is drawn on their board (D-58).
   if (foreign) delete fields.tile
+  // A copy is a new tracker: it goes where new ones do, whoever's it was (D-80).
+  delete fields.position
   // Nor is a copy linked to Apple Health until its owner links it (docs/ios/port/25).
   delete fields.health
   fields = withHeartVisibility(fields, opts.heart)
@@ -5897,6 +5900,23 @@ export async function setTileView(uri, view) {
   set({ trackers: state.trackers.map((t) => (t.uri === uri ? { ...t, value: record } : t)) })
   persist()
   await enqueuePut(svc.TRACKER_COLLECTIONS[substrateOf(cur)], cur.rkey, record, spaceOf(cur))
+}
+/**
+ * The order the owner put some of their trackers in (D-80), after `moved` was
+ * taken to its place among them: `uris` is the whole run as it is drawn, the
+ * trackers in no area or no check-in. utils/trackerOrder.js says which of them
+ * need a new `position`, and those go to the host in one batch. An edit of
+ * none of them: `updatedAt` stays, as for a tile's picture.
+ */
+export async function arrangeTrackers(uris, moved) {
+  if (noAccount()) return
+  const run = uris.map(currentTracker).filter(Boolean)
+  const put = new Map(positionsFor(run, moved).map((x) => [x.uri, { ...currentTracker(x.uri).value, position: x.position }]))
+  if (!put.size) return
+  set({ trackers: state.trackers.map((t) => (put.has(t.uri) ? { ...t, value: put.get(t.uri) } : t)) })
+  persist()
+  const written = run.filter((t) => put.has(t.uri))
+  await enqueueBatch(written.map((t) => ({ type: 'put', collection: svc.TRACKER_COLLECTIONS[substrateOf(t)], rkey: t.rkey, record: put.get(t.uri), space: spaceOf(t) })))
 }
 // Add or replace the tracker's embedded goal object.
 export function setGoal(tracker, goal) {
@@ -6060,6 +6080,10 @@ const withoutUndefined = (record) => {
 function editableOrder(folder) {
   if (state.loadedAt == null) return joinedOrder(folder, folderPartOf(folder))
   return areaMembersOf(folder).order
+}
+/** The order an edit of an area starts from, for a screen that moves one of its members (D-80). */
+export function areaOrderOf(folder) {
+  return editableOrder(currentFolder(folder?.uri) || folder)
 }
 // A folder's members as its record lists them.
 const rawMembersOf = (f) => (Array.isArray(f?.value?.members) ? f.value.members : [])

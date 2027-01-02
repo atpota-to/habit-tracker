@@ -177,7 +177,7 @@ public extension Kinds {
     ]
 
     private static let sharedKeys: Set<String> = ["$type", "name", "description", "prompt", "color", "icon",
-                                                  "tile", "reached", "source", "engagement", "visibility", "archivedAt",
+                                                  "tile", "position", "reached", "source", "engagement", "visibility", "archivedAt",
                                                   "createdAt", "updatedAt"]
 }
 

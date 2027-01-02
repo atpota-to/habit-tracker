@@ -144,19 +144,22 @@ if (JSON.stringify(readLexicon('challenge') || {}).includes('"reached"')) {
   console.error('✗ challenge: its template never carries what a tracker reached (D-46)')
   errors++
 }
-// How a tracker's tile is drawn (D-58): one field, the same on every tracker
-// lexicon, and nowhere else.
-{
-  const tileOf = (n) => readLexicon(n)?.defs?.main?.record?.properties?.tile
-  const first = JSON.stringify(tileOf('number'))
+// How a tracker's tile is displayed (D-58), and where its owner put it (D-80):
+// a field each, the same on every tracker lexicon, and nowhere else.
+for (const [field, type, d, says] of [
+  ['tile', 'string', 'D-58', 'how a tile is displayed'],
+  ['position', 'integer', 'D-80', 'where its owner put a tracker'],
+]) {
+  const fieldOf = (n) => readLexicon(n)?.defs?.main?.record?.properties?.[field]
+  const first = JSON.stringify(fieldOf('number'))
   for (const n of ['number', 'time', 'list', 'dataset', 'game', 'project']) {
-    if (!first || JSON.stringify(tileOf(n)) !== first) {
-      console.error(`✗ ${n}: record.properties.tile must be there, the same on every tracker lexicon (D-58)`)
+    if (fieldOf(n)?.type !== type || JSON.stringify(fieldOf(n)) !== first) {
+      console.error(`✗ ${n}: record.properties.${field} must be there, the same on every tracker lexicon (${d})`)
       errors++
     }
   }
-  if (JSON.stringify(readLexicon('challenge') || {}).includes('"tile"')) {
-    console.error('✗ challenge: its template never carries how a tile is drawn (D-58)')
+  if (JSON.stringify(readLexicon('challenge') || {}).includes(`"${field}"`)) {
+    console.error(`✗ challenge: its template never carries ${says} (${d})`)
     errors++
   }
 }

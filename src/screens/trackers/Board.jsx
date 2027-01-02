@@ -8,11 +8,13 @@
 // Board Select (`?board=<rkey>`): New board, Rename, Delete, and on a board
 // its charts as tiles with Add a chart and Arrange (screens/boards/).
 //
-// Edit (D-58; spec §10.65) turns the board's tiles into buttons, each opening
-// the pictures its tracker can be drawn as (TileSheet.jsx); Done, or Esc,
-// turns them back. It is the board's own tiles alone: a custom board's charts
-// are edited there, and last week always reads as days, so Edit goes back to
-// this week.
+// Edit (D-58, D-80; spec §10.65, §10.92) turns the board's tiles into buttons,
+// each opening the pictures its tracker can be drawn as (TileSheet.jsx), and
+// lets each be dragged to another place in its own group
+// (hooks/useTileDrag.js, moveTile.js); Done, or Esc, turns them back. It is the
+// board's own tiles alone: a custom board's charts are edited there, and last
+// week always reads as days, so Edit goes back to this week. While a search
+// hides some of them nothing moves.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Board as Grid, Button, Empty, Icons, Inspector, Loading, PageBody, RowIcon, Select, Skeleton } from '../../ui'
@@ -25,6 +27,7 @@ import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useTileDrag } from '../../hooks/useTileDrag.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks } from '../../utils/trackers.js'
@@ -33,6 +36,7 @@ import { GroupSelect, ListState } from './Trackers.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import BoardTile from './BoardTile.jsx'
 import TileSheet from './TileSheet.jsx'
+import { moveTile } from './moveTile.js'
 import { useTrackersView } from './useTrackersView.js'
 import { useDashboardBoard } from '../../hooks/useDashboardBoard.js'
 import { useBoardControls } from '../boards/BoardControls.jsx'
@@ -86,6 +90,20 @@ function BoardPending({ why, onDefault }) {
   )
 }
 
+// One group's tiles, in the grid that lets them be dragged while `onMove` is there.
+function Tiles({ group, headId, onMove, children }) {
+  const ref = useTileDrag({
+    ids: group.trackers.map((t) => t.uri),
+    enabled: !!onMove && group.trackers.length > 1,
+    onDrop: (from, to) => onMove(group, from, to),
+  })
+  return (
+    <Grid ref={ref} dense labelledBy={group.title ? headId : undefined} label={group.title ? undefined : 'Your trackers'}>
+      {children}
+    </Grid>
+  )
+}
+
 const WEEKS = [
   { value: 0, label: 'This week' },
   { value: -1, label: 'Last week' },
@@ -99,8 +117,10 @@ export default function Board() {
   const [weekOffset, setWeekOffset] = useState(0)
   const [selected, setSelected] = useState(null)
   const [editing, setEditing] = useState(false)
-  // The tracker whose pictures are open; kept while the sheet closes over it.
-  const [drawing, setDrawing] = useState({ uri: null, open: false })
+  // The tracker whose sheet is open, and the group it was opened in (a tracker
+  // in two areas has a place in each); kept while the sheet closes over it.
+  const [drawing, setDrawing] = useState({ uri: null, group: null, open: false })
+  const [said, setSaid] = useState('')
   const editButton = useRef(null)
   const editHintId = useId()
   const store = useTrackers()
@@ -186,6 +206,13 @@ export default function Board() {
   }, [edits])
   useShortcuts({ Escape: () => (edits ? edit(false) : false) }, { enabled: edits })
   const drawn = drawing.uri ? store.trackers.find((t) => t.uri === drawing.uri) : null
+  const canMove = edits && !view.query.trim()
+  const move = (group, from, to) => {
+    setSaid(`${group.trackers[from].value?.name || 'Untitled'} moved to ${to + 1} of ${group.trackers.length}.`)
+    return moveTile(group, from, to)
+  }
+  const drawnIn = canMove ? groups.find((g) => g.key === drawing.group) : null
+  const place = drawnIn?.trackers.findIndex((t) => t.uri === drawing.uri) ?? -1
 
   // The default board's tools. On desktop, one row (DD3's order: Group by,
   // then Show), the Board Select first once you have a board and New board
@@ -196,9 +223,10 @@ export default function Board() {
   // once you have a board. While the tiles are being edited the row says what
   // a press does and holds Done.
   const weekSelect = <Select look={phone ? 'bare' : 'outline'} label="Show" lead={phone ? undefined : 'Show'} value={weekOffset} onChange={setWeekOffset} options={WEEKS} />
+  const asks = groups.some((g) => g.kind === 'checkin')
   const editHint = (
     <p id={editHintId} className={s.editHint}>
-      Press a tile to change how it’s drawn.
+      {`Press a tile to change how it’s displayed.${canMove ? ` Hold and drag to move it${asks ? ', and its check-in asks in that order' : ''}.` : ''}`}
     </p>
   )
   const editToggle = canEdit && (
@@ -281,7 +309,7 @@ export default function Board() {
                   {meta && <span className={s.groupMeta}>{meta}</span>}
                 </div>
               )}
-              <Grid dense labelledBy={g.title ? headId : undefined} label={g.title ? undefined : 'Your trackers'}>
+              <Tiles group={g} headId={headId} onMove={canMove ? move : undefined}>
                 {g.trackers.map((t) => (
                   <BoardTile
                     key={t.uri}
@@ -293,10 +321,10 @@ export default function Board() {
                     phone={phone}
                     selected={selectedTracker?.uri === t.uri}
                     onSelect={phone ? undefined : select}
-                    onEdit={edits ? (uri) => setDrawing({ uri, open: true }) : undefined}
+                    onEdit={edits ? (uri) => setDrawing({ uri, group: g.key, open: true }) : undefined}
                   />
                 ))}
-              </Grid>
+              </Tiles>
             </section>
           )
         })}
@@ -343,12 +371,17 @@ export default function Board() {
                   {content}
                   {phone && !controls.select && !allArchived && <div className={b.addBelow}>{controls.newButton}</div>}
                   {controls.sheets}
+                  <p className="sr" role="status">
+                    {said}
+                  </p>
                   {drawn && (
                     <TileSheet
                       tracker={drawn}
                       entries={store.entriesByTracker[drawn.uri] || []}
                       now={now}
                       ctx={ctx}
+                      place={place < 0 ? null : { index: place, count: drawnIn.trackers.length, title: drawnIn.kind === 'none' ? null : drawnIn.title }}
+                      onMove={(dir) => move(drawnIn, place, place + dir)}
                       open={drawing.open}
                       onClose={() => setDrawing((d) => ({ ...d, open: false }))}
                     />

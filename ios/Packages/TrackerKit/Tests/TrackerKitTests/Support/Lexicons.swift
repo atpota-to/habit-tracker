@@ -271,6 +271,7 @@ enum LensTables {
             "engagement": LensProp(\TrackerValue.engagement),
             "visibility": LensProp(\TrackerValue.visibility),
             "tile": LensProp(\TrackerValue.tile),
+            "position": LensProp(\TrackerValue.position),
             "archivedAt": LensProp(\TrackerValue.archivedAt),
             "createdAt": LensProp(\TrackerValue.createdAt),
             "updatedAt": LensProp(\TrackerValue.updatedAt),
