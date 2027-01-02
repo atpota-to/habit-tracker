@@ -583,8 +583,8 @@ Top to bottom, 16 pt gutters:
    screen's one `h1`) with, on the right, a 44 pt round search `IconButton`
    named `Search trackers` (toggles the search field; `aria-expanded` →
    `.accessibilityValue("Expanded"/"Collapsed")`; closing it also clears the
-   query) and an ink pill button `+ New` (`primary`, `sm`, `pill`, plus icon)
-   that opens New tracker (`openCreate()`, the flow cover).
+   query). No `+ New` there since web D-76: New tracker is behind the tab
+   bar's plus (11 §2.20).
 2. **Search field** (only once opened), full width, label and placeholder
    `Search trackers`, a clear button, and focus moves into it when it opens.
    Esc (hardware keyboard) on an empty field closes it.
@@ -896,7 +896,7 @@ label is `"{name}, {reading}"`; the action is a separate element.
 |---|---|
 | Tap a row | `openTracker(uri)` (push `.tracker(uri:)` on the Trackers stack) |
 | One-tap action | §2.5 |
-| `+ New` (phone) / sidebar New tracker (`N`) | `openCreate()` |
+| The tab bar's plus, then New tracker (phone) / sidebar New tracker (`N`) | `openCreate()` |
 | Search | `TrackersViewState.query`; clear with the field's clear button |
 | Group select | `TrackersViewState.group` (shared with Board) |
 | List / Board | `TrackersViewState.view` |
@@ -921,11 +921,10 @@ first match wins (`ListState(status:, total:, query:, online:, phone:)`):
   `Loading` container labelled `Loading your trackers` with four
   `SkeletonRow`s.
 - **No trackers yet**: title `No trackers yet`, message `Make one from
-  scratch, or start from a few ideas.`; on iPad two buttons, `+ New tracker`
+  scratch, or start from a few ideas.`; two buttons, `+ New tracker`
   (primary, `openCreate()`) and `Show me ideas` (secondary, replays first
-  run: `OnboardingState.show()`, file 11 §9); on a phone only `Show me
-  ideas` (the header's `+ New` is the way to make one: one ink button a
-  screen, spec §2.1).
+  run: `OnboardingState.show()`, file 11 §9). On a phone too since web D-76,
+  which took `+ New` out of its header.
 - **Nothing matches the search** (query set, no live match and no archived
   match): title `No trackers match` (announced), message `Nothing called
   “{query}” in a name or description.`, button `Clear search`.

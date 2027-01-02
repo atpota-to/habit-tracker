@@ -55,8 +55,8 @@ import Testing
 
     /// Every kind acts as the account, so none draws signed out.
     @Test func signedOut() {
-        #expect(OverlayQueue.needsAccount == [.compose, .log, .report, .moderate, .import, .accounts, .library, .who])
-        #expect(OverlayQueue.needsAccount.map(\.rawValue).sorted() == ["accounts", "compose", "import", "library", "log", "moderate", "report", "who"])
+        #expect(OverlayQueue.needsAccount == [.compose, .log, .add, .report, .moderate, .import, .accounts, .library, .who])
+        #expect(OverlayQueue.needsAccount.map(\.rawValue).sorted() == ["accounts", "add", "compose", "import", "library", "log", "moderate", "report", "who"])
         #expect(Set(OverlayQueue.needsAccount) == Set(OverlayQueue.Kind.allCases))
         var stack = OverlayQueue.Stack<Int>()
         for (i, kind) in OverlayQueue.Kind.allCases.enumerated() { stack.open(kind, payload: i) }

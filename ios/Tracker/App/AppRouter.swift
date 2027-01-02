@@ -877,4 +877,13 @@ import TrackerKit
         overlays.openLogSheet(trackerUri: trackerUri, date: date, rkey: rkey, edit: edit)
         return true
     }
+
+    /// The sheet behind the tab bar's plus: log or start something. Nothing
+    /// while the app loads.
+    @discardableResult
+    func openAddSheet() -> Bool {
+        guard phase == .ready else { return false }
+        overlays.openAddSheet()
+        return true
+    }
 }

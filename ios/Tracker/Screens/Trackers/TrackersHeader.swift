@@ -1,8 +1,8 @@
 // The top of Trackers (docs/ios/port/12-screens-trackers.md §2.2, §2.3;
-// `TrackersTop.jsx`, `ViewSwitch.jsx`). On a phone: the title with Search and
-// New, then the search field once it is opened and the List | Board switch
-// across the width. On iPad the field and the switch stand beside the title,
-// and New tracker is the sidebar's.
+// `TrackersTop.jsx`, `ViewSwitch.jsx`). On a phone: the title with Search, then
+// the search field once it is opened and the List | Board switch across the
+// width; New tracker is behind the tab bar's plus (web D-76). On iPad the field
+// and the switch stand beside the title, and New tracker is the sidebar's.
 
 import SwiftUI
 import TrackerKit
@@ -21,8 +21,6 @@ struct TrackersHeader: View {
             if layout == .phone {
                 IconButton(label: Self.search, icon: .search, action: toggleSearch)
                     .accessibilityValue(ExpandedWords.of(isSearchOpen))
-                Button("New") { router.openCreate() }
-                    .buttonStyle(.concept(.primary, size: .sm, pill: true, icon: .plus))
             } else {
                 if textSize.isAccessibilitySize {
                     // Under the title, and one under the other: the field's

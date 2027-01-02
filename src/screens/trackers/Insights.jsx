@@ -236,7 +236,7 @@ export default function Insights() {
 
   const live = useMemo(() => insightTrackers(trackers), [trackers])
   const total = (trackers || []).filter((t) => !t.value?.archivedAt).length
-  const blocked = ListState({ status: store.status, total, query: '', onClear: null, online, phone })
+  const blocked = ListState({ status: store.status, total, query: '', onClear: null, online })
   const notice = blocked ? null : loadNotice({ ...store, total, online })
   useLoadErrorCard(store.status === 'error')
 
