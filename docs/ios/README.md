@@ -4452,7 +4452,10 @@ What the research could not confirm without Xcode, and what the build found:
   - The next free numbers: C-336 (338 and 339 are taken) and I-183.
 - 2027-01-02 (Linux cloud session, no Xcode), the web's community challenges (web plan P55, web D-81, web spec §10.93).
   - Not carried (I-183, new): a community challenge is an ordinary public one, which the app already opens, joins and ranks.
-  - `Terms.policyDate` is January 6, 2027, and the exporter wrote `terms.json`. @@SWIFT@@
+  - `Terms.policyDate` is January 6, 2027, and the exporter wrote `terms.json`. `ChallengeValue` keeps the new `sharedTarget`
+    (a target everyone reaches together, web D-81 §14), with its lens in the tests' table (`Support/Lexicons.swift`).
+  - The package: 6,510 tests in 541 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. No file
+    of the app target changed.
   - The next free numbers: C-336 (338 and 339 are taken) and I-186.
 - 2027-01-02 (Linux cloud session, no Xcode), the web's Coffee, kept in Arabica (web plan P56, web D-82, web spec §10.94).
   - Not carried (I-184, new). The exporters leave it out (`ios/Tools/export-trackerkit-data.mjs`, `preview-fixtures.mjs`), and were
