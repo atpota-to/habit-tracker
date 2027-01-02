@@ -1,6 +1,8 @@
 // Auto-tracking: derive a tracker's datapoints from another AT Protocol
 // collection in the user's own repo (e.g. app.bsky.feed.post → posts per day,
-// fm.teal.feed.play → scrobbles / unique artists).
+// fm.teal.feed.play → scrobbles / unique artists), or from the records in
+// other people's repos that name the user (a connection with a `linkPath`:
+// app.bsky.graph.follow at .subject → new followers, D-69, utils/linkSources.js).
 //
 // These are PURE, network-free helpers. connectionService.js does the reads;
 // here we only map raw record values onto synthetic entries shaped exactly like
@@ -8,6 +10,7 @@
 // existing metric / heatmap / progress path (utils/metrics.js) renders them
 // unchanged. Values are scaled to the tracker's `scale`, matching manual entries.
 
+import { LINK_FIELD, isLinkPath, isLinked, knownLink } from './linkSources.js'
 import { toStored, fromStored } from './scale.js'
 
 // Does this tracker pull its data from a connected collection?
@@ -54,14 +57,28 @@ const KNOWN_BY_ID = new Map(KNOWN_SOURCES.map((s) => [s.collection, s]))
 // suggested from standard.site's documents (utils/appSuggestions.js).
 const UNNAMED_UNITS = { 'site.standard.document': { articles: 'article' } }
 
-/** A known app's entry in KNOWN_SOURCES, or null. */
-export function knownSource(collection) {
+/**
+ * A source we can name: its entry in KNOWN_SOURCES, or null. `source` is a
+ * collection's name, or a connection, which may count records that name its
+ * owner instead (D-69): then the entry in LINK_SOURCES. Pass the connection
+ * wherever there is one: a follower is not an account you follow.
+ */
+export function knownSource(source) {
+  if (isLinked(source)) return knownLink(source)
+  const collection = source && typeof source === 'object' ? source.collection : source
   return KNOWN_BY_ID.get(String(collection || '').trim()) || null
 }
 
 /** The date a source's records are put on a day by when none is given: playedTime for teal.fm, else createdAt. */
-export function usualDateField(collection) {
-  return knownSource(collection)?.dateField || 'createdAt'
+export function usualDateField(source) {
+  return knownSource(source)?.dateField || 'createdAt'
+}
+
+/** One thing counted, in words: `{ one, many }`, a follower, a post, a record, or a person where a link is counted by person. */
+export function wordsOfCount(connection) {
+  const k = knownSource(connection)
+  if (k && (!isLinked(connection) || k.metric || (connection.metric || 'count') === 'count')) return { one: k.one, many: k.many }
+  return isLinked(connection) && connection.metric === 'distinct' ? { one: 'person', many: 'people' } : { one: 'record', many: 'records' }
 }
 
 /**
@@ -98,8 +115,14 @@ export function countsRecords(tracker) {
  */
 export function unitFor(tracker, n) {
   const unit = tracker?.value?.unit || ''
-  if (Number(n) !== 1 || !unit || !hasConnection(tracker) || (tracker.value.connection.metric || 'count') !== 'count') return unit
-  const collection = String(tracker.value.connection.collection || '').trim()
+  if (Number(n) !== 1 || !unit || !hasConnection(tracker)) return unit
+  const { connection } = tracker.value
+  if (isLinked(connection)) {
+    const w = wordsOfCount(connection)
+    return unit === w.many ? w.one : unit
+  }
+  if ((connection.metric || 'count') !== 'count') return unit
+  const collection = String(connection.collection || '').trim()
   const k = knownSource(collection)
   if (k && unit === k.many) return k.one
   const units = k ? k.units : Object.hasOwn(UNNAMED_UNITS, collection) ? UNNAMED_UNITS[collection] : null
@@ -310,11 +333,19 @@ export function deriveEntries(records, connection, scale = 0, opts = {}) {
 }
 
 // Normalize an editor draft into a storable connection (drop blanks). Returns
-// null when there's no collection (i.e. nothing to connect).
+// null when there's no collection (i.e. nothing to connect). One that counts
+// records naming its owner (D-69) is known only by its records' addresses, so
+// it has no condition, no date of its own and nothing to add up; and a place we
+// can't read makes it nothing, never a count of the owner's own records.
 export function cleanConnection(draft) {
   const collection = (draft?.collection || '').trim()
   if (!collection) return null
   const metric = draft.metric || 'count'
+  if (isLinked(draft)) {
+    if (!isLinkPath(draft.linkPath)) return null
+    const link = { collection, metric: metric === 'distinct' ? metric : 'count', linkPath: draft.linkPath }
+    return link.metric === 'distinct' ? { ...link, field: LINK_FIELD } : link
+  }
   const out = { collection, metric }
   if (metric !== 'count' && draft.field) out.field = fieldPath(collection, draft.field.trim())
   // A date field left blank is the source's usual one (teal.fm's playedTime),

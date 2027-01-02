@@ -213,6 +213,13 @@ public enum TrackerPage {
         Connections.knownSource(collection).map { "your \($0.name)" } ?? "another app"
     }
 
+    /// The same for a whole connection: "your Bluesky followers", or "records
+    /// that name you" (`Connections.isLinked`).
+    public static func sourceName(connection: JSONObject?) -> String {
+        if let known = Connections.knownSource(of: connection) { return "your \(known.name)" }
+        return Connections.isLinked(connection) ? "records that name you" : "another app"
+    }
+
     /// `remoteReadFailure`: someone else's record whose public read threw. An
     /// answer of no is `.missing`: its PDS has no such record, the directory
     /// no such account, the handle resolves to nobody. No answer at all (the
