@@ -2037,5 +2037,33 @@ check('a chip\'s sheet: its tracker\'s record, its own route, and where its week
   ok(adds('number', { inputMethod: 'value', goal: { type: 'reach', aggregation: 'sum' } }))
 })
 
+// ---------------------------------------------------------------- what Friends opens on (D-65)
+
+check('All stands in for Following when nobody you follow has logged in three days, or you follow nobody', () => {
+  const ago = (h) => +NOW - h * 3600000
+  const why = (following, newest) => F.quietFollowing({ following, newest, now: NOW })
+  eq(why(0, null), 'nobody')
+  eq(why(0, ago(1)), 'nobody', 'whatever a page held')
+  eq(why(3, null), 'quiet', 'they have shared nothing at all')
+  eq(why(3, ago(1)), null)
+  eq(why(3, ago(72)), null, 'three days to the minute is not yet quiet')
+  eq(why(3, ago(73)), 'quiet')
+  eq(F.QUIET_DAYS, 3)
+  const items = [{ createdAt: '2026-10-14T09:00:00Z' }, { createdAt: '2026-10-17T09:00:00Z' }, { createdAt: 'x' }]
+  eq(F.newestTime(items), Date.parse('2026-10-17T09:00:00Z'), 'by when it was logged, in any order')
+  eq([F.newestTime([]), F.newestTime(null), F.newestTime([{ createdAt: 'x' }])], [null, null, null])
+  eq(F.standInWords('quiet'), 'Nothing new in Following, so this is everyone.')
+  eq(F.standInWords('nobody'), 'You don’t follow anyone yet, so this is everyone.')
+  eq(F.standInWords(null), '')
+})
+
+check('a stand-in is never kept, and only a press is', () => {
+  const src = readFileSync(new URL('../src/hooks/useFriendsScope.js', import.meta.url), 'utf8')
+  eq(src.match(/writeScope\(/g).length, 2, 'its definition, and pick')
+  ok(/const pick = useCallback\(\(scope\) => \{\s+pressed = true\s+writeScope\(scope\)/.test(src))
+  const page = readFileSync(new URL('../src/screens/friends/Friends.jsx', import.meta.url), 'utf8')
+  ok(/const read = feed\.configured && feed\.online && feed\.settled && !feed\.refreshing && !feed\.failed/.test(page), 'a read that failed, or was made offline, tells nothing (rule 9)')
+})
+
 console.log(`check-friends: ${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

@@ -14,6 +14,9 @@ export function inviteLink(session) {
   return buildAppLink({ ref: refOf(session) })
 }
 
+/** Invite someone: your invite link in the system share sheet, else copied. */
+export const shareInvite = (session) => shareLink({ url: inviteLink(session), title: 'Track with me', text: 'Track habits and goals with me.' }, 'Invite link')
+
 /** A profile's public link: its own address, by handle where there is one. */
 export function profileLink({ did, handle }) {
   return buildAppLink({ path: profilePath(handle || did) })

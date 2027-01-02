@@ -4,7 +4,7 @@
 //   const feed = useFriendsFeed('following')   // 'following' | 'all'
 //   { cards, loading, settled, failed, refreshing, loadingMore, hasMore,
 //     moreFailed, moreNeedsNet, loadMore, configured, live, followingCount,
-//     ownOnly, online, refresh }
+//     ownOnly, newest, others, online, refresh }
 //
 // - `settled` is false until the scope's first AppView read has come back
 //   (`loading` is the same thing, kept for callers): until then the screen
@@ -47,6 +47,9 @@
 //   here, or took off your profile (or whose tracker you did), leaves at
 //   once, though the index answers with it until it has heard
 //   (utils/feedItem.js#ownRowGone over state/deletedHere.js). Undo puts it back.
+// - `newest`: when the newest thing on the cards was logged (ms, or null), and
+//   `others`: whether anyone else's card is among them. Friends opens on All by
+//   the first and says so by the second (hooks/useFriendsScope).
 // - `refresh()` reads the first page again (pull to refresh).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
@@ -236,6 +239,8 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     // is not "only yours".
     ownOnly: all && settled && !feed.failed && (!configured || !(feed.items || []).length),
     failed: settled && !!feed.failed,
+    newest: cards.length ? Math.max(...cards.map((c) => c.newest)) : null,
+    others: cards.some((c) => c.actorDid !== viewer),
     online: online !== false,
     refresh,
   }
