@@ -29,7 +29,11 @@
 // - Where the owner limits who can respond, the buttons give way to a
 //   gentle line saying who can (utils/engagement.js).
 // - A supporter wears the supporter badge beside their name (P6.15).
-// - More: on someone else's card, report each entry on it (the one report
+// - More begins with Share (P19.7): the link to what was logged, its own page
+//   and card. A card of several asks which (ShareSheet.jsx), since each log
+//   has a link and the card has none; one off a profile has none to give
+//   (utils/recordShare.js). The sheet a chip opens has the same for its log.
+// - Then, on someone else's card, report each entry on it (the one report
 //   sheet; "Report this check-in" when there is one) or block them, and each
 //   reply in the thread has its own (report it, block its author); on your
 //   own, for each of your entries on it, who can see it (Public or Off your
@@ -69,6 +73,7 @@ import {
   useTrackers,
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { FEED_SUBJECT_COLLECTION } from '../../services/feedService.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
@@ -79,12 +84,16 @@ import { deleteEntry } from '../../utils/entryActions.js'
 import { photosOf } from '../../utils/journal.js'
 import { entryOnProfile } from '../../utils/feedItem.js'
 import { cardFigures, cardLog, cardWords, chipIdOf, entryNames, hasCounts, listWords, offProfileWords, routeChipOf } from '../../utils/friendsFeed.js'
+import { itemHasCard, shareOneWords, shareWords } from '../../utils/recordShare.js'
 import { moderatorItems, reportItem } from '../moderation/items.jsx'
 import { useModerator } from '../../hooks/useModerator.js'
 import { personWords } from '../../utils/moderation.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedThread from './FeedThread.jsx'
 import LoggedSheet from './LoggedSheet.jsx'
+import ShareSheet from './ShareSheet.jsx'
+import { canShare } from './share.js'
+import { shareEntry, shareIcon } from '../shared/shareItems.jsx'
 import RouteFigure from '../shared/RouteFigure.jsx'
 import DeletePhotosSheet from '../tracker/journal/DeletePhotosSheet.jsx'
 import s from './Friends.module.css'
@@ -127,6 +136,7 @@ export function ownEntryOf(item, trackers, entriesByTracker) {
  */
 export default function FriendCard({ card, viewerDid, now, layout = 'phone', headingLevel = 2, thread, expanded = false, onToggleThread, threadCount, onThreadCount, mod, onDeleted, countsReady = true, metaInHeading = false }) {
   const { likes, trackers, entriesByTracker } = useTrackers()
+  const { session } = useAuth()
   const av = useFriendsAppView()
   const signedOut = useSignedOut()
   // A moderator's controls (D-66): for anyone else, nothing.
@@ -150,6 +160,8 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     setSheetState(null)
     setSheet((x) => ({ open: true, chip, n: x.n + 1 }))
   }
+  // Which of several logs to share (kept after close for its exit).
+  const [pick, setPick] = useState({ open: false, logs: [] })
   const words = cardWords(card, now)
   const lead = card.lead
   const mine = !!viewerDid && card.actorDid === viewerDid
@@ -242,6 +254,26 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     card.items.length,
   )
   const person = { did: card.actorDid, handle: card.actorHandle, name: card.actorName || undefined }
+  // Someone else's entries on the card, named the same way.
+  const theirs = mine ? [] : [lead, ...card.items.filter((i) => i !== lead)].filter((i) => i?.uri && i.type !== 'milestone' && !i.live)
+  const named = entryNames(theirs)
+  // The logs on it with a link to share: the public ones.
+  const links = signedOut
+    ? []
+    : mine
+      ? owns.map((o, i) => ({ item: o.item, name: names[i].long, on: o.visibility === 'public' })).filter((l) => l.on)
+      : theirs.map((item, i) => ({ item, name: named[i].long })).filter((l) => itemHasCard(l.item))
+  const shareLog = (l) => shareEntry({ uri: l.item.uri, name: l.name, who: mine ? '' : name }, session)
+  const shareOf = (logs) => (logs.length === 1 ? shareLog(logs[0]) : setPick({ open: true, logs }))
+  const shareRow = links.length
+    ? [
+        {
+          label: links.length === 1 ? shareWords(canShare(), owns.length > 1 || theirs.length > 1 ? links[0].name : 'this check-in') : shareOneWords(canShare()),
+          icon: shareIcon(),
+          onSelect: () => shareOf(links),
+        },
+      ]
+    : []
   let more
   // What a moderator did to it, for a moderator alone (D-66).
   if (owns.length) {
@@ -282,18 +314,17 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
         if (done && o.item.uri === lead.uri) onDeleted?.()
       },
     }))
-    more = <Menu label={`More: ${shown.length ? 'who can see or delete' : 'delete'} ${listWords(names.map((n) => n.long))}`} items={[...shown, ...deletes]} />
+    more = <Menu label={`More: ${shown.length ? `${shareRow.length ? 'share, ' : ''}who can see or delete` : 'delete'} ${listWords(names.map((n) => n.long))}`} items={[...shareRow, ...shown, ...deletes]} />
   } else if (!mine && !signedOut && card.actorDid && mod) {
     // Report each entry on the card, the lead first ("Report Run 8.4 km"; a
     // card of one says "Report this check-in"), then block them.
-    const theirs = [lead, ...card.items.filter((i) => i !== lead)].filter((i) => i?.uri && i.type !== 'milestone' && !i.live)
-    const named = entryNames(theirs)
     const reports = theirs
       .map((i, n) =>
         reportItem(
           { type: 'entry', uri: i.uri, did: card.actorDid, collection: FEED_SUBJECT_COLLECTION, handle: card.actorHandle, name: card.actorName || undefined, label: named[n].long },
           viewerDid,
           theirs.length === 1 ? 'Report this check-in' : `Report ${named[n].long}`,
+          { separated: n === 0 && shareRow.length > 0 },
         ),
       )
       .filter(Boolean)
@@ -305,8 +336,8 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     // What stands on the card, for a moderator: the account's level, else a hidden entry.
     more = (
       <Menu
-        label={`More: ${[reports.length && 'report', 'block', staffItems.length && 'moderate'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' or $1')} ${name}`}
-        items={[...reports, { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person), separated: reports.length > 1 }, ...staffItems]}
+        label={`More: ${[reports.length && 'report', 'block', staffItems.length && 'moderate'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' or $1')} ${name}${shareRow.length ? ', or share this check-in' : ''}`}
+        items={[...shareRow, ...reports, { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person), separated: reports.length > 1 || (!reports.length && shareRow.length > 0) }, ...staffItems]}
       />
     )
   }
@@ -321,6 +352,9 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     <FeedThread id={id} item={lead} replyTo={mine ? undefined : name.split(' ')[0]} onCount={onThreadCount} onState={onState} privacy={privacy} mod={mod} />
   )
   const threadEl = threadOf(threadId, setThreadState)
+  // The sheet a chip opens: that tracker's logs, and the links among them.
+  const log = sheet.chip ? cardLog(card, sheet.chip, now) : null
+  const logLinks = log ? links.filter((l) => log.items.some((i) => i.uri === l.item.uri)) : []
   const like = answerable && signedOut ? { count: likeCount, readOnly: true } : answerable && allowed ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined
 
   return (
@@ -358,7 +392,8 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
           key={sheet.n}
           open={sheet.open}
           onClose={() => setSheet((x) => ({ ...x, open: false }))}
-          log={cardLog(card, sheet.chip, now)}
+          log={log}
+          onShare={logLinks.length ? () => shareOf(logLinks) : undefined}
           person={{ did: card.actorDid, handle: card.actorHandle }}
           name={name}
           mine={mine}
@@ -367,6 +402,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
           thread={mode !== 'open' && answerable ? threadOf(`${threadId}-sheet`, setSheetState) : null}
         />
       )}
+      {pick.logs.length > 0 && <ShareSheet open={pick.open} logs={pick.logs} onPick={shareLog} onClose={() => setPick((x) => ({ ...x, open: false }))} />}
       {ask.item && <DeletePhotosSheet open={ask.open} item={ask.item} onClose={() => settle(false)} onConfirm={() => settle(true)} />}
     </>
   )

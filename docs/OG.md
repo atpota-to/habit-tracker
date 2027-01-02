@@ -365,6 +365,8 @@ so what it shows where it is pasted is that address's card. None goes through `/
 | The app, as an invite (`#inviteLink`, `referralInvitePayload`) | `/invite/<handle>` | who is asking |
 | A challenge (`challengeInvitePayload`) | `/invite/<handle>/challenge/<did>/<rkey>` | the challenge and its standings, and who is asking |
 | A group (`groupInvitePayload`) | `/invite/<handle>/group/<handle or DID>` | the group, where it is declared |
+| A tracker, yours or anyone's (`friends/share.js#trackerLink`, P19.7) | `/profile/<did>/<nsid>/<rkey>?ref=<handle>` | the tracker |
+| One log (`#entryLink`, P19.7) | `/activity/<did>/<rkey>?ref=<handle>` | the log |
 | A chart (`chartSharePayload`) | `/profile/<did>/<nsid>/<rkey>?ref=<handle>`, its tracker | the tracker |
 | A board, a check-in's summary | `/profile/<handle>?ref=<handle>` | the profile |
 | A tracker's own post (`accountabilityPost`) | `/?ref=<handle>` | the app's own |
@@ -375,6 +377,14 @@ before 2027-01-02 (`/?ref=<handle>`) still count. An invite stands over a plain
 `?ref=` link opened after it.
 Share on a profile carries none, as the owner asked (2027-01-01). Nothing else
 rides in a link: no title and no figure.
+
+**Share is offered where the link has a card of its own, and nowhere else**
+(`src/utils/recordShare.js`): a public tracker, and a log that shows on its
+owner's profile. One off the profile or in a space would give the app's own
+card, so the menus have no Share for it. Before P19.7 these addresses had their
+cards and nothing in the app gave the links. Asked on the live site as Slack's
+and iMessage's readers on 2027-01-02, both kinds answer with their own title and
+picture, `?ref=` and all.
 
 **A Bluesky post the app composes doesn't depend on its link's card.** It
 carries its own title and picture (below), so a check-in's post still shows

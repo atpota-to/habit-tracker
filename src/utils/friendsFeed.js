@@ -571,6 +571,9 @@ export function listWords(names = []) {
   return `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`
 }
 
+/** "share, report or block": the choices behind a More button, for its name. */
+export const orWords = (w = []) => (w.length > 2 ? `${w.slice(0, -1).join(', ')} or ${w.at(-1)}` : w.join(' or '))
+
 /**
  * Names for the entries on one card that tell them apart in a menu, aligned
  * with `items`: `{ short, long }`. `long` is the tracker and what was logged
@@ -623,7 +626,8 @@ export function offProfileWords(off = [], total = 0) {
   return `${listWords(names)} ${names.length === 1 ? 'is' : 'are'} off your profile. The rest, and replies, are public.`
 }
 
-const colorOfItem = (item) => labelOf(item?.color) || 'grey'
+/** An item's colour, as its chip wears it. */
+export const colorOfItem = (item) => labelOf(item?.color) || 'grey'
 
 // A route's day in its name (dates.js#routeDayWords), still read from here.
 export { routeDayWords }
@@ -738,9 +742,10 @@ function logOf(it) {
  * What a press on one of a card's chips opens (spec §6 "What a friend logged"):
  * everything the card holds of that one tracker, or null when it holds none.
  *
- *   { id, item, trackerUri, substrate, name, color, when, figure,
+ *   { id, item, items, trackerUri, substrate, name, color, when, figure,
  *     lines: [{ id, head, text }], route?, others, record }
  *
+ * - `items`: the card's items it is made of, `item` among them.
  * - `when`: "Evening check-in · 8:12 PM", else the time alone: the sheet's title
  *   says the tracker, as the card's line does where it has only one.
  * - `figure`: "8.4 km", "Done"; sessions' total where there are several; ''
@@ -774,6 +779,7 @@ export function cardLog(card, id, now = new Date()) {
   return {
     id: chip,
     item,
+    items,
     trackerUri: item.trackerUri || null,
     substrate: item.substrate || 'number',
     name: item.name || 'A tracker',

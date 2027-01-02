@@ -2,8 +2,9 @@
 // entries newest first under day headings, each with its time, its word (a
 // "pick a word" list), its title, its words and its photos. A photo opens the
 // viewer; each entry can be edited (the log sheet, on that entry) or deleted
-// with Undo. An entry with photos asks first and has no Undo: the PDS lets go
-// of the photos with the record, so putting the old record back would fail.
+// with Undo, and a public one shared by its own link (P19.7). An entry with
+// photos asks first and has no Undo: the PDS lets go of the photos with the
+// record, so putting the old record back would fail.
 // An archived tracker's entries can still be deleted, not edited. 25 at a
 // time, then "Show older entries".
 //
@@ -15,12 +16,14 @@ import { deleteListEntry, entriesFor, restoreEntry } from '../../../state/tracke
 import { listWords } from '../../../utils/trackerPage.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { openOverlay } from '../../../app/overlays.js'
+import { useAuth } from '../../../hooks/useAuth.js'
 import { usePhotoUrl } from '../../../hooks/useJournalPhotos.js'
 import { deleteEntry, deletedWords } from '../../../utils/entryActions.js'
 import { JOURNAL_PAGE, journalDays, photoLabel, photoName } from '../../../utils/journal.js'
 import { refusalFor } from '../../../utils/trackerPageLog.js'
 import { splitAtUri } from '../../../utils/permalinks.js'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
+import { shareEntryItem } from '../../shared/shareItems.jsx'
 import DeletePhotosSheet from './DeletePhotosSheet.jsx'
 import { focusRowAt } from '../focusRow.js'
 import PhotoViewer from './PhotoViewer.jsx'
@@ -47,10 +50,12 @@ function Thumb({ did, space, img, index, count, entryName, onOpen }) {
   )
 }
 
-function Entry({ tracker, item, did, headingLevel, canEdit, canDelete, onEdit, onDelete, onPhoto }) {
+function Entry({ tracker, item, did, session, headingLevel, canEdit, canDelete, onEdit, onDelete, onPhoto }) {
+  const share = canDelete ? shareEntryItem(tracker, item.entry, { session }) : null
   const actions = [
     canEdit && { label: 'Edit', onSelect: () => onEdit(item) },
-    canDelete && { label: 'Delete', onSelect: () => onDelete(item), separated: canEdit },
+    share,
+    canDelete && { label: 'Delete', onSelect: () => onDelete(item), separated: canEdit || !!share },
   ].filter(Boolean)
   const count = item.photos.length
   const Title = `h${Math.min(6, headingLevel + 2)}`
@@ -63,7 +68,7 @@ function Entry({ tracker, item, did, headingLevel, canEdit, canDelete, onEdit, o
             {item.choice}
           </Chip>
         )}
-        {actions.length > 0 && <Menu className={s.menu} label={`${canEdit ? 'Change' : 'More for'} ${item.name}`} items={actions} />}
+        {actions.length > 0 && <Menu className={s.menu} label={`${canEdit ? `Change${share ? ' or share' : ''}` : 'More for'} ${item.name}`} items={actions} />}
       </div>
       {item.title && <Title className={s.title}>{item.title}</Title>}
       {item.text && <p className={s.text}>{item.text}</p>}
@@ -91,6 +96,7 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
   const listRef = useRef(null)
   const baseId = useId()
   const did = splitAtUri(tracker.uri)?.did
+  const { session } = useAuth()
   const j = journalDays(entries, { now, limit: shown })
   // An archived tracker takes no edits, but its entries can still be deleted
   // (as History lets every other tracker's).
@@ -182,6 +188,7 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
                       tracker={tracker}
                       item={item}
                       did={did}
+                      session={session}
                       headingLevel={headingLevel}
                       canEdit={canEdit}
                       canDelete={canDelete}

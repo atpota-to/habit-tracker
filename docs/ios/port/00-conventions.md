@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-187; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-188; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -51,9 +51,9 @@ colour following a tracker's name, I-180 that of its inviting friends,
 I-181 that of its trackers dragged into another order, I-182 that of
 picking which publications count, I-183 that of its community challenges,
 I-184 that of its Coffee, kept in Arabica, I-185 that of what each tap of a
-count adds, I-186 that of its sheets opening with the keyboard down, and
-I-187 that of a group's address checked as it is typed (all nineteen
-2027-01-02).
+count adds, I-186 that of its sheets opening with the keyboard down,
+I-187 that of a group's address checked as it is typed, and I-188 that of
+sharing one tracker or one log (all twenty 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1054,6 +1054,14 @@ Coffee line, `POLICY_DATE` as it was; (8) Delete account says what stays in Arab
 `export-trackerkit-data.mjs` and `preview-fixtures.mjs` leave each of these out, so
 the only line they write is one more name in `tracker-marks.json`. In the app such a
 tracker is a connected number, which fills itself in and is counted the same.
+
+**Sharing one tracker or one log (2027-01-02; web plan P19.7, web D-44, web spec
+§10.98).** Not carried (I-188). On the web the three dots on a friend's card, a
+tracker's page, a history row, a journal entry, a session and a public tile begin with
+Share: that page's own address with `?ref=`, only where it has a card of its own. What
+the specs quote that changed: those menus' items and the names of their buttons ("Change
+or share the entry from …", "More: share Run, report it or block Mira Okafor"). The
+addresses are ones the app already opens.
 
 **A group's address checked as it is typed (2027-01-02; web plan P57, web D-83, web
 spec §10.97).** Not carried (I-187), but the server's half holds here by itself: an
@@ -6259,6 +6267,14 @@ group's members" at the end.
   mark, and the refusal at its own field. **Default: (b)** at the next session that
   touches the app on a Mac. Touches 13.
 
+**Sharing one tracker or one log** (web D-44, web spec §10.98, 2027-01-02)
+
+- **I-188 Share behind the three dots.** On the web since 2027-01-02 (the owner: "you
+  should be able to tap 3 dots on entries and trackers and stuff to share a link to that
+  specific entry, log, or tracker"). Options: (a) left out; (b) the web's, as a
+  `ShareLink` in the same menus over `recordShare.js`'s rules, held by a fixture.
+  **Default: (b)** at the next session that touches the app on a Mac. Touches 12, 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -6270,6 +6286,10 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Sharing one tracker or one log (2027-01-02; web D-44, plan P19.7).** The front matter
+says what the web changed. §8: I-188 new. No Swift changed or was compiled. The next
+free numbers are 336 for a ruling (338 and 339 are taken) and 189 for an owner question.
 
 **A group's address checked as it is typed (2027-01-02; web D-83, plan P57.1 and
 P57.2).** The front matter says what the web changed. §8: I-187 new. No Swift changed
@@ -6655,8 +6675,8 @@ so it is C-335 (C-338, Inviting friends, and C-339, which publications count, we
 (so many times a month), I-179 (the emoji and colour follow the name), I-180
 (Inviting friends), I-181 (trackers dragged into your own order), I-182 (picking
 which publications count), I-183 (community challenges), I-184 (Coffee), I-185 (what
-each tap adds), I-186 (a sheet opens with the keyboard down) and I-187 (a group's
-address checked as it is typed), so it is I-188.
+each tap adds), I-186 (a sheet opens with the keyboard down), I-187 (a group's
+address checked as it is typed) and I-188 (sharing one tracker or one log), so it is I-189.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

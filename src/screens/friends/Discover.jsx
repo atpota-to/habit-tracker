@@ -18,11 +18,13 @@ import { useId, useState } from 'react'
 import { Button, Empty, Icons, Loading, Menu, SearchField, Select, Skeleton } from '../../ui'
 import { useFriendsDiscover } from '../../hooks/useFriendsDiscover.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
+import { orWords } from '../../utils/friendsFeed.js'
 import { DISCOVER_KINDS, discoverTile, tileNames } from '../../utils/friendsProfile.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import PublicTiles from '../profile/PublicTiles.jsx'
 import DiscoverSheet from './DiscoverSheet.jsx'
 import { moderatorItems, reportItem } from '../moderation/items.jsx'
+import { shareTrackerItem } from '../shared/shareItems.jsx'
 import { useModerator } from '../../hooks/useModerator.js'
 import { trackersShown } from '../../utils/moderator.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -41,7 +43,8 @@ export default function Discover({ mod, filters = DISCOVER_DEFAULTS, onFilters }
   const f = { ...DISCOVER_DEFAULTS, ...filters }
   const set = (patch) => onFilters?.({ ...f, ...patch })
   const d = useFriendsDiscover(true, f)
-  const viewerDid = useAuth().session?.did || null
+  const { session } = useAuth()
+  const viewerDid = session?.did || null
   const staff = useModerator()
   const av = useFriendsAppView()
   const narrowed = !!f.search.trim() || f.kind !== 'all'
@@ -110,8 +113,9 @@ export default function Discover({ mod, filters = DISCOVER_DEFAULTS, onFilters }
       const report = mod ? reportItem({ type: 'tracker', uri: row.uri, did: row.did, collection, handle: row.handle, label: tile.title }, viewerDid, 'Report this tracker') : null
       // A moderator: hide the tracker for everyone, or keep its owner off feeds (D-66).
       const staffItems = mod ? moderatorItems(staff, { type: 'tracker', uri: row.uri, did: row.did, handle: row.handle, label: tile.title }) : []
-      const menuItems = [report, ...staffItems].filter(Boolean)
-      const menu = menuItems.length ? <Menu label={`More: ${[report && 'report', staffItems.length && 'hide'].filter(Boolean).join(' or ')} ${names[i]}`} items={menuItems} /> : undefined
+      const share = mod ? shareTrackerItem({ uri: row.uri, value: row.record }, { session, who: row.handle ? `@${row.handle}` : '' }) : null
+      const menuItems = [share, report && { ...report, separated: !!share }, ...staffItems].filter(Boolean)
+      const menu = menuItems.length ? <Menu label={`More: ${orWords([share && 'share', report && 'report', staffItems.length && 'hide'].filter(Boolean))} ${names[i]}`} items={menuItems} /> : undefined
       return {
         row,
         tile,

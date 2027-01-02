@@ -74,7 +74,10 @@ const { readFileSync } = await import('node:fs')
 const { postBudget, utf8Len, POST_MAX_GRAPHEMES } = await import('../src/utils/richtext.js')
 const { ogImageUrl } = await import('../src/utils/og.js')
 const { buildAppLink } = await import('../src/utils/appLink.js')
-const { inviteLink } = await import('../src/screens/friends/share.js')
+const { entryLink, inviteLink, trackerLink } = await import('../src/screens/friends/share.js')
+const RS = await import('../src/utils/recordShare.js')
+const { feedItemFromRecords } = await import('../src/utils/feedItem.js')
+const { previewTarget } = await import('../src/utils/pagePreview.js')
 const { sendComposedPost } = await import('../src/services/postService.js')
 const { widgetTile } = await import('../src/utils/dashboard.js')
 const { sessionRows } = await import('../src/utils/checkinFlow.js')
@@ -1038,6 +1041,55 @@ await check('/s is its address and nothing else, so the edge may keep it', async
   eq(await other.text(), await plain.text(), 'whoever asks')
   eq(plain.headers.get('cache-control'), 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800')
   eq([...plain.headers.keys()].sort(), ['cache-control', 'content-type'], 'and nothing set for one person')
+})
+
+/* ------------------------------------------ one tracker's link, one log's */
+
+const firstOf = (t) => (st.entriesByTracker[t.uri] || [])[0]
+
+await check('a tracker’s and a log’s link: the page’s own address, by DID, and who shared it', () => {
+  const entry = firstOf(run)
+  const t = trackerLink(run.uri, session)
+  const e = entryLink(entry.uri, session)
+  plainLink(t, `/profile/${PREVIEW_DID}/app.ethogram.number/${run.uri.split('/').pop()}`, session.handle)
+  plainLink(e, `/activity/${PREVIEW_DID}/${entry.uri.split('/').pop()}`, session.handle)
+  ok(!/%3A/i.test(t) && !/%3A/i.test(e), 'a DID keeps its colons')
+  ok(previewTarget(pathOf(t))?.kind === 'tracker', `the tracker’s address is a tracker’s card: ${JSON.stringify(previewTarget(pathOf(t)))}`)
+  ok(previewTarget(pathOf(e))?.kind === 'entry', `a log’s is a log’s: ${JSON.stringify(previewTarget(pathOf(e)))}`)
+  plainLink(trackerLink(run.uri, null), `/profile/${PREVIEW_DID}/app.ethogram.number/${run.uri.split('/').pop()}`)
+  eq(params(trackerLink(run.uri, { did: PREVIEW_DID })).get('ref'), PREVIEW_DID, 'with no handle, the DID')
+})
+
+await check('Share is offered only where the link has a card: never off a profile or in a space', () => {
+  ok(RS.trackerHasCard(run), 'a public tracker')
+  ok(!RS.trackerHasCard(mood), 'one off your profile')
+  ok(!RS.trackerHasCard(pulse), 'one in a space')
+  ok(!RS.trackerHasCard(null) && !RS.trackerHasCard({ value: {} }), 'nothing there')
+  const entry = firstOf(run)
+  ok(RS.entryHasCard(run, entry), 'its entry')
+  ok(!RS.entryHasCard(run, { ...entry, value: { ...entry.value, visibility: 'unlisted' } }), 'an entry moved off it')
+  ok(!RS.entryHasCard(mood, firstOf(mood)), 'an entry of one off your profile')
+  ok(!RS.entryHasCard(pulse, { uri: `${SPACE}/${PREVIEW_DID}/app.ethogram.entry/e1`, value: {} }), 'an entry in a space')
+  const cold = (t, e) => feedItemFromRecords(e, t, null, { did: PREVIEW_DID })
+  ok(RS.itemHasCard(cold(run, entry)), 'an item read from its owner’s host')
+  ok(!('offProfile' in cold(run, entry)), 'which carries no mark when it is public')
+  ok(!RS.itemHasCard(cold(mood, firstOf(mood))), 'off the profile')
+  ok(!RS.itemHasCard({ type: 'milestone', uri: run.uri }) && !RS.itemHasCard({ uri: entry.uri, live: true }), 'a step or a running clock')
+})
+
+await check('what the share sheet is told: as a friend’s feed names it, never a private column', () => {
+  const entry = { uri: 'at://x/app.ethogram.entry/1', rkey: '1', value: { date: '2026-12-18', value: 1, title: 'Garlic in' } }
+  const list = { uri: 'at://x/app.ethogram.list/1', substrate: 'list', value: { name: 'Garden log', inputMethod: 'note' } }
+  eq(RS.entryShareName(list, entry), 'Garden log: Garlic in')
+  const toggle = { uri: 'at://x/app.ethogram.number/1', substrate: 'number', value: { name: 'Stretch', inputMethod: 'toggle' } }
+  eq(RS.entryShareName(toggle, { ...entry, value: { date: '2026-12-18', value: 1 } }), 'Stretch')
+  ok(/^Run [\d.]+ (km|mi)$/.test(RS.entryShareName(run, firstOf(run))), RS.entryShareName(run, firstOf(run)))
+  const form = { uri: 'at://x/app.ethogram.dataset/1', substrate: 'dataset', value: { name: 'Doctor', inputMethod: 'form', fields: [{ key: 'why', label: 'Why', type: 'text', visibility: 'private' }] } }
+  const joined = { ...entry, value: { date: '2026-12-18', fields: [{ key: 'why', text: 'SECRET' }] } }
+  eq(RS.entryShareName(form, joined), 'Doctor', 'a joined row by its tracker alone')
+  eq(RS.shareTitle('Run 8.4 km', 'Mira Okafor'), 'Run 8.4 km · Mira Okafor')
+  eq(RS.shareTitle('Run 8.4 km'), 'Run 8.4 km')
+  eq([RS.shareWords(true, 'this tracker'), RS.shareWords(false, 'this tracker'), RS.shareWords(true), RS.shareOneWords(true), RS.shareOneWords(false)], ['Share this tracker', 'Copy link', 'Share', 'Share a link', 'Copy a link'])
 })
 
 /* ----------------------------------------------------------------- copy */
