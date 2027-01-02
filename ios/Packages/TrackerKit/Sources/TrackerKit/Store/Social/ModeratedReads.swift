@@ -1,5 +1,5 @@
 // Has a moderator taken this down? (docs/ios/port/28-moderation.md §5;
-// `src/hooks/useModerated.js`; web D-65.) For a page read straight from
+// `src/hooks/useModerated.js`; web D-66.) For a page read straight from
 // someone's host (a tracker, a challenge, a profile's head), which the
 // index's own rules can't reach.
 //

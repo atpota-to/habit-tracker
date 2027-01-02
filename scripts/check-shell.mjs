@@ -875,7 +875,7 @@ await group('overlays · store and holdsCompose', () => {
   overlays.closeAllOverlays()
 })
 
-await group('overlays · a moderator’s confirm (D-65)', async () => {
+await group('overlays · a moderator’s confirm (D-66)', async () => {
   overlays.closeAllOverlays()
   const target = { type: 'account', did: 'did:plc:them', handle: 'them.example.com' }
   const choice = { key: 'stop', action: 'stop', confirm: true }

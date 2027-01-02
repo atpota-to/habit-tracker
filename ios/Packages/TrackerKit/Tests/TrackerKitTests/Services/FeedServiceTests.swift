@@ -50,7 +50,7 @@ private struct Social {
 private let entries = "trackerapp_feed_entries", trackers = "trackerapp_tracker_records", follows = "trackerapp_follow_edges"
 private let likes = "trackerapp_like_records", comments = "trackerapp_comment_records", blocks = "trackerapp_block_edges"
 private let discovery = "trackerapp_tracker_discovery", notifications = "trackerapp_notifications"
-/// What a profile reads since sql/038 (web D-65): asked first, the feeds'
+/// What a profile reads since sql/038 (web D-66): asked first, the feeds'
 /// views where an index has none (`ModeratedViewsTests`).
 private let profileEntries = "trackerapp_profile_entries", profileTrackers = "trackerapp_profile_trackers"
 

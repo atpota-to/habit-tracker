@@ -1,6 +1,6 @@
 // Services/ModerationService.swift (docs/ios/port/28-moderation.md §3;
 // `src/services/moderationService.js`): moderation's two reads and its one
-// write (web D-65).
+// write (web D-66).
 //
 // `loadModerated` is for everyone: which of these accounts are not shown at
 // all, and which of these records are hidden, asked of the index's probe

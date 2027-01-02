@@ -150,7 +150,7 @@ const termsOf = (client) => ({
     offered: client.capabilities?.email === true,
     held: client.email?.held === true,
   },
-  // A moderator (D-65): the backend's MODERATOR_DIDS names this account. It
+  // A moderator (D-66): the backend's MODERATOR_DIDS names this account. It
   // only decides what is drawn; the server checks every action itself.
   moderator: client.capabilities?.moderator === true,
 })

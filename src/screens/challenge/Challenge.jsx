@@ -788,7 +788,7 @@ function Page({ challenge }) {
         'Report this challenge',
         { separated: joined },
       )
-  // A moderator: hide it for everyone, or keep its maker off feeds (D-65). Never one in a space.
+  // A moderator: hide it for everyone, or keep its maker off feeds (D-66). Never one in a space.
   const staffItems =
     owner || !String(challenge.uri || '').startsWith('at://')
       ? []
@@ -1112,7 +1112,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
   )
 }
 
-// A challenge a moderator hid, for someone who joined it (D-65): the way to
+// A challenge a moderator hid, for someone who joined it (D-66): the way to
 // take it off their list, as a challenge that is gone has. null for anyone else.
 function OffYourList({ uri }) {
   const signedOut = useSignedOut()
@@ -1156,7 +1156,7 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const hint = location.state?.hint?.value || null
   const { challenge, loading, missing, unreachable, members, retry } = useChallengeRecord(uri, { initial: hint })
   const { status } = useTrackers()
-  // One a moderator hid, or whose maker isn't shown (D-65): the page reads
+  // One a moderator hid, or whose maker isn't shown (D-66): the page reads
   // the challenge from its maker's own server, so the index is asked. Never
   // about your own, nor one in a space.
   const { session } = useAuth()

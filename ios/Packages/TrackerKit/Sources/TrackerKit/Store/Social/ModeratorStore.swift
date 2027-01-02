@@ -1,5 +1,5 @@
 // What a moderator's page holds this session (docs/ios/port/28-moderation.md
-// §5; `src/state/moderationStore.js`; web D-65): the queue as the server last
+// §5; `src/state/moderationStore.js`; web D-66): the queue as the server last
 // gave it, and what was done since. In memory only: reports and a moderator's
 // actions are never written to this device, so there is nothing here for a
 // sign-out or Delete account to clear but the object itself

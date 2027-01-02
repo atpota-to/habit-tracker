@@ -1,5 +1,5 @@
 // The viewer as a moderator (docs/ios/port/28-moderation.md §6;
-// `src/hooks/useModerator.js`, `src/screens/moderation/items.jsx`; web D-65):
+// `src/hooks/useModerator.js`, `src/screens/moderation/items.jsx`; web D-66):
 // nil for everyone else, so nothing of a moderator's is drawn for them. The
 // server checks the account at every call; this only decides what is drawn.
 //

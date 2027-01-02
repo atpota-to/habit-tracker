@@ -24,7 +24,7 @@ import Observation
     public enum State: Sendable, Hashable {
         case loading
         case unavailable(ChallengePage.Unavailable)
-        /// A moderator hid it, or stopped showing its maker (web D-65).
+        /// A moderator hid it, or stopped showing its maker (web D-66).
         case takenDown(stopped: Bool)
         case page(ChallengeRef)
     }
@@ -64,7 +64,7 @@ import Observation
     @ObservationIgnored private let maker: PeopleNamesModel
     @ObservationIgnored private let invitedPeople: PeopleNamesModel
     @ObservationIgnored private let writers: PeopleNamesModel
-    /// Whether a moderator hid it, or stopped showing its maker (web D-65).
+    /// Whether a moderator hid it, or stopped showing its maker (web D-66).
     @ObservationIgnored private let taken: TakenDownModel
     @ObservationIgnored private let watch = SocialWatch()
 

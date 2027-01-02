@@ -34,7 +34,7 @@ export function useFriendsGroups(now = new Date()) {
   const own = useMemo(() => new Map((challenges || []).map((c) => [c.uri, c])), [challenges])
   const remoteUris = (participations || []).map((p) => p.value?.challenge).filter((u) => u && !own.has(u))
   const read = useHomeChallenges(remoteUris)
-  // Less the ones a moderator hid, or whose maker isn't shown (D-65).
+  // Less the ones a moderator hid, or whose maker isn't shown (D-66).
   const { session } = useAuth()
   const down = useTakenDown(session?.did || null, remoteUris)
   const remote = useMemo(() => (down.size ? new Map([...read].filter(([uri]) => !down.has(uri))) : read), [read, down])

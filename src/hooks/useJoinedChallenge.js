@@ -27,7 +27,7 @@ export function useJoinedChallenge(now, { trackers = null } = {}) {
   const joined = (participations || []).filter((p) => !trackers || trackers.has(p.value?.tracker))
   const local = (uri) => (challenges || []).find((c) => c.uri === uri) || null
   const key = [...new Set(joined.map((p) => p.value?.challenge).filter((u) => u && !local(u)))].sort().join(' ')
-  // One a moderator hid, or whose maker isn't shown, is never the one picked (D-65).
+  // One a moderator hid, or whose maker isn't shown, is never the one picked (D-66).
   const down = useTakenDown(did, key ? key.split(' ') : [])
   const parts = joined.filter((p) => !down.has(p.value?.challenge))
   useEffect(() => {

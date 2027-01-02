@@ -12,7 +12,7 @@ public enum ActivityPage {
         /// By their name or handle.
         case blockedByYou(who: String)
         case blockedByThem
-        /// A moderator hid it or its tracker, or stopped showing its owner (web D-65).
+        /// A moderator hid it or its tracker, or stopped showing its owner (web D-66).
         case takenDown(stopped: Bool)
         case missing(MissingRecord, Again?)
         case card(GatedCard)

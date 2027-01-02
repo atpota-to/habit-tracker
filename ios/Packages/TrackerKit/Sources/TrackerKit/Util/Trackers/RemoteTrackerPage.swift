@@ -24,7 +24,7 @@ public enum RemoteTrackerPage {
         /// By their name or handle.
         case blockedByYou(who: String)
         case blockedByThem
-        /// A moderator hid it, or stopped showing its owner (web D-65).
+        /// A moderator hid it, or stopped showing its owner (web D-66).
         case takenDown(stopped: Bool)
         /// `Again` for a read that didn't answer.
         case missing(MissingRecord, Again?)

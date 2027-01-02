@@ -105,7 +105,7 @@ struct FeedThreadView: View {
         let report = row.report.flatMap {
             ReportItems.item(target: $0, viewerDid: cx.store.did, label: ThreadRows.reportLabel, services: services, router: router)
         }
-        // A moderator's items last (web D-65): the reply to hide, the account.
+        // A moderator's items last (web D-66): the reply to hide, the account.
         let items = [report, moderation?.blockItem(person)].compactMap(\.self) + (row.report.flatMap { staff?.items($0) } ?? [])
         return items.isEmpty ? nil : MoreMenu(label: row.menuLabel, items: items)
     }

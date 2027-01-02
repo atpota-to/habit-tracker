@@ -711,7 +711,7 @@ import TrackerKit
     @discardableResult func openInvites() -> Bool { go(.invites) }
     @discardableResult func openDeleteAccount() -> Bool { go(.deleteAccount) }
     @discardableResult func openBlockedAccounts() -> Bool { go(.blockedAccounts) }
-    /// A moderator's page (web D-65).
+    /// A moderator's page (web D-66).
     @discardableResult func openModeration() -> Bool { go(.moderation) }
     /// Native only.
     @discardableResult func openAcknowledgements() -> Bool { go(.acknowledgements) }

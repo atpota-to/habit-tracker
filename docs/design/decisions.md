@@ -74,7 +74,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-62 | A press on what a friend logged opens it as a sheet | Friends, profiles, a check-in's page | **decided** 2027-01-01 (the owner's ask); built on the web; the numbered details are defaults |
 | D-63 | You is your profile, with Settings a press away | You, Settings, someone's profile | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-64 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
-| D-65 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
+| D-66 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -129,7 +129,7 @@ they named what the sheet might hold, and its numbered details are defaults,
 none yet reviewed.
 D-63 (You is your profile) is the owner's of the same day, in one sentence; its
 numbered details are defaults chosen while building.
-D-65 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
+D-66 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
 server, the person not told in this first pass, the controls on the web and in
 the iOS app. Its numbered details are defaults chosen while building.
 
@@ -2811,7 +2811,7 @@ has what it leaves open.
 
 ---
 
-## D-65 · Moderators act on reports in the app
+## D-66 · Moderators act on reports in the app
 
 **Question.** Reports went into a private table that moderators read in the
 Supabase dashboard, and nothing could be done about one from the app. The
@@ -2864,7 +2864,7 @@ whole of it):
    hidden by a moderator."
 7. **Not told, but not hidden from them either.** Their own app looks the
    same. From outside it they could find out, and so they could from the
-   replies and likes that stop showing under something hidden (§10.76).
+   replies and likes that stop showing under something hidden (§10.78).
 8. **Deleting your data** deletes what moderators kept about anything since
    undone, but whatever still stands (a hide, a limit or a stop) is kept as
    one mark with the DID, so deleting and coming back doesn't lift it. The
@@ -2885,5 +2885,5 @@ whole of it):
     have a Hide of their own.
 
 Built 2027-01-01: the SQL (`sql/038`, run on a test Postgres only, **not
-applied**), the backend, the web and the iOS app (P39.1 to P39.3). Turning it
-on is the owner's (P39.4, `docs/SETUP.md` §9b).
+applied**), the backend, the web and the iOS app (P40.1 to P40.3). Turning it
+on is the owner's (P40.4, `docs/SETUP.md` §9b).

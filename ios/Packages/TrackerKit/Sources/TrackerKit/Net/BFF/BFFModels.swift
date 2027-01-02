@@ -46,7 +46,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
     /// Whether it keeps accounts' email addresses.
     public var email: Bool = false
     /// Whether the backend's list of moderators names this account (web
-    /// D-65). It only decides what is drawn: the server checks every action
+    /// D-66). It only decides what is drawn: the server checks every action
     /// itself. False from a backend that doesn't say.
     public var moderator: Bool = false
 

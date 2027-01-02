@@ -1,5 +1,5 @@
 // One page's question to the index: has a moderator taken this down?
-// (docs/ios/port/28-moderation.md §5; `src/hooks/useModerated.js`; web D-65.)
+// (docs/ios/port/28-moderation.md §5; `src/hooks/useModerated.js`; web D-66.)
 // It asks once what it shows is known, again when the device comes back
 // online after a failure, at `retry()`, once a moderator acted on its owner,
 // and when whoever reads it finds an answer has aged out (the ten minutes

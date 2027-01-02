@@ -39,7 +39,7 @@ public struct FriendsGroup: Sendable, Hashable, Identifiable {
     @ObservationIgnored private let cx: SocialContext
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private lazy var feature = FeaturedChallengeModel(cx) { [weak self] in self?.entries ?? [] }
-    /// Less the ones a moderator hid, or whose maker isn't shown (web D-65).
+    /// Less the ones a moderator hid, or whose maker isn't shown (web D-66).
     @ObservationIgnored private lazy var taken = TakenDownList(cx) { [weak self] in self?.remote ?? [] }
 
     public init(_ cx: SocialContext) { self.cx = cx }

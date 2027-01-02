@@ -112,7 +112,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const own = useOwnGraph('follow')
   const blocksRead = useOwnGraph('block', { fresh: true })
   // And a check-in a moderator hid, one whose tracker is hidden, or whose
-  // account isn't shown (D-65): this page reads it from its owner's own
+  // account isn't shown (D-66): this page reads it from its owner's own
   // server, so the index is asked. Never about your own.
   const entryUri = routeUri || (did && rkey ? buildAtUri(did, TRACKER_COLLECTIONS.entry, rkey) : null)
   const taken = useModerated({ viewerDid: viewer, did: mine ? null : owner, uris: mine ? [] : [entryUri, item?.trackerUri] })

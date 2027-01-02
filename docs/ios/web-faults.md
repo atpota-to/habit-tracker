@@ -275,7 +275,7 @@ wins: a moment, rather than as long as a sheet is open. Checks:
 ### A moderator's page that went by the older of two answers, 1 January 2027
 
 *Both.* AZ. For a moderator whose queue was loaded,
-`src/hooks/useModerated.js#said`, as first written for D-65, took what stood
+`src/hooks/useModerated.js#said`, as first written for D-66, took what stood
 in their queue, else the index's answer only when it was read BEFORE the
 queue (`a.at < mod.loadedAt`), else "not taken down". So a page asked about
 before the queue loaded kept saying "isn’t available" for up to ten minutes
@@ -304,7 +304,7 @@ a record page's address is nil until its handle has resolved
 ### A list's filter that compared a record with a word, 1 January 2027
 
 *Web.* `src/utils/moderator.js#itemsShown` and `trackersShown`, as first
-written for D-65, compared the account's standing action, a whole record,
+written for D-66, compared the account's standing action, a whole record,
 with the word `'stop'`, so a stopped account's rows were never dropped from
 a moderator's lists before the index was read again. Read, while the model
 was ported; mended the same day on the web (the comparison is on the

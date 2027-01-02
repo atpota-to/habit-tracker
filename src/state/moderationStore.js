@@ -1,4 +1,4 @@
-// What a moderator's page holds this session (D-65; docs/MODERATION.md §4):
+// What a moderator's page holds this session (D-66; docs/MODERATION.md §4):
 // the queue as the server last gave it, and what was done since. In memory
 // only: reports and a moderator's actions are never written to this device,
 // so there is no key here for a sign-out or Delete account to clear.

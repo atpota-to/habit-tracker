@@ -79,7 +79,7 @@ struct DiscoverSection: View {
             let tile = FriendsProfile.discoverTile(row)
             let target = DiscoverPage.reportTarget(row, title: tile.title)
             let report = ReportItems.item(target: target, viewerDid: store.did, label: DiscoverPage.report, services: services, router: router)
-            // A moderator's items last (web D-65): the tracker to hide, the account.
+            // A moderator's items last (web D-66): the tracker to hide, the account.
             let items = [report].compactMap(\.self) + (staff?.items(target) ?? [])
             return PublicTile(
                 row: row, tile: tile, name: name, more: items.isEmpty ? nil : MoreMenu(label: DiscoverPage.menuLabel(name), items: items),

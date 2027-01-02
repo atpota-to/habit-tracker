@@ -2,7 +2,7 @@
 
 Moderation and safety for the app and its AppView. Four features:
 **private reports**, **who can like and reply** (engagement gates) on trackers,
-**account blocks**, and **what a moderator can do** about a report (§4, D-65).
+**account blocks**, and **what a moderator can do** about a report (§4, D-66).
 Plan item P6.12 rebuilt the surfaces for the Concept D UI; this file says where
 each part lives now.
 
@@ -113,7 +113,7 @@ the reported user. So a report is POSTed to the BFF backend and stored in a
   about them stay. So copy out what you need of a report before you act on it.
   Whether that is right is the owner's to say (§19 there).
 
-The queue is in the app since D-65: §4.
+The queue is in the app since D-66: §4.
 
 ## 2. Who can like and reply (engagement gates)
 
@@ -259,7 +259,7 @@ hides each account's content from the other **on this app's surfaces only**.
   owner blocked you says it isn't available); Settings, **Blocked accounts**
   (`/settings/blocked`) lists them with Unblock, each with Undo.
 
-## 4. What a moderator can do (D-65)
+## 4. What a moderator can do (D-66)
 
 Moderators read the reports in the app and act on them there, on the web and
 in the iOS app. It runs on our own server and index, not a labeller: nothing
