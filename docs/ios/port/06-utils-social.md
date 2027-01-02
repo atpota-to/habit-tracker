@@ -2149,7 +2149,7 @@ board must never rely on it.
     `The end is before the start.` (end); `end < dayKey(now)` →
     `The end has already passed.` (end);
   - who: `where === 'group' && !group && !jsTrim(groupName)` →
-    `Name the new group, or pick one.` (group).
+    `Name the new circle, or pick one.` (group).
   Returns `{ step, field, message }` or null. `draftBlocker` = its message or `''`.
 - `bindsAsIs(tracker, draft, spaceOf)`: no tracker → false; `at = spaceOf(tracker) || null`;
   group → `!!draft.group && at === draft.group`; else `!at && visibility === 'public'`.
@@ -5812,7 +5812,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   Invitees `[{mira, mira.bsky.social}, {mira}]` → `challengeFields`: name `100 km in November`, substrate number, goal
   `{reach value sum increase 1000}`, template `{value, km, 1}`, dates' day parts `2026-11-01`/`2026-11-30`, allowlist `[did:plc:mira]`;
   with `myDid PREVIEW_DID` → `[PREVIEW_DID, did:plc:mira]`; `ruleLine(fields)` and `draftRule` → `Reach 100 km between 1 and 30 November`;
-  group → no allowlist; group with step who → `Name the new group, or pick one.`; start 09-01 end 10-01 → `The end has already passed.`
+  group → no allowlist; group with step who → `Name the new circle, or pick one.`; start 09-01 end 10-01 → `The end has already passed.`
   `defaultDates(2026-02-15)` → `(2026-02-15, 2026-03-16)`; `emptyDraft` JSON key order as 2.8.
 - `draftProblem(… step: rules)` → `{rules, win, Pick how it’s won.}`; win reach → field target; win most → field name;
   name x end 2026-01-01 → field end; complete → nil; where group (all steps) → field group; win nil + group → step rules.

@@ -3812,7 +3812,7 @@ and has a handle or a display name, as `{ did, handle, displayName }`
   when chosen holds: `Which group` (a `SelectMenu`: `A new group` then your
   groups, `groupChoices` naming duplicates `Crew, made 3 October` / `(2)`),
   and with a new group a `Field` `Group name` (no placeholder), max 100,
-  error `Name the new group, or pick one.`
+  error `Name the new circle, or pick one.`
   Unsupported: the plain line `A public challenge` (one place it can run:
   a line, not a choice of one).
 - The privacy sentence: group → `PrivacyNote(.space)` `Only members can open
