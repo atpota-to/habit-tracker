@@ -17,7 +17,7 @@
 // A tracker that stopped counting (P8.3: what it counts went private) has no
 // figure, and the note says why (utils/challenge.js#challengeStoppedWords).
 // A total counting up says your pace after the gap (D-30 §6), one won on days
-// how your run stands today (D-66).
+// how your run stands today (D-67).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, Loading, PrivacyNote, RowIcon, SkeletonRow, Standings } from '../../ui'

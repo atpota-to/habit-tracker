@@ -445,7 +445,7 @@ group('challenge · compatibleTrackers (D-3)', () => {
   ok(same(ids(compatibleTrackers(streak, trackers)), ['stretch']), `a yes/no streak takes the unitless scale-0 public trackers ${show(ids(compatibleTrackers(streak, trackers)))}`)
   // water has a unit, mood is unlisted, secret is in a space.
   const others = ids(dayTrackers(streak, trackers))
-  ok(['run', 'water', 'garden'].every((k) => others.includes(k)) && !['stretch', 'mood', 'secret'].some((k) => others.includes(k)), `any other public tracker can say which days were done (D-66) ${show(others)}`)
+  ok(['run', 'water', 'garden'].every((k) => others.includes(k)) && !['stretch', 'mood', 'secret'].some((k) => others.includes(k)), `any other public tracker can say which days were done (D-67) ${show(others)}`)
   ok(dayTrackers(km, trackers).length === 0, 'never for a total')
   ok(trackers.filter((t) => ['project', 'game'].includes(t.substrate)).every((t) => !others.includes(t.rkey)), 'nor a project or a game')
   const list = ch({ substrate: 'list', goal: { type: 'reach', targetValue: 30 }, template: { inputMethod: 'note' } })

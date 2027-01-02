@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-66, all
+- `docs/design/decisions.md`: product decisions D-1 to D-67, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's and D-66's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's and D-67's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -225,7 +225,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (D-55; it makes 027's `trackerapp_supporters` and 028's
   `trackerapp_delete_account` again: after any re-run of `027_supporters_apple` or
   `028`, run `037` again), `039` the challenge board again, for one won by the
-  longest streak or by the weeks that count (D-66; after any re-run of `036`,
+  longest streak or by the weeks that count (D-67; after any re-run of `036`,
   run `039` again; not applied yet). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
@@ -336,7 +336,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   gate's calls and limit, the backend's copy, the Caddyfile's and
   `env.example`'s lists), `check-groups` (its dates are en-GB's; a challenge's window inside one
   month runs again in processes started in en-US, ja-JP and fa-IR; one won on
-  days or weeks, who won, and Do it again, D-66),
+  days or weeks, who won, and Do it again, D-67),
   `check-challenge-board` (the public board, `sql/036` and `sql/039` in PGlite,
   against the app's own figures for every kind of challenge; says when it is
   skipped),
@@ -579,7 +579,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   your other apps; `/trackers/new/details?kind=auto`), `streaks` (with
   `--social`: Move three days a week, under way, and Three weeks of
   stretching, ended; Sam's Ten days a month to join; with `--spaces`, Morning
-  run crew's two; D-66), …; `first-run` with
+  run crew's two; D-67), …; `first-run` with
   `--spaces` is a new account with no space yet, whose last step offers A
   private space and whose Finish makes it),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
@@ -1272,9 +1272,9 @@ Phase 38 is times of day, 12-hour until the account picks 24-hour (P38.1, D-64),
 the web only: Conventions, "Times of day", and the Time format row in Settings.
 Phase 39 is Friends opening on All when Following has nothing new (P39.1, D-65), on
 the web only: Friends and the social graph, below.
-Phase 40 is challenges won by the longest streak or by the weeks that count,
-who won, and doing one again (P40.1 to P40.3, D-66), on the web only: "Won on
-days", below; `sql/039` is to apply (P40.4).
+Phase 41 is challenges won by the longest streak or by the weeks that count,
+who won, and doing one again (P41.1 to P41.3, D-67), on the web only: "Won on
+days", below; `sql/039` is to apply (P41.4).
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -2240,7 +2240,7 @@ it comes back.) `utils/challengeLines.js` is a challenge's people:
 `challengeLines` (running totals over its window against the even pace to a
 target), `paceStandings` (each row against that pace, held where the pace
 stood when today began, the rule the head's own line uses), `periodGrid` (the
-weeks or months of one won on them, D-66) and
+weeks or months of one won on them, D-67) and
 `togetherModel` (a private group's total and who logged each day this week).
 
 **Whose figures.** Whatever draws someone else's passes `viewer: true`, which
@@ -2280,7 +2280,7 @@ picked point read out under it, so no figure is behind a hover), `MonthHeat`,
 `WeekdayBars`, `SparkPair` and `WeekGrid`; a chart draws in once and again
 when it changes (`--dur-chart`, `--chart-stagger`, a `drawKey`), still under
 reduced motion. Lines are drawn for a total and for a streak in days (one won
-on weeks or months is a grid, D-66); an average, a limit, a range and a
+on weeks or months is a grid, D-67); an average, a limit, a range and a
 project draw none. Not seen over
 real index rows. Preview: `detail:Run`, `detail:Mood`, `detail:Mira/Run`
 with `--social`, `/trackers/insights[?scope=private]`, `"challenge:Autumn
@@ -2440,8 +2440,8 @@ tracker, never the reverse, and the board reads that member's entries from the
 index, else their host (`services/memberTrackers.js`, which never says who is
 asking). A tracker off your profile is offered and never picked by itself.
 
-**Won on days** (P40, D-66; web only, iOS spec 00's I-170; no artboard, spec
-§10.78). A challenge whose goal is a streak is won by the longest run (`winBy`
+**Won on days** (P41, D-67; web only, iOS spec 00's I-170; no artboard, spec
+§10.79). A challenge whose goal is a streak is won by the longest run (`winBy`
 `run`, or absent) or by how many count (`periods`), of days, weeks (Monday to
 Sunday) or calendar months: a period counts with `cadence.timesPerPeriod` of
 its days done. `utils/challengeStreaks.js` holds every rule (pure) and

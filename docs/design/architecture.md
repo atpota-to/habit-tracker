@@ -241,7 +241,7 @@ src/
                         22);
                         challengeStreaks.js (a challenge won on days: runs
                         and the weeks or months that count, which sql/039
-                        has too) and challengeAgain.js (Do it again; D-66);
+                        has too) and challengeAgain.js (Do it again; D-67);
                         challengeMake.js (the kinds New challenge sets up
                         with New tracker's own editors, apart from groups.js,
                         which Home loads; D-57);

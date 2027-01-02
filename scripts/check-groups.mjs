@@ -51,7 +51,7 @@ const F = await import('../src/utils/trackerForm.js')
 const K = await import('../src/utils/challengeStreaks.js')
 const A = await import('../src/utils/challengeAgain.js')
 
-// The two ways to win on days, last in every list of them (D-66).
+// The two ways to win on days, last in every list of them (D-67).
 const ON_DAYS = ['Longest streak', 'Most weeks or months']
 
 let failed = 0
@@ -431,7 +431,7 @@ check('a recorded miss is not a day done', () => {
   eq([...K.doneDays(v, entries)], ['2026-10-13', '2026-10-14'], 'a No is no day, one logged twice is one, and only the challenge’s own days')
 })
 
-/* ---- won on days (D-66): every figure here is counted by hand ---- */
+/* ---- won on days (D-67): every figure here is counted by hand ---- */
 
 // 21 September is a Monday and 1 November a Sunday: six whole weeks, the
 // fourth of them ending today, Sunday 18 October.

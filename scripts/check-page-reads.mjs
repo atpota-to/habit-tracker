@@ -470,7 +470,7 @@ await check('a challenge’s board and its people are asked for beside it, and n
     return boards() - at
   }
   eq([await open(v, ME), await open(v, null), await open({ ...v, goal: { ...v.goal, direction: 'decrease' } }, ME)], [0, 1, 1])
-  // One won on days needs what its rows measure, which the early read has asked (D-66).
+  // One won on days needs what its rows measure, which the early read has asked (D-67).
   const streak = { ...v, goal: { type: 'streak', cadence: { frequency: 'daily' } } }
   eq(await open(streak, ME), 0, 'a streak’s board')
   // An index whose view can't say that (before sql/036) still answers an ordinary board, asked again without.

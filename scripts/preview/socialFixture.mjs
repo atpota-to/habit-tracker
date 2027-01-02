@@ -829,7 +829,7 @@ export function buildSocialFixture(base, now, opts = {}) {
     P.mira.join(readDaily.uri, mira.reading, at(now, 16, 20, 5))
     P.sam.join(readDaily.uri, sam.reading, at(now, 15, 19, 0))
   }
-  // The streaks variant's two (D-66): any tracker of theirs says which days were done.
+  // The streaks variant's two (D-67): any tracker of theirs says which days were done.
   const move = ownChallenge('Move three days a week')
   const limber = ownChallenge('Three weeks of stretching')
   if (move) {

@@ -2007,7 +2007,7 @@ Just you).
     axis counts ("km"). The day under the pointer, a drag or the keys is
     read out under the chart, highest first as the dots sit: "Today, 18
     Oct", each name and figure, and "Pace 58.1 by the end of today".
-    Drawn for a total and for a streak in days (D-66: each person's longest
+    Drawn for a total and for a streak in days (D-67: each person's longest
     so far, "Longest streak, in days"); an average, a limit, a range and a
     project have no running total and draw none. One won on weeks or months
     is a grid in place of the chart: a row a person, a square a week ("1",
@@ -2308,7 +2308,7 @@ Just you).
   tracker you count it with (`utils/groups.js#challengeColor`). Gaps name
   ranks ("4.4 km to 2nd", "6.3 km ahead of 2nd", "Level with 1st"); one
   won on days counts days, weeks or months ("3 weeks", "1 week to 1st",
-  §10.78). Once it has ended the board is Final standings and says who won
+  §10.79). Once it has ended the board is Final standings and says who won
   ("Won", "Won, tied", "Reached it" for a target), your own line says it too
   ("You won."), a gap reads "4 days behind 1st", and Do it again is the
   foot's main button for whoever was in it or made it and can start one
@@ -5287,7 +5287,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **Waiting to join isn't shortened**: a group that fifty people ask to
       join still draws fifty rows over its members on a phone.
     - **Not in the iOS app** (iOS spec 00, I-169), which lists everyone.
-78. **Won by the longest streak, or by the weeks that count** (D-66, a
+79. **Won by the longest streak, or by the weeks that count** (D-67, a
     person's reply on Bluesky the owner passed on, 2027-01-01). Not drawn;
     built from the challenge screens there are.
     - **How does it work?** For a yes or no: Longest streak ("The longest run

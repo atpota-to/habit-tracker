@@ -296,7 +296,7 @@ Flags
                        tiles (the board's tiles as the account has picked them, D-58: every
                        picture on a tracker that doesn't start with it; with pace, its Books,
                        Films and Sketchbook too),
-                       streaks (challenges won on days, D-66: "challenge:Move three
+                       streaks (challenges won on days, D-67: "challenge:Move three
                        days a week", the most 3-day weeks, counted with Run;
                        "challenge:Three weeks of stretching", which has ended; with
                        --social their boards, and Sam's Ten days a month to join;
@@ -1957,7 +1957,7 @@ async function main() {
   // private-fields brings metrics (fixture.mjs#variantFlags). The pace
   // variant's two (Books, Sketchbook) are named too: tracker-books-pace-…,
   // and the library variant's (D-31): tracker-books-library-…, and the
-  // streaks variant's challenges (D-66): challenge-move-three-days-a-week-…
+  // streaks variant's challenges (D-67): challenge-move-three-days-a-week-…
   const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'streaks']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {

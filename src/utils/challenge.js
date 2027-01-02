@@ -79,7 +79,7 @@ export function challengeProgressFor(challengeValue, tracker, entries, { substra
     return d != null && d >= start && d <= end
   })
   // Won on days: its own rules over the whole window, so a run that ended, and
-  // one in a challenge that is over, still counts (D-66).
+  // one in a challenge that is over, still counts (D-67).
   const won = streakStatus(challengeValue, doneDays(challengeValue, within), now)
   if (won) return won
   // The challenge's goal overrides the tracker's own, so everyone is measured
@@ -571,7 +571,7 @@ export function compatibleTrackers(challenge, trackers, spaceOf = defaultSpaceOf
 }
 
 /**
- * Your other trackers that can count for a yes or no won on days (D-66), past
+ * Your other trackers that can count for a yes or no won on days (D-67), past
  * the ones `compatibleTrackers` names, in their input order. It asks only
  * whether it was done that day, which anything logged that day answers: Run
  * for "Move every day", or Reading's clock. [] for any other challenge.

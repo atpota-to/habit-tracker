@@ -5790,10 +5790,10 @@ group's members" at the end.
   web. Touches 13. I-167 and I-168 were left to the web's branches open that
   day.
 
-**Won by the longest streak** (web D-66, web spec §10.78, 2027-01-02)
+**Won by the longest streak** (web D-67, web spec §10.79, 2027-01-02)
 
 - **I-170 A challenge won by the longest streak, or by the weeks that count**
-  (web D-66, spec §10.78, `sql/039`). On the web a challenge with a streak goal
+  (web D-67, spec §10.79, `sql/039`). On the web a challenge with a streak goal
   says how it is won (`winBy`, `run` or `periods`, new and optional on the
   challenge lexicon) over days, weeks or months, scored by
   `utils/challengeStreaks.js`; a yes or no won that way counts with any
@@ -5821,8 +5821,8 @@ group's members" at the end.
 
 ## Review notes
 
-**Challenges won by the longest streak (2027-01-02; web D-66, plan P40.1 to
-P40.3).** The front matter says what the web changed and that none of it is
+**Challenges won by the longest streak (2027-01-02; web D-67, plan P41.1 to
+P41.3).** The front matter says what the web changed and that none of it is
 carried. §8: I-170 new. One Swift file changed, and only the sample account
 reads it: `PreviewAppView` scores the public board as the web's harness does
 now (`sql/039`: the longest run, or the periods that count; `rank_by` always

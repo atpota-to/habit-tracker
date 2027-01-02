@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 039_challenge_streaks.sql: the public board scores a challenge won on days by
--- its longest run, or by how many weeks or months count (D-66,
+-- its longest run, or by how many weeks or months count (D-67,
 -- docs/design/decisions.md)
 --
 -- Re-creates trackerapp_challenge_leaderboard (036's). What changes is the
@@ -34,14 +34,30 @@
 -- Safe to run again. After any re-run of 036, run this again. The functions
 -- that refresh or read the view (028, 031, 032) name it and go on working.
 --
--- WHERE ANOTHER VIEW READS THIS ONE (038's moderators' controls are to add
--- trackerapp_challenge_standings): the DROP below is refused while it stands,
--- and the whole file with it, so nothing is half done. Drop that view, run
--- this, then run the file that made it again, which also closes the grants at
--- the foot of this one.
+-- BEFORE OR AFTER 038 (moderators' controls), whose
+-- trackerapp_challenge_standings reads this view. Where that one is in, this
+-- file takes it down, makes the board again and puts it back word for word, and
+-- the board stays closed to the app's key, which reads it through that view
+-- alone: 038 doesn't have to be run again. Where it isn't, the board is open as
+-- 036 left it, and 038 closes it when its turn comes. All of it is one
+-- transaction, so the app never sees a board without its rules.
 -- ============================================================================
 
 BEGIN;
+
+-- 038's view over the board, kept for the foot of this file ('' without it).
+-- The lock keeps it, and what it says, from changing in between.
+DO $$
+DECLARE
+  over REGCLASS := to_regclass('trackerapp.trackerapp_challenge_standings');
+BEGIN
+  PERFORM set_config('trackerapp.standings', '', TRUE);
+  IF over IS NOT NULL THEN
+    LOCK TABLE trackerapp.trackerapp_challenge_standings IN ACCESS EXCLUSIVE MODE;
+    PERFORM set_config('trackerapp.standings', pg_get_viewdef(over), TRUE);
+    DROP VIEW trackerapp.trackerapp_challenge_standings;
+  END IF;
+END $$;
 
 DROP MATERIALIZED VIEW IF EXISTS trackerapp.trackerapp_challenge_leaderboard;
 CREATE MATERIALIZED VIEW trackerapp.trackerapp_challenge_leaderboard AS
@@ -257,8 +273,22 @@ CREATE INDEX IF NOT EXISTS idx_trackerapp_challenge_leaderboard_days
 CREATE INDEX IF NOT EXISTS idx_trackerapp_challenge_leaderboard_score
   ON trackerapp.trackerapp_challenge_leaderboard(challenge_uri, score DESC NULLS LAST);
 
--- Dropping the view dropped its grants: 025's, and 028's for its refresh.
-GRANT SELECT ON trackerapp.trackerapp_challenge_leaderboard TO anon, authenticated;
+-- Dropping the view dropped its grants: 025's, and 028's for its refresh. And
+-- where 038's view stood, it goes back as it was, the board closed but for the
+-- server as 038 leaves it.
 GRANT SELECT ON trackerapp.trackerapp_challenge_leaderboard TO service_role;
+DO $$
+DECLARE
+  standings TEXT := current_setting('trackerapp.standings', TRUE);
+BEGIN
+  IF COALESCE(standings, '') = '' THEN
+    GRANT SELECT ON trackerapp.trackerapp_challenge_leaderboard TO anon, authenticated;
+  ELSE
+    REVOKE ALL ON trackerapp.trackerapp_challenge_leaderboard FROM PUBLIC, anon, authenticated;
+    EXECUTE 'CREATE VIEW trackerapp.trackerapp_challenge_standings AS ' || standings;
+    REVOKE ALL ON trackerapp.trackerapp_challenge_standings FROM PUBLIC, anon, authenticated;
+    GRANT SELECT ON trackerapp.trackerapp_challenge_standings TO anon, authenticated, service_role;
+  END IF;
+END $$;
 
 COMMIT;

@@ -8,7 +8,7 @@ const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday
  * WeekGrid: trackers down, the days of the week across, each square shaded
  * by how often that day held something (D-51; spec §6 "Trends and
  * Insights": Insights' Your week). Or people down and a challenge's weeks or
- * months across (D-66): `weekdays` and `weekdayNames` are the columns' short
+ * months across (D-67): `weekdays` and `weekdayNames` are the columns' short
  * words and their names, seven days unless they are given, and `corner` what
  * the short words count ("Week").
  *

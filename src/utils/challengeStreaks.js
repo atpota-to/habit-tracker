@@ -1,4 +1,4 @@
-// A challenge won on days (D-66): everyone logs each day, and what counts is
+// A challenge won on days (D-67): everyone logs each day, and what counts is
 // the longest run of days, weeks or months without a miss, or how many weeks
 // or months had enough days. Pure; but for what wins (`streakWords`), the
 // words are utils/groups.js'.

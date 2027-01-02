@@ -3,7 +3,7 @@
 // the even pace to its target, and a group's week together. Pure: the
 // members' days come in (this device's entries for you, a group's space or
 // the index for the others), words and geometry go out. Derived, never stored.
-// One won on days (D-66) draws each person's longest streak so far, or, won on
+// One won on days (D-67) draws each person's longest streak so far, or, won on
 // weeks or months, which of them each person made.
 //
 //   linesMeasure(v, { space })            → 'total' | 'run' | 'periods' | null
@@ -289,7 +289,7 @@ export function paceStandings(v, members = [], { now = new Date(), measure = lin
 
 /**
  * One won on weeks or months, person by person: which ones each of them made
- * (D-66). Null for anything else, before the first day, or with nobody to draw.
+ * (D-67). Null for anything else, before the first day, or with nobody to draw.
  *
  * `{ rows, heads, names, label, sentence, missing }`: `heads` the columns'
  * short words ("5 Oct" is too long for a square, so a week is its number in

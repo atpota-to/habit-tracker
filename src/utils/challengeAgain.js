@@ -1,4 +1,4 @@
-// Doing a challenge that has ended again (D-66): the same setup in a new
+// Doing a challenge that has ended again (D-67): the same setup in a new
 // record of your own. Pure; screens/challenge/AgainSheet.jsx draws it.
 //
 //   againDates(v, now)                       → { start, end } day keys

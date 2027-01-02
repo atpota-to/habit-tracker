@@ -11,7 +11,7 @@
 //      their own (utils/challengeMake.js).
 //   2. The rules: what a form or a workout is raced on (its distance, its
 //      rows…), how it is won (the most, a target, or on days: the longest
-//      streak, or the most weeks or months with enough days done, D-66), the
+//      streak, or the most weeks or months with enough days done, D-67), the
 //      name and the dates, which are whole weeks or months for one won on them
 //      until someone picks others.
 //   3. Who it is for: a public challenge, or a private group (a space, only
@@ -301,7 +301,7 @@ function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRe
   )
 }
 
-// How one won on days counts (D-66): what the run is of, or what there can be
+// How one won on days counts (D-67): what the run is of, or what there can be
 // the most of, and how many days a week or a month of them takes.
 function DaysFields({ draft, patchWin }) {
   const id = useId()

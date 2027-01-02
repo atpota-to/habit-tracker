@@ -2063,7 +2063,7 @@ PDS. Pure parts: `utils/reminders.js`; design: `docs/design/reminders.md`.
 ### 3.17 `services/challengeService.js` (AV; never throws)
 
 A public challenge's cross-user board and who is in it, read from the
-`trackerapp_challenge_leaderboard` view (`sql/036`, D-57, and `sql/039`, D-66;
+`trackerapp_challenge_leaderboard` view (`sql/036`, D-57, and `sql/039`, D-67;
 its `measure`, asked for only where a board needs it, says what a `total` is: a
 sum, an average, a form's rows, one column, a project's steps, or for one won
 on days `run`, the longest, or `periods`, how many count; while the database
@@ -2608,14 +2608,14 @@ stored. They import the frozen utils and never change them.
 
 | Job | Through |
 |---|---|
-| What is drawn | `linesMeasure(v, { space })` → `'total'`, `'run'`, `'periods'` (won on days, D-66) or null (an average, a limit, a range, a project) |
+| What is drawn | `linesMeasure(v, { space })` → `'total'`, `'run'`, `'periods'` (won on days, D-67) or null (an average, a limit, a range, a project) |
 | A member's days | `memberDays(v, tracker, entries, measure)` (yours, on device), `indexDays(v, rows)` (the index's rows), `linesMembers(ranked, { max, of })` (`of`: the whole board, where only its top was read), `LINES_MAX` (8) |
 | The chart | `challengeLines(v, members, { now, measure })` → `{ ready, slots, count, lines, axis, axisWords, xTicks, guide, legend, readout(i), valueText(i), label }` (`count`: the days so far, so a challenge under way stops part of the way across) |
 | Against the pace | `paceStandings(v, members, { now, measure })` → a Map of id to words, by `goalPace.js#paceAlong` held where the pace stood when today began (the head's rule, `challengeView.js#paceLine`); into `groups.js#boardRows(…, { notes })` |
 | Won on weeks or months | `periodGrid(v, members, { now, max = 8 })` → `{ rows, heads, names, corner, label, sentence, missing }`, null for anything else (`challengeLines` is then not `ready`) |
 | A group's week | `togetherModel(v, members, { now, measure })` → `{ total, since, rows, sentence, label }` (`total` '' where days are what wins; `rows` [] once it is over) |
 
-`utils/challengeStreaks.js`, a challenge won on days (D-66; `sql/039` has the
+`utils/challengeStreaks.js`, a challenge won on days (D-67; `sql/039` has the
 same rules, held together by `scripts/check-challenge-board.mjs`):
 
 | Job | Through |
@@ -3647,14 +3647,14 @@ before.
 | How it’s going (P26.4, D-51), above the standings once it has started: everyone's running total against the pace, the picked day read out; yours from this device, a public challenge's leaders from the index, a group's from its members' repos; you alone while the others can't be read, said so | `screens/challenge/HowItsGoing.jsx` over `hooks/useChallengeLines.js` (`challengeLines.js#linesMeasure`, `memberDays`, `indexDays`, `linesMembers`; `challengeService.loadChallengeDays`, §3.17; a group's rows carry `days` from `useSpaceLeaderboard`) and `challengeLines.js#challengeLines`; `ui/charts/LinesChart`; `friends/ReadFailed.jsx` | OFF, AV, BFF |
 | Against the pace, under each standings figure | `challengeLines.js#paceStandings` → `groups.js#boardRows(…, { notes })` → `ui/Standings`' `note` | OFF |
 | Together, on a group's challenge: the total between you, who logged each day this week | `challengeLines.js#togetherModel`; `ui/charts/WeekGrid` | BFF |
-| A yes or no won on days counts with any other tracker of yours (D-66): Another of your trackers, a card holding a Select | `challenge.js#dayTrackers`; `groups.js#joinModel`, `countModel` (`OTHER`, `pickedTracker`, `cardOf`, `pickOn`); `screens/challenge/DayTrackers.jsx` | OFF |
-| Once it has ended (D-66): Final standings, who won, your line; Do it again, for whoever was in it or made it, where a challenge can still be started there | `groups.js#resultNotes`, `resultLine`, `gapWords(…, { over })`; `screens/challenge/AgainSheet.jsx` over `utils/challengeAgain.js`, `hooks/useStartGroups.js`; `createChallenge`, `joinChallenge`, `joinChallengeByClone` | OFF |
+| A yes or no won on days counts with any other tracker of yours (D-67): Another of your trackers, a card holding a Select | `challenge.js#dayTrackers`; `groups.js#joinModel`, `countModel` (`OTHER`, `pickedTracker`, `cardOf`, `pickOn`); `screens/challenge/DayTrackers.jsx` | OFF |
+| Once it has ended (D-67): Final standings, who won, your line; Do it again, for whoever was in it or made it, where a challenge can still be started there | `groups.js#resultNotes`, `resultLine`, `gapWords(…, { over })`; `screens/challenge/AgainSheet.jsx` over `utils/challengeAgain.js`, `hooks/useStartGroups.js`; `createChallenge`, `joinChallenge`, `joinChallengeByClone` | OFF |
 | Leave, edit (owner), delete (owner) | `leaveChallenge`, `updateChallenge`, `deleteChallenge`; `utils/challengeEdit.js` (`editModel`, `editFields`, `leaveModel`, `othersJoined`) | OFF |
 | Invite on Bluesky (public) or add members (space) | `shareText#challengeInvitePayload`, `resolveDidToHandle`, `openBskyCompose`; `addMember` | NET |
 | Invited people with their level | `resolveDidToHandle`, `useUserLevel` | PDS, AV |
 | Notes on a challenge | `hooks/useChallengeNotes.js`: everyone's from the AppView (`readEngagement`, public; begun with the board and the count while the challenge's record is read, `hooks/useHeadStart.js`) or across the group (`readAcrossMembers`, space), yours at once (`postComment({ subjectCollection: TRACKER_COLLECTIONS.challenge })`); `utils/groupsNotes.js` | OFF, AV, BFF |
 | Report a challenge | `openReport` | BFF |
-| Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; won on days, `winPatch` (its dates too), `draftStreak`, `datesNote`, `tooShort` (D-66); `createChallenge`; `useActorSearch` | OFF |
+| Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; won on days, `winPatch` (its dates too), `draftStreak`, `datesNote`, `tooShort` (D-67); `createChallenge`; `useActorSearch` | OFF |
 | Units: a scratch amount's Measures (no Unit, no precision; the target typed in your unit); a template carries `dimension` (copied from a measured tracker), never a pin; every figure in the viewer's units | `groups.js#challengeUnit`, `metricTarget`, `challengeView.js#readingFormat`; `units.recogniseUnit` for the offer; `compatibleTrackers` matches on dimension (§2.14) | OFF |
 | Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` (the whole list in `GroupMembers.jsx`) over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
 | Bound tracker not public: making it public doesn't publish its past entries | §2.3 note | |

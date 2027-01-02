@@ -409,7 +409,7 @@ function mostWords(col, unit) {
   return unit ? `Most ${unit}` : 'Most in total'
 }
 
-/* A challenge won on days (D-66; the rules are utils/challengeStreaks.js'). */
+/* A challenge won on days (D-67; the rules are utils/challengeStreaks.js'). */
 
 /** What its figures count, with the word: "1 day", "5 weeks"; null for a challenge that isn't won on days. */
 export function streakFigure(v) {
@@ -999,7 +999,7 @@ const sameFirst = (list, connection) => (connection?.collection ? [...list.filte
 // May it be picked for you? Not one you keep off your profile; one in the group is the group's already.
 const offered = (t, spaceOf) => !!spaceOf?.(t) || t.value?.visibility === 'public'
 
-// Your other trackers, for a yes or no won on days (D-66): one card for all of
+// Your other trackers, for a yes or no won on days (D-67): one card for all of
 // them, `others` what it picks from. null where there are none.
 function otherOption(challenge, trackers, spaceOf) {
   const others = dayTrackers(challenge, trackers, spaceOf).map((t) => ({ value: t.uri, label: nameOf(t), tracker: t }))
@@ -1133,7 +1133,7 @@ export function checkinWords(checkin) {
 }
 
 /* ==========================================================================
-   Once it is over (D-66)
+   Once it is over (D-67)
    ========================================================================== */
 
 // A figure everyone aims for, and whether one of them got to it.
@@ -1323,7 +1323,7 @@ const metricSpec = (m) =>
  */
 export function winOptions(m) {
   if (!m || m.substrate === 'project') return []
-  // Won on days (D-66): which periods, and how many days each takes, are asked under the one picked.
+  // Won on days (D-67): which periods, and how many days each takes, are asked under the one picked.
   const onDays = [
     { id: 'streak', title: 'Longest streak', description: 'The longest run without a miss wins.' },
     { id: 'periods', title: 'Most weeks or months', description: 'The most with enough days done wins.' },

@@ -667,7 +667,7 @@ One period's running line over the period before's, on one scale (D-51; no artbo
 - Accessibility: with `label` it is `role="img"`; without, decorative (`aria-hidden`), for a row whose words already say the change.
 
 #### WeekGrid (`charts/WeekGrid.jsx`)
-Rows down, the days of the week across, each square shaded by a step (D-51; no artboard): Insights' Your week, a group's week on a challenge, and the weeks or months of a challenge won on them (D-66: `weekdays` are then the columns' heads, and `corner`, "Week", says what they number).
+Rows down, the days of the week across, each square shaded by a step (D-51; no artboard): Insights' Your week, a group's week on a challenge, and the weeks or months of a challenge won on them (D-67: `weekdays` are then the columns' heads, and `corner`, "Week", says what they number).
 - Props: `{ rows: [{ key, name, head?, color, cells: [{ step, text }] }], weekdays, weekdayNames, corner, legend, label, drawKey, className }`
   - `step` is 0 (never) to 4 (nearly always), or null for a day that hasn't come (an outline, no fill). Each row is shaded in its own `color` (a label id or a hex), one hue, light to dark; `legend` names the two ends (`['Rarely', 'Always']`) on a neutral ramp under the grid. `head` is what a row's heading draws (a glyph and the name).
 - Accessibility: a real `<table>` with a hidden caption (`label`), the weekday letters as column headers with their names, each row's heading a row header; a cell's words (`text`, "9 of 12 weeks") are hidden text and the square's title.

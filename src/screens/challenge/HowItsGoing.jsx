@@ -2,7 +2,7 @@
 // everyone's running total since the first day, yours in the challenge's
 // colour and the others in grey, against the even pace to its target, and
 // for a group what its totals come to and who logged on each day this week.
-// One won on days (D-66) draws everyone's longest streak so far; won on weeks
+// One won on days (D-67) draws everyone's longest streak so far; won on weeks
 // or months, a square for each of them, full where it counts.
 //
 // Everything here is worked out on this device (utils/challengeLines.js)

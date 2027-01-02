@@ -1,4 +1,4 @@
-// Do it again (D-66): a challenge that has ended, started once more with the
+// Do it again (D-67): a challenge that has ended, started once more with the
 // same setup, from its page's foot. A new record of your own, whoever made the
 // last one: its name and dates are asked for (as long again, whole weeks or
 // months where those are what count), the rest is carried over, and who it is

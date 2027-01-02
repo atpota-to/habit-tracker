@@ -75,7 +75,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-63 | You is your profile, with Settings a press away | You, Settings, someone's profile | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-64 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-65 | Friends opens on All when Following has nothing new | Friends | asked for by the owner 2027-01-02; built on the web; what counts as nothing new and the other numbered details are defaults |
-| D-66 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -2094,7 +2094,7 @@ on someone else's tracker page is good, and seen together is good.").**
   with it.
 - A public challenge draws you and its seven leaders, and says how many more
   are in the standings. Lines are drawn for a total and for a streak in days,
-  in a group too; one won on weeks or months has a grid (D-66). An average, a
+  in a group too; one won on weeks or months has a grid (D-67). An average, a
   limit, a range and a project draw none.
 - A weekday is named the fullest or the thinnest only once there are three
   weeks to go by, and only where the grid shades the two differently.
@@ -2846,7 +2846,7 @@ nothing new, Friends opens on All.
 Web only: the iOS app opens on Following still (iOS spec 00, I-167). Spec
 §10.76 has what it leaves open.
 
-## D-66 · Won by the longest streak, or by the weeks that count
+## D-67 · Won by the longest streak, or by the weeks that count
 
 A challenge of yes or no could be won by "Every day", which said "The longest
 run of days wins." or by the most days. Someone who had just found the app
@@ -2906,4 +2906,4 @@ its days are done.
 10. **Not in the iOS app** (iOS spec 00, I-170).
 
 **Not built:** one target a whole group reaches together (D-9's later step),
-and days off that don't break a run. Spec §10.78 has what it leaves open.
+and days off that don't break a run. Spec §10.79 has what it leaves open.

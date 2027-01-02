@@ -1,5 +1,5 @@
 /**
- * The public challenge board against the app (D-57, D-66, sql/039): the
+ * The public challenge board against the app (D-57, D-67, sql/039): the
  * `trackerapp_challenge_leaderboard` view scores every kind of challenge the
  * app can start, and says what this device works out for the same people
  * (src/utils/challenge.js#challengeProgressFor over src/utils/goals.js and
@@ -316,7 +316,7 @@ else {
     eq(Number((await board(steps.uri)).find((r) => r.participant_did === did)?.total), 1)
   })
 
-  await check('a yes or no won on days counts any tracker: a run in metres, a clock, a form’s rows (D-66)', async () => {
+  await check('a yes or no won on days counts any tracker: a run in metres, a clock, a form’s rows (D-67)', async () => {
     const c = cases.find((x) => x.name === 'Longest streak, a yes or no')
     const others = [
       ['did:plc:runner', 'number', { inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance' }, [1, 2, 3, 5].map((d) => value(day(d), 5200000)), 3],
