@@ -273,7 +273,7 @@ export default function NewTracker() {
             {(step === 'kind' || onePage) && roomNote(room.trackers) && <p className={s.lede}>{roomNote(room.trackers)}</p>}
             {step === 'goal' && <p className={s.lede}>Optional. You can change it any time.</p>}
             {step === 'kind' && <KindStep c={c} kindProps={kindProps} sportProps={sportProps} onIdea={(d) => {
-              // An idea keeps its emoji and colour while it keeps its name (D-72).
+              // An idea keeps its emoji and colour while it keeps its name (D-74).
               c.setDraft({ ...d, markName: d.name })
               go('details')
             }} />}

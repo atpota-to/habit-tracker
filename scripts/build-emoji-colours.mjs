@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generates src/constants/emojiColours.js: which of the six label colours
 // (spec §3.3) sits best with each emoji in src/constants/emojis.js, so a
-// tracker's colour can follow its emoji (D-72, utils/trackerMark.js).
+// tracker's colour can follow its emoji (D-74, utils/trackerMark.js).
 //
 // Each emoji is drawn in Chromium with the emoji font this machine has (the
 // committed file was made with Noto Color Emoji), its coloured pixels are
@@ -82,7 +82,7 @@ await browser.close()
 
 writeFileSync(
   OUT,
-  `// The label colour that sits best with each emoji (D-72), a letter each in the
+  `// The label colour that sits best with each emoji (D-74), a letter each in the
 // order of EMOJI_CATEGORIES' lists: b brick, s slate, m mustard, o moss,
 // p plum, k kraft.
 //

@@ -442,7 +442,7 @@ div.body {
 .previewTile {
   width: 220px;
   max-width: 100%;
-  /* As the card's: the colour runs to the next one (D-72). */
+  /* As the card's: the colour runs to the next one (D-74). */
   transition: background-color var(--dur-card) var(--ease-out);
 }
 

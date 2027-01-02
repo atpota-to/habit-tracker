@@ -352,7 +352,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    component. A tracker's mark is its emoji, drawn by
    `screens/shared/TrackerGlyph.jsx` (`utils/trackerGlyph.js#emojiFor`).
    What a new one wears before its owner picks is `utils/trackerMark.js`'s to
-   say, from its name (D-72), and nobody else's.
+   say, from its name (D-74), and nobody else's.
    Outside `src/`, where no token can be read, a value is copied with its
    token named beside it: the manifest colour in `vite.config.js`,
    `og/board.js` (which `check-link-previews` holds to `tokens.css`) and

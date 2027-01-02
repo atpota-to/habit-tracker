@@ -11,7 +11,7 @@
 // (searchEmojis), and says so when there are none or more than fit. The
 // words and the small rules are utils/pickers.js's, where they are checked.
 //
-// One press takes an emoji and closes the sheet (D-72): what was picked shows
+// One press takes an emoji and closes the sheet (D-74): what was picked shows
 // at once on the page under it, and another press there opens it again. Enter
 // in the search takes its first answer. The cells are buttons in one Tab
 // stop, the one worn now first: the arrows move through the rows and columns,

@@ -38,7 +38,7 @@ const colourName = (color) => (isCustomLabel(color) ? color : LABEL_NAMES[color]
 /**
  * The tracker's emoji, beside its name (D-37): a button the size of a field
  * that opens Pick an emoji. In New tracker it follows the name as it is
- * typed, and the colour with it, until either is picked by hand (D-72,
+ * typed, and the colour with it, until either is picked by hand (D-74,
  * hooks/useCreateTracker.js): the emoji pops in, the colour behind it runs
  * from one to the other, and both are said to a screen reader. In a
  * tracker's settings it is the tracker's own, else the one its kind stands
