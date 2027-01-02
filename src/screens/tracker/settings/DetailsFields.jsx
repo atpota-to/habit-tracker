@@ -4,15 +4,15 @@
 // asks it in step 1). Each piece edits the shared draft through `form`
 // (hooks/useCreateTracker.js or hooks/useTrackerSettings.js): { draft,
 // patch, patchConfig, setDraft, locks, mode, surface }.
-import { useId, useMemo, useState } from 'react'
-import { Emoji, Field, FieldLabel, Icons, LABEL_NAMES, Select, Swatches, TextArea, labelAttr } from '../../../ui'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Emoji, Field, FieldLabel, LABEL_NAMES, Select, Swatches, TextArea, labelAttr } from '../../../ui'
 import { namePlaceholder } from '../../../utils/trackerDraft.js'
 import { kindOf, logsItself, questionFor, setSport, shapeOf } from '../../../utils/trackerForm.js'
 import { libraryById } from '../../../utils/library.js'
 import { SPORTS, getSport } from '../../../utils/workout.js'
 import { namePlaceholderFor } from '../../../utils/connectionForm.js'
 import { isCustomLabel } from '../../../utils/labels.js'
-import { colorIdOf, draftAsTracker, emojiFor, emojiOf } from '../../../utils/trackerGlyph.js'
+import { colorIdOf, draftAsTracker, emojiFor } from '../../../utils/trackerGlyph.js'
 import EmojiSheet from '../../shared/EmojiSheet.jsx'
 import ColourSheet from '../../shared/ColourSheet.jsx'
 import { PRESET_COLOURS } from '../../../utils/pickers.js'
@@ -32,41 +32,54 @@ function nameExample(draft) {
   return namePlaceholder(draft.substrate, draft.inputMethod)
 }
 
-/**
- * The emoji a draft wears (D-37): its own, else in a tracker's settings the
- * one its kind stands in as (what every screen draws for a tracker with
- * none, never written until one is picked). '' in New tracker until one is
- * picked: a new tracker has to have its own.
- */
-export function draftEmoji(draft, mode) {
-  return emojiOf(draft?.icon) || (mode === 'create' ? '' : emojiFor(draftAsTracker(draft)))
-}
+// What a draft's colour is called: a label's name, or the hex of its owner's own.
+const colourName = (color) => (isCustomLabel(color) ? color : LABEL_NAMES[color] || color)
 
 /**
- * The tracker's emoji, beside its name (D-37): a button the size of a
- * field that opens Pick an emoji. New tracker's Next opens it too while
- * there is none (`data-emoji-button`, screens/create/NewTracker.jsx).
+ * The tracker's emoji, beside its name (D-37): a button the size of a field
+ * that opens Pick an emoji. In New tracker it follows the name as it is
+ * typed, and the colour with it, until either is picked by hand (D-71,
+ * hooks/useCreateTracker.js): the emoji pops in, the colour behind it runs
+ * from one to the other, and both are said to a screen reader. In a
+ * tracker's settings it is the tracker's own, else the one its kind stands
+ * in as (never written until one is picked), and only a pick changes it.
  */
 function EmojiButton({ form }) {
   const { draft, patch, mode } = form
+  const pick = form.pickMark || patch
   const id = useId()
   const [open, setOpen] = useState(false)
-  const shown = draftEmoji(draft, mode)
+  const shown = emojiFor(draftAsTracker(draft))
+  const color = colorIdOf(draft.color)
+  // Said when it changes by itself, never as the page opens or after a pick.
+  const mark = `Emoji ${shown}, colour ${colourName(color)}`
+  const first = useRef(mark)
+  const byHand = mode !== 'create' || !!draft.picked?.icon
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    if (mark === first.current) return
+    first.current = mark
+    setSaid(byHand ? '' : mark)
+  }, [mark, byHand])
   return (
     <div className={s.emojiField}>
       <FieldLabel id={id}>Emoji</FieldLabel>
       <button
         type="button"
-        data-emoji-button=""
         className={s.emojiButton}
-        data-label={shown ? labelAttr(colorIdOf(draft.color), 'EmojiButton') : undefined}
+        data-label={labelAttr(color, 'EmojiButton')}
         aria-haspopup="dialog"
-        aria-label={shown ? `Emoji ${shown}, change it` : 'Pick an emoji'}
+        aria-label={`Emoji ${shown}, change it`}
         onClick={() => setOpen(true)}
       >
-        {shown ? <Emoji size={26}>{shown}</Emoji> : <Icons.plus size={20} />}
+        <Emoji size={26} changes>
+          {shown}
+        </Emoji>
       </button>
-      <EmojiSheet open={open} onClose={() => setOpen(false)} value={shown} name={draft.name || ''} onPick={(icon) => patch({ icon })} />
+      <span className="sr" role="status">
+        {said}
+      </span>
+      <EmojiSheet open={open} onClose={() => setOpen(false)} value={shown} name={draft.name || ''} onPick={(icon) => pick({ icon })} />
     </div>
   )
 }
@@ -149,12 +162,13 @@ export function DescriptionField({ form }) {
 const SIX = PRESET_COLOURS.filter((id) => id !== 'grey')
 
 export function ColourField({ form }) {
-  const { draft, patch, mode, surface = 'page' } = form
+  const { draft, patch, surface = 'page' } = form
+  const pick = form.pickMark || patch
   const id = useId()
   const [open, setOpen] = useState(false)
   const color = colorIdOf(draft.color)
   const other = !SIX.includes(color)
-  const named = isCustomLabel(color) ? color : LABEL_NAMES[color] || color
+  const named = colourName(color)
   return (
     <div className={s.group}>
       {/* A colour of your own is said by its hex, beside the label. */}
@@ -164,7 +178,7 @@ export function ColourField({ form }) {
       <Swatches
         labelledBy={id}
         value={other ? null : color}
-        onChange={(next) => patch({ color: next })}
+        onChange={(next) => pick({ color: next })}
         options={SIX}
         surface={surface}
         more={{ color, selected: other, label: other ? `Any colour, ${named} chosen` : 'Any colour', onOpen: () => setOpen(true) }}
@@ -173,9 +187,9 @@ export function ColourField({ form }) {
         open={open}
         onClose={() => setOpen(false)}
         value={color}
-        emoji={draftEmoji(draft, mode) || emojiFor(draftAsTracker(draft))}
+        emoji={emojiFor(draftAsTracker(draft))}
         name={draft.name || ''}
-        onPick={(next) => patch({ color: next })}
+        onPick={(next) => pick({ color: next })}
       />
     </div>
   )

@@ -37,8 +37,8 @@
 // No React, no store: scripts/check-welcome.mjs covers it.
 
 import { buildFields, draftFromPreset } from './trackerDraft.js'
-import { emojiForWords } from './emojiSearch.js'
 import { emojiFor } from './trackerGlyph.js'
+import { colourForEmoji, wordMark } from './trackerMark.js'
 import { SECONDS_PER_CARD } from './checkin.js'
 import { listWords, timeWords } from './homeModel.js'
 import { areaFolders, canJoinArea } from './areas.js'
@@ -309,13 +309,15 @@ export function checkinsToPick(plan) {
 }
 
 /**
- * The emoji an idea's tracker will wear (D-37), for the last step's rows: its
- * own, else the one its words point at, else its kind's, as seedItemsFor
- * writes it.
+ * The emoji and colour an idea's tracker will wear (D-37, D-71), for the last
+ * step's rows: its own, else what its words ask for (utils/trackerMark.js, as
+ * New tracker does while a name is typed), else its kind's emoji and the
+ * colour that goes with it. seedItemsFor writes the same.
  */
-export function ideaEmoji(idea) {
+export function ideaMark(idea) {
   const preset = idea?.preset || {}
-  return preset.icon || emojiForWords(idea?.label || '') || emojiFor({ substrate: preset.substrate, value: preset })
+  const icon = preset.icon || wordMark(idea?.label)?.emoji || emojiFor({ substrate: preset.substrate, value: preset })
+  return { icon, color: preset.color || colourForEmoji(icon) }
 }
 
 /**
@@ -355,11 +357,10 @@ export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = 
       // fields that lost their space on the way are never stamped Public.
       draft.visibility = 'unlisted'
     }
+    // Every tracker starts with an emoji and a colour. Nobody picks them here,
+    // so an idea without its own takes the ones its words ask for.
+    Object.assign(draft, ideaMark(idea))
     const fields = buildFields(draft, { now })
-    // Every tracker starts with an emoji (D-37). Nobody picks one here, so an
-    // idea without its own takes the one its words point at ("Guitar" is the
-    // guitar), else its kind's.
-    if (!fields.icon) fields.icon = emojiForWords(idea.label) || emojiFor({ substrate: draft.substrate, value: fields })
     const item = { id: idea.id, substrate: draft.substrate, fields }
     if (apart) item.space = space
     // One suggested from another app starts with some of its past (D-45).

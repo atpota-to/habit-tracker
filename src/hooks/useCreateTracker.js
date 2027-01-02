@@ -4,6 +4,7 @@ import { ensurePersonalSpace, useSpaces } from '../state/spaceStore.js'
 import { useOnline } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
+import { useSettled } from './useSettled.js'
 import { useTrackerDraft } from './useTrackerDraft.js'
 import { readyPrivateSpace } from './useTrackerSettings.js'
 import { createBlocker, folderChoices, kindOf, logsItself, privateColumns } from '../utils/trackerForm.js'
@@ -15,14 +16,24 @@ import { useAuth } from './useAuth.js'
 import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
 import { checkinsOpenTo } from '../utils/checkinSetup.js'
 import { PICK_WHO, isHealthDraft } from '../utils/healthData.js'
+import { pickMark, wearMark } from '../utils/trackerMark.js'
+
+// How long a name stands still before its emoji and colour follow it.
+const MARK_AFTER = 350
 
 /**
  * useCreateTracker() → New tracker's whole state: the draft (useTrackerDraft),
  * plus what step 4 decides (which check-ins ask for it, who can see it, and
  * which space), and the one `create()` that writes it all.
  *
- *   form        { draft, setDraft, patch, patchConfig, locks: null, mode: 'create',
+ *   draft       the draft wearing its emoji and colour: the owner's own
+ *               picks, else what its name asks for, a moment after the typing
+ *               stops (D-71, utils/trackerMark.js). setDraft's updaters are
+ *               given the draft without them, so what was worked out is never
+ *               written back as if it had been picked
+ *   form        { draft, setDraft, patch, patchConfig, pickMark, locks: null, mode: 'create',
  *               privacy } for the shared editors (screens/tracker/settings/*);
+ *               `pickMark({ icon?, color? })` is the owner's own pick;
  *               `privacy` is what a form column's Who can see it reads
  *               ({ visibility, inSpace, privateOffered: spaces work here }, P8.3)
  *   blocker     what stops Create, in words ('' when nothing)
@@ -65,7 +76,12 @@ import { PICK_WHO, isHealthDraft } from '../utils/healthData.js'
  */
 export function useCreateTracker(initial) {
   const td = useTrackerDraft(initial)
-  const { draft, setDraft, patch, patchConfig, submit, submitting } = td
+  const { draft: bare, setDraft, patch, patchConfig, submit, submitting } = td
+  // What the name asks for is worn once the typing pauses, so nothing flickers
+  // under it; a name that came with an idea is worn at once.
+  const named = useSettled(bare.name, MARK_AFTER, { now: !bare.name || bare.name === bare.markName })
+  const draft = useMemo(() => wearMark(bare, named), [bare, named])
+  const pick = useCallback((mark) => setDraft((d) => pickMark(d, mark)), [setDraft])
   const { settings, folders: allFolders } = useTrackers()
   const config = useCheckinConfig()
   const device = useCheckinDevice()
@@ -131,8 +147,8 @@ export function useCreateTracker(initial) {
   const privacy = useMemo(() => ({ visibility: visibility || drawnAs, inSpace, privateOffered, open: !picked }), [visibility, drawnAs, inSpace, privateOffered, picked])
   const blocker = createBlocker(draft, { privacy }) || (visibility ? '' : PICK_WHO)
   const form = useMemo(
-    () => ({ draft, setDraft, patch, patchConfig, locks: null, mode: 'create', storedKeys: new Set(), storedRollupKeys: new Set(), online, privacy }),
-    [draft, setDraft, patch, patchConfig, online, privacy],
+    () => ({ draft, setDraft, patch, patchConfig, pickMark: pick, locks: null, mode: 'create', storedKeys: new Set(), storedRollupKeys: new Set(), online, privacy }),
+    [draft, setDraft, patch, patchConfig, pick, online, privacy],
   )
 
   const create = useCallback(async () => {
@@ -162,7 +178,8 @@ export function useCreateTracker(initial) {
       // An untouched choice leaves visibility to the account default (D-6).
       // Offline, the history import can't run: it waits for its settings.
       const deferredImport = !!draft.connectionBackfill && !!draft.connection && !online
-      const d = { ...draft, visibility: picked === 'public' || picked === 'unlisted' ? picked : undefined, space, connectionBackfill: deferredImport ? false : draft.connectionBackfill }
+      // Made with the mark its whole name asks for, however soon Create was pressed.
+      const d = { ...wearMark(bare), visibility: picked === 'public' || picked === 'unlisted' ? picked : undefined, space, connectionBackfill: deferredImport ? false : draft.connectionBackfill }
       const t = await submit(d)
       if (!t) return null
       // Its areas: a public one, or one made in your private space where an
@@ -189,10 +206,11 @@ export function useCreateTracker(initial) {
     } finally {
       setBusy(false)
     }
-  }, [busy, submitting, draft, blocker, inSpace, spaceUri, sp.personal, online, picked, submit, checkinIds, folderIds, folders, newFolder])
+  }, [busy, submitting, bare, draft, blocker, inSpace, spaceUri, sp.personal, online, picked, submit, checkinIds, folderIds, folders, newFolder])
 
   return {
     ...td,
+    draft,
     form,
     blocker,
     checkins,

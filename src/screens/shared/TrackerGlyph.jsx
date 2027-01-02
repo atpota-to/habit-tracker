@@ -9,6 +9,7 @@
 //   <TrackerGlyph tracker={t} kind="rating" size={22} />   a check-in card passes its kind
 //   <TrackerGlyph tracker={draftAsTracker(draft)} />        a draft, as it would save (New tracker's preview, an idea)
 //   <TrackerGlyph emoji="📚" />                             an emoji already worked out (a model's `emoji`)
+//   <TrackerGlyph tracker={…} changes />                    one that can change where it is (New tracker's preview, D-71)
 //
 // Decorative (the Emoji primitive is aria-hidden): the row or heading
 // beside it carries the tracker's name. Lives in screens/ rather than ui/
@@ -18,8 +19,8 @@
 import { Emoji } from '../../ui'
 import { emojiFor } from '../../utils/trackerGlyph.js'
 
-export function TrackerGlyph({ tracker = null, kind, emoji, size = 20 }) {
-  return <Emoji size={Math.round(size * 1.1)}>{emoji || emojiFor(tracker, { kind })}</Emoji>
+export function TrackerGlyph({ tracker = null, kind, emoji, size = 20, changes }) {
+  return <Emoji size={Math.round(size * 1.1)} changes={changes}>{emoji || emojiFor(tracker, { kind })}</Emoji>
 }
 
 export default TrackerGlyph

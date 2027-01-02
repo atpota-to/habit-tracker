@@ -17,6 +17,7 @@
  * package, ios/Packages/TrackerKit):
  *
  *   P/Sources/TrackerKit/Resources/emojis.json
+ *   P/Sources/TrackerKit/Resources/tracker-words.json  (D-71: constants/trackerWords.js and emojiColours.js)
  *       src/constants/emojis.js: EMOJI_CATEGORIES as the module holds it (9
  *       categories, in order, each { id, label, icon, emojis: [[emoji,
  *       keywords]] }) and SUGGESTED_EMOJIS. ALL_EMOJIS is derived at load.
@@ -286,6 +287,22 @@ async function londonPart() {
     // point (D-37): Swift has no public Extended_Pictographic, so the running
     // Node's table goes along, as [first, last] ranges.
     ...pictographicTable(),
+  }
+
+  // ---- Resources/tracker-words.json (D-71)
+  const TW = await mod('src/constants/trackerWords.js')
+  const TM = await mod('src/utils/trackerMark.js')
+  const labels = { b: 'brick', s: 'slate', m: 'mustard', o: 'moss', p: 'plum', k: 'kraft' }
+  const letterOf = Object.fromEntries(Object.entries(labels).map(([letter, label]) => [label, letter]))
+  const wordRows = (text) => text.trim().split('\n').map((line) => line.split(' '))
+  out[`${RESOURCES}/tracker-words.json`] = {
+    generator: GENERATOR,
+    source: 'src/constants/trackerWords.js, src/constants/emojiColours.js',
+    words: wordRows(TW.TRACKER_WORDS),
+    light: wordRows(TW.LIGHT_WORDS),
+    labels,
+    // A letter for each emoji of emojis.json's categories, in their order, the ones picked by hand in place.
+    colours: Object.fromEntries(E.EMOJI_CATEGORIES.map((c) => [c.id, c.emojis.map(([e]) => letterOf[TM.colourForEmoji(e)]).join('')])),
   }
 
   // ---- Resources/onboarding-presets.json
@@ -1599,8 +1616,23 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
   const typedRows = typed.map((text) => {
     const idea = FI.customIdea(text)
     const [item] = idea ? FR.seedItemsFor([idea], {}, { now: presetNow }) : []
-    return { text, id: idea?.id ?? null, label: idea?.label ?? null, icon: item?.fields?.icon ?? null }
+    return { text, id: idea?.id ?? null, label: idea?.label ?? null, icon: item?.fields?.icon ?? null, color: item?.fields?.color ?? null }
   })
+
+  // The mark a name's own words ask for (D-71), and the colour that goes with an emoji.
+  const TM = await mod('src/utils/trackerMark.js')
+  const ON = await mod('src/constants/onboardingPresets.js')
+  const named = [
+    ...Object.values(ON.PRESETS).map((p) => p.name),
+    ...texts, ...typed, ...names,
+    'Morning run', 'Running', 'Runs', 'Couch to 5k', 'Walk the dog', 'Dog walks', 'Water the plants', 'Water the garden', 'WATER!!', 'Blood pressure',
+    'Café visits', 'CAFÉ', 'Mum’s phone call', "Mum's phone call", 'Push-ups', 'Pushups', 'push ups', 'No phone in bed', 'To-do list', 'Lie-in', 'One-on-one',
+    'Photos', 'Tomatoes', 'Babies', 'Planes', 'Trains', 'Training', 'Dishes', 'Swimming', 'Jogged', 'Scarf', 'Team', 'Catering', 'Begin',
+    'Morning', 'Time', 'Work', 'The', '日本語', '12', '!?', 'Zorbing',
+  ]
+  const marks = [...new Set(named)].map((name) => [name, TM.wordMark(name)?.emoji ?? null, TM.wordMark(name)?.color ?? null])
+  const everyEmoji = (await mod('src/constants/emojis.js')).ALL_EMOJIS.map(([e]) => e)
+  const markColours = [...everyEmoji.filter((_, i) => i % 9 === 0), '', 'x', '❤'].map((e) => [e, TM.colourForEmoji(e)])
 
   // A challenge's row.
   const challenge = []
@@ -1612,7 +1644,8 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
     generator: GENERATOR,
     source:
       'src/utils/trackerGlyph.js (GLYPH_EMOJI, SPORT_EMOJI, TROPHY_EMOJI, emojiOf, emojiFor, glyphNameFor), emojiSearch.js (emojiForWords, suggestEmojis), ' +
-      'trackerForm.js (EMOJI_BLOCKER, createBlocker, settingsBlocker, pickKind, pickSport), firstRun.js#seedItemsFor over firstRunIdeas.js, groups.js#challengeEmoji',
+      'trackerForm.js (EMOJI_BLOCKER, createBlocker, settingsBlocker, pickKind, pickSport), firstRun.js#seedItemsFor over firstRunIdeas.js, ' +
+      'trackerMark.js (wordMark, colourForEmoji), groups.js#challengeEmoji',
     glyphEmoji: G.GLYPH_EMOJI,
     sportEmoji: G.SPORT_EMOJI,
     trophyEmoji: G.TROPHY_EMOJI,
@@ -1626,6 +1659,8 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
     seeds,
     ideas: ideaRows,
     typed: typedRows,
+    marks,
+    markColours,
     challenge,
   }
 }

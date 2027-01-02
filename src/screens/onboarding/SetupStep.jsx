@@ -40,7 +40,7 @@
 import { useMemo } from 'react'
 import { Checkbox, CheckboxList, Emoji, Field, Icons, PrivacyNote, RowIcon, Select } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { CHECKIN_TIMES, ideaEmoji, spaceMeans } from '../../utils/firstRun.js'
+import { CHECKIN_TIMES, ideaMark, spaceMeans } from '../../utils/firstRun.js'
 import { VISIBILITY, VISIBILITY_MEANS, ideaLine } from '../../utils/trackerForm.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useReader } from '../../hooks/useReader.js'
@@ -101,6 +101,7 @@ export default function SetupStep({
   // What each pick will be, dated today and in the reader's units.
   const now = useMinute()
   const reader = useReader()
+  const marks = useMemo(() => new Map(ideas.map((i) => [i.id, ideaMark(i)])), [ideas])
   const lines = useMemo(() => new Map(ideas.map((i) => [i.id, i.preset ? ideaLine(i.preset, { now }) : ''])), [ideas, now, reader])
   return (
     <>
@@ -163,7 +164,7 @@ export default function SetupStep({
             })}
             {ideas.map((i) => (
               <li key={i.id} className={s.whoRow}>
-                <RowIcon size={32} color={i.preset?.color || 'grey'} icon={<Emoji size={18}>{ideaEmoji(i)}</Emoji>} />
+                <RowIcon size={32} color={marks.get(i.id).color} icon={<Emoji size={18}>{marks.get(i.id).icon}</Emoji>} />
                 <span className={s.whoName}>
                   <span className={s.whoLabel}>{i.label}</span>
                   {lines.get(i.id) && <span className={s.whoLine}>{lines.get(i.id)}</span>}

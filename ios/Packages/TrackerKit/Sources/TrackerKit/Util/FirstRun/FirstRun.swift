@@ -403,6 +403,18 @@ public enum FirstRun {
 
     // MARK: The trackers
 
+    /// `ideaMark(idea)`: the emoji and colour an idea's tracker is made with:
+    /// its own, else the ones its name asks for (`TrackerMark.word`), else its
+    /// kind's emoji and the colour that goes with it. `seedItems` writes the
+    /// same.
+    public static func ideaMark(_ idea: FirstRunIdea) -> TrackerMark.Mark {
+        let own = idea.preset.icon ?? ""
+        let emoji = !own.isEmpty ? own : TrackerMark.word(idea.label)?.emoji
+            ?? TrackerGlyph.emoji(for: GlyphSubject(substrate: idea.preset.substrate.rawValue, value: TrackerValue(raw: idea.preset.raw)))
+        let color = idea.preset.color ?? ""
+        return TrackerMark.Mark(emoji: emoji, color: color.isEmpty ? TrackerMark.color(for: emoji) : color)
+    }
+
     /// `seedItemsFor(ideas, visibility, { now, skip, space })`: a tracker for every
     /// idea, for `seedOnboarding`, each once and in the order picked, each
     /// with an emoji (the idea's own, else the one its name points at).
@@ -434,15 +446,13 @@ public enum FirstRun {
                 draft.visibility = .unlisted
             case nil: break
             }
-            var fields = Drafts.buildFields(draft, now: now, system: system, cal: cal)
-            // Every tracker starts with an emoji (D-37). Nobody picks one
-            // here, so an idea without its own takes the one its words point
-            // at ("Guitar" is the guitar), else its kind's.
-            if !jsTruthy(fields["icon"]) {
-                let named = EmojiSearch.emojiForWords(idea.label)
-                let subject = GlyphSubject(substrate: draft.substrate?.rawValue, value: TrackerValue(raw: fields))
-                fields["icon"] = .string(named.isEmpty ? TrackerGlyph.emoji(for: subject) : named)
-            }
+            // Every tracker starts with an emoji and a colour. Nobody picks
+            // them here, so an idea without its own takes the ones its words
+            // ask for (web D-71).
+            let mark = ideaMark(idea)
+            draft.icon = mark.emoji
+            draft.color = mark.color
+            let fields = Drafts.buildFields(draft, now: now, system: system, cal: cal)
             return SeedItem(id: idea.id, substrate: idea.preset.substrate, fields: fields, space: home,
                             past: jsTruthy(fields["connection"]) ? AppSuggestions.past(of: idea, now: now, cal: cal) : nil)
         }

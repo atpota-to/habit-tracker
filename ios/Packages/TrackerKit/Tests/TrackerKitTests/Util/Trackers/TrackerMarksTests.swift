@@ -165,6 +165,29 @@ import Testing
         }
     }
 
+    /// Web D-71: the emoji and colour a name's own words ask for.
+    @Test func whatANameAsksFor() throws {
+        let rows = try #require(Self.fixture["marks"]?.arrayValue).compactMap(\.arrayValue)
+        #expect(rows.count > 200)
+        for row in rows {
+            let name = try #require(row[0].stringValue), mark = TrackerMark.word(name)
+            #expect((mark?.emoji ?? "").utf8.elementsEqual((row[1].stringValue ?? "").utf8) && mark?.color == row[2].stringValue,
+                    "\(name): \(mark?.emoji ?? "nothing") \(mark?.color ?? ""), the web \(row[1].stringValue ?? "nothing")")
+        }
+    }
+
+    @Test func theColourThatGoesWithAnEmoji() throws {
+        let rows = try #require(Self.fixture["markColours"]?.arrayValue).compactMap(\.arrayValue)
+        #expect(rows.count > 200)
+        for row in rows {
+            let emoji = try #require(row[0].stringValue)
+            #expect(TrackerMark.color(for: emoji) == row[1].stringValue, "\(emoji)")
+        }
+        // Every emoji the picker has is one of the six.
+        let six: Set = ["brick", "slate", "mustard", "moss", "plum", "kraft"]
+        #expect(EmojiCatalog.all.allSatisfy { six.contains(TrackerMark.color(for: $0.emoji)) })
+    }
+
     // MARK: New tracker
 
     private static func blank() -> TrackerDraft { TrackerForm.pickKind(.empty, .yesno, viewer: metric) }
@@ -262,8 +285,9 @@ import Testing
         for row in rows {
             let text = try #require(Self.text(row, "text")), idea = FirstRunIdeas.customIdea(text)
             #expect(idea?.id == Self.text(row, "id") && idea?.label == Self.text(row, "label"), "\(text)")
-            let icon = idea.flatMap { FirstRun.seedItems([$0], now: now, system: .metric, cal: Self.cal).first?.fields["icon"]?.stringValue }
-            #expect((icon ?? "").utf8.elementsEqual((Self.text(row, "icon") ?? "").utf8), "\(text)")
+            let fields = idea.flatMap { FirstRun.seedItems([$0], now: now, system: .metric, cal: Self.cal).first?.fields }
+            #expect((fields?["icon"]?.stringValue ?? "").utf8.elementsEqual((Self.text(row, "icon") ?? "").utf8), "\(text)")
+            #expect(fields?["color"]?.stringValue == Self.text(row, "color"), "\(text)")
         }
     }
 
