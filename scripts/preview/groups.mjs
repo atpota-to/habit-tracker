@@ -16,7 +16,8 @@
 //     no declaration, so nothing lists it: open it by its handle.
 //
 // --group-members <n> adds made-up people until Saturday Long Run has n
-// members (addCrowd), for its page and the page of everyone in it.
+// members (addCrowd), for its page and the page of everyone in it;
+// --group-requests <n> leaves n people waiting to join it (requestCrowd).
 //
 // --group-session starts you signed in as Saturday Long Run; without it,
 // Sign in as the group "round-trips" at once (the fake host approves).
@@ -90,6 +91,21 @@ export function addCrowd(sf, n, now) {
   const crew = sf.members[sf.groupUri]
   for (const p of people) if (crew && crew.length < n) crew.push({ did: p.did, read: true, write: true })
   return people
+}
+
+const ASKED = [
+  'I run most Saturdays anyway, usually 15 to 20 km along the river.',
+  '',
+  'Rowan sent me the link!',
+  '',
+  'Coming back from a knee injury, so I would be slow for a while. I ran two marathons before it and would like company while I build up again, if that is all right with everyone. I can do Saturdays from the second week of the month, and I can bring coffee.',
+]
+/** --group-requests <n>: who is waiting to join Saturday Long Run, newest first: Jo, then made-up people, some with a message. */
+export function requestCrowd(n, now) {
+  return Array.from({ length: Math.max(0, n - 1) }, (_, i) => {
+    const message = ASKED[i % ASKED.length]
+    return { person: someone(2000 + i), message, createdAt: new Date(now.getTime() - (30 + i * 7) * 3600e3).toISOString() }
+  })
 }
 
 /** Put the groups into a --spaces fixture (its `repos` and `spaces`), as they'd stand. */
@@ -312,8 +328,12 @@ export function groupStates(now) {
  * The fake group host's state and its /groups/* answers. `spaces` is the
  * --spaces store (makeSpaceRepo); writes as a group land there.
  */
-export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }) {
+export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), waiting = null }) {
   const states = groupStates(now)
+  if (waiting) {
+    const long = states.find((g) => g.did === LONGRUN.did)
+    long.requests = waiting.count ? [...long.requests, ...waiting.crowd.map(({ person, message, createdAt }) => ({ member: person.did, ...(message ? { message } : {}), createdAt }))] : []
+  }
   const groups = Object.fromEntries(states.map(({ did, handle, name, policy, requests }) => [did, { did, handle, name, policy, signedIn: !!signedIn && did === LONGRUN.did, requests }]))
   const byHandle = Object.fromEntries(Object.values(groups).map((g) => [g.handle, g.did]))
   // Each space's org.atgrp.policy, as the host keeps it (a group's own spaces).
@@ -348,6 +368,8 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
         const rkey = input.rkey || tid()
         const row = spaces.put(input.space, g.did, input.collection, rkey, input.record)
         if (input.collection === ATGRP.config) g.policy = input.record?.joinPolicy || g.policy
+        // A membership written is that person's request approved.
+        if (input.collection === ATGRP.membership) g.requests = g.requests.filter((r) => r.member !== rkey)
         return ok({ uri: `${input.space}/${g.did}/${input.collection}/${rkey}`, cid: row.cid, validationStatus: 'valid' })
       }
       case 'com.atproto.space.deleteRecord':

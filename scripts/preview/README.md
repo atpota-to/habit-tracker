@@ -925,6 +925,12 @@ both gates from `docs/SPACES.md`:
   and See all (`group:longrun --group-members 168 --click "See all, Members"
   --expect group-members`), and the whole list by its address,
   `"/friends/groups/members?group=longrun.groups.test"`.
+  `--group-requests <n>` (0 to 400; brings `--group-session`) leaves n people
+  waiting to join Long Run, Jo first, some with a message and every fifth a
+  long one: the page's three and See all (`group:longrun --group-requests 24
+  --click "See all 24, Waiting to join" --expect group-requests`), and the
+  whole list by its address,
+  `"/friends/groups/requests?group=longrun.groups.test"`.
 - **Profiles.** `app.bsky.actor.getProfiles` answers for the fixture account and
   the two group members, so the member list reads as people, not DIDs.
 

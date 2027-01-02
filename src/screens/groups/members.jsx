@@ -43,9 +43,9 @@ export function useMemberRows(list, myDid) {
   return { rows, named: !list.length || people.length > 0 }
 }
 
-export function MembersLoading({ count = 3 }) {
+export function PeopleLoading({ count = 3, label = 'Loading the members' }) {
   return (
-    <Loading label="Loading the members">
+    <Loading label={label}>
       {Array.from({ length: Math.min(count, SHAPES) }, (_, i) => (
         <SkeletonRow key={i} />
       ))}

@@ -1302,7 +1302,7 @@ changes at once; nothing under reduced motion); first run's and Start
 something together's steps use its `stepTransition`. Routes
 (`app/routes.jsx`): `/`; `/check-ins`, `/check-ins/:id`; `/trackers`,
 `/trackers/board`, `/trackers/insights`; `/friends`, `/friends/groups`
-(`/members?group=`, everyone in one); `/challenge/:did/:rkey`;
+(`/members?group=`, everyone in one, and `/requests?group=`, everyone waiting to join it); `/challenge/:did/:rkey`;
 `/activity/:did/:rkey`; `/profile` (You), `/profile/edit`, `/profile/:actor[/:tab]`;
 the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]]`
 and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
@@ -3266,7 +3266,9 @@ Leave, its challenges, members and rules, and Run the group
 (`GroupAdminSheets.jsx`); New group's form is `NewAtGroupForm.jsx`. A group's page of
 either kind shows five members, whoever runs it first, and See all opens everyone with a
 search (`GroupMembers.jsx` at `/friends/groups/members?group=`, `members.jsx`'s rows, menu
-and sheets, `utils/groupMembers.js`; spec §10.77; web only, iOS spec 00's I-169). Opening a
+and sheets, `utils/groupMembers.js`; spec §10.77; web only, iOS spec 00's I-169); Waiting to
+join shows three, and See all everyone, for whoever lets people in (`GroupRequests.jsx` at
+`/friends/groups/requests?group=`, `requests.jsx`; both pages are `PeoplePage.jsx`). Opening a
 group reads every member's host, so a page further in passes `useAtGroup(ref, { held: true
 })`. An invite,
 being let in and people waiting are rows in Notifications
@@ -3281,7 +3283,8 @@ the host's tools; a group's `!takedown` labels are honoured on read. Checks:
 `check-atgroups`, `check-group-names`, and `check-groups` in the backend's `npm
 run check`. Preview:
 `--groups` (a fake host; brings `--spaces`), `--group-session` (signed in as the
-group), `--group-members <n>` (a long list of people), `group:longrun`, `group:walkers`.
+group), `--group-members <n>` (a long list of people), `--group-requests <n>` (people waiting
+to join), `group:longrun`, `group:walkers`.
 
 **Agent access.** Settings → Agent access (`screens/settings/AgentSheet.jsx`,
 `utils/agentInstructions.js`) copies the instructions an AI agent needs, or

@@ -7,7 +7,8 @@
 // waits for a screen, and what it says of somebody who couldn't be read. And
 // over a made-up host two people run a group on: one of them read a record,
 // the other changed it, and the first saves. And the members a group's page
-// shows, and a search over all of them (src/utils/groupMembers.js).
+// shows, the people waiting to join it, and a search over all of either
+// (src/utils/groupMembers.js).
 //
 //   node scripts/check-atgroups.mjs
 
@@ -128,6 +129,42 @@ await check('naming a group: a DID or a handle, @ and a pasted group link tidied
     eq(find('alex'), 'x', 'your own name too')
     eq([M.membersLine(168, false), M.membersLine(1, false), M.membersLine(2, true), M.membersLine(1, true)], ['168 members', '1 member', '2 matches', '1 match'])
     eq(M.nobodyWords(' zed '), 'Nobody here matches “zed”')
+  })
+
+  await check('someone waiting to join: their message whole, else their handle; one not known yet is Someone, never a member', () => {
+    const row = (message, p) => {
+      const r = M.requestRow({ member: 'did:plc:a', ...(message === undefined ? {} : { message }) }, p)
+      return [r.did, r.name, r.sub]
+    }
+    const ana = { displayName: 'Ana', handle: 'ana.test' }
+    eq(row('Hello there', ana), ['did:plc:a', 'Ana', 'Hello there'])
+    eq(row(undefined, ana), ['did:plc:a', 'Ana', '@ana.test'])
+    eq(row('  \n ', ana), ['did:plc:a', 'Ana', '@ana.test'], 'blank is no message')
+    eq(row(undefined, { displayName: '', handle: 'ana.test' }), ['did:plc:a', '@ana.test', ''], 'never the handle twice')
+    eq(row(undefined, undefined), ['did:plc:a', 'Someone', ''])
+    const long = 'word '.repeat(300).trim()
+    eq(row(long, ana)[2], long, 'the page of everyone waiting has all of it')
+  })
+
+  await check('the few a group’s page shows: three, a long message cut, and more only where there is something to read', () => {
+    const waiting = (...messages) => messages.map((message, i) => M.requestRow({ member: `did:plc:${'abcdefgh'[i]}`, message }, { displayName: `P${i}`, handle: `p${i}.test` }))
+    const few = (rows, total) => {
+      const f = M.fewRequests(rows, total)
+      return [last(f.rows), f.more]
+    }
+    eq(few([]), ['', false])
+    eq(few(waiting('a', 'b', 'c')), ['abc', false], 'three are all of them')
+    eq(few(waiting('a', 'b', 'c', 'd')), ['abc', true])
+    eq(few(waiting('a', 'b', 'c'), 24), ['abc', true], 'only the nearest have rows yet')
+    const long = 'I run most Saturdays '.repeat(20).trim()
+    const cut = M.fewRequests(waiting(long))
+    eq(cut.more, true, 'one person, but more of their message')
+    ok(cut.rows[0].sub.endsWith('…') && cut.rows[0].sub.length <= M.MESSAGE_SHOWN && long.startsWith(cut.rows[0].sub.slice(0, -1)))
+    eq(few(waiting('Coming back slowly…')), ['a', false], 'an ellipsis of their own is not a cut')
+    eq(few(waiting('Two\n\nlines')), ['a', false], 'nor are their line breaks')
+    eq(last(M.findMembers(waiting('marathon', 'x'), 'p1')), 'b', 'the same search')
+    eq(M.findMembers(waiting('marathon', 'x'), 'marathon'), [], 'over who they are, not what they wrote')
+    eq([M.waitingLine(24, false), M.waitingLine(1, false), M.waitingLine(2, true), M.waitingLine(1, true)], ['24 people', '1 person', '2 matches', '1 match'])
   })
 }
 

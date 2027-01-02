@@ -54,6 +54,7 @@ export const SHELL_ROUTES = [
   { path: 'friends', element: page(S.Friends) },
   { path: 'friends/groups', element: page(S.Groups) },
   { path: 'friends/groups/members', element: page(S.GroupMembers) },
+  { path: 'friends/groups/requests', element: page(S.GroupRequests) },
   { path: 'challenge/:did/:rkey', element: page(S.Challenge) },
   { path: 'activity/:did/:rkey', element: page(S.Activity) },
   { path: 'profile', element: page(S.You) },

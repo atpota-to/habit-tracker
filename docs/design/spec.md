@@ -720,8 +720,9 @@ the comment at the head of its file names any artboard it borrows from.
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
 | A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, the first five members, delete |
-| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, the first five members with their roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
+| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, the first five members with their roles, rules, the newest three people waiting to join (Let in, Turn down), Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
 | A group's members | not drawn | `/friends/groups/members?group=<space uri, handle or DID>` | Everyone in either kind of group, from See all on its page; Back is named by the group. A search by name, handle or role, the count ("168 members", "3 matches") and the same rows with the same three dots as on the group's page. Whoever can't see the list gets the group's page instead (§10.77) |
+| People waiting to join a group | not drawn | `/friends/groups/requests?group=<handle or DID>` | Everyone waiting to join an Atmosphere Group, from See all on its page, newest first, for whoever lets people in and is signed in as the group; anyone else gets the group's page. The members page's search (name or handle), the count ("24 people"), then each person with their whole message, Let in and Turn down; "Nobody is waiting to join" when there is no one (§10.77) |
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
@@ -5269,8 +5270,18 @@ accessibility, product and privacy, a first-time user) led to:
     - **Going in and back asks no member's host again**: the page reads what
       the group's page holds, and Back to one read whole in the last two
       minutes keeps it. Try again always asks.
+    - **Waiting to join is the same** (the owner, later that day: "yes"). The
+      group's page shows the newest three, fewer than members since each has
+      two buttons under it, and **See all 24** opens everyone waiting, on the
+      members page's own plan. It says how many, as nothing else there does.
+      A message is cut at about 120 characters on the group's page (it may be
+      2,000 long), and See all is there for the rest of it even where
+      everyone is shown.
+    - **Several can be answered at once**, each row busy until its own answer
+      is in. An answered row goes and focus moves to the next person's Let in,
+      else the last one's, else the page.
     What it leaves open:
     - **Five, and the order**, are defaults.
-    - **Waiting to join isn't shortened**: a group that fifty people ask to
-      join still draws fifty rows over its members on a phone.
+    - **Three waiting, their order and where a message is cut** are defaults
+      too. Notifications' line about them opens the group's page, not the list.
     - **Not in the iOS app** (iOS spec 00, I-169), which lists everyone.

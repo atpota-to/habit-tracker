@@ -119,9 +119,6 @@ export function namesLine(people = [], total = people.length) {
   return names.slice(0, 2).join(' and ')
 }
 
-/** "See all 7": the card's way to the sheet, once it has more than it lists. */
-export const seeAllLabel = (n) => `See all ${formatNum(n)}`
-
 /** Past what the sheet lists: "And 23 more.", or ''. */
 export const moreLine = (n) => (n > 0 ? `And ${formatNum(n)} more.` : '')
 
