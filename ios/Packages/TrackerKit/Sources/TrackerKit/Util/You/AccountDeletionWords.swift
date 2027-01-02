@@ -37,7 +37,7 @@ public struct DeletionPageFacts: Sendable, Hashable {
     public var ownGroups: [DeletionGroup]
     /// They have a private space, or are in a group.
     public var hasSpaces: Bool
-    /// In a private group of someone else's, which only its owner can take them
+    /// In a circle of someone else's, which only its owner can take them
     /// out of.
     public var isInOthersGroup: Bool
     /// In an Atmosphere Group, or nobody could say: they can leave one
@@ -107,12 +107,12 @@ public enum AccountDeletionWords {
             lines = ["\(counted.joined(separator: ", ")), your photos, and your check-ins, areas, boards and challenges"]
         }
         lines.append("Your follows, likes, replies and blocks, your \(app) profile and your settings")
-        if f.hasSpaces { lines.append("Your private space, and what you added to groups") }
+        if f.hasSpaces { lines.append("Your private space, and what you added to groups and circles") }
         lines.append("What our server keeps under your account: sign-ins, reminders, reports you sent and supporter status")
         lines.append("What’s on this device")
         if let groups = groups(f.ownGroups, locale: locale) { lines.append(groups) }
         if f.hasChallenges { lines.append("Challenges you made end for everyone. The trackers people joined with stay theirs.") }
-        if f.isInOthersGroup { lines.append("You stay on the member list of groups you’re in until their owners remove you.") }
+        if f.isInOthersGroup { lines.append("You stay on the member list of circles you’re in until their owners remove you.") }
         if hasStripe(f.billing) { lines.append("Your support through Stripe ends. The days left aren’t refunded.") }
         if f.isBillingUnread { lines.append("Support through Stripe, if you pay that way, ends. The days left aren’t refunded.") }
         return lines
@@ -126,7 +126,7 @@ public enum AccountDeletionWords {
             + (c.entries > 0 ? [amount(c.entries, "entry", "entries", locale)] : [])
     }
 
-    /// The groups that end for someone else; nil when there is none. One whose
+    /// The circles that end for someone else; nil when there is none. One whose
     /// members were read, and are its owner alone, ends for nobody else.
     static func groups(_ all: [DeletionGroup], locale: Locale) -> String? {
         let named = all.filter { $0.people.map { $0 > 1 } ?? true }
@@ -135,7 +135,7 @@ public enum AccountDeletionWords {
             let people = group.people.map { amount($0, "person", "people", locale) } ?? "we couldn’t see who’s in it"
             return "\(group.name) (\(people))"
         }
-        return "\(amount(named.count, "group", "groups", locale)) you made, for everyone in \(named.count == 1 ? "it" : "them"): "
+        return "\(amount(named.count, "circle", "circles", locale)) you made, for everyone in \(named.count == 1 ? "it" : "them"): "
             + "\(list.joined(separator: ", "))."
     }
 

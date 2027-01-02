@@ -76,6 +76,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   session with no Mac**: between Trackers and Friends, a disc that opens one sheet to log a
   tracker or start something. Its core is built and tested on Linux; **its screens were only
   parsed, never built, run or seen**.
+- **A group or a circle (web D-84, C-336), on 2 January 2027, in a cloud session with no
+  Mac**: a private group is called a circle on every screen that names one. Its core is built
+  and tested on Linux; **its screens were only parsed, never built, run or seen**.
 - **Moderators' controls (web D-66, `port/28`, C-325 to C-329), on 1 January 2027, in a cloud
   session with no Mac**: an account the server names can hide a record for everyone, keep an
   account off feeds or stop showing it, from the menus that carry Report and from a Moderation
@@ -146,6 +149,13 @@ an iPad:
    the phone, not swiped away, then a walk or a workout saved, and the app left closed.
    The tracker has it at the next opening, in airplane mode too. The account is read when
    the app comes into view, once.
+
+**Then a group or a circle** (web D-84, C-336), words changed on Linux on 2 January 2027 and
+only parsed. Build it, run `TrackerTests`, then `GroupsUITests`, `AtGroupsUITests`,
+`ChallengeUITests`, `FriendsUITests`, `RemoteTrackerTests` and `DeleteAccountUITests`, and
+look at New group (`-groups`, and with `-spaces` alone: `What are you making?` and no such
+question), Groups and challenges with both sections, the last step of Start something
+together, and a challenge in each kind on its page, on Friends and on Home.
 
 **Then the plus in the tab bar** (web D-76, C-335; `port/11` §2.20), written on Linux on
 2 January 2027 and only parsed. Build it, run `WindowSizeTests`, `AppRouterTests` and
@@ -242,9 +252,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 337 rulings (§7, C-1 to C-339, 336 and 337 free). §4 says where
+   concurrency rules (§6) and 338 rulings (§7, C-1 to C-339, 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-189.
+   free number, C-337, and a new question I-189.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.

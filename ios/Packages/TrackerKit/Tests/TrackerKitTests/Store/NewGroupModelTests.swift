@@ -36,7 +36,7 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         let social = try await world(), model = model(social, name: "")
         #expect(model.page == .form && model.nameError == nil && model.state.hasDraft)
         #expect(await model.create() == .name)
-        #expect(model.nameError == "Give the group a name." && called(social, createSpace).isEmpty)
+        #expect(model.nameError == "Give the circle a name." && called(social, createSpace).isEmpty)
         model.name = "  Crew  "
         guard case .open(let uri, let waiting, let name) = await model.create() else {
             Issue.record("it isn't open")
@@ -72,7 +72,7 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
             Issue.record("it isn't half made")
             return
         }
-        #expect(words.title == "The group is made, but not finished" && words.status.isEmpty && said(social).isEmpty)
+        #expect(words.title == "The circle is made, but not finished" && words.status.isEmpty && said(social).isEmpty)
         guard case .open(let uri, let waiting, let name) = model.openAsIs() else {
             Issue.record("it can't be opened")
             return
@@ -122,7 +122,7 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
     @Test func offlineAndUnsupported() async throws {
         let social = try await world(), model = model(social)
         await social.set(online: false)
-        #expect(model.why == "You’re offline. Making a group needs a connection.")
+        #expect(model.why == "You’re offline. Making a circle needs a connection.")
         #expect(await model.create() == .stay)
         #expect(called(social, createSpace).isEmpty)
 

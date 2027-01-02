@@ -651,7 +651,7 @@ compatible tracker card, from its `HealthLinkState`:
 
 | Tracker's state | The card |
 |---|---|
-| Reads, everyday, active here, figures device-only | Description adds ` Its figures from Apple Health stay on this iPhone, so they count only once you copy them in.` A `Checkbox` inside the card, **off**: label `Copy my {steps} into {Steps}`, description public challenge `Each day’s {steps} from {1 November} becomes public data, like an unlisted link.`; group challenge `Each day’s {steps} from {1 November} goes into the group’s space.` While it is the chosen card and unticked, Join is disabled and the foot's reason (announced) reads `Tick “Copy my {steps}” to count {Steps}, or pick a new tracker.` |
+| Reads, everyday, active here, figures device-only | Description adds ` Its figures from Apple Health stay on this iPhone, so they count only once you copy them in.` A `Checkbox` inside the card, **off**: label `Copy my {steps} into {Steps}`, description public challenge `Each day’s {steps} from {1 November} becomes public data, like an unlisted link.`; group challenge `Each day’s {steps} from {1 November} goes into the challenge’s private space.` While it is the chosen card and unticked, Join is disabled and the foot's reason (announced) reads `Tick “Copy my {steps}” to count {Steps}, or pick a new tracker.` |
 | Reads, everyday, already copying (`copyingHere`) | Unchanged (13's words) |
 | Linked on another device, or no Apple Health here | Disabled: `It fills in from Apple Health on another device. Join from there, or pick a new tracker.` |
 | Apple Health would ask again here (`needsAccess`) | Disabled: `Apple Health needs to ask this iPhone again. Do that in {Steps}’s settings, or pick a new tracker.` |
@@ -899,8 +899,8 @@ record's `publishFrom` (copying was turned off and on again since, §9.4).
 | Part | Public repo | In a space |
 |---|---|---|
 | Title | `Copy your {water} into {Water}?` | same |
-| Message | `From today, each day’s {water} from Apple Health becomes an entry in {Water}. Entries are public data: any app can read them, though they stay off your profile and the feed.` | `From today, each day’s {water} from Apple Health becomes an entry in {Water}, in your private space.` / `…, in the {Runners} group’s space.` |
-| Privacy note | (the message is the sentence) | `PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted))`: `Only you can ask for it.` / `Only the group’s members can ask for it.`, then the not-encrypted sentence |
+| Message | `From today, each day’s {water} from Apple Health becomes an entry in {Water}. Entries are public data: any app can read them, though they stay off your profile and the feed.` | `From today, each day’s {water} from Apple Health becomes an entry in {Water}, in your private space.` / `…, in the private space {Runners}.` |
+| Privacy note | (the message is the sentence) | `PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted))`: `Only you can ask for it.` / `Only its members can ask for it.`, then the not-encrypted sentence |
 | Metrics line (only when the tracker carries a metric others see, 08 `fieldPrivacy.metricShownToOthers`) | after the message: `Anyone who opens {Water} sees the metrics worked out from them.` (§2.2, I-104) | none (a space's tracker page is for its members) |
 | Take-over message | `{Water}’s figures are copied into your account from another device. From now on this iPhone copies them too.` + the public sentence | the same with the space sentence |
 | Body (only when this device shows earlier days) | checkbox, **off**: `Also copy the {214} days already here` / `From {12 Mar}. Left off, copying starts today. They’re copied while the app is open.` (one: `It’s copied`; the date has its year when that isn't this one; ticked: the consent's `copyPast: true`, `pastFrom` = that first day) | same |
@@ -923,7 +923,7 @@ case (`distance`, `moving time`, `elevation gain`, `cadence`,
 | Part | Public repo | In a space |
 |---|---|---|
 | Title | `Copy your {runs} into {Running}?` | same |
-| Message | `From today, each {run} from Apple Health becomes an entry in {Running}. Entries are public data: any app can read them, though they stay off your profile and the feed.` | `From today, each {run} from Apple Health becomes an entry in {Running}, in your private space.` / `…, in the {Runners} group’s space.` |
+| Message | `From today, each {run} from Apple Health becomes an entry in {Running}. Entries are public data: any app can read them, though they stay off your profile and the feed.` | `From today, each {run} from Apple Health becomes an entry in {Running}, in your private space.` / `…, in the private space {Runners}.` |
 | Entry line (scope `entry` not empty) | `The entry holds its {distance, moving time and elevation gain}.` | same |
 | Part line (scope `part` not empty, the personal space not ruled out here) | `Your private space holds its {calories}.` | none |
 | Part line, the personal space not available here (02 `routeWriteState`'s `unavailable` rule) | `Private spaces aren’t available here, so the app doesn’t copy its {calories}.` | none |

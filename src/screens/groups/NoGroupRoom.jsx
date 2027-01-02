@@ -1,11 +1,12 @@
 // New group where this person can't start one on the app's host yet, or has
 // as many there as they may (D-73): which of the two it is, how far along
 // they are, and Support the app where that would help. In place of the form,
-// under the same choice of kind, so a private group stays a press away. With
+// under the same choice of kind, so a circle stays a press away. With
 // no `view` yet it waits for the server's answer. The words are
 // utils/groupRoom.js's.
 import { openSupport } from '../../app/overlays.js'
 import { Button, Loading, ProgressBar, SkeletonText } from '../../ui'
+import { GROUP_COPY } from '../../constants/groups.js'
 import c from './NewChallenge.module.css'
 import s from './NewGroup.module.css'
 
@@ -14,7 +15,7 @@ export default function NoGroupRoom({ titleId, kindPicker, view }) {
     <div className={c.form}>
       <div className={c.content}>
         <h1 id={titleId} className={c.title}>
-          Make a group
+          {GROUP_COPY.kindAsk}
         </h1>
         {kindPicker}
         {view ? (

@@ -192,7 +192,7 @@ struct AtGroupMemberList: View {
 
     private var removable: [String] { model.members.filter(\.mayRemove).map(\.id) }
 
-    /// As a private group's: the row takes its three dots with it, so VoiceOver goes
+    /// As a circle's: the row takes its three dots with it, so VoiceOver goes
     /// on to the next one's, else the last one's, else the title.
     private func moveOn(from did: String) {
         let left = removable
@@ -236,7 +236,7 @@ private struct AtGroupMemberRow: View {
         var items: [MenuItem] = []
         if member.mayRoles { items.append(MenuItem(title: AtGroupPage.changeRoles, icon: .edit) { model.openRoles(member) }) }
         if member.mayRemove {
-            items.append(MenuItem(title: GroupPage.removeFromGroup, icon: .close, role: .destructive, separated: member.mayRoles) {
+            items.append(MenuItem(title: GroupPage.removeFrom(.group), icon: .close, role: .destructive, separated: member.mayRoles) {
                 model.openRemove(member)
             })
         }

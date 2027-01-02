@@ -472,7 +472,7 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok(F.folderChoices(folders, { inSpace: 'group', partSpace: PERSONAL }).length === 0, 'a new tracker headed for a group’s space gets none')
   ok(F.folderChoices(folders, { inSpace: true, partSpace: PERSONAL }).length === 0, 'a space of unknown kind gets none')
   ok(F.areaSpaceKind(null) === null && F.areaSpaceKind(PERSONAL) === 'personal' && F.areaSpaceKind(GROUP) === 'group' && F.areaSpaceKind(pulse) === 'personal', 'the kind of space a tracker is in')
-  ok(F.AREA_CHOICE_NOTES.group === 'A tracker in a group’s space can’t be in an area.', 'the group note, the store’s refusal words')
+  ok(F.AREA_CHOICE_NOTES.group === 'A tracker in a group or circle can’t be in an area.', 'the group note, the store’s refusal words')
   ok(F.AREA_CHOICE_NOTES.personal === 'Your private space isn’t available here, so this tracker can’t join an area.', 'the private space note')
   ok(Object.values(F.AREA_CHOICE_NOTES).every((w) => !/folder|—/i.test(w)), 'the notes say area, never folder, and no em dash')
   const whoSrc = readFileSync(new URL('../src/screens/tracker/settings/WhoFields.jsx', import.meta.url), 'utf8')

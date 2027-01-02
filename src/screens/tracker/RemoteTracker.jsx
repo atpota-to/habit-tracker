@@ -113,6 +113,8 @@ import { useProfiles } from '../../hooks/useProfiles.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY, SPACE_TYPES, spaceAcceptsCollection } from '../../constants/spaces.js'
 import { splitAtUri } from '../../utils/permalinks.js'
+import { useSpaceKind, useSpaceName } from '../../hooks/useSpaceKind.js'
+import { kindTitle, kindWord } from '../../utils/groupKind.js'
 import { spaceOfUri } from '../../utils/spaceUri.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { dayWords, foreignCopy, goalRowWords, metricTiles } from '../../utils/trackerPage.js'
@@ -156,12 +158,14 @@ export default function RemoteTracker({ uri }) {
   const p = splitAtUri(uri)
   const space = p?.space ? spaceOfUri(uri) : null
   const sp = useSpaces()
+  const kindOf = useSpaceKind()
+  const nameOf = useSpaceName()
   // In one of your groups, the way back is the group (by its name).
   const group = space ? (sp.groups || []).find((g) => g.uri === space) || null : null
-  const groupName = group ? sp.labelsBySpace?.[space] || '' : ''
+  const groupName = group ? nameOf(space) : ''
   const appBack = useBack(
     group ? groupPagePath(space) : p?.did ? profilePath(p.did) : FRIENDS_PATH,
-    group ? groupName || 'Group' : p?.did ? 'Profile' : 'Friends',
+    group ? groupName || kindTitle(kindOf(space)) : p?.did ? 'Profile' : 'Friends',
   )
   const signedOut = useSignedOut()
   const publicBack = usePublicBack(p?.did ? { href: profilePath(p.did), label: 'Profile' } : null)
@@ -426,7 +430,7 @@ export default function RemoteTracker({ uri }) {
         {held
           ? waits.toast
           : space
-            ? 'Track this too makes your own copy in this group: the same setup, none of their entries.'
+            ? `Track this too makes your own copy in this ${kindWord(kindOf(space))}: the same setup, none of their entries.`
             : 'Track this too makes your own copy: the same setup, none of their entries.'}
       </p>
       <Button
@@ -507,7 +511,7 @@ export default function RemoteTracker({ uri }) {
             </List>
             {space && (
               <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>
-                Only the group’s members can ask for it.
+                Only the {kindWord(kindOf(space))}’s members can ask for it.
               </PrivacyNote>
             )}
           </div>

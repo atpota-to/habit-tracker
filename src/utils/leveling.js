@@ -488,7 +488,7 @@ export function computeXp(stats) {
     reached('checkpoint', 'Checkpoints reached', s.checkpointsReached, s.scoredCheckpoints),
     some('tracker', 'Trackers', s.trackers),
     areas,
-    { key: 'groupFolder', label: 'Groups you named', count: named, xp: named * XP.folder, each: XP.folder, ...(groupNames > named ? { of: groupNames } : {}) },
+    { key: 'groupFolder', label: 'Circles you named', count: named, xp: named * XP.folder, each: XP.folder, ...(groupNames > named ? { of: groupNames } : {}) },
     some('challengeCreated', 'Challenges started', s.challengesCreated),
     some('challengeJoined', 'Challenges joined', s.challengesJoined),
     some('follow', 'Following', s.follows),

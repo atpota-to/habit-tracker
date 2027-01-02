@@ -105,7 +105,7 @@ import Testing
     @Test func aCopyOfOneInASpaceStaysInIt() {
         #expect(copying(Self.crewKm) == .notOffered)
         #expect(copying(Self.crewKm, inYourGroup: true) == .offer(
-            note: "Track this too makes your own copy in this group: the same setup, none of their entries.", waits: nil, isLoading: false))
+            note: "Track this too makes your own copy in this circle: the same setup, none of their entries.", waits: nil, isLoading: false))
         #expect(copying(Self.crewKm, yours: [PageBench.record("number", "b", ["source": ["uri": .string(Self.crewKm.uri)]])]) != .notOffered)
     }
 }

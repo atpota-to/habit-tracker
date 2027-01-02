@@ -1,4 +1,4 @@
-// Making a private group (docs/ios/port/13-screens-social-you.md §6.7;
+// Making a circle (docs/ios/port/13-screens-social-you.md §6.7;
 // `src/screens/groups/NewGroup.jsx`): `NewGroupState` says what each press does
 // and what each answer means; this runs the writes, which are the space's own
 // and made at once, and tells the page where to go.

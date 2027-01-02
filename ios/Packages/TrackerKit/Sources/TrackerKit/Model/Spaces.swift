@@ -108,8 +108,8 @@ public enum SpaceCopy {
     public static let publicSub = "Saved to your public repo. On the firehose, like a Bluesky post."
     public static let personalLabel = "Private space"
     public static let personalSub = "Saved to a permissioned repo on your PDS. Off the firehose."
-    public static let groupLabel = "Group space"
-    public static let groupSub = "Only members of the group can read it."
+    public static let groupLabel = "Group or circle"
+    public static let groupSub = "Only its members can read it."
     /// The one sentence every surface offering a space must show.
     public static let notEncrypted = "A space limits who can ask for the data. It isn\u{2019}t encrypted: the server that hosts your account, and any app you sign in to, can still read it."
     public static let beta = "Spaces are new across the Atmosphere and may still change."

@@ -92,6 +92,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-81 | Community challenges: ones the app itself hosts, that anyone on it can join, on a page of their own, with a section on Groups and challenges, a place on Friends and a line in everyone's notifications; and a target everyone in a challenge reaches together | The community page, Groups and challenges, Friends, Notifications, making a challenge, a challenge's page, the challenge lexicon, SQL, link cards, the privacy policy | asked for by the owner 2027-01-02, the design left open; the shared target decided by the owner the same day; built on the web; the numbered details are defaults |
 | D-82 | Coffee kept in Arabica: brews with their beans, recipe and rating | New tracker, a tracker's page, new sheets, suggestions, the ideas, the sign-in's scopes, the privacy policy | asked for by the owner 2027-01-02, as Books and Films are; built on the web; the numbered details are defaults |
 | D-83 | New group says as you type whether an address can be had, with a check or a cross, and an admin may use a name kept for us | New group, the fields, the server's groups endpoints | asked for by the owner 2027-01-02, with a phone shot; built on the server and the web; the numbered details are defaults |
+| D-84 | The two kinds of group have two names: a group is an Atmosphere Group, a private group on someone's account is a circle | Everywhere a group is named | **decided** 2027-01-02, the owner saying yes to the word and the New group words; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -190,6 +191,8 @@ and Books as the model; its numbered details are defaults chosen while building.
 D-83 (an address checked as it is typed, and reserved names for admins) is the
 owner's of 2027-01-02, in two sentences with a phone shot; its numbered details
 are defaults chosen while building.
+D-84 (a group or a circle) began as the owner's note of 2027-01-02 and was decided
+the same day from a proposal; its numbered details are defaults.
 
 ---
 
@@ -1153,7 +1156,8 @@ questions, asked of the owner with the spec, its lexicons and group-host read
 **How the two relate.** Options: replace private groups with Atmosphere
 Groups; keep both; join only. **Decision: keep both** (owner, 2026-12-01). New
 group asks which kind; a group of its own and a private group on your account
-sit in their own sections on Groups and challenges.
+sit in their own sections on Groups and challenges. (Since D-84 the private one is
+called a circle on screen.)
 
 **Where new groups start.** Options: a host set in config; opensocial.fyi (the
 reference host, whose `fyi.opensocial.*` names differ from the spec's); no
@@ -3973,3 +3977,42 @@ an address, or by a name, that is kept for us.
 `community.ethogram.app` itself isn't only kept, it is taken: the operator started it
 in the host's console on 2026-12-31. So the field says "is taken" there, to an admin
 too. Spec §10.97 has what it leaves open.
+
+## D-84 · A group or a circle
+
+**The owner, 2027-01-02,** with a phone shot of New group, where "A group of its own"
+stood over "A private group on your account": "I think it's confusing that both of
+these things are called groups."
+
+**Before.** Both kinds of D-34 were groups everywhere. New group told them apart by
+whose account they were on, which means nothing to someone who has never heard of a
+group host, and Friends, Home and a challenge's page mostly didn't tell them apart at
+all.
+
+**Options put to the owner.** Keep *group* for the Atmosphere ones, which every other
+app that supports them calls groups too, and give the private kind a word of its own,
+circle; or keep one word and explain better. **Decision: a group or a circle** ("Yes,
+make this change so that it's a group or a circle.").
+
+**What was agreed with it.** New group asks "What are you making?": "A group", "Has
+its own name, members and roles. Other apps that support Atmosphere Groups show it
+too.", or "A circle", "Just the people you add. Other group apps don’t show it." The
+Groups and challenges page keeps its name, with Groups and Circles in it. Nothing
+already made changes: a private group is a circle from that day.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Only words changed.** The collection (`app.ethogram.group`), the addresses
+   (`/friends/groups/…`), the stored records and the code keep the older names, as
+   areas did when folders became areas (D-27).
+2. **Each place says the one it is**, "Circle challenge", "Group · 3 people", and a
+   place for either says both: "A group or circle", "Groups and circles" in Search.
+3. **The way in says what can be made**: New group or circle, and New circle where no
+   group can be started.
+4. **Which a space is** is told by whose account it is on: one of the Atmosphere
+   Groups the app knows, else a circle (`utils/groupKind.js#spaceKind`). A group you
+   left and no longer hold anything of could read as a circle until its page is opened.
+5. **"Members"** is said of both.
+6. **In both apps** (iOS spec 00, C-336), the iOS one written on Linux.
+
+Spec §10.99 has the faults found on the way and what it leaves open.

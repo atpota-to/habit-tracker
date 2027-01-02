@@ -7,7 +7,7 @@
 //     (ChallengeRow.jsx).
 //   - Community (D-81): the community challenges you could join, as cards,
 //     else the way to their page (screens/community/CommunitySection.jsx).
-//   - Private groups (only where spaces work): each group space, its members
+//   - Circles (D-84: the code's private groups; only where spaces work): each group space, its members
 //     and what it is doing together, as a combined total without a target
 //     (decision D-9: "268 km together"), then the not-encrypted sentence,
 //     verbatim (decision D-8: `SPACE_COPY.notEncrypted`, the one constant).
@@ -55,6 +55,7 @@ import {
   togetherWords,
   whenWords,
 } from '../../utils/groups.js'
+import { NAMELESS_CIRCLE } from '../../utils/groupKind.js'
 import { ChallengeRow, UnreadRow } from './ChallengeRow.jsx'
 import CommunitySection from '../community/CommunitySection.jsx'
 import GroupPage from './GroupPage.jsx'
@@ -105,7 +106,7 @@ function GroupRow({ group, myDid, now }) {
   const line = groupLine({ members: group.members, together, running }) || (v ? '' : group.challengesState === 'loading' ? '' : 'Nothing running yet')
   return (
     <ListRow
-      title={group.name || 'A private group'}
+      title={group.name || NAMELESS_CIRCLE}
       subtitle={line || undefined}
       leading={<RowIcon tone="neutral" icon={<Icons.lock size={18} />} />}
       href={groupPagePath(group.uri)}
@@ -116,29 +117,29 @@ function GroupRow({ group, myDid, now }) {
 
 function PrivateGroups({ groups, myDid, now, desk }) {
   // A group without a challenge (P6.10): its own short flow.
-  const action = { label: 'New group', href: NEW_GROUP_PATH, linkAs: Link }
+  const action = { label: 'New circle', href: NEW_GROUP_PATH, linkAs: Link }
   const body = (
     <>
       {groups.length ? (
-        <List label="Private groups">
+        <List label="Circles">
           {groups.map((g) => (
             <GroupRow key={g.uri} group={g} myDid={myDid} now={now} />
           ))}
         </List>
       ) : (
-        <p className={s.line}>No private groups yet. Start something together and keep it to a group.</p>
+        <p className={s.line}>No circles yet. Start something together and keep it to a circle.</p>
       )}
       <PrivacyNote kind="space" fold notEncrypted={SPACE_COPY.notEncrypted} className={s.spaceNote}>
-        Only members can open a group.
+        Only members can open a circle.
       </PrivacyNote>
     </>
   )
   return desk ? (
-    <Card title="Private groups" pad="list" action={action} className={s.groupsCard}>
+    <Card title="Circles" pad="list" action={action} className={s.groupsCard}>
       {body}
     </Card>
   ) : (
-    <Section title="Private groups" action={action} className={s.section}>
+    <Section title="Circles" action={action} className={s.section}>
       {body}
     </Section>
   )
@@ -234,7 +235,7 @@ function GroupsList() {
             <Rail label="Start something together" className={s.rail}>
               <Card className={s.startCard}>
                 <p className={s.startLine}>
-                  {groupState.supported ? 'A challenge with anyone on Bluesky, or a private group with people you invite.' : 'A challenge with anyone on Bluesky.'}
+                  {groupState.supported ? 'A challenge with anyone on Bluesky, or in a circle with people you add.' : 'A challenge with anyone on Bluesky.'}
                 </p>
                 {start}
               </Card>

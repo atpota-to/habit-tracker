@@ -22,6 +22,7 @@ import { useHomeChallenges } from './useHomeChallenges.js'
 import { useActorSearch } from './useActorSearch.js'
 import { useSettingsTheme } from './useSettingsTheme.js'
 import { useMinute } from './useMinute.js'
+import { useCanStartGroup, useSpaceKind } from './useSpaceKind.js'
 import { useCheckinConfig, useClock, useTrackers } from '../state/trackerStore.js'
 import { loadSpaceLabel, useSpaces } from '../state/spaceStore.js'
 import { useGroupStore } from '../state/groupStore.js'
@@ -31,18 +32,21 @@ import { pageOf } from '../app/commands.js'
 import { parseRecordRoute } from '../utils/permalinks.js'
 import { challengeEntries } from '../utils/friendsGroups.js'
 import { groupName } from '../utils/atgroups.js'
+import { NAMELESS_CIRCLE } from '../utils/groupKind.js'
 import { AUTO_KIND, KINDS } from '../utils/trackerForm.js'
 import { PEOPLE_MIN, flatten, isPeopleQuery, paletteGroups, paletteItems, peopleQuery, statusWords } from '../utils/palette.js'
 
 const ALL_KINDS = [...KINDS, AUTO_KIND]
 
-/** Your groups of both kinds, as the palette lists them: `[{ key, name }]`. */
+/** Your circles and groups, as the palette lists them: `[{ key, name, kind }]`. */
 function useGroupRows() {
   const spaces = useSpaces()
   const atGroups = useGroupStore()
-  const list = spaces.supported ? spaces.groups || [] : []
+  // A group's own tracker space is the group, which is listed by its account.
+  const kindOf = useSpaceKind()
+  const list = spaces.supported ? (spaces.groups || []).filter((g) => kindOf(g.uri) === 'circle') : []
   const key = list.map((g) => g.uri).join(' ')
-  // A private group's name is its descriptor's, read once and kept (as Friends does).
+  // A circle's name is its descriptor's, read once and kept (as Friends does).
   useEffect(() => {
     for (const g of list) if (spaces.labelsBySpace[g.uri] === undefined) loadSpaceLabel(g.uri)
     // The labels are read as a guard; the loader caches what it reads.
@@ -50,10 +54,10 @@ function useGroupRows() {
   }, [key])
   return useMemo(
     () => [
-      ...list.map((g) => ({ key: g.uri, name: spaces.labelsBySpace[g.uri] || 'A private group' })),
+      ...list.map((g) => ({ key: g.uri, kind: 'circle', name: spaces.labelsBySpace[g.uri] || NAMELESS_CIRCLE })),
       ...(atGroups.mine || []).map((did) => {
         const e = atGroups.groups?.[did]
-        return { key: e?.handle || did, name: groupName(e?.profile, e?.handle) }
+        return { key: e?.handle || did, kind: 'group', name: groupName(e?.profile, e?.handle) }
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -70,6 +74,8 @@ export function usePalette(query) {
   const next = useNextCheckin()
   const spaces = useSpaces()
   const groups = useGroupRows()
+  const ownGroups = useCanStartGroup()
+  const kindOf = useSpaceKind()
   const online = useOnline()
   const [theme] = useSettingsTheme()
   const now = useMinute()
@@ -79,10 +85,10 @@ export function usePalette(query) {
   const remote = useHomeChallenges((participations || []).map((p) => p.value?.challenge).filter((u) => u && !own.has(u)))
   const hour = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`
   const entries = useMemo(
-    () => challengeEntries({ challenges: [...(challenges || []), ...remote.values()], participations, now }),
+    () => challengeEntries({ challenges: [...(challenges || []), ...remote.values()], participations, now, kindOf }),
     // The order only moves by the hour.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [challenges, remote, participations, hour],
+    [challenges, remote, participations, hour, kindOf],
   )
 
   const checkins = config?.value?.checkins
@@ -105,10 +111,10 @@ export function usePalette(query) {
         kinds: ALL_KINDS,
         page,
         theme,
-        can: { spaces: !!spaces.supported, groups: !!spaces.supported },
+        can: { spaces: !!spaces.supported, groups: !!spaces.supported, ownGroups },
         paths: PLACE_PATHS,
       }),
-    [trackers, running, folders, session?.did, checkins, next, entries, dashboards, groups, page, theme, spaces.supported],
+    [trackers, running, folders, session?.did, checkins, next, entries, dashboards, groups, ownGroups, page, theme, spaces.supported],
   )
 
   // People: asked only by a search that begins with @.

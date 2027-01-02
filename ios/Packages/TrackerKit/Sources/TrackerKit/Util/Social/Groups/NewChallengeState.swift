@@ -184,11 +184,12 @@ public struct NewChallengeState: Sendable, Hashable {
         /// A group of yours, these people added to it first.
         case group(String, adding: [String])
         case newGroup(name: String, members: [String])
-        /// A private group needs a connection: `offlineToast`, and nothing is made.
+        /// A space needs a connection: `offlineToast`, and nothing is made.
         case offline
     }
 
-    public static let offlineToast = "Making a private group needs a connection."
+    /// `isNew`: it was to go into a new circle.
+    public static func offlineToast(isNew: Bool) -> String { "\(isNew ? "Making a circle" : "Starting a challenge there") needs a connection." }
 
     public func space(online: Bool) -> Space {
         guard draft.where == .group else { return .yours }
@@ -452,11 +453,11 @@ public struct NewChallengeState: Sendable, Hashable {
         let take = Groups.takePartWords(t, draft, spaceOf: \.spaceURI)
         return Who(
             privacy: group
-                ? leaves ? "Only members can open a group, and they see how \(setup) is set up." : "Only members can open a group."
+                ? leaves ? "Only members can open it, and they see how \(setup) is set up." : "Only members can open it."
                 : leaves ? "The challenge, its board and who joined are public, and so is how \(setup) is set up."
                 : "The challenge, its board and who joined are public.",
             pickerLabel: group ? "Add people" : "Invite people", pickerVerb: group ? "Add" : "Invite",
-            pickerHint: group ? "They become members of the group."
+            pickerHint: group ? "They become members of the circle."
                 : "Only the people you invite, and you, count on the board. Leave it empty to let anyone join.",
             everyone: group && inAtGroup ? Self.everyone : nil, takePart: take.label, takePartLine: draft.takePart ? take.description : "",
             takePartRefusal: noRoom(t, room))
@@ -518,7 +519,7 @@ public struct NewChallengeState: Sendable, Hashable {
     /// nil until it is made.
     public var end: End? {
         guard let made else { return nil }
-        if made.spaceURI != nil { return End(line: "The group’s members can open it now.", main: "Open the challenge", shares: false) }
+        if made.spaceURI != nil { return End(line: "Its members can open it now.", main: "Open the challenge", shares: false) }
         return draft.invitees.isEmpty
             ? End(line: "Share it to Bluesky so people can find it.", main: "Share to Bluesky", shares: true)
             : End(line: "Post the invite so they hear about it. It mentions them on Bluesky.", main: "Write the invite post", shares: true)

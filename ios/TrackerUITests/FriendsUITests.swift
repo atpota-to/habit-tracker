@@ -189,7 +189,7 @@ nonisolated final class FriendsUITests: XCTestCase {
         let app = open(fixture: "no-trackers")
         let start = button(app, starting: "Start a challenge")
         XCTAssertTrue(start.waitForExistence(timeout: 60))
-        XCTAssertEqual(start.valueWords, "Run it with friends, in public or in a private group")
+        XCTAssertEqual(start.valueWords, "Run it with friends, in public or in a circle")
         start.tap()
         XCTAssertTrue(app.buttons["Cancel starting something together"].firstMatch.waitForExistence(timeout: 20))
     }
@@ -207,7 +207,7 @@ nonisolated final class FriendsUITests: XCTestCase {
         var app = open("/friends", ["-social", "-spaces"])
         XCTAssertTrue(app.buttons["Mira Okafor"].firstMatch.waitForExistence(timeout: 60))
         // On an iPad the groups stand beside the feed, after it.
-        let groups = ["Groups and challenges", "See all groups and challenges", "Group · 2 days left, Crew 400 km"]
+        let groups = ["Groups and challenges", "See all groups and challenges", "Circle · 2 days left, Crew 400 km"]
         // The list, its heading, and only then the first card.
         let feed = ["Check-ins", "Check-ins", "Mira Okafor", "Evening check-in · 20:12", "More: report or block Mira Okafor",
                     "Run 8.4 km", "On Run Canal loop", "Like, 3 likes", "Replies, 1", "Sam Lee"]

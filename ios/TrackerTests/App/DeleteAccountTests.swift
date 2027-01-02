@@ -184,9 +184,9 @@ import UIKit
         let app = try await launch("-fixture default \(words)"), c = app.container, inAtGroups = words.contains("-groups")
         try await wait { c.spaces.status == .ready && (!inAtGroups || c.groups.status == .ready && !c.groups.mine.isEmpty) }
         let page = app.page(), stays = "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first."
-        #expect(page.goes.contains("You stay on the member list of groups you’re in until their owners remove you.") == words.contains("member"))
+        #expect(page.goes.contains("You stay on the member list of circles you’re in until their owners remove you.") == words.contains("member"))
         #expect(page.stays.contains(stays) == inAtGroups)
-        #expect(page.goes.contains("Your private space, and what you added to groups"))
+        #expect(page.goes.contains("Your private space, and what you added to groups and circles"))
     }
 
     /// The files about Apple Health, and the copies of them that couldn't be

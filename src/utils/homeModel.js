@@ -59,6 +59,7 @@ import { BRIEF_MS } from './briefMemory.js'
 import { weekWindow, dayName, countedAt, isDayOnly, isDayStamp } from './dates.js'
 import { fmtMin } from './timeEntry.js'
 import { clockSpan, clockTime } from './timeOfDay.js'
+import { challengeKind } from './groupKind.js'
 import { gapWords, whenWords } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
@@ -1177,13 +1178,14 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
 }
 
 /**
- * The line under a challenge's name on Home's card: "Group challenge · 13
- * days left", its days counted as Groups counts them (`space` when it is in
- * one, `community` when it is one of the app's own, D-81).
+ * The line under a challenge's name on Home's card: "Circle challenge · 13
+ * days left", its days counted as Groups counts them (`kind` is which space it
+ * is in, utils/groupKind.js, null for none; `community` when it is one of the
+ * app's own, D-81).
  */
-export function challengeMeta(v, { space = false, community = false, now = new Date() } = {}) {
-  const kind = space ? 'Group challenge' : community ? 'Community challenge' : v?.visibility === 'public' ? 'Public challenge' : 'Challenge'
-  return [kind, whenWords(v, now)].filter(Boolean).join(' · ')
+export function challengeMeta(v, { kind = null, community = false, now = new Date() } = {}) {
+  const what = kind ? challengeKind(kind) : community ? 'Community challenge' : v?.visibility === 'public' ? 'Public challenge' : 'Challenge'
+  return [what, whenWords(v, now)].filter(Boolean).join(' · ')
 }
 
 /**

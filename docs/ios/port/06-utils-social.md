@@ -1672,7 +1672,7 @@ for c in challenges (dedupe by uri, first wins; skip without uri or value):
     space = c.space || spaceOfUri(c.uri) || null
     entry = { uri, challenge: c, joined: joinedBy.has(uri), participation: joinedBy.get(uri) || null, space, lifecycle,
               when: whenWords(v, now),
-              kind: space ? 'Group challenge' : 'Challenge', name: v.name || 'Challenge' }
+              kind: space ? 'Circle challenge' : 'Challenge', name: v.name || 'Challenge' }
 key(e): active → Date.parse(endDate || '') || Infinity; upcoming → Date.parse(startDate || '') || Infinity;
         ended → -(Date.parse(endDate || '') || 0)
 sort: LIFE_ORDER { active: 0, upcoming: 1, ended: 2 }, then key(a) - key(b) (NaN = tie), then jsLocaleCompare(a.name, b.name)
@@ -2024,7 +2024,7 @@ board must never rely on it.
   (`'234567abcdefghijklmnopqrstuvwxyz'`, 5 bits per char, 65 bits: use
   `UInt128`, available in the Swift 6 stdlib on Linux and iOS 18+); `ms =
   Double(n >> 10) / 1000`; finite and `> 0` → `floor(ms)`; else nil.
-- `groupChoices(groups)`: `base(g) = jsTrim(name) || 'A private group'`; when a
+- `groupChoices(groups)`: `base(g) = jsTrim(name) || 'A circle'`; when a
   base occurs more than once and the group has a TID time
   (`tidTime(g.skey ?? lastSegment(g.uri))`: `??`, so an empty-string `skey`
   does **not** fall back to the URI and reads as no time) →
@@ -2046,7 +2046,7 @@ board must never rely on it.
   `Pick one for ${n}`; `Write an entry` → `Write in ${n}`; else `${label}: ${n}`.
 - `qualifyWords(challenge, tracker)`:
   `What you log in ${name}${start ? ` from ${dayMonth(start)}` : ''} counts, so you log once. ${where}${how}, so it qualifies.`
-  with `name = tracker.value.name || 'this tracker'`, `where = space ? 'It’s in this group' : 'It’s public'`,
+  with `name = tracker.value.name || 'this tracker'`, `where = space ? 'It’s in this circle' : 'It’s public'`,
   `o = measure(v)`, `dim = o ? measureFor(tpl, o)?.dimension : null`, `u = challengeUnit(v)`,
   `how = dim ? ` and measures ${DIMENSIONS[dim].label.toLowerCase()}` : u ? ` and uses ${u}` : ' and is set up the same way'`
   (new: a measured challenge matches on what is measured, whatever unit each
@@ -2058,7 +2058,7 @@ board must never rely on it.
   or `movingGoal` → `${Month} time` when whole month else `your time`; unit →
   `${Month} ${unit}` / `your ${unit}`; else `your progress`.
 - `joinSentence(challenge)`: space →
-  `Joining shows your name and ${scope} to the group’s members. Leave any time; what you log stays yours.`;
+  `Joining shows your name and ${scope} to the other members. Leave any time; what you log stays yours.`;
   else `Joining is public: your name and ${scope} show on the board. Leave any time; what you log stays yours.`
 - `joinModel(challenge, trackers, { spaceOf, checkins = [] })`:
   `compatible = compatibleTrackers(challenge, trackers, spaceOf)`; options
@@ -2149,7 +2149,7 @@ board must never rely on it.
     `The end is before the start.` (end); `end < dayKey(now)` →
     `The end has already passed.` (end);
   - who: `where === 'group' && !group && !jsTrim(groupName)` →
-    `Name the new group, or pick one.` (group).
+    `Name the new circle, or pick one.` (group).
   Returns `{ step, field, message }` or null. `draftBlocker` = its message or `''`.
 - `bindsAsIs(tracker, draft, spaceOf)`: no tracker → false; `at = spaceOf(tracker) || null`;
   group → `!!draft.group && at === draft.group`; else `!at && visibility === 'public'`.
@@ -3557,7 +3557,7 @@ for t in trackers (skip without uri, skip when spaceOf(t)):      // archived inc
 - `groupDraftHasContent(d)`: trimmed name or description, or any member.
 - `newGroupProblem(d, { online, supported })`: unsupported →
   `{ null, 'Groups need private spaces, which aren’t available on this account.' }`;
-  blank name → `{ 'name', 'Give the group a name.' }`; offline →
+  blank name → `{ 'name', 'Give the circle a name.' }`; offline →
   `{ null, 'You’re offline. Making a group needs a connection.' }`; else nil.
 - `cleanGroupDraft(d, myDid)`: `name = jsTrim(clampText(jsTrim(name), 100, 200))`;
   `description` likewise `(300, 600)`, omitted when empty; members = DIDs
@@ -3571,8 +3571,8 @@ for t in trackers (skip without uri, skip when spaceOf(t)):      // archived inc
   `unsure`; none → `none`. `halfMadeGroup` = the made uri or nil.
 - `halfMadeWords({ failed, pending, owner, picked })`: `left` = pending minus
   owner; failed name → picked > 0 ?
-  `Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now.` :
-  `It’s made, but its name didn’t save, so it shows as “A private group” for now.`;
+  `Everyone you picked is in it, but its name didn’t save, so it shows as “A circle” for now.` :
+  `It’s made, but its name didn’t save, so it shows as “A circle” for now.`;
   `left === 0` → `Setting it up stopped part way, so it has no name yet.`;
   `who` = `left >= picked` ? (picked 1 → `the person you picked isn’t`, else
   `the ${picked} people you picked aren’t`) : `${left} of the ${picked} people you picked ${left === 1 ? 'isn’t' : 'aren’t'}`;
@@ -5662,7 +5662,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - `featuredLine`: people 1 → `1 person in`; 1204 + including Jonas → `1,204 people in, including Jonas`; 0 with description
   `Reach 100 km.` → `Reach 100 km.`; nil → `""`. `firstName(Jonas Berg)` → `Jonas`; `{handle tk.bsky.social}` → `@tk.bsky.social`; `{}` → `""`.
 - `featuredKicker({startDate 2026-11-01T12:00:00.000Z, public}, en_US)` → `Public challenge · starts Sunday, November 1`;
-  space + en_GB → `Group challenge · starts Sunday 1 November`; unlisted, no date → `Challenge`; nil → `""`.
+  space + en_GB → `Circle challenge · starts Sunday 1 November`; unlisted, no date → `Challenge`; nil → `""`.
   The featured public card (check-preview-social) reads `Public challenge · starts Sunday 1 November`, `100 km in November`,
   `214 people in, including Jonas`; a running challenge from discovery is not featured.
 
@@ -5762,7 +5762,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - `daysLogged([{10-12, 0}, {10-13, 1}, {10-13, 1}, {10-14 no value}, {10-11, 1}], {start dayIso(10-12), end dayIso(10-31), streak})` →
   `{done 2, of 7}`.
 - `boardValue(autumn, {reach 52})` → `52.0`; time `{reach 3960}` → `1h 06m`; `(reading, {streak 4})` → `4`; `(autumn, nil)` → `""`.
-- `eyebrowFor(public, 6)` → `Public challenge · 6 people`; `(public)` → `Public challenge`; `(space, 3)` → `Private group · 3 people`;
+- `eyebrowFor(public, 6)` → `Public challenge · 6 people`; `(public)` → `Public challenge`; `(space, 3)` → `Circle · 3 people`;
   computed `(unlisted, 1)` → `Challenge by link · 1 person`; `()` → `Public challenge`; on iOS `(space, atGroup, 3)` → `Group · 3 people`.
 - `boardNote(autumn)` → `Totals in km, from each person’s tracker for this challenge.`; `(reading)` →
   `Streaks in days, from each person’s tracker for this challenge.`; `(reading, days: true)` → `Days logged, …`; project →
@@ -5789,12 +5789,12 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `Joining is public: your name and November km show on the board. Leave any time; what you log stays yours.`
 - A miles template: options `[]`, default `copy`, copy description `Starts empty, set up exactly like everyone else’s.`, checkin `morning`.
 - In a group space (`at:space/did:plc:preview7harness7fixturez/app.ethogram.group/3grp/<did>/app.ethogram.challenge/3c`):
-  options `[]`, checkin nil, sentence `Joining shows your name and November km to the group’s members. Leave any time; what you log stays yours.`;
+  options `[]`, checkin nil, sentence `Joining shows your name and November km to the other members. Leave any time; what you log stays yours.`;
   `joinable` before it starts; not at `2026-11-05` for autumn. Computed `joinable`: game → false; no substrate → false; ending today → true;
   ended yesterday → false.
 - Computed `joinSentence` scopes: time Nov → `November time`; number streak → `your days`; number no unit → `your progress`;
   time partial → `your time`; km partial → `your km`. `qualifyWords` with no tracker → `What you log in this tracker counts, so you log once. It’s public and is set up the same way, so it qualifies.`;
-  in a space from 1 October, Run → `… It’s in this group and is set up the same way, so it qualifies.`
+  in a space from 1 October, Run → `… It’s in this circle and is set up the same way, so it qualifies.`
 - Starting: `scratchKinds` ids `[amount, count, yesno, time, notes]`, each `sub` ≤ 21 UTF-16 units; `metricOf(tracker Run)` →
   `{number, value, km, 1, nil}`; `winOptions(that)` titles `[Most km, Reach a target, Every day]`; yesno ids `[daily, most]`;
   time titles `[Most time, Reach a target, Every day]`; notes `[Most entries, Reach a target, Every day]`; project `[]`;
@@ -5812,7 +5812,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   Invitees `[{mira, mira.bsky.social}, {mira}]` → `challengeFields`: name `100 km in November`, substrate number, goal
   `{reach value sum increase 1000}`, template `{value, km, 1}`, dates' day parts `2026-11-01`/`2026-11-30`, allowlist `[did:plc:mira]`;
   with `myDid PREVIEW_DID` → `[PREVIEW_DID, did:plc:mira]`; `ruleLine(fields)` and `draftRule` → `Reach 100 km between 1 and 30 November`;
-  group → no allowlist; group with step who → `Name the new group, or pick one.`; start 09-01 end 10-01 → `The end has already passed.`
+  group → no allowlist; group with step who → `Name the new circle, or pick one.`; start 09-01 end 10-01 → `The end has already passed.`
   `defaultDates(2026-02-15)` → `(2026-02-15, 2026-03-16)`; `emptyDraft` JSON key order as 2.8.
 - `draftProblem(… step: rules)` → `{rules, win, Pick how it’s won.}`; win reach → field target; win most → field name;
   name x end 2026-01-01 → field end; complete → nil; where group (all steps) → field group; win nil + group → step rules.
@@ -5825,7 +5825,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `setupLeaves(personal, public)` true; `(inGroup, other group)` true; `(inGroup, own group)` false; `(public Run)` false.
 - `groupChoices` (TIDs from `tid(ms) = ((ms * 1000) << 10 | 7)` in the sortable base32 alphabet, 13 chars;
   `t = Date.UTC(2026, 9, 3, 9, 30)`): `tidTime(tid(t))` → t; `"self"`, `""` → nil; one `Morning run crew` → that label;
-  unnamed → `A private group`; two unnamed 9 days apart → `A private group, made 3 October`, `… made 12 October`;
+  unnamed → `A circle`; two unnamed 9 days apart → `A circle, made 3 October`, `… made 12 October`;
   `[Crew t, Crew t + 1 min, Crew 'notatid']` → `["Crew, made 3 October (1)", "Crew, made 3 October (2)", "Crew"]`.
   Computed `tidTime("3l3qo2vutsw2b")` → 1725911162251; uppercase → nil.
 - Notes (`me = did:plc:me`): read `[mira 'Out in the rain' 10-17, me 'Week one done' 10-12, jonas '   ' 10-18]`, kept
@@ -6115,7 +6115,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `Nothing in it yet`, `1 tracker`, `4 trackers`. `groupRowWords(mine, 3)` → `Yours · 3 members`; `(not mine, 1)` →
   `You’re a member · 1 member`; `(mine, nil)` → `Yours`.
 - `groupDraftHasContent`: `{}` false; name `"  "` false; name Crew, description x, a member → true.
-- `newGroupProblem({name ""})` → `{name, Give the group a name.}`; offline → field nil, message contains offline; unsupported →
+- `newGroupProblem({name ""})` → `{name, Give the circle a name.}`; offline → field nil, message contains offline; unsupported →
   message contains `private spaces`; ok → nil.
 - `cleanGroupDraft({name: "  " + 150 × "x" + "  ", description "  ", members [{did:a}, did:b, {did:a}, {did:me}, {did 'nope'}, nil]}, myDid: did:me)` →
   name 100 chars, no description key, members `[did:a, did:b]`; description `" For runs "` → `For runs`. Computed: 60 × `👨‍👩‍👧`
@@ -6124,7 +6124,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   without a name, tried or not); outcome none → `Nothing was made. Try again.`; Crew tried → `""`; unsupported → contains `private spaces`.
 - `afterFailedCreate([g1], [g1 mine, g2 mine])` → made g2; `[g1 mine]` → none; not listed → unsure; `[g1 mine, g3 not mine]` → none;
   `([], [a mine, b mine])` → unsure; `halfMadeGroup` → g2 / nil.
-- `halfMadeWords`: name failed, picked 2 → `Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now.`;
+- `halfMadeWords`: name failed, picked 2 → `Everyone you picked is in it, but its name didn’t save, so it shows as “A circle” for now.`;
   picked 0 → no `not everyone`; members `[b]` picked 2 → `Adding people stopped part way, so 1 of the 2 people you picked isn’t in it yet, and it has no name yet.`;
   `[a]` picked 1 → `… so the person you picked isn’t in it yet, …`; `[a, b, c]` picked 3 → `… so the 3 people you picked aren’t in it yet, …`;
   `[me]` owner me picked 0 → `Setting it up stopped part way, so it has no name yet.`; computed `[me, a]` picked 3 →

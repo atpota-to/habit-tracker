@@ -16,6 +16,7 @@ import { APP_NAME, CONTACT_EMAIL } from '../constants/app.js'
 import { formatNum } from './format.js'
 import { clockTime } from './timeOfDay.js'
 import { isNameless } from './unclearAnswer.js'
+import { NAMELESS_CIRCLE, spaceKind } from './groupKind.js'
 import { isSpaceUri } from './spaceUri.js'
 
 /* ==========================================================================
@@ -307,14 +308,15 @@ export function spacesNamedBy(state = {}) {
 
 /**
  * The account's spaces as the words need them, from the spaces store's state:
- * `{ any, theirs, mine: [{ name, people, read }] }`. A group's `people` count
- * the owner, and are null when they couldn't be read; `read` is false while
+ * `{ any, theirs, mine: [{ name, people, read }] }`. `theirs`: they are in
+ * someone else's circle (`kindOf`, hooks/useSpaceKind.js; an Atmosphere Group
+ * they can leave, so `staysLines` has those). A circle's `people` count the owner, and are null when they couldn't be read; `read` is false while
  * nobody has looked yet.
  */
-export function spacesForWords({ personal = null, groups = [], membersBySpace = {}, membersRead = {}, labelsBySpace = {} } = {}, { did, named = [] } = {}) {
+export function spacesForWords({ personal = null, groups = [], membersBySpace = {}, membersRead = {}, labelsBySpace = {} } = {}, { did, named = [], kindOf = spaceKind } = {}) {
   return {
     any: !!personal || groups.length > 0 || named.length > 0,
-    theirs: groups.some((g) => !g.mine),
+    theirs: groups.some((g) => !g.mine && kindOf(g.uri) !== 'group'),
     mine: groups
       .filter((g) => g.mine)
       .map((g) => ({
@@ -490,16 +492,16 @@ export function billingLines(billing, now = new Date()) {
 }
 
 /** "Crew km (4 people)"; `people` null when the members weren't read. */
-export const groupWords = (g) => `${str(g?.name) || 'A private group'} (${g?.people == null ? 'we couldn’t see who’s in it' : n(g.people, 'person', 'people')})`
+export const groupWords = (g) => `${str(g?.name) || NAMELESS_CIRCLE} (${g?.people == null ? 'we couldn’t see who’s in it' : n(g.people, 'person', 'people')})`
 
-/** The groups they made that a deletion ends for someone else: all but one read to hold the owner alone. */
+/** The circles they made that a deletion ends for someone else: all but one read to hold the owner alone. */
 export const groupsToName = (groups) => (groups || []).filter((g) => g.people == null || g.people > 1)
 
-/** "2 groups you made, for everyone in them: Crew km (4 people), Sunday swims (…)."; '' with none. */
+/** "2 circles you made, for everyone in them: Crew km (4 people), Sunday swims (…)."; '' with none. */
 export function groupsLine(groups) {
   const named = groupsToName(groups)
   if (!named.length) return ''
-  return `${n(named.length, 'group')} you made, for everyone in ${named.length === 1 ? 'it' : 'them'}: ${named.map(groupWords).join(', ')}.`
+  return `${n(named.length, 'circle')} you made, for everyone in ${named.length === 1 ? 'it' : 'them'}: ${named.map(groupWords).join(', ')}.`
 }
 
 const HOURLY = 4500
@@ -558,12 +560,12 @@ export function goesLines({ counts = {}, spaces = {}, madeChallenge = false, bil
       : 'Your trackers, entries and photos, check-ins, areas, boards and challenges',
     `Your follows, likes, replies and blocks, your ${APP_NAME} profile and your settings`,
   ]
-  if (spaces.any) out.push('Your private space, and what you added to groups')
+  if (spaces.any) out.push('Your private space, and what you added to groups and circles')
   out.push('What our server keeps under your account: sign-ins, reminders, reports you sent and supporter status', 'What’s on this device')
   const groups = groupsLine(spaces.mine)
   if (groups) out.push(groups)
   if (madeChallenge) out.push('Challenges you made end for everyone. The trackers people joined with stay theirs.')
-  if (spaces.theirs) out.push('You stay on the member list of groups you’re in until their owners remove you.')
+  if (spaces.theirs) out.push('You stay on the member list of circles you’re in until their owners remove you.')
   if (has(billing, 'stripe')) out.push('Your support through Stripe ends. The days left aren’t refunded.')
   if (billing === null) out.push('Support through Stripe, if you pay that way, ends. The days left aren’t refunded.')
   return out
@@ -573,13 +575,16 @@ export function goesLines({ counts = {}, spaces = {}, madeChallenge = false, bil
  * What stays: the list's rows. `paid`: any support is or was theirs, or it
  * couldn't be read. Feedback (D-61) is another app's records in the account,
  * as a Bluesky post is, and each piece can be deleted from its own page.
+ * `groups`: they are in an Atmosphere Group, or nobody could say; a deletion
+ * leaves those standing (docs/GROUPS.md), and they can leave one first.
  */
-export function staysLines({ library = false, coffee = false, paid = false } = {}) {
+export function staysLines({ library = false, coffee = false, groups = false, paid = false } = {}) {
   return [
     'Posts you shared to Bluesky',
     ...(library ? ['Books in Bookhive and films in Popfeed'] : []),
     ...(coffee ? ['Brews, beans and gear in Arabica'] : []),
     'Feedback you sent, and your votes and replies there',
+    ...(groups ? ['Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first.'] : []),
     'Copies others already made',
     'What others wrote to you, and reports others sent about you, so they can be looked into',
     ...(paid ? ['A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back'] : []),

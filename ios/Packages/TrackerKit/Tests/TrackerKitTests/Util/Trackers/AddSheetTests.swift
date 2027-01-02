@@ -114,8 +114,8 @@ import Testing
         #expect(words == ["open": .string(AddSheet.Words.open), "title": .string(AddSheet.Words.title), "start": .string(AddSheet.Words.start),
                           "more": .string(AddSheet.Words.more), "moreLabel": .string(AddSheet.Words.moreLabel), "undo": .string(AddSheet.Words.undo)])
         let starts = try #require(Self.fixture["starts"]?.objectValue)
-        for (key, groups) in [("groups", true), ("none", false)] {
-            #expect(AddSheet.starts(groups: groups).map { [$0.rawValue, $0.label] } == (starts[key]?.arrayValue ?? []).map(Self.strings), "\(key)")
+        for (key, groups, own) in [("own", true, true), ("groups", true, false), ("none", false, false)] {
+            #expect(AddSheet.starts(groups: groups).map { [$0.rawValue, $0.label(own: own)] } == (starts[key]?.arrayValue ?? []).map(Self.strings), "\(key)")
         }
     }
 

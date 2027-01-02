@@ -81,10 +81,10 @@ import Testing
     }
 
     @Test func kinds() {
-        #expect(AtGroupKind.own.title == "A group of its own")
-        #expect(AtGroupKind.own.subtitle == "Its own name, members and roles, which other apps that support Atmosphere Groups show too.")
-        #expect(AtGroupKind.private.title == "A private group on your account" && AtGroupKind.private.subtitle == "Just the people you add.")
-        #expect(AtGroupKind.legend == "What kind of group")
+        #expect(AtGroupKind.own.title == "A group")
+        #expect(AtGroupKind.own.subtitle == "Has its own name, members and roles. Other apps that support Atmosphere Groups show it too.")
+        #expect(AtGroupKind.private.title == "A circle" && AtGroupKind.private.subtitle == "Just the people you add. Other group apps don’t show it.")
+        #expect(AtGroupKind.legend == "What are you making?")
         #expect(AtGroupCopy.beta == "Atmosphere Groups is still in beta, and parts of it may change.")
     }
 }

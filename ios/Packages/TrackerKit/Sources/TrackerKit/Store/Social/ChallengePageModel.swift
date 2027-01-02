@@ -229,7 +229,8 @@ import Observation
     /// What can count it: your trackers that measure the same, and a new one.
     public func joinModel(_ challenge: ChallengeRef) -> JoinModel {
         let words = DateWords(locale: cx.clock.locale, cal: cx.clock.cal)
-        var model = Groups.joinModel(challenge, trackers: cx.store.trackers, checkins: cx.store.checkinList, words: words, cal: cx.clock.cal)
+        var model = Groups.joinModel(challenge, trackers: cx.store.trackers, checkins: cx.store.checkinList,
+                                     kind: cx.groups.kind(ofSpace: challenge.spaceURI), words: words, cal: cx.clock.cal)
         let room = cx.store.room
         if room.isFull, Limits.challengeOwner(challenge.uri) == cx.store.did { model.copyRefusal = LimitsWords.trackersFull(room) }
         return model

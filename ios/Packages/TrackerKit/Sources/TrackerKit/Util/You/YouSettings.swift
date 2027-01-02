@@ -614,7 +614,7 @@ public extension YouSettings {
         "checkpoint": ("Checkpoints reached", "checkpoint", "checkpoints"),
         "tracker": ("Trackers", "tracker", "trackers"),
         "folder": ("Areas", "area", "areas"),
-        "groupFolder": ("Groups you named", "group named", "groups named"),
+        "groupFolder": ("Circles you named", "circle named", "circles named"),
         "challengeCreated": ("Challenges you started", "challenge started", "challenges started"),
         "challengeJoined": ("Challenges you joined", "challenge joined", "challenges joined"),
         "follow": ("Following", "person followed", "people followed"),

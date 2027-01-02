@@ -217,7 +217,7 @@ import Testing
             == HealthWords.joinNeedsAccess(tracker: "Steps", .iPhone))
         // A group's board reads what is in the group's space.
         let group = store.healthJoinCards(challenge(nil, in: V.group), [steps])
-        #expect(group[steps.uri]?.checkbox?.description.hasSuffix("goes into the group’s space.") == true)
+        #expect(group[steps.uri]?.checkbox?.description.hasSuffix("goes into the challenge’s private space.") == true)
     }
 
     @Test func beforeItIsMade() async {

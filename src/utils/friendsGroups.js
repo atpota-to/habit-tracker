@@ -11,6 +11,7 @@
 // public one from the AppView (`featuredFromDiscovery`).
 
 import { isCommunity, isOver } from './community.js'
+import { challengeKind, spaceKind } from './groupKind.js'
 import { phaseOf, whenWords } from './groups.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
@@ -43,13 +44,15 @@ export const ENDED_KEEP_DAYS = 7
  * The challenges to show, in order: running ones ending soonest first, then
  * upcoming ones starting soonest, then ones that ended in the last week. Each
  * `{ uri, challenge, joined, participation, space, community, lifecycle,
- * when, kind }`; `lifecycle` and `when` go by the day, as Groups' rows do
- * (groups.js); `kind` is 'Group challenge' in a space, 'Community challenge'
- * for one of the app's own (D-81), else 'Challenge'. `challenges` are
+ * when, kind, spaceKind }`; `lifecycle` and `when` go by the day, as Groups'
+ * rows do (groups.js); `kind` is 'Group challenge' or 'Circle challenge' in a
+ * space, by `kindOf` (hooks/useSpaceKind.js), 'Community challenge' for one of
+ * the app's own (D-81), else 'Challenge'; `spaceKind` is that kind of space,
+ * null for none. `challenges` are
  * records (`{ uri, value }`), deduped by URI; `participations` your
  * `challengeParticipant` records.
  */
-export function challengeEntries({ challenges = [], participations = [], now = new Date() } = {}) {
+export function challengeEntries({ challenges = [], participations = [], now = new Date(), kindOf = spaceKind } = {}) {
   const joinedBy = new Map()
   for (const p of participations || []) if (p?.value?.challenge) joinedBy.set(p.value.challenge, p)
   const seen = new Set()
@@ -74,7 +77,8 @@ export function challengeEntries({ challenges = [], participations = [], now = n
       community,
       lifecycle,
       when: whenWords(v, now),
-      kind: space ? 'Group challenge' : community ? 'Community challenge' : 'Challenge',
+      kind: space ? challengeKind(kindOf(space)) : community ? 'Community challenge' : 'Challenge',
+      spaceKind: space ? kindOf(space) : null,
       name: v.name || 'Challenge',
     })
   }

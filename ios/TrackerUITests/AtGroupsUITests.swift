@@ -396,7 +396,7 @@ nonisolated final class AtGroupsUITests: XCTestCase {
         app.tapKeys("Swim")
         XCTAssertTrue(says(app, "Its handle: swim.groups.test").waitForExistence(timeout: 5))
 
-        for (kind, there) in [("A private group", "Create the group"), ("A group of its own", "Make Swim")] {
+        for (kind, there) in [("A circle", "Create the circle"), ("A group", "Make Swim")] {
             let choice = button(kind, in: app)
             for _ in 0..<4 where !choice.isHittable { app.swipeDown() }
             choice.tap()
@@ -447,9 +447,9 @@ nonisolated final class AtGroupsUITests: XCTestCase {
     /// Everyone in the group can join one, so nobody is asked who to invite.
     @MainActor func testAChallengeInAGroup() {
         let app = open("/friends/groups/new", ["-social", "-groups", "-new-challenge", "who;tracker=Run;win=most;name=Winter miles"])
-        let people = app.searchFields["Invite people"].firstMatch, which = app.buttons["Which group"].firstMatch
+        let people = app.searchFields["Invite people"].firstMatch, which = app.buttons["Which one"].firstMatch
         XCTAssertTrue(people.waitForExistence(timeout: 60))
-        button("A private group", in: app).tap()
+        button("A group or circle", in: app).tap()
         XCTAssertTrue(which.waitForExistence(timeout: 20))
         scroll(app, to: which)
         which.tap()
@@ -579,7 +579,7 @@ nonisolated final class AtGroupsUITests: XCTestCase {
     private static let pages = [
         Page(route: "/friends/groups", arguments: ["-social", "-groups"], here: "Lido Early Swimmers",
              reads: ["Groups", "New group, Groups", "Riverside Walkers", "Saturday Long Run", "Join a group", "Find a group", "Lido Early Swimmers",
-                     "Private groups", "Morning run crew"]),
+                     "Circles", "Morning run crew"]),
         Page(route: "group:longrun", arguments: running, here: "Waiting to join",
              reads: ["Group · 3 members", "Saturday Long Run", "@longrun.groups.test", "Challenges", "Long runs this month", "Start one in this group"]),
         Page(route: "group:longrun", arguments: ["-social", "-groups"], here: "Sign in as the group",
@@ -589,12 +589,12 @@ nonisolated final class AtGroupsUITests: XCTestCase {
                      "Atmosphere Groups is still in beta"]),
         Page(route: "/friends/groups?group=nobody.groups.test", arguments: ["-social", "-groups"], here: "Nothing answered to that name",
              reads: ["Group", "Nothing answered to that name", "Groups and challenges"]),
-        Page(route: "/friends/groups/new-group?kind=own", arguments: ["-social", "-groups"], here: "What kind of group",
-             reads: ["Make a group", "What kind of group", "A group of its own", "A private group", "Name", "Address", "About it (optional)",
+        Page(route: "/friends/groups/new-group?kind=own", arguments: ["-social", "-groups"], here: "What are you making?",
+             reads: ["What are you making?", "A group", "A circle", "Name", "Address", "About it (optional)",
                      "Who can join", "Anyone can see its name and about", "Make the group"]),
-        // The private kind, where there is another to pick.
-        Page(route: "/friends/groups/new-group", arguments: ["-social", "-groups"], here: "What kind of group",
-             reads: ["Make a private group", "What kind of group", "Name", "Who’s in it", "Create the group"]),
+        // A circle, where a group can be made too.
+        Page(route: "/friends/groups/new-group", arguments: ["-social", "-groups"], here: "What are you making?",
+             reads: ["What are you making?", "A group", "A circle", "Name", "Who’s in it", "Create the circle"]),
     ]
 
     @MainActor func testTheyPassTheSystemsAudit() throws {

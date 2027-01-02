@@ -122,7 +122,8 @@ public extension Groups {
     /// counts, so you log once. It's public and uses km, so it qualifies." A
     /// measured challenge matches on what is measured, whatever unit each
     /// person reads ("It's public and measures distance"), so no viewer.
-    static func qualifyWords(_ c: ChallengeRef?, tracker: TrackerRef?, words: DateWords, cal: JSCalendar) -> String {
+    /// `kind`: which shared space the challenge is in, where it is in one.
+    static func qualifyWords(_ c: ChallengeRef?, tracker: TrackerRef?, kind: GroupKind? = nil, words: DateWords, cal: JSCalendar) -> String {
         let v = c?.challenge
         let start = saidDay(startDay(v), cal: cal)
         let subject = Subject(v)
@@ -133,7 +134,7 @@ public extension Groups {
             let unit = subject.ownUnit
             how = unit.isEmpty ? " and is set up the same way" : " and uses \(unit)"
         }
-        let whereWords = SpaceURI.spaceOf(c?.uri) == nil ? "It’s public" : "It’s in this group"
+        let whereWords = SpaceURI.spaceOf(c?.uri) == nil ? "It’s public" : "It’s in this \((kind ?? .circle).word)"
         let from = start.isEmpty ? "" : " from \(dayMonth(start, words: words, cal: cal))"
         return "What you log in \(nameOf(tracker))\(from) counts, so you log once. \(whereWords)\(how), so it qualifies."
     }
@@ -154,12 +155,12 @@ public extension Groups {
         return wholeMonth(v, cal: cal) ? "\(monthOf(startDay(v), words: words, cal: cal)) \(what)" : "your \(what)"
     }
 
-    /// The one privacy sentence of the join sheet. In a group the members see
+    /// The one privacy sentence of the join sheet. In a space the members see
     /// it, and the screen adds the not-encrypted sentence.
     static func joinSentence(_ c: ChallengeRef?, words: DateWords, cal: JSCalendar, viewer: UnitsViewer) -> String {
         let scope = boardScope(c?.challenge, words, cal, viewer)
         if SpaceURI.spaceOf(c?.uri) != nil {
-            return "Joining shows your name and \(scope) to the group’s members. Leave any time; what you log stays yours."
+            return "Joining shows your name and \(scope) to the other members. Leave any time; what you log stays yours."
         }
         return "Joining is public: your name and \(scope) show on the board. Leave any time; what you log stays yours."
     }
@@ -169,11 +170,11 @@ public extension Groups {
     /// join: the one that already asks for a compatible tracker (so the sheet
     /// can say it would ask twice), else the first.
     static func joinModel(_ c: ChallengeRef, trackers: [TrackerRef], spaceOf: ((String?, String?) -> String?)? = nil,
-                          checkins: [CheckinDef] = [], words: DateWords, cal: JSCalendar) -> JoinModel {
+                          checkins: [CheckinDef] = [], kind: GroupKind? = nil, words: DateWords, cal: JSCalendar) -> JoinModel {
         let compatible = Challenge.compatibleTrackers(c, trackers: trackers, spaceOf: spaceOf)
         let options = compatible.map { t in
             JoinOption(value: t.uri, tracker: t, title: "Your \(nameOf(t)) tracker",
-                       description: qualifyWords(c, tracker: t, words: words, cal: cal))
+                       description: qualifyWords(c, tracker: t, kind: kind, words: words, cal: cal))
         }
         var checkin: JoinCheckin?
         var alsoAsks = ""

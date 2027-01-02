@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react'
 import { Icons, ResponsiveSheet, labelAttr } from '../../ui'
 import { logNow } from '../../hooks/logNow.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useCanStartGroup } from '../../hooks/useSpaceKind.js'
 import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { useSpaces } from '../../state/spaceStore.js'
 import { trackerByUri, useCheckinConfig, useClock, useTrackers } from '../../state/trackerStore.js'
@@ -72,6 +73,7 @@ export default function AddSheet({ open, onClose }) {
   const { running } = useClock()
   const config = useCheckinConfig()
   const { supported } = useSpaces()
+  const own = useCanStartGroup()
   const now = useMinute()
   // The order they were first drawn in, held while the sheet is up and as it goes.
   const [order, setOrder] = useState(null)
@@ -91,7 +93,7 @@ export default function AddSheet({ open, onClose }) {
   }
   const start = (
     <ul role="list" className={s.starts} aria-label={ADD_WORDS.start}>
-      {startItems({ groups: !!supported }).map(({ id, label, icon }) => {
+      {startItems({ groups: !!supported, own }).map(({ id, label, icon }) => {
         const Icon = Icons[icon]
         return (
           <li key={id}>

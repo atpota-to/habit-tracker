@@ -344,7 +344,7 @@ public enum AtGroupPage {
                                   message: "You stop seeing what’s in the group. What you logged in it stays in your own repo there. To come back, you ask again.",
                                   keep: "Stay", go: "Leave", busy: "Leaving")
             case .remove(let did, let name):
-                GroupPage.Confirm.remove(did: did, name: name).ask(group)
+                GroupPage.Confirm.remove(did: did, name: name).ask(group, kind: .group)
             case .delete:
                 ChallengePage.Ask(title: "Delete \(group)?",
                                   message: "The group’s account and its spaces go for good, in every app, and nobody can open what was logged in it again.",

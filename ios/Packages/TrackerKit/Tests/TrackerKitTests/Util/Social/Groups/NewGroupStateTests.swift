@@ -27,12 +27,12 @@ import Testing
     @Test func theForm() {
         var s = NewGroupState()
         #expect(s.page(Self.ready, online: true, myDid: Self.me) == .form)
-        #expect(!s.hasDraft && s.buttonLabel == "Create the group" && s.preview == nil)
+        #expect(!s.hasDraft && s.buttonLabel == "Create the circle" && s.preview == nil)
         #expect(s.leaveTitle == "Leave without making it?")
         #expect(s.nameError(online: true, supported: true) == nil, "nothing is wrong until Create")
         let press = s.create(online: true, supported: true, groups: [], myDid: Self.me)
         #expect(press == .fix(focusName: true))
-        #expect(s.nameError(online: true, supported: true) == "Give the group a name.")
+        #expect(s.nameError(online: true, supported: true) == "Give the circle a name.")
         s.edit(name: " Crew ")
         #expect(s.nameError(online: true, supported: true) == nil)
         #expect(s.hasDraft && s.buttonLabel == "Create Crew" && s.leaveTitle == "Leave without making Crew?")
@@ -43,7 +43,7 @@ import Testing
     /// Offline, Create says why instead of running; no field is wrong.
     @Test func offline() {
         var s = Self.named()
-        #expect(s.why(online: false, supported: true) == "You’re offline. Making a group needs a connection.")
+        #expect(s.why(online: false, supported: true) == "You’re offline. Making a circle needs a connection.")
         let press = s.create(online: false, supported: true, groups: [], myDid: Self.me)
         #expect(press == .fix(focusName: false) && !s.busy)
         #expect(s.nameError(online: false, supported: true) == nil)
@@ -75,9 +75,9 @@ import Testing
         let landing = s.landed(GroupStepsResult(uri: "at://new", failed: .members, pending: ["did:plc:rowan"], named: false))
         #expect(landing == .half && !s.busy && !s.hasDraft)
         guard case .half(let page) = s.page(Self.ready, online: true, myDid: Self.me) else { Issue.record("not the half page"); return }
-        #expect(page.title == "The group is made, but not finished")
+        #expect(page.title == "The circle is made, but not finished")
         #expect(page.line == SpacesView.halfMadeWords(failed: .members, pending: ["did:plc:rowan"], owner: Self.me, picked: 2))
-        #expect(page.status == "" && page.action == "Finish it" && page.busyLabel == "Finishing" && page.exitLabel == "Close")
+        #expect(page.status == "" && page.action == "Finish it" && page.busyLabel == "Finishing" && page.exitLabel(own: false) == "Close")
 
         // Open it as it is: the person left and the name it lacks go along.
         let asIs = try #require(s.asIs(myDid: Self.me))
@@ -155,8 +155,8 @@ import Testing
         s.listed([("at://old", true)], answered: false, myDid: Self.me)
         guard case .unsure(let page) = s.page(Self.ready, online: true, myDid: Self.me) else { Issue.record("not the unsure page"); return }
         #expect(page.title == "Couldn’t tell whether it was made")
-        #expect(page.line == "The answer didn’t come back. Check again before trying once more, so you don’t end up with two groups.")
-        #expect(page.exitLabel == "Cancel the new group" && s.hasDraft)
+        #expect(page.line == "The answer didn’t come back. Check again before trying once more, so you don’t end up with two circles.")
+        #expect(page.exitLabel(own: false) == "Cancel the new circle" && page.exitLabel(own: true) == "Cancel the new group or circle" && s.hasDraft)
         let first = s.check(), second = s.check()
         #expect(first && !second)
         s.checked([("at://old", true)], answered: false, myDid: Self.me)
@@ -172,11 +172,11 @@ import Testing
         func page(_ i: SpaceGateInput, online: Bool = true) -> NewGroupState.Page { s.page(SpacesView.spaceGate(i, online: online), online: online, myDid: Self.me) }
         #expect(page(SpaceGateInput(status: "checking")) == .checking)
         guard case .off(let off) = page(SpaceGateInput(status: "unsupported", reason: "pds")) else { Issue.record("not off"); return }
-        #expect(off.title == "Groups aren’t available here" && off.action == "See why" && !off.needsConnection)
+        #expect(off.title == "Circles aren’t available here" && off.action == "See why" && !off.needsConnection)
         // No answer isn't a no.
         let quiet = SpaceGateInput(status: "unsupported", error: "timeout")
         guard case .noAnswer(let page1) = page(quiet) else { Issue.record("not the no-answer page"); return }
-        #expect(page1.title == "Couldn’t check whether groups work here" && page1.line == "The check didn’t get an answer. Check again in a moment." && page1.status == "")
+        #expect(page1.title == "Couldn’t check whether circles work here" && page1.line == "The check didn’t get an answer. Check again in a moment." && page1.status == "")
         _ = s.check()
         s.rechecked(answered: false)
         guard case .noAnswer(let page2) = page(quiet) else { Issue.record("not the no-answer page"); return }

@@ -163,7 +163,7 @@ import Testing
         partial.partial = true
         let group = Self.standings(Self.facts(Self.inGroup, partial), canNote: true)
         #expect(group.notes.last == "Some members’ hosts didn’t answer, so someone may be missing.")
-        #expect(group.privacy == "Only the group’s members can see these standings and notes." && Self.standings(Self.facts(Self.inGroup, partial)).privacy == "Only the group’s members can see these standings.")
+        #expect(group.privacy == "Only the circle’s members can see these standings and notes." && Self.standings(Self.facts(Self.inGroup, partial)).privacy == "Only the circle’s members can see these standings.")
         let out = B.with(Self.inviteOnly, [:])
         #expect(Self.notes(Self.facts(out, two)).last == "It counts only the people it invites, so the board leaves you out.")
         var stopped = two
@@ -181,7 +181,7 @@ import Testing
         #expect(Self.notes(Self.facts(B.november)) == ["The standings start when the challenge does."] && Self.standings(Self.facts(B.november)).own == nil)
         #expect(Self.notes(Self.facts(tracker: nil)) == ["The tracker you counted it with is gone, so nothing counts for you now. Join again to count with another."])
         #expect(Self.notes(Self.facts(Self.inviteOnly)) == ["It counts only the people it invites, so its board leaves you out."])
-        #expect(Self.notes(Self.facts(Self.inGroup)) == ["Nobody in the group has joined yet."])
+        #expect(Self.notes(Self.facts(Self.inGroup)) == ["Nobody has joined yet."])
         var loading = Self.own
         loading.loading = true
         #expect(Self.standings(Self.facts(Self.october, loading)).loading && Self.notes(Self.facts(Self.october, loading)).isEmpty)
@@ -198,7 +198,7 @@ import Testing
                                             offline: "Everyone’s standings need a connection. This is your own figure, from Run."))
         #expect(mine.notes.isEmpty && mine.countFailed == nil && mine.own != nil, "one line says it")
         #expect(Self.standings(Self.facts(Self.october, failed, joined: false)).trouble == ReadFailure(online: "Couldn’t load everyone’s standings.", offline: "Everyone’s standings need a connection."))
-        #expect(Self.standings(Self.facts(Self.inGroup, failed)).trouble == ReadFailure(online: "Couldn’t load the group’s standings.", offline: "The group’s standings need a connection."))
+        #expect(Self.standings(Self.facts(Self.inGroup, failed)).trouble == ReadFailure(online: "Couldn’t load the circle’s standings.", offline: "The circle’s standings need a connection."))
         #expect(Self.standings(Self.facts(Self.inviteOnly, failed)).trouble == nil)
         // Only the count failed.
         #expect(Self.standings(Self.facts(people: people)).countFailed == ReadFailure(online: "Couldn’t load how many people are in it.", offline: "How many people are in it shows when you’re back online."))
@@ -250,7 +250,7 @@ import Testing
         func shown(_ missing: Bool, members: Bool = false, joined: Bool = false, signedOut: Bool = false, online: Bool = true) -> P.Unavailable {
             P.unavailable(missing: missing, members: members, joined: joined, signedOut: signedOut, online: online)
         }
-        #expect(shown(true) == P.Unavailable(title: "This challenge is gone", line: "It may have been deleted, or it is in a group you are not in.", actions: [.groups], undoes: false))
+        #expect(shown(true) == P.Unavailable(title: "This challenge is gone", line: "It may have been deleted, or it is in a group or circle you are not in.", actions: [.groups], undoes: false))
         #expect(shown(true, joined: true).actions == [.remove] && !shown(true, joined: true).undoes)
         #expect(shown(false) == P.Unavailable(title: "This challenge can’t be reached", line: "Its host didn’t answer. It may load if you try again.", actions: [.retry], undoes: true))
         #expect(shown(false, joined: true).line == "Its host didn’t answer. Try again, or take it off your list if it doesn’t come back." && shown(false, joined: true).actions == [.retry, .remove])

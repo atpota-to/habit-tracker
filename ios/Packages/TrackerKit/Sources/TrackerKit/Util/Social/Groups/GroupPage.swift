@@ -1,4 +1,4 @@
-// A private group's page, and Groups' own rows, in words
+// A circle's page (the code's private group, C-336), and Groups' own rows, in words
 // (docs/ios/port/13-screens-social-you.md §6.4 to §6.6, §20;
 // `src/screens/groups/GroupPage.jsx`, `Groups.jsx`): what the head calls it,
 // what stands under each of its challenges, the members a reader may see, and
@@ -12,7 +12,7 @@ import Foundation
 public enum GroupPage {
     // MARK: The head
 
-    static let nameless = "A private group"
+    static let nameless = GroupKind.namelessCircle
 
     /// `descriptor`: the name its owner's own folder in it holds, which stands
     /// in until the label read lands.
@@ -25,24 +25,24 @@ public enum GroupPage {
         owner && label.isEmpty && nonEmpty(descriptor) == nil && storeReady
     }
 
-    /// "Private group · 4 members".
+    /// "Circle · 4 members".
     public static func kicker(members: Int?) -> String {
-        guard let members, members > 0 else { return "Private group" }
-        return "Private group · \(Groups.memberWords(members))"
+        guard let members, members > 0 else { return GroupKind.circle.title }
+        return "\(GroupKind.circle.title) · \(Groups.memberWords(members))"
     }
 
     /// A group that isn't one of yours, and the page while that is found out.
-    public static func missingTitle(waiting: Bool) -> String { waiting ? nameless : "This group isn’t open to you" }
-    public static let missing = (title: "It isn’t one of your groups", text: "It may have been deleted, or you were taken out of it.")
-    public static let loading = "Loading the group"
+    public static func missingTitle(waiting: Bool) -> String { waiting ? nameless : "This circle isn’t open to you" }
+    public static let missing = (title: "It isn’t one of your circles", text: "It may have been deleted, or you were taken out of it.")
+    public static let loading = "Loading the circle"
 
     // MARK: Its challenges
 
-    public static let challengesLabel = "The group’s challenges"
-    public static let challengesLoading = "Loading the group’s challenges"
+    public static func challengesLabel(_ kind: GroupKind) -> String { "The \(kind.word)’s challenges" }
+    public static func challengesLoading(_ kind: GroupKind) -> String { "Loading the \(kind.word)’s challenges" }
     public static let challengesFailed = ReadFailure(online: "Couldn’t load its challenges.", offline: "Its challenges need a connection.")
     public static let noChallenges = "Nothing running yet."
-    public static let startOne = "Start one in this group"
+    public static func startOne(_ kind: GroupKind) -> String { "Start one in this \(kind.word)" }
 
     public static let askLabel = "See how it ended"
     public static func askSpoken(_ name: String) -> String { "See how \(name) ended" }
@@ -70,7 +70,7 @@ public enum GroupPage {
                             viewer: UnitsViewer) -> Foot {
         if Groups.phaseOf(v, now: now, cal: cal) == .ended, !asked { return .ask }
         guard let first = ranked.first else {
-            return loading ? .loading : failed ? .failed : .line("Nobody in the group has joined it yet.")
+            return loading ? .loading : failed ? .failed : .line("Nobody has joined it yet.")
         }
         if ranked.count == 1 {
             return .few(first.you ? "Only you so far. The standings show once someone else joins." : "One member has joined so far.", partial: partial)
@@ -94,8 +94,8 @@ public enum GroupPage {
 
     public static let membersLoading = "Loading the members"
     public static let membersFailed = ReadFailure(online: "Couldn’t load the members.", offline: "The members need a connection.")
-    public static let membersClosed = "Only the group’s owner can see who’s in it."
-    public static let notOwner = "Only the group’s owner can add or remove people."
+    public static let membersClosed = "Only the circle’s owner can see who’s in it."
+    public static let notOwner = "Only the circle’s owner can add or remove people."
     public static let changeOffline = "Changing who’s in it needs a connection."
     public static let ownerWord = "Owner"
 
@@ -107,9 +107,9 @@ public enum GroupPage {
     }
 
     public static func moreFor(_ name: String) -> String { "More for \(name)" }
-    public static let removeFromGroup = "Remove from group"
-    public static let note = "Only members can open a group."
-    public static let deleteOffline = "Deleting the group needs a connection."
+    public static func removeFrom(_ kind: GroupKind) -> String { "Remove from \(kind.word)" }
+    public static let note = "Only members can open a circle."
+    public static let deleteOffline = "Deleting the circle needs a connection."
 
     // MARK: Removing and deleting
 
@@ -127,11 +127,12 @@ public enum GroupPage {
             }
         }
 
-        public func ask(_ group: String) -> ChallengePage.Ask {
+        /// `group`: its name. `kind`: which of the two it is.
+        public func ask(_ group: String, kind: GroupKind = .circle) -> ChallengePage.Ask {
             switch self {
             case .remove(_, let name):
                 ChallengePage.Ask(title: "Remove \(name.isEmpty ? "them" : name) from \(group)?",
-                                  message: "They can’t open the group any more. What their apps have already synced can’t be recalled.",
+                                  message: "They can’t open the \(kind.word) any more. What their apps have already synced can’t be recalled.",
                                   keep: "Keep them", go: "Remove", busy: "Removing")
             case .delete(let words):
                 ChallengePage.Ask(title: "Delete \(group)?", message: words.description, keep: "Keep it", go: words.button, busy: "Deleting")
@@ -180,15 +181,15 @@ public enum GroupPage {
         return [when, joined > 0 ? "\(Groups.joinedCount(Double(joined), locale: words.locale)) joined" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    public static let noGroups = "No private groups yet. Start something together and keep it to a group."
+    public static let noGroups = "No circles yet. Start something together and keep it to a circle."
     public static let noneYet = (title: "No challenges yet", text: "Start one with friends, or open one someone shares with you.")
 
     /// Under Friends' Start a challenge, with none to show.
-    public static let startNote = "Run it with friends, in public or in a private group"
+    public static let startNote = "Run it with friends, in public or in a circle"
 
     /// Over the rail's Start something together.
     public static func startLine(spaces: Bool) -> String {
-        spaces ? "A challenge with anyone on Bluesky, or a private group with people you invite." : "A challenge with anyone on Bluesky."
+        spaces ? "A challenge with anyone on Bluesky, or in a circle with people you add." : "A challenge with anyone on Bluesky."
     }
 }
 
@@ -222,7 +223,7 @@ public struct AddMembersState: Sendable, Hashable {
     /// picks go; the toast, "" when nobody was added.
     public mutating func added(_ dids: [String], group: String) -> String {
         defer { self = AddMembersState() }
-        return Self.toast(dids, of: people, group: group.isEmpty ? "the group" : group)
+        return Self.toast(dids, of: people, group: group.isEmpty ? "the circle" : group)
     }
 
     /// Closed: the picks go.
@@ -236,8 +237,8 @@ public struct AddMembersState: Sendable, Hashable {
         return "\(added.count == 1 ? "\(who.isEmpty ? "A member" : who) is" : "\(added.count) people are") in \(group) now."
     }
 
-    public static func title(_ group: String) -> String { "Add people to \(group.isEmpty ? "the group" : group)" }
-    public static let line = "They can open the group and everything in it, and join its challenges."
+    public static func title(_ group: String) -> String { "Add people to \(group.isEmpty ? "the circle" : group)" }
+    public static let line = "They can open the circle and everything in it, and join its challenges."
     public static let button = "Add them"
     public static let busyLabel = "Adding"
     public static let offline = "Adding people needs a connection."
@@ -245,7 +246,7 @@ public struct AddMembersState: Sendable, Hashable {
 
 // MARK: - Naming it
 
-/// Name a group of yours that has none: making it stopped before its name.
+/// Name a circle of yours that has none: making it stopped before its name.
 public struct NameGroupState: Sendable, Hashable {
     public private(set) var name: String
     public private(set) var tried = false
@@ -256,7 +257,7 @@ public struct NameGroupState: Sendable, Hashable {
     public mutating func edit(_ name: String) { self.name = name }
 
     /// The field's error, once Save was pressed with nothing.
-    public var error: String? { tried && JSText.trim(name).isEmpty ? "Give the group a name." : nil }
+    public var error: String? { tried && JSText.trim(name).isEmpty ? "Give the circle a name." : nil }
 
     public enum Press: Sendable, Hashable {
         case ignored
@@ -280,7 +281,7 @@ public struct NameGroupState: Sendable, Hashable {
 
     public mutating func done() { busy = false }
 
-    public static let title = "Name the group"
+    public static let title = "Name the circle"
     public static let button = "Save the name"
     public static let busyLabel = "Saving"
     public static let offline = "Naming it needs a connection."

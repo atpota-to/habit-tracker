@@ -35,6 +35,7 @@ import { connectionDefinition, knownSource } from './connection.js'
 import { NEED_MAX, PERIOD, periodsIn, streakRule, streakWords } from './challengeStreaks.js'
 import { challengeCountProblem } from './fieldPrivacy.js'
 import { libraryById, libraryOfConnection } from './library.js'
+import { NAMELESS_CIRCLE, kindTitle, kindWord } from './groupKind.js'
 import { isLinked } from './linkSources.js'
 import { spaceOfUri } from './spaceUri.js'
 import { DIMENSIONS, isDimension, measureFields } from './units.js'
@@ -891,9 +892,9 @@ export function boardValue(v, status) {
   return fmtFor(v, measure(v) && status?.unit === 'days' ? 'days' : status?.type)(cur)
 }
 
-/** D13's eyebrow: "Public challenge · 6 people", "Private group · 3 people", "Community challenge · 214 people" (`community`: community.js#isCommunity). */
-export function eyebrowFor({ space = false, community = false, visibility, count = null } = {}) {
-  const what = space ? 'Private group' : community ? 'Community challenge' : visibility === 'unlisted' ? 'Challenge by link' : 'Public challenge'
+/** D13's eyebrow: "Public challenge · 6 people", "Circle · 3 people", "Community challenge · 214 people" (`community`: community.js#isCommunity). `kind` is which space it is in (utils/groupKind.js), null for none. */
+export function eyebrowFor({ kind = null, community = false, visibility, count = null } = {}) {
+  const what = kind ? kindTitle(kind) : community ? 'Community challenge' : visibility === 'unlisted' ? 'Challenge by link' : 'Public challenge'
   return count ? `${what} · ${peopleWords(count)}` : what
 }
 
@@ -956,12 +957,12 @@ export function tidTime(key) {
 
 /**
  * Your groups as choices, each named so no two read the same: its name, else
- * "A private group"; where two would read the same, the day each was made
+ * "A circle"; where two would read the same, the day each was made
  * ("Crew, made 3 October", from its TID key), else a number.
  *   groups: [{ uri, name, skey? }] → [{ value: uri, label }]
  */
 export function groupChoices(groups = []) {
-  const base = (g) => String(g?.name || '').trim() || 'A private group'
+  const base = (g) => String(g?.name || '').trim() || NAMELESS_CIRCLE
   const counts = new Map()
   for (const g of groups) counts.set(base(g), (counts.get(base(g)) || 0) + 1)
   const made = (g) => {
@@ -1029,9 +1030,10 @@ export function actionWords(main, name) {
  * Why your tracker can count (D14): "What you log in Run from 1 October
  * counts, so you log once. It’s public and uses km, so it qualifies." A
  * measured challenge matches on what is measured, whatever unit each person
- * reads ("It’s public and measures distance").
+ * reads ("It’s public and measures distance"). `kind` is which space the
+ * challenge is in, where it is in one (utils/groupKind.js).
  */
-export function qualifyWords(challenge, tracker) {
+export function qualifyWords(challenge, tracker, { kind } = {}) {
   const v = challenge?.value || {}
   const o = measure(v)
   const dim = o ? measureFor(tpl(v), o)?.dimension : null
@@ -1039,7 +1041,7 @@ export function qualifyWords(challenge, tracker) {
   const counts = countsWords(v, tracker)
   // One of yours from outside the group (D-57): it keeps who can see it.
   if (homeOf(challenge) && !spaceOfUri(tracker?.uri)) return `${counts} ${staysWords(tracker)}`
-  const where = homeOf(challenge) ? 'It’s in this group' : 'It’s public'
+  const where = homeOf(challenge) ? `It’s in this ${kindWord(kind)}` : 'It’s public'
   const how = dim ? ` and measures ${DIMENSIONS[dim].label.toLowerCase()}` : u ? ` and uses ${u}` : ' and is set up the same way'
   return `${counts} ${where}${how}, so it qualifies.`
 }
@@ -1091,7 +1093,7 @@ function countsWords(v, tracker) {
 }
 
 // A group is private and the tracker isn't: what it logs stays where it is.
-const staysWords = (tracker) => (tracker?.value?.visibility === 'public' ? 'It stays public, not only the group’s.' : 'It stays off your profile, not only the group’s.')
+const staysWords = (tracker) => (tracker?.value?.visibility === 'public' ? 'It stays public, not only for members.' : 'It stays off your profile, not only for members.')
 
 /** Where a template's connection counts from, as a place of yours: "your Bookhive", "your Bluesky posts", "your own records", "records that name you" (D-69); '' without one. */
 export function countsFrom(connection) {
@@ -1132,7 +1134,7 @@ function boardScope(v) {
 export function joinSentence(challenge) {
   const v = challenge?.value || {}
   const scope = boardScope(v)
-  if (spaceOfUri(challenge?.uri)) return `Joining shows your name and ${scope} to the group’s members. Leave any time; what you log stays yours.`
+  if (spaceOfUri(challenge?.uri)) return `Joining shows your name and ${scope} to the other members. Leave any time; what you log stays yours.`
   return `Joining is public: your name and ${scope} show on the board. Leave any time; what you log stays yours.`
 }
 
@@ -1154,9 +1156,9 @@ export function joinSentence(challenge) {
  * any other; one kept off your profile is offered and never the default, since
  * the board says what it holds (D-57).
  */
-export function joinModel(challenge, trackers, { spaceOf, checkins = [] } = {}) {
+export function joinModel(challenge, trackers, { spaceOf, checkins = [], kind } = {}) {
   const compatible = sameFirst(compatibleTrackers(challenge, trackers, spaceOf), templateConnection(challenge?.value))
-  const own = compatible.map((t) => ({ value: t.uri, tracker: t, title: `Your ${nameOf(t)} tracker`, description: qualifyWords(challenge, t) }))
+  const own = compatible.map((t) => ({ value: t.uri, tracker: t, title: `Your ${nameOf(t)} tracker`, description: qualifyWords(challenge, t, { kind }) }))
   const other = otherOption(challenge, trackers, spaceOf)
   const options = other ? [...own, other] : own
   const inSpace = !!homeOf(challenge)
@@ -1633,7 +1635,7 @@ export function draftProblem(draft, { trackers = [], now = new Date(), step = 'a
     if (dates) return at('rules', dates.field, dates.message)
   }
   if (steps.includes('who')) {
-    if (d.where === 'group' && !d.group && !String(d.groupName || '').trim()) return at('who', 'group', 'Name the new group, or pick one.')
+    if (d.where === 'group' && !d.group && !String(d.groupName || '').trim()) return at('who', 'group', 'Name the new circle, or pick one.')
     if (d.takePart && counting?.options.length && !counting.value) return at('who', 'countWith', 'Pick what you count it with.')
   }
   return null
@@ -1712,7 +1714,7 @@ function whyCopy(tracker, draft, spaceOf, connection) {
   const name = nameOf(tracker)
   const group = draft?.where === 'group'
   const how = connection ? `that fills itself in from ${countsFrom(connection)}` : 'set up the same way'
-  if (spaceOf?.(tracker)) return `${name} is in a private space, so a new one ${how} counts for you${group ? ' in the group' : ''}.`
+  if (spaceOf?.(tracker)) return `${name} is in a private space, so a new one ${how} counts for you${group ? ' there' : ''}.`
   return `${name} is off your profile, so a new public one ${how} counts for you.`
 }
 

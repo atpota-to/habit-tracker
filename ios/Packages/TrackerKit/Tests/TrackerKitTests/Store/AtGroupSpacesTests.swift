@@ -79,7 +79,7 @@ private let listMembers = "com.atproto.memberspace.listMembers"
         settings.stop()
     }
 
-    /// Under its own name and picture. The web says "A private group" (C-294).
+    /// Under its own name and picture.
     @Test func friendsStripNamesTheGroup() async throws {
         let at = try await open()
         at.set { $0.profile?.about?.avatar = ["ref": ["$link": "bafkpic"]] }
@@ -100,27 +100,26 @@ private let listMembers = "com.atproto.memberspace.listMembers"
         strip.stop()
     }
 
-    /// Whose spaces they are: a private group's while one shows, or a challenge
-    /// in one.
+    /// Which kinds they are, a challenge's among them.
     @Test func friendsStripSaysWhoseSpaceItIs() async throws {
         let at = try await open(), strip = FriendsGroupsModel(at.cx), store = at.social.store
-        #expect(strip.spaceNote == "Private groups and their standings are in a private space.")
+        #expect(strip.spaceNote == "Groups, circles and their standings are in a private space.")
         at.cx.spaces.update { spaces in spaces.groups.removeAll { $0.uri == club } }
-        #expect(strip.groups.map(\.did) == [crew] && strip.spaceNote == "Only the group’s members can open what’s in it.")
+        #expect(strip.groups.map(\.did) == [crew] && strip.spaceNote == "Groups and their standings are in a private space.")
         func challenge(in space: String) -> RepoRecord {
             RepoRecord(uri: "\(space)/\(me)/\(TrackerCollection.challenge.nsid)/km", rkey: "km", collection: TrackerCollection.challenge.nsid,
                        value: ["name": "Km", "startDate": "2026-10-01T00:00:00Z", "endDate": "2026-10-31T00:00:00Z"])
         }
         store.challenges = [challenge(in: tracking)]
-        #expect(strip.entries.count == 1 && strip.spaceNote == "Only the group’s members can open what’s in it.")
+        #expect(strip.entries.map(\.kind) == ["Group challenge"] && strip.spaceNote == "Groups and their standings are in a private space.")
         store.challenges = [challenge(in: club)]
-        #expect(strip.entries.count == 1 && strip.spaceNote == "Private groups and their standings are in a private space.")
+        #expect(strip.entries.map(\.kind) == ["Circle challenge"] && strip.spaceNote == "Groups, circles and their standings are in a private space.")
         store.challenges = []
         at.groups.update { ($0.mine, $0.groups) = ([], [:]) }
-        #expect(strip.spaceNote != nil)
+        #expect(strip.spaceNote == "Circles and their standings are in a private space.")
     }
 
-    /// Its page's head: the web says "Private group" of any space (C-301).
+    /// Its page's head.
     @Test(arguments: [true, false]) func aChallengeSaysWhichKindOfGroupItIsIn(_ isAtGroup: Bool) async throws {
         let at = try await open(), space = isAtGroup ? tracking : club, uri = "\(space)/\(me)/\(TrackerCollection.challenge.nsid)/km"
         let challenge = RepoRecord(uri: uri, rkey: "km", collection: TrackerCollection.challenge.nsid, space: space,
@@ -128,8 +127,8 @@ private let listMembers = "com.atproto.memberspace.listMembers"
         at.social.store.challenges = [challenge]
         let page = ChallengePageModel(at.cx, uri: uri), facts = page.facts(challenge, now: at.cx.clock.now()) { _ in PageFoot() }
         #expect(facts.inSpace && facts.inAtGroup == isAtGroup)
-        #expect(Groups.eyebrowFor(space: facts.inSpace, atGroup: facts.inAtGroup, visibility: nil, count: 3)
-            == (isAtGroup ? "Group · 3 people" : "Private group · 3 people"))
+        #expect(Groups.eyebrowFor(kind: facts.kind, visibility: nil, count: 3)
+            == (isAtGroup ? "Group · 3 people" : "Circle · 3 people"))
     }
 
     /// New tracker's Which space, and anywhere else a space is named.

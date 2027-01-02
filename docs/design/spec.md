@@ -732,20 +732,20 @@ the comment at the head of its file names any artboard it borrows from.
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
-| The plus: log or start something | not drawn (§10.88) | sheet over the current route | From the middle of a phone's tab bar (D-76): your trackers as tiles, a simple one logged by the press itself, then New tracker, New challenge, New group, Invite friends ("The plus" below) |
+| The plus: log or start something | not drawn (§10.88) | sheet over the current route | From the middle of a phone's tab bar (D-76): your trackers as tiles, a simple one logged by the press itself, then New tracker, New challenge, New group or circle, Invite friends ("The plus" below) |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
 | First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14), and one before them for someone who was invited (D-78); ends by offering the first check-in |
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
-| A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, the first five members, delete |
-| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, the first five members with their roles, rules, the newest three people waiting to join (Let in, Turn down), Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
-| A group's members | not drawn | `/friends/groups/members?group=<space uri, handle or DID>` | Everyone in either kind of group, from See all on its page; Back is named by the group. A search by name, handle or role, the count ("168 members", "3 matches") and the same rows with the same three dots as on the group's page. Whoever can't see the list gets the group's page instead (§10.77) |
+| A circle | not drawn | `/friends/groups?group=<space uri>` | The people you add, on your account (D-84; the code's private group): its challenges and standings, the first five members, delete |
+| A group | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, the first five members with their roles, rules, the newest three people waiting to join (Let in, Turn down), Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a circle’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
+| A group's members | not drawn | `/friends/groups/members?group=<space uri, handle or DID>` | Everyone in a group or a circle, from See all on its page; Back is named by the group. A search by name, handle or role, the count ("168 members", "3 matches") and the same rows with the same three dots as on the group's page. Whoever can't see the list gets the group's page instead (§10.77) |
 | People waiting to join a group | not drawn | `/friends/groups/requests?group=<handle or DID>` | Everyone waiting to join an Atmosphere Group, from See all on its page, newest first, for whoever lets people in and is signed in as the group; anyone else gets the group's page. The members page's search (name or handle), the count ("24 people"), then each person with their whole message, Let in and Turn down; "Nobody is waiting to join" when there is no one (§10.77) |
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
-| New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first, and for a group of its own says how far along you are in place of the form where you can't start one yet (§10.85), and whether its address can be had as you type it (§10.97) |
+| New group or circle | not drawn | `/friends/groups/new-group` (`?kind=own`: a group) | A flow on one page; with a group host set, it asks "What are you making?" first, a group or a circle (D-84, §10.99), and for a group says how far along you are in place of the form where you can't start one yet (§10.85), and whether its address can be had as you type it (§10.97) |
 | Someone's profile | D15 | `/profile/:actor`, `/profile/:actor/:tab` (keep) | Track this too; tabs `check-ins` and `badges` (none is Trackers), lists `followers` and `following`; your own DID or handle opens You, except its two lists |
 | You | D15, D16's level card | `/profile` (keep) | Your profile (D-63, §10.73): tabs `?tab=check-ins` and `?tab=badges` (none is Trackers), Settings and Notifications beside the picture |
 | Edit profile | not drawn | `/profile/edit` | |
@@ -2075,7 +2075,7 @@ Just you).
   - **Whose lines.** Yours is worked out here from your tracker. A public
     challenge reads the others' days from the index, you and the seven
     leaders ("The lines are yours and the leaders’. 4 more people are in
-    the standings."); a private group's come from its members' repos, for
+    the standings."); a circle's come from its members' repos, for
     members only, and only totals. Where the others couldn't be read the
     chart draws yours and says "Couldn’t load everyone else’s lines." with
     Try again ("Everyone else’s lines need a connection." offline), or
@@ -2086,7 +2086,7 @@ Just you).
     pace", "Reached", and once it is over "8 km short". While it runs a
     total is held to where the pace stood when today began, the rule the
     head's own line uses, so the two never disagree.
-  - **Together**, on a private group's challenge, under the chart: what
+  - **Together**, on a circle's challenge, under the chart: what
     the totals come to ("**103 km** between you, since 20 Sept"), who
     logged on each day this week (a row a member; a day still to come is
     an outline) and one sentence ("Everyone logged on Monday.", "No day
@@ -2472,10 +2472,11 @@ Just you).
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
   Start something together is three steps, and its kinds, what it is raced
-  on and Count it with are §10.64; New group is one page, and a
-  group left half made offers Finish it. A new group made from Start
+  on and Count it with are §10.64; New group or circle is one page, and a
+  circle left half made offers Finish it. A new circle made from Start
   something together says what is missing under its name, and Create goes on
-  with that group before it makes the challenge.
+  with that circle before it makes the challenge. The page lists Groups and
+  then Circles, a section each (D-84, §10.99).
 - **You** is your profile, as others see it (D-63, §10.73), drawn with
   D15's head, tabs, tiles and cards. There is no back row: a Settings button
   and the bell (Notifications, with its dot) sit at the right, level with the
@@ -2936,7 +2937,8 @@ Just you).
     sheet is up. Seven tiles, then **More** (three dots on `--fill`, named
     "More trackers, or another day"), which opens the log sheet on its list.
   - **Start something** is a section under them: New tracker, New challenge,
-    New group (only where spaces work for the account) and Invite friends, two
+    New group or circle (New circle where no group can be started; only where
+    spaces work for the account) and Invite friends, two
     to a row, 60px high on `--fill`, an odd one out across the whole row.
     Invite friends opens the Invite sheet (D-78). With no tracker to log, it is the sheet's title and all it has.
   - **Closing comes first**: what a press opens comes over the page, never
@@ -3213,8 +3215,8 @@ Just you).
     "History of Run" `H`, "Edit Run" `E`), **Suggested** ("Start the
     Evening check-in" with "6 to go" under it, the running clock's Stop,
     "Log something" `L`), **Make something** (New tracker `N`, New
-    check-in, Start something together, New group where groups can be
-    made, New area, New board) and **Go to** (the places with a key, less
+    check-in, Start something together, New group or circle where either
+    can be made, New area, New board) and **Go to** (the places with a key, less
     the one you are on).
   - **A search** answers in groups, the group with the best match first:
     Trackers, Log, Check-ins, Areas, Boards, Challenges, Groups, Make
@@ -3431,10 +3433,18 @@ Just you).
     not-encrypted sentence (wording: decision D-8). Where a space is chosen,
     made or written to, the sentence follows the words in view. Where a
     screen only shows something from a space and offers none (Friends'
-    groups strip, Home's challenge card, the list of private groups), the
+    groups strip, Home's challenge card, the list of circles), the
     note is one line with the lock, and a press on it opens the sentence
     under it (`PrivacyNote`'s `fold`, §10.56): five lines above Friends'
     first card said nothing the page could act on.
+- **A group or a circle** (D-84). A **group** is an Atmosphere Group: its own
+  name, members and roles, shown by other apps too. A **circle** is the people
+  someone added on their own account, which other group apps don't show. Never
+  call a circle a private group, a friends group or a group, and never say
+  "your own account" or "a group of its own" to tell them apart: the two words
+  do. Where a screen takes either, it says both ("A group or circle", "Groups,
+  circles and their standings are in a private space."), and where no group can
+  be started the way in says New circle. `utils/groupKind.js` has the words.
 - One privacy sentence per screen at most, where the decision is made or the
   data is shown ("Mood is off your profile. The rest is public.").
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
@@ -4084,9 +4094,9 @@ accessibility, product and privacy, a first-time user) led to:
     private space (the leak rule); boards inside a space are deferred.
 22. **Your data.** The download leaves out your replies, and its sheet says
     so.
-23. **Leaving a group** you don't own isn't offered for a private group on
+23. **Leaving a group** you don't own isn't offered for a circle, which is on
     someone's account: its member list is the owner's to change, and Spaces
-    has no leave call. A group of its own (an Atmosphere Group) has one, and
+    has no leave call. An Atmosphere Group has one, and
     its page offers Leave.
 24. **Signed-out public pages** (P6.19, §6). What they leave open:
     - Settled on 2027-01-01: a sign-in started from a public page that fails or
@@ -4273,7 +4283,7 @@ accessibility, product and privacy, a first-time user) led to:
       `.groupLink`); whether it needs a mark at rest is open for the owner.
     - **The group descriptors' XP.** Each descriptor folder (a group's name,
       in its space) still scores `XP.folder` on this device, now as its own
-      "Groups you named" line, though the levels view never counts a space
+      "Circles you named" line, though the levels view never counts a space
       record and space activity otherwise earns none. Open for the owner.
       The part's record key and the folder lexicon's added sentences are in
       `docs/SPACES.md` "Areas".
@@ -5001,7 +5011,7 @@ accessibility, product and privacy, a first-time user) led to:
       the app prints it; only a change of exactly one drops it ("1 more").
     - **Nothing for a project**, whose steps aren't days, and no lines for
       an average, a limit or a range.
-    - **A private group's lines are totals only**, and a member whose host
+    - **A circle's lines are totals only**, and a member whose host
       didn't answer is named as missing rather than drawn.
     - **No export of a chart** as a picture, and Share to Bluesky is the
       boards' (D-4), reached through Keep on a board.
@@ -5752,13 +5762,13 @@ accessibility, product and privacy, a first-time user) led to:
       was. The count is the line over the title's and isn't said again.
     - **Whoever runs the group is first**: admins, then a role that lets its
       holder do something, then a role that is only a name, then everyone
-      else, each by who joined first. A private group has its owner first and
+      else, each by who joined first. A circle has its owner first and
       the rest as its list has them.
     - **Members** is a page further in, in `SubColumn`, drawn in steps as any
       long list is: a search, the count, then everyone in the same order.
       Names that begin with the search come first. `@` asks the handle alone,
       and a handle is asked by its first part until a dot is typed, so "so"
-      isn't everyone at `.bsky.social`. A private group has no roles to search.
+      isn't everyone at `.bsky.social`. A circle has no roles to search.
     - **The three dots are the same in both places**, sheets and all, so a
       member is removed or given a role from wherever they were found.
     - **Going in and back asks no member's host again**: the page reads what
@@ -5967,7 +5977,7 @@ accessibility, product and privacy, a first-time user) led to:
       `/settings/invites --click "Post the invite on Bluesky" --click "Open in
       another app"`.
 85. **Who may start a group** (D-73, a default; `docs/GROUPS.md` "Who may start
-    a group"). New group, with A group of its own picked, asks the server as it
+    a group"). New group, with A group picked, asks the server as it
     opens, and where you can't start one the form gives way to why, under the
     same two kinds:
     - **On the way:** "You can start a group once you’ve logged on 7 different
@@ -5979,7 +5989,7 @@ accessibility, product and privacy, a first-time user) led to:
       have 5."; for a supporter "You’ve started 5 groups, and 5 is the most you
       can have at a time. Deleting one makes room."
     - **Support the app** is the foot's button where it would help and can be
-      paid for; otherwise there is no foot. A private group is the other kind,
+      paid for; otherwise there is no foot. A circle is the other kind,
       a press above.
     - Until the answer is in, a skeleton. **No answer is never a no**: the form
       shows, and pressing Make says what the server says ("Couldn’t check
@@ -6296,3 +6306,37 @@ accessibility, product and privacy, a first-time user) led to:
       browser copies; never with a phone's own share sheet. Preview: `--social
       /friends --click "More: report or block" --click "Copy a link"`, `detail:Run
       --click "More: share"`.
+99. **A group or a circle** (D-84; the owner, 2027-01-02, with a phone shot of New
+    group: "I think it's confusing that both of these things are called groups.").
+    No artboard. Atmosphere Groups keep the word; what the app called a private
+    group is a circle, everywhere it is read (§7):
+    - **New group or circle** asks "What are you making?": **A group** ("Has its own
+      name, members and roles. Other apps that support Atmosphere Groups show it
+      too.") or **A circle** ("Just the people you add. Other group apps don’t show
+      it."). Where no group can be started it is New circle, and asks nothing.
+    - **Groups and challenges** keeps its name and address, with Groups and Circles
+      as its two sections.
+    - **A challenge in one** says which: "Group challenge" or "Circle challenge" on
+      Home and Friends' rows, "Group · 3 people" or "Circle · 3 people" over its
+      name on its page.
+    - **Who it's for** reads "A group or circle" ("Only its members can open it.")
+      for someone in an Atmosphere Group that takes part in tracking, else "A
+      circle" ("Only the people you add can open it.").
+    - **Found beside it, and mended:** Friends and Search listed the space an
+      Atmosphere Group keeps its trackers in as a private group named after a
+      challenge in it, and its page then said it wasn't one of your groups. They
+      list the group itself, and lead to its page. The Private spaces row counted
+      it too; it counts circles. Delete account told someone in an Atmosphere Group
+      that only its owners could take them off; it now says what of a group stays,
+      as the iOS app did.
+    What it leaves open:
+    - **The address of both is /friends/groups**, and the code, the records
+      (`app.ethogram.group`) and the older notes here say "group" or "private group"
+      for a circle. Nothing was moved: a link already sent still opens.
+    - **A circle is not a Bluesky or atproto word.** Another app that reads this
+      app's records would call it what it likes.
+    - **The iOS app has the same words** (iOS spec 00, C-336), its screens only
+      parsed.
+    Seen in the preview harness, both kinds, sizes and themes. Preview:
+    `/friends/groups/new-group --groups` and with `--spaces` alone,
+    `/friends/groups --groups`.

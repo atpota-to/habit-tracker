@@ -28,6 +28,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
+import { useSpaceKind } from '../../hooks/useSpaceKind.js'
 import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { useSharedTotal } from '../../hooks/useSharedTotal.js'
@@ -91,8 +92,9 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const { session } = useAuth()
   const appView = useFriendsAppView()
   const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, now })
+  const kindOf = useSpaceKind()
   const shared = useSharedTotal(challenge, board, { now })
-  const meta = challengeMeta(v, { space: !!space, community: isCommunity(challenge), now })
+  const meta = challengeMeta(v, { kind: kindOf(space), community: isCommunity(challenge), now })
   // Stopped (its column went private): no figure, and the note says why.
   const stopped = challengeStoppedWords(status, tracker?.value?.name)
   const mine = stopped ? '' : ownFigure(status, { fmt: f.fmt, unit })

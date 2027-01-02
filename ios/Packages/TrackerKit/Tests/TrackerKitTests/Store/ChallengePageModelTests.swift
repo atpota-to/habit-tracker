@@ -241,7 +241,7 @@ private let putMember = "com.atproto.memberspace.putMembers"
         model.openInvite()
         model.picker.hold([PickedPerson(did: jonas, handle: "jonas.test", displayName: "Jonas")])
         #expect(await model.invite() == .stay && model.sheet == nil)
-        #expect(said(social).last == "Jonas is in the group now." && social.repo.calls.last { $0.nsid == putMember }?.people == [jonas])
+        #expect(said(social).last == "Jonas is in the circle now." && social.repo.calls.last { $0.nsid == putMember }?.people == [jonas])
         model.stop()
     }
 

@@ -70,7 +70,7 @@ function Challenges() {
           />
         </List>
       </SectionBlock>
-      <SectionBlock title="Private groups" headingLevel={3}>
+      <SectionBlock title="Circles" headingLevel={3}>
         <List>
           <ListRow
             title="Morning run crew"

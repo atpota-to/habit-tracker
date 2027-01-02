@@ -707,7 +707,7 @@ export default function AtGroupPage({ groupRef }) {
 
   let challenges = null
   if (member && trackerSpace && tracker) {
-    challenges = <ChallengesBlock group={tracker} now={now} owner desk={desk} myDid={myDid} onRetry={retry} />
+    challenges = <ChallengesBlock group={tracker} kind="group" now={now} owner desk={desk} myDid={myDid} onRetry={retry} />
   } else if (member && entry?.roster) {
     const line = abilities.createSpace ? 'Set up tracking, and the group can start challenges together.' : 'Nothing to track here yet. Someone who runs the group sets up tracking first.'
     const inner = (

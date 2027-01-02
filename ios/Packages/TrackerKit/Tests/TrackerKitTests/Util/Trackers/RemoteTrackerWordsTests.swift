@@ -43,10 +43,10 @@ import Testing
     }
 
     @Test func trackThisToo() {
-        func note(_ own: OwnRecordsState, inSpace: Bool = false) -> String { W.copyNote(inSpace: inSpace, waits: TrackThisToo.waits(own), own: own) }
+        func note(_ own: OwnRecordsState, in kind: GroupKind? = nil) -> String { W.copyNote(in: kind, waits: TrackThisToo.waits(own), own: own) }
         let copies = "Track this too makes your own copy: the same setup, none of their entries."
         #expect(note(.known) == copies && note(.wait) == copies)
-        #expect(note(.known, inSpace: true) == "Track this too makes your own copy in this group: the same setup, none of their entries.")
+        #expect(note(.known, in: .circle) == "Track this too makes your own copy in this circle: the same setup, none of their entries.")
         // Until your own trackers are known, the line is why it holds.
         #expect(note(.failed) == "Couldn’t load your trackers, so whether you track this already isn’t known.")
         #expect(note(.offline) == "Your trackers load when you’re back online, and then you can track this too.")

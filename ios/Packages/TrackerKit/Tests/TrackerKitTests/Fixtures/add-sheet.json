@@ -12,10 +12,16 @@
     "undo": "Undo"
   },
   "starts": {
+    "own": [
+      ["tracker","New tracker"],
+      ["challenge","New challenge"],
+      ["group","New group or circle"],
+      ["invite","Invite friends"]
+    ],
     "groups": [
       ["tracker","New tracker"],
       ["challenge","New challenge"],
-      ["group","New group"],
+      ["group","New circle"],
       ["invite","Invite friends"]
     ],
     "none": [["tracker","New tracker"],["challenge","New challenge"],["invite","Invite friends"]]

@@ -392,10 +392,9 @@ import Testing
 
         #expect(G.eyebrowFor(visibility: "public", count: 6) == "Public challenge · 6 people")
         #expect(G.eyebrowFor(visibility: "public") == "Public challenge" && G.eyebrowFor(visibility: nil, count: 0) == "Public challenge")
-        #expect(G.eyebrowFor(space: true, visibility: nil, count: 3) == "Private group · 3 people")
-        // An Atmosphere Group is no private group (C-301).
-        #expect(G.eyebrowFor(space: true, atGroup: true, visibility: nil, count: 3) == "Group · 3 people")
-        #expect(G.eyebrowFor(space: true, atGroup: true, visibility: "unlisted") == "Group")
+        #expect(G.eyebrowFor(kind: .circle, visibility: nil, count: 3) == "Circle · 3 people")
+        #expect(G.eyebrowFor(kind: .group, visibility: nil, count: 3) == "Group · 3 people")
+        #expect(G.eyebrowFor(kind: .group, visibility: "unlisted") == "Group")
         #expect(G.eyebrowFor(visibility: "unlisted", count: 1) == "Challenge by link · 1 person")
 
         let tail = ", from each person’s tracker for this challenge."
@@ -515,9 +514,9 @@ import Testing
         func labels(_ groups: [(uri: String, name: String?, skey: String?)]) -> [String] {
             G.groupChoices(groups, words: B.words).map(\.label)
         }
-        #expect(labels([("a", "Morning run crew", Self.tid(t))]) == ["Morning run crew"] && labels([("a", nil, nil)]) == ["A private group"])
+        #expect(labels([("a", "Morning run crew", Self.tid(t))]) == ["Morning run crew"] && labels([("a", nil, nil)]) == ["A circle"])
         #expect(labels([("a", nil, Self.tid(t)), ("b", " ", Self.tid(t + 9 * day))])
-            == ["A private group, made 3 October", "A private group, made 12 October"])
+            == ["A circle, made 3 October", "A circle, made 12 October"])
         #expect(labels([("a", "Crew", Self.tid(t)), ("b", "Crew", Self.tid(t + 60000)), ("c", "Crew", "notatid")])
             == ["Crew, made 3 October (1)", "Crew, made 3 October (2)", "Crew"])
         // The key comes from the URI only when there is none.
@@ -581,7 +580,7 @@ import Testing
         let g = join(inGroup, preview.trackers, checkins: checkins)
         #expect(g.options.isEmpty && g.checkin == nil)
         #expect(joining(inGroup)
-            == "Joining shows your name and November km to the group’s members. Leave any time; what you log stays yours.")
+            == "Joining shows your name and November km to the other members. Leave any time; what you log stays yours.")
         #expect(join(B.november, []).checkin == nil)
         // The web names a nameless one "your", so it reads "the your check-in"
         // (13 §19.1 item 23).
@@ -613,7 +612,7 @@ import Testing
         #expect(why(B.challenge([:], uri: "at://x/y/z"), nil)
             == "What you log in this tracker counts, so you log once. It’s public and is set up the same way, so it qualifies.")
         #expect(why(B.challenge(["startDate": "2026-10-01"], uri: "\(B.GROUP)/\(B.ME)/\(B.NS).challenge/3c"), SocialBench.run)
-            == "What you log in Run from 1 October counts, so you log once. It’s in this group and is set up the same way, so it qualifies.")
+            == "What you log in Run from 1 October counts, so you log once. It’s in this circle and is set up the same way, so it qualifies.")
     }
 
     // MARK: Measured (D-24, D-25)

@@ -100,6 +100,7 @@ import { effectiveEngagement } from '../../utils/engagement.js'
 import { DELETE_WORDS } from '../../utils/accountDeletion.js'
 import { isHapticsSupported } from '../../utils/haptics.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
+import { useSpaceKind } from '../../hooks/useSpaceKind.js'
 import { spacesRowValue } from '../../utils/spacesView.js'
 import { useSpaces } from '../../state/spaceStore.js'
 import { checkForUpdates, getVersionInfo } from '../../utils/versionService.js'
@@ -174,6 +175,7 @@ function useRows({ open, theme, referrerName, email }) {
   const startsAs = useDefaultVisibility()
   const { keyboardShortcuts } = useCheckinDevice()
   const spaces = useSpaces()
+  const kindOf = useSpaceKind()
   const { items, lastSeen } = useNotifications()
   const supportPlaces = useSupportPlaces()
   const { invites } = useInvites()
@@ -204,7 +206,7 @@ function useRows({ open, theme, referrerName, email }) {
     !checkinsKnown || count ? { id: 'streak', group: 'sharing', title: 'Show my streak on my profile', value: when(onOffWord(showStreakOf(p))), ...opens('streak') } : null,
     // Private spaces (P6.10): whether they work here, else how many groups.
     // There even where they don't work, so the reason stays reachable.
-    { id: 'spaces', group: 'sharing', title: 'Private spaces', value: spacesRowValue(spaces), href: SPACES_PATH },
+    { id: 'spaces', group: 'sharing', title: 'Private spaces', value: spacesRowValue(spaces, { kindOf }), href: SPACES_PATH },
     { id: 'autoShare', group: 'sharing', title: 'Post to Bluesky as you log', value: when(p?.autoShareEnabled === false ? 'Paused' : 'On'), ...opens('autoShare') },
     // Where a Bluesky profile or post opens (D-72): one app, or the list each time.
     { id: 'bskyApp', group: 'sharing', title: BSKY_APP_ROW, value: when(bskyAppWord(bskyAppOf(p))), onClick: () => openBskyApps(), dialog: true },

@@ -80,10 +80,13 @@ export const JOIN_MESSAGE_MAX = 2000
 // The words. A group's own account is what the person chooses for; the
 // space words (SPACE_COPY.notEncrypted) still go beside every group surface.
 export const GROUP_COPY = {
-  kindGroup: 'A group of its own',
-  kindGroupSub: 'Its own name, members and roles, which other apps that support Atmosphere Groups show too.',
-  kindPrivate: 'A private group on your account',
-  kindPrivateSub: 'Just the people you add.',
+  // New group's two kinds (D-84): a group is an Atmosphere Group; a circle is
+  // the code's "private group", a space on your account (utils/groupKind.js).
+  kindAsk: 'What are you making?',
+  kindGroup: 'A group',
+  kindGroupSub: 'Has its own name, members and roles. Other apps that support Atmosphere Groups show it too.',
+  kindPrivate: 'A circle',
+  kindPrivateSub: 'Just the people you add. Other group apps don’t show it.',
   joinPolicy: {
     open: { label: 'Anyone can join', short: 'Open to join' },
     approval: { label: 'People ask, and an admin lets them in', short: 'Ask to join' },

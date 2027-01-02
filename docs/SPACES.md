@@ -61,7 +61,7 @@ Both are declared as `"type": "space"` lexicons in `lexicons/` (with
 | Type | Key | What's in it |
 | --- | --- | --- |
 | `app.ethogram.personal` | `self` | One private space per account (`com.atproto.personalspace.policy`): your trackers, entries and folders, off the firehose, the private parts of your public form rows, and the private parts of your areas (both below) |
-| `app.ethogram.group` | TID | A space several people share: a friends group under a person's DID (`com.atproto.memberspace.policy`), or an Atmosphere Group's tracker space under the group's DID (`org.atgrp.policy`, GROUPS.md). Trackers, entries, folders, comments, and a challenge plus its participants. |
+| `app.ethogram.group` | TID | A space several people share: a circle (D-84; "private group" in the code, "friends group" in parts of this file) under a person's DID (`com.atproto.memberspace.policy`), or an Atmosphere Group's tracker space under the group's DID (`org.atgrp.policy`, GROUPS.md). Trackers, entries, folders, comments, and a challenge plus its participants. |
 
 `SPACE_COLLECTIONS` in `src/constants/spaces.js` mirrors each declaration's
 `collections`. That list is load-bearing: the OAuth `space:` grant defaults to
@@ -1003,11 +1003,13 @@ none of it.
 What Delete account does to each space (`docs/design/account-deletion.md` §6):
 
 - **the personal space** goes whole, and with it every private part;
-- **a group they made** is deleted for everyone in it. The page and the
+- **a circle they made** is deleted for everyone in it. The page and the
   confirmation name each one, with how many people are in it, so
   `spaceStore.membersRead` tells a list that failed to load from an empty one;
-- **someone else's group**: the records they added go, and they stay on the
-  member list until its owner takes them off.
+- **someone else's circle**: the records they added go, and they stay on the
+  member list until its owner takes them off;
+- **an Atmosphere Group** they started or joined stays as it is, and the page says
+  so (GROUPS.md): they can leave or delete it on its own page first.
 
 **Once `ENABLE_SPACES` has been on, leave it on.** With it off the backend
 doesn't ask for the `space:` grants, so nobody's spaces can be found, and the

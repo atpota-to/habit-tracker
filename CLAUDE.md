@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-83 (there is no D-75), all
+- `docs/design/decisions.md`: product decisions D-1 to D-84 (there is no D-75), all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's, D-80's, D-81's, D-82's and D-83's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's, D-80's, D-81's, D-82's, D-83's and D-84's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -1044,7 +1044,7 @@ encrypted or private-from-your-host; `SPACE_COPY.notEncrypted` is the one
 sentence every surface offering a space must show. Where a space is chosen,
 made or written to it follows the words, in view; a screen that only shows
 something from a space (Friends' groups strip, Home's challenge card, the
-list of private groups) may keep it a press away under its lead-in
+list of circles) may keep it a press away under its lead-in
 (`ui/PrivacyNote`'s `fold`, spec §7), and nothing else folds it.
 
 **A private form column is the second exception** (P8.3, D-26): its values are
@@ -1343,6 +1343,14 @@ app counts nothing.
   Atmosphere and an account on it an Atmosphere account, never atproto or
   AT Protocol (the legal pages name the protocol once; Agent access's
   instructions, written for an agent, keep its words).
+- **A group or a circle** (D-84, spec §7, §10.99): on screen a *group* is an
+  Atmosphere Group and a *circle* is what the code, the records, the addresses
+  (`/friends/groups`) and this file call a private group: a space on someone's own
+  account with the people they added. Never print "private group". Which one a space
+  is, and every word for it, is `utils/groupKind.js` (pure), which a screen asks
+  through `hooks/useSpaceKind.js` (`useSpaceKind`, `useSpaceName`, `useCanStartGroup`);
+  a space is a group only where its account is one the group store knows. iOS:
+  `GroupKind`, `AtGroupStore.kind(ofSpace:)` (iOS spec 00, C-336).
 
 ## Status
 
@@ -1451,6 +1459,8 @@ Phase 56 is Coffee, kept in Arabica (P56.1 to P56.3, D-82), on the web only:
 Phase 57 is a check or a cross by a group's address as it is typed, and names kept
 for us for admins (P57.1, P57.2, D-83), on the server and the web: "Atmosphere
 Groups", below; not seen with a real account (P57.3).
+Phase 58 is a group or a circle, two names for the two kinds of group (P58.1, P58.2,
+D-84), in both apps, the iOS one written on Linux: Conventions, "A group or a circle".
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1512,7 +1522,8 @@ app too, iOS spec 00's C-335, its screens only parsed). In the middle of a phone
 bar, between Trackers and Friends, sits an action and not a place (`ui/shell/TabBar`'s
 `action`; quiet while the app loads), which opens one sheet over the page
 (`app/overlays.js#openAddSheet`, `screens/add/AddSheet.jsx`): your trackers as tiles,
-then New tracker, New challenge, New group (only where spaces work) and Invite friends.
+then New tracker, New challenge, New group or circle (only where spaces work; New circle
+where no group can be started) and Invite friends.
 `utils/addSheet.js` (pure; `check-add-sheet`) says which trackers, in what order
 (`homeModel.js#inCheckinOrder`; done for today last), what a press does, its corner mark
 and every word. A press does what the tracker's row button does (`oneTap.js`), so a
@@ -3043,7 +3054,7 @@ store's own records to XP. A day's first four trackers earn 20, 10, 6 and 4
 (`XP.day`, `dayXp`), however many rows each has, half where only an app logged
 it (`auto`); a Monday-start week with four scored days 30; a project's step
 ticked by hand 30, three a day by `doneAt`; and trackers, folders (areas, and the
-group descriptors as "Groups you named"; never a part), challenges made and
+group descriptors as "Circles you named"; never a part), challenges made and
 joined, follows and likes up to a cap each (`XP_CAPS`); a referral 100; and what a
 tracker reached (below), a goal or a finished project 100 and a checkpoint 25, the
 best one a month on each tracker and three a month in all.
@@ -3744,12 +3755,12 @@ private space" is the third choice under Who can see it
 `SPACE_COPY.notEncrypted` in its description) in New tracker and settings, and
 in each pick's menu on first run's last step (your own space only; First run,
 above); Start
-something together asks Who it is for (a public challenge, a private group, or
-an Atmosphere Group's tracker space);
+something together asks Who it is for (a public challenge, or a group or circle:
+a circle, or an Atmosphere Group's tracker space);
 `/settings/spaces` (`screens/settings/Spaces.jsx`: whether spaces work here and why
-not, Just you, Groups); New group at `/friends/groups/new-group`
+not, Just you, Circles); New group or circle at `/friends/groups/new-group`
 (`screens/groups/NewGroup.jsx`, made over the network, not queued; it asks which
-kind where Atmosphere Groups can be started); a private group's page
+kind where Atmosphere Groups can be started); a circle's page
 at `/friends/groups?group=<space uri>` (`GroupPage.jsx`: its challenges' standings through
 `hooks/useGroups.js#useGroupBoard`, its first members, delete); a member's tracker in a space
 through `RemoteTracker`; a space tracker's Sharing section prints the hard stop in
@@ -3759,7 +3770,7 @@ incremental `listRepoOps` sync, moving a tracker between repos, leaving a
 private group (its list is its owner's).
 
 **Atmosphere Groups** (D-34, `docs/GROUPS.md`; read it before touching any of
-this). A second kind of group beside the private one: an **account of its own**
+this). The kind the app calls a group, beside the private one, a circle (D-84): an **account of its own**
 (a DID) on a group host, by the open `org.atgrp.*` spec
 ([atmospheregroups.org](https://www.atmospheregroups.org/), in beta), with
 members, roles, rules and a join policy (open, ask, or invite only) that every

@@ -208,7 +208,7 @@ import Observation
     /// `knownGroupDids`: whether an account is a group the app knows of, this
     /// account's or one it has come across since. Having looked is enough on the
     /// web; here something was read of it (C-299). A person's own handle, or an
-    /// invite that names a person, would hide the private groups on their account.
+    /// invite that names a person, would hide the circles on their account.
     public func isKnown(_ did: String) -> Bool {
         mine.contains(did) || groups[did]?.isGroup == true
     }

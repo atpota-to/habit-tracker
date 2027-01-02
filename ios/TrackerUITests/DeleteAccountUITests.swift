@@ -67,12 +67,12 @@ nonisolated final class DeleteAccountUITests: XCTestCase {
     /// With private spaces: the page and its question name the group that ends
     /// for its people, the spaces go once the records have, and nothing is left.
     @MainActor func testWithPrivateSpaces() {
-        let group = "1 group you made, for everyone in it: Morning run crew (3 people)."
+        let group = "1 circle you made, for everyone in it: Morning run crew (3 people)."
         for stops in [true, false] {
             let app = stops ? open("-spaces", "-deletes", "spaces", "-route", "/settings/delete-account")
                 : open("-spaces", "-route", "/settings/delete-account")
             XCTAssertTrue(app.staticTexts[group].firstMatch.waitForExistence(timeout: 60))
-            XCTAssertTrue(app.staticTexts["Your private space, and what you added to groups"].exists)
+            XCTAssertTrue(app.staticTexts["Your private space, and what you added to groups and circles"].exists)
             press("Delete my data", in: app)
             let all = app.buttons["Delete it all"].firstMatch
             XCTAssertTrue(all.waitForExistence(timeout: 10))

@@ -450,9 +450,9 @@ import Testing
         #expect(xp(3, 1).total == 24)
         #expect(xp(3, 1).sources == [
             XPSource(key: "folder", label: "Areas", count: 2, xp: 16, each: 8),
-            XPSource(key: "groupFolder", label: "Groups you named", count: 1, xp: 8, each: 8),
+            XPSource(key: "groupFolder", label: "Circles you named", count: 1, xp: 8, each: 8),
         ])
-        #expect(xp(3, 9).sources == [XPSource(key: "groupFolder", label: "Groups you named", count: 3, xp: 24, each: 8)])
+        #expect(xp(3, 9).sources == [XPSource(key: "groupFolder", label: "Circles you named", count: 3, xp: 24, each: 8)])
         #expect(xp(1, -2).sources == [XPSource(key: "folder", label: "Areas", count: 1, xp: 8, each: 8)])
         // They share the five, areas first.
         #expect(xp(7, 4).sources.map { "\($0.key) \($0.count) of \($0.of ?? 0)" } == ["folder 3 of 0", "groupFolder 2 of 4"])
@@ -462,7 +462,7 @@ import Testing
     @Test func everySource() {
         let s = LevelStats(trackers: 2, folders: 3, groupNames: 1, handDays: 2, handXp: 50)
         #expect(Leveling.computeXp(s).sources.map { "\($0.label) \($0.count) / \($0.xp)" }
-            == ["Days logged 2 / 50", "Trackers 2 / 40", "Areas 2 / 16", "Groups you named 1 / 8"])
+            == ["Days logged 2 / 50", "Trackers 2 / 40", "Areas 2 / 16", "Circles you named 1 / 8"])
         let one = LevelStats(entries: 1, autoEntries: 1, activeDays: 1, bestStreak: 1, streakNow: 1, milestones: 1,
                              trackers: 1, folders: 2, groupNames: 1, challengesCreated: 1, challengesJoined: 1,
                              dashboards: 1, follows: 1, likes: 1, referrals: 1, comebackDays: 1, workoutDays: 1, journalDays: 1,
@@ -472,7 +472,7 @@ import Testing
         #expect(Leveling.computeXp(one).sources.map { "\($0.key) \($0.label) \($0.xp)" } == [
             "day Days logged 20", "auto Auto-tracked 5", "week Full weeks 30", "milestone Milestones 30",
             "goal Goals reached 100", "project Projects finished 100", "checkpoint Checkpoints reached 25",
-            "tracker Trackers 20", "folder Areas 8", "groupFolder Groups you named 8",
+            "tracker Trackers 20", "folder Areas 8", "groupFolder Circles you named 8",
             "challengeCreated Challenges started 50", "challengeJoined Challenges joined 30", "follow Following 6",
             "like Likes given 2", "referral Referrals 100",
         ])

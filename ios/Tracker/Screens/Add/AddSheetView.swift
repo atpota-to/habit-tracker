@@ -21,6 +21,7 @@ struct AddSheetView: View {
     @Environment(TrackerStore.self) private var store
     @Environment(ClockActions.self) private var clocks
     @Environment(SpaceStore.self) private var spaces
+    @Environment(AtGroupStore.self) private var groups
     @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
     @Environment(\.storeClock) private var clock
 
@@ -39,7 +40,7 @@ struct AddSheetView: View {
                         Text(verbatim: AddSheet.Words.start).type(.section).heading(3)
                             .padding(EdgeInsets(top: Space.s6, leading: 6, bottom: Space.s3, trailing: 0))
                     }
-                    AddStarts(starts: AddSheet.starts(groups: spaces.supported), press: start)
+                    AddStarts(starts: AddSheet.starts(groups: spaces.supported), canOwn: groups.canStart, press: start)
                 }
             }
             .onChange(of: tiles.isEmpty, initial: true) { if order.isEmpty { order = tiles.map(\.uri) } }
@@ -182,6 +183,8 @@ private struct AddTileMark: View {
 /// the words are at their largest.
 private struct AddStarts: View {
     let starts: [AddStart]
+    /// A group can be started here besides a circle.
+    let canOwn: Bool
     let press: (AddStart) -> Void
     @Environment(\.services) private var services
     @Environment(AuthSession.self) private var auth
@@ -220,7 +223,7 @@ private struct AddStarts: View {
     private func face(_ start: AddStart) -> some View {
         HStack(spacing: Space.s3) {
             ConceptIconView(icon(start), size: 20, relativeTo: .subheadline)
-            Text(verbatim: start.label).type(.rowSm).multilineTextAlignment(.leading)
+            Text(verbatim: start.label(own: canOwn)).type(.rowSm).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
         .padding(.vertical, Space.s2)

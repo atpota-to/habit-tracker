@@ -1,4 +1,4 @@
-// A group's challenges, a private group's or an Atmosphere Group's (docs/ios/
+// A group's challenges, a circle's or an Atmosphere Group's (docs/ios/
 // port/13-screens-social-you.md §6.6, §6.10; `GroupPage.jsx#ChallengesBlock`):
 // each is its row, then its standings as the members' repos have them, and
 // under them a new one, for whoever may start it. And two small parts both
@@ -9,6 +9,8 @@ import TrackerKit
 
 /// The section: its challenges, else what they wait for.
 struct GroupChallengeList: View {
+    /// Whose they are, in its words.
+    let kind: GroupKind
     let challenges: [RepoRecord]
     let state: GroupRow.ChallengesState
     /// The space a new one is made in.
@@ -23,7 +25,7 @@ struct GroupChallengeList: View {
         GroupsSection(title: "Challenges") {
             if challenges.isEmpty {
                 switch state {
-                case .loading: LoadingRegion(label: GroupPage.challengesLoading) { SkeletonText(lines: 2) }.padding(.horizontal, 6).padding(.top, Space.s2)
+                case .loading: LoadingRegion(label: GroupPage.challengesLoading(kind)) { SkeletonText(lines: 2) }.padding(.horizontal, 6).padding(.top, Space.s2)
                 case .error: GroupReadFailed(GroupPage.challengesFailed, onRetry: retry)
                 case .ready: GroupsLine(GroupPage.noChallenges)
                 }
@@ -37,10 +39,10 @@ struct GroupChallengeList: View {
                     }
                 }
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text(verbatim: GroupPage.challengesLabel))
+                .accessibilityLabel(Text(verbatim: GroupPage.challengesLabel(kind)))
             }
             if canStart {
-                Button(GroupPage.startOne) { router.openNewChallenge(group: spaceUri) }
+                Button(GroupPage.startOne(kind)) { router.openNewChallenge(group: spaceUri) }
                     .buttonStyle(.concept(.secondary, size: .sm, icon: .plus))
                     .padding(.top, Space.s3)
                     .padding(.bottom, Space.s2)

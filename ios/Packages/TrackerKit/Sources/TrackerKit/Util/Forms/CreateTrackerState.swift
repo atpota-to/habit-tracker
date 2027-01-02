@@ -209,7 +209,7 @@ public struct CreateTrackerState: Sendable, Hashable {
     /// Films, whose records are their app's, public (D-31).
     public func spaces(_ at: CreateTrackerStanding) -> [SelectOption]? {
         guard at.spacesSupported, !TrackerForm.isLibrary(draft) else { return nil }
-        return [SelectOption("", "Just you")] + at.groups.map { $0.label.isEmpty ? SelectOption($0.value, "A group") : $0 }
+        return [SelectOption("", "Just you")] + at.groups.map { $0.label.isEmpty ? SelectOption($0.value, GroupKind.namelessCircle) : $0 }
     }
 
     /// A health tracker as named now: who can see it has no default (D-35).

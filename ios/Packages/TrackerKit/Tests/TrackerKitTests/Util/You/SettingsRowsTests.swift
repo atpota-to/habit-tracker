@@ -30,7 +30,7 @@ import Testing
                                    .blocked, .data, .agent, .deleteAccount, .invite, .replay, .privacy, .terms, .contact, .acknowledgements])
         #expect(rows.map(\.label) == [
             "Check-ins, 3", "Pause check-ins, Off", "New trackers start as, Public", "Who can like and reply, People you follow",
-            "Show my streak on my profile, Off", "Private spaces, 2 groups", "Post to Bluesky as you log, On", "Theme, System", "Units, Metric",
+            "Show my streak on my profile, Off", "Private spaces, 2 circles", "Post to Bluesky as you log, On", "Theme, System", "Units, Metric",
             "Accounts", "Notifications", "Blocked accounts, 2", "Your data, Download", "Agent access", "Delete account", "Invite friends", "Replay first run",
             "Privacy policy", "Terms of use", "Contact", "Acknowledgements",
         ])

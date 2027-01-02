@@ -1781,7 +1781,7 @@ async function addSheet(now, variants) {
     zone: 'UTC',
     now: now.toISOString(),
     words: A.ADD_WORDS,
-    starts: { groups: A.startItems({ groups: true }).map(({ id, label }) => [id, label]), none: A.startItems().map(({ id, label }) => [id, label]) },
+    starts: { own: A.startItems({ groups: true, own: true }).map(({ id, label }) => [id, label]), groups: A.startItems({ groups: true }).map(({ id, label }) => [id, label]), none: A.startItems().map(({ id, label }) => [id, label]) },
     trackers,
     presses,
     orders: { trackers: list, config, entriesByTracker, rows: orders },

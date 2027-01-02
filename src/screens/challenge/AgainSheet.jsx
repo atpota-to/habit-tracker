@@ -111,7 +111,7 @@ export default function AgainSheet({ open, onClose, challenge, tracker = null })
           onChange={(e) => setTakePart(e.target.checked)}
         />
         <PrivacyNote kind={space ? 'space' : 'public'} notEncrypted={space ? SPACE_COPY.notEncrypted : undefined}>
-          {space ? 'Only members can open a group.' : 'The challenge, its board and who joined are public.'}
+          {space ? 'Only members can open it.' : 'The challenge, its board and who joined are public.'}
         </PrivacyNote>
       </form>
     </ResponsiveSheet>

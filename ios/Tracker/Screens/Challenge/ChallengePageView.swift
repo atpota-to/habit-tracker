@@ -124,8 +124,7 @@ private struct ChallengeHead: View {
         let pace = ChallengePage.pace(facts, now: now, words: words, locale: clock.locale, viewer: viewer)
         SolidHero(
             color: color,
-            eyebrow: Groups.eyebrowFor(
-                space: facts.inSpace, atGroup: facts.inAtGroup, visibility: v.raw["visibility"]?.stringValue, count: facts.peopleIn),
+            eyebrow: Groups.eyebrowFor(kind: facts.kind, visibility: v.raw["visibility"]?.stringValue, count: facts.peopleIn),
             // No lock on a group anyone may be able to join, as on Friends' strip.
             eyebrowIcon: facts.inAtGroup ? nil : facts.inSpace ? .lock : .globe, title: name, size: .challenge,
             description: Groups.ruleSentence(v, now: now, words: words, cal: clock.cal, viewer: viewer),

@@ -14,9 +14,11 @@ leans on something that isn't settled. Read SPACES.md first: everything here
 sits on it. The scopes, records and methods below were compared with what
 `atgrp.org` had published on 2026-12-27, and matched.
 
-The app has two kinds of group, side by side (owner decision D-34):
+The app has two kinds of group, side by side (owner decision D-34). On screen only
+the first is called a group; the second is a **circle** (D-84, `utils/groupKind.js`).
+The code, the records and these docs also call a circle a private group.
 
-| | A group of its own (this file) | A private group on your account (SPACES.md) |
+| | A group (this file) | A circle, on your account (SPACES.md) |
 | --- | --- | --- |
 | Whose DID | the group's | yours |
 | Where it lives | a group host | your PDS |

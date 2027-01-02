@@ -40,7 +40,7 @@ struct GroupsRailCard: View {
         var value: ListRowValue?
         if case .standing(let s) = strip.value { value = ListRowValue(strong: s.strong, s.rest.isEmpty ? "" : " \(s.rest)") }
         return ListRow(
-            title: entry.name, subtitle: entry.space == nil ? nil : "Group challenge", value: value, chevron: false,
+            title: entry.name, subtitle: entry.space == nil ? nil : entry.kind, value: value, chevron: false,
             target: .perform { router.openChallenge(entry.uri, value: entry.challenge.challenge) }, size: .md
         ) {
             RowIcon(emoji: strip.emoji, color: strip.color, size: .s32)
@@ -53,7 +53,7 @@ struct GroupsRailCard: View {
     private func row(_ group: FriendsGroup) -> some View {
         let members = FriendsGroups.membersText(group.members.map(Double.init))
         return ListRow(
-            title: group.name, subtitle: group.kindWord, value: members.isEmpty ? nil : ListRowValue(members), chevron: false,
+            title: group.name, subtitle: group.kind.title, value: members.isEmpty ? nil : ListRowValue(members), chevron: false,
             target: .perform { router.openGroup(group.ref) }, size: .md
         ) {
             if let did = group.did {

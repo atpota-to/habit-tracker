@@ -596,7 +596,7 @@ check('doing it again: as long, the same setup, the same people', () => {
   const invited = { ...stretch, allowlist: [ME, 'did:plc:mira', 'did:plc:mira', 42] }
   eq(A.againFields(invited, { name: 'A', start: '2026-10-18', end: '2026-11-07', myDid: ME, makerDid: 'did:plc:jonas' }).allowlist, [ME, 'did:plc:mira', 'did:plc:jonas'], 'whoever made the last one is asked too')
   eq(A.againFields(invited, { name: 'A', start: '2026-10-18', end: '2026-11-07', space: true, myDid: ME }).allowlist, undefined, 'a group’s is the group’s')
-  eq([A.againWho(stretch), A.againWho(stretch, { space: true }), A.againWho(invited, { myDid: ME })], ['Anyone can join.', 'Everyone in the group can join.', 'It counts only you and the person who was in the last one.'])
+  eq([A.againWho(stretch), A.againWho(stretch, { space: true }), A.againWho(invited, { myDid: ME })], ['Anyone can join.', 'Every member can join.', 'It counts only you and the person who was in the last one.'])
   eq(A.againProblem(stretch, { name: ' ', start: '2026-10-18', end: '2026-11-07', now }), { field: 'name', message: 'Give it a name.' })
   eq(A.againProblem(threeDays, { name: 'A', start: '2026-10-20', end: '2026-10-21', now })?.message, 'No week in these dates has 3 days.')
   eq(A.againProblem(stretch, { name: 'A', start: '2026-10-18', end: '2026-11-07', now }), null)
@@ -631,7 +631,8 @@ check('figures at the template’s decimals; time as a duration', () => {
 check('eyebrow and board note (D13)', () => {
   eq(G.eyebrowFor({ visibility: 'public', count: 6 }), 'Public challenge · 6 people')
   eq(G.eyebrowFor({ visibility: 'public' }), 'Public challenge')
-  eq(G.eyebrowFor({ space: true, count: 3 }), 'Private group · 3 people')
+  eq(G.eyebrowFor({ kind: 'circle', count: 3 }), 'Circle · 3 people')
+  eq(G.eyebrowFor({ kind: 'group', count: 3 }), 'Group · 3 people')
   eq(G.boardNote(autumn.value), 'Totals in km, from each person’s tracker for this challenge.')
   eq(G.boardNote(reading.value), 'The longest run of days, from each person’s tracker for this challenge.')
   const weeks = { ...reading.value, goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } } }
@@ -781,7 +782,7 @@ check('joining a group: no check-in, the members see it', () => {
   const c = { uri: `${space}/did:plc:preview7harness7fixturez/app.ethogram.challenge/3c`, value: november.value }
   const m = G.joinModel(c, st.trackers, { checkins: st.checkins.value.checkins })
   eq(m.options.map((o) => o.title), ['Your Run tracker'], 'a public tracker of yours can count for a group (D-57)')
-  ok(/It stays public, not only the group’s\.$/.test(m.options[0].description), m.options[0].description)
+  ok(/It stays public, not only for members\.$/.test(m.options[0].description), m.options[0].description)
   eq(m.checkin, null)
   c.space = space
   const spaceOfT = (t) => t?.space || null
@@ -790,10 +791,10 @@ check('joining a group: no check-in, the members see it', () => {
   const inIt = { ...run, uri: `${space}/did:plc:preview7harness7fixturez/app.ethogram.number/in`, space, value: { ...run.value, name: 'Crew km' } }
   const j = G.joinModel(c, [off, personal, run, inIt], { spaceOf: spaceOfT })
   eq(j.options.map((o) => o.title), ['Your Crew km tracker', 'Your Quiet run tracker', 'Your Run tracker'], 'in the group first; never one in another space')
-  ok(/It stays off your profile, not only the group’s\.$/.test(j.options[1].description), j.options[1].description)
+  ok(/It stays off your profile, not only for members\.$/.test(j.options[1].description), j.options[1].description)
   ok(!/It stays/.test(j.options[0].description), j.options[0].description)
   eq(G.joinModel(c, [off], { spaceOf: spaceOfT }).defaultValue, 'copy', 'one off your profile is offered, never picked for you')
-  eq(G.joinSentence(c), 'Joining shows your name and November km to the group’s members. Leave any time; what you log stays yours.')
+  eq(G.joinSentence(c), 'Joining shows your name and November km to the other members. Leave any time; what you log stays yours.')
   ok(G.joinable(c.value, now), 'joinable before it starts')
   ok(!G.joinable(autumn.value, new Date('2026-11-05T10:00')), 'not after it ends')
 })
@@ -908,7 +909,7 @@ check('the draft: what stops it, and the record it writes', () => {
   eq(G.draftRule(d, { trackers: st.trackers }), 'Reach 100 km between 1 and 30 November')
   const g = G.challengeFields({ ...d, where: 'group' }, { trackers: st.trackers })
   eq(g.allowlist, undefined, 'a group is its members, not an allowlist')
-  eq(G.draftBlocker({ ...d, where: 'group' }, { trackers: st.trackers, now, step: 'who' }), 'Name the new group, or pick one.')
+  eq(G.draftBlocker({ ...d, where: 'group' }, { trackers: st.trackers, now, step: 'who' }), 'Name the new circle, or pick one.')
   eq(G.draftBlocker({ ...d, end: '2026-10-01', start: '2026-09-01' }, { trackers: st.trackers, now }), 'The end has already passed.')
 })
 
@@ -992,7 +993,7 @@ check('taking part as you make it: what you can count it with (D-3, D-57)', () =
   const start = { start: '2026-10-01', end: '2026-10-31' }
   eq(model(from(mine, start), [mine]).options.map((x) => x.note), ['What’s in Books from 1 October counts.', 'Fills itself in from your Bookhive.'])
   eq(model(from(fills(off)), [fills(off)]).copyNote, 'Books is off your profile, so a new public one that fills itself in from your Bookhive counts for you.')
-  eq(model(from(mine, { ...start, where: 'group', group: grp }), [mine]).options.map((x) => x.note), ['What’s in Books from 1 October counts. It stays public, not only the group’s.', 'Fills itself in from your Bookhive, off your profile.'])
+  eq(model(from(mine, { ...start, where: 'group', group: grp }), [mine]).options.map((x) => x.note), ['What’s in Books from 1 October counts. It stays public, not only for members.', 'Fills itself in from your Bookhive, off your profile.'])
   const made = { ...G.emptyDraft(now), source: 'scratch', kind: 'books', make: M.makeFor('books'), win: 'most', name: 'Winter', built: M.builtFrom(M.makeFor('books'), { now, system: 'metric' }) }
   eq(model(made, [mine]).value, mine.uri, 'a new Books challenge counts with your Books')
   eq(model(made, [pub]).value, 'copy')
@@ -1295,9 +1296,9 @@ check('a group named in the chooser, never two alike', () => {
   eq(G.tidTime(''), null)
   const grp = (skey, name) => ({ uri: `at:space/did:plc:me/app.ethogram.group/${skey}`, skey, name })
   eq(G.groupChoices([grp(tid(t), 'Morning run crew')]), [{ value: grp(tid(t)).uri, label: 'Morning run crew' }])
-  eq(G.groupChoices([grp(tid(t), '')])[0].label, 'A private group', 'no name yet')
+  eq(G.groupChoices([grp(tid(t), '')])[0].label, 'A circle', 'no name yet')
   const two = G.groupChoices([grp(tid(t), ''), grp(tid(t + 9 * 86400000), '')])
-  eq(two.map((c) => c.label), ['A private group, made 3 October', 'A private group, made 12 October'])
+  eq(two.map((c) => c.label), ['A circle, made 3 October', 'A circle, made 12 October'])
   const same = G.groupChoices([grp(tid(t), 'Crew'), grp(tid(t + 60000), 'Crew'), grp('notatid', 'Crew')])
   eq(same.map((c) => c.label), ['Crew, made 3 October (1)', 'Crew, made 3 October (2)', 'Crew'])
 })

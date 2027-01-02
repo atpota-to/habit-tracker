@@ -249,10 +249,10 @@ public enum SpacesView {
     }
 
     /// The Settings row's value: '' while nothing is known (a check with no
-    /// answer isn't a no), "Not available", "Just you", "3 groups".
+    /// answer isn't a no), "Not available", "Just you", "3 circles".
     public static func spacesRowValue(_ sp: SpaceGateInput) -> String {
         guard sp.supported else { return sp.isChecking || sp.reason == nil ? "" : "Not available" }
-        return sp.groupCount == 0 ? "Just you" : JSFormat.pluralize(sp.groupCount, "group")
+        return sp.groupCount == 0 ? "Just you" : JSFormat.pluralize(sp.groupCount, "circle")
     }
 
     // MARK: Your personal space and your groups
@@ -332,13 +332,13 @@ public enum SpacesView {
         !JSText.trim(d.name).isEmpty || !JSText.trim(d.description).isEmpty || !d.members.isEmpty
     }
 
-    private static let offline = "You’re offline. Making a group needs a connection."
+    private static let offline = "You’re offline. Making a circle needs a connection."
 
     /// What stops Create: spaces at all, then a name, then a connection (a
     /// group is made now, on the server that hosts your account, not queued).
     public static func newGroupProblem(_ d: GroupDraft, online: Bool = true, supported: Bool = true) -> NewGroupProblem? {
-        if !supported { return NewGroupProblem(message: "Groups need private spaces, which aren’t available on this account.") }
-        if JSText.trim(d.name).isEmpty { return NewGroupProblem(field: "name", message: "Give the group a name.") }
+        if !supported { return NewGroupProblem(message: "Circles need private spaces, which aren’t available on this account.") }
+        if JSText.trim(d.name).isEmpty { return NewGroupProblem(field: "name", message: "Give the circle a name.") }
         return online ? nil : NewGroupProblem(message: offline)
     }
 
@@ -391,8 +391,8 @@ public enum SpacesView {
     public static func halfMadeWords(failed: GroupStepFailure?, pending: [String], owner: String?, picked: Int) -> String {
         if failed == .name {
             return picked > 0
-                ? "Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now."
-                : "It’s made, but its name didn’t save, so it shows as “A private group” for now."
+                ? "Everyone you picked is in it, but its name didn’t save, so it shows as “A circle” for now."
+                : "It’s made, but its name didn’t save, so it shows as “A circle” for now."
         }
         let left = pending.count { !$0.isEmpty && $0 != owner }
         if left == 0 { return "Setting it up stopped part way, so it has no name yet." }
@@ -405,7 +405,7 @@ public enum SpacesView {
     /// trackers there (named, with their entries) and everything the others
     /// keep. It can't be undone.
     public static func deleteGroupWords(trackers: [(name: String?, entries: Int)]) -> DeleteGroupWords {
-        let rest = "access to the group, its challenges and what they keep in it. What their apps have already synced can’t be recalled."
+        let rest = "access to the circle, its challenges and what they keep in it. What their apps have already synced can’t be recalled."
         let n = trackers.count
         if n == 0 { return DeleteGroupWords(description: "Everyone loses \(rest)", button: "Delete") }
         let named = namesWords(trackers.map { t in t.name.flatMap { JSText.trim($0).isEmpty ? nil : $0 } ?? "Untitled" })
