@@ -138,7 +138,7 @@ src/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
     library/ palette/ feedback/ news/ invite/
-    invite/             Invite friends (P46, D-72; rule 29): InviteSheet.jsx (an
+    invite/             Invite friends (P47, D-73; rule 29): InviteSheet.jsx (an
                         app overlay), InviteCard.jsx (Friends and You),
                         InviteSlots.jsx (a place for each friend) and
                         InvitedBy.jsx (who asked, to a visitor), over
@@ -720,7 +720,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     nothing asks it at a launch with no such tracker. A new question to it goes
     into the privacy policy first.
 29. **What inviting earns is the server's to say, and an invite's address has one
-    maker** (D-72). No screen has a number of friends or months of its own: each
+    maker** (D-73). No screen has a number of friends or months of its own: each
     asks `hooks/useInvites.js`, which passes on the supporter status's `invites`
     or null, and null says nothing about earning. The words are
     `utils/invites.js`. An invite's address is made by

@@ -1,4 +1,4 @@
-// An invite's address (D-72): who is inviting, and what to, if to anything in
+// An invite's address (D-73): who is inviting, and what to, if to anything in
 // particular. Pure, and imports nothing: the boot (main.jsx, through
 // services/referralService.js), the Invite sheet and the link previews
 // (utils/pagePreview.js, at the edge) all read it.

@@ -715,7 +715,7 @@ the comment at the head of its file names any artboard it borrows from.
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
-| First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14), and one before them for someone who was invited (D-72); ends by offering the first check-in |
+| First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14), and one before them for someone who was invited (D-73); ends by offering the first check-in |
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
@@ -739,8 +739,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Groups we host | not drawn (§10.82) | `/settings/groups` | For a moderator or an admin (D-70): the groups on our own group host and how many people are in each, never who |
 | Moderation | not drawn (§10.78) | `/settings/moderation` | For a moderator alone (D-66): reports, what is hidden, the log |
 | Private spaces | not drawn | `/settings/spaces` | |
-| Invite friends | not drawn (§10.84) | `/settings/invites` | What an invite is, what bringing friends earns and who they are (D-72) |
-| Invite friends, the sheet | not drawn (§10.84) | sheet over the current route | `screens/invite/InviteSheet.jsx`: what the invite is to, its card, share or post (D-72) |
+| Invite friends | not drawn (§10.85) | `/settings/invites` | What an invite is, what bringing friends earns and who they are (D-73) |
+| Invite friends, the sheet | not drawn (§10.85) | sheet over the current route | `screens/invite/InviteSheet.jsx`: what the invite is to, its card, share or post (D-73) |
 | Notifications | not drawn | `/notifications` | |
 | Achievements | not drawn | `/achievements` | |
 | Leaderboard | not drawn | `/leaderboard` | |
@@ -2270,7 +2270,7 @@ Just you).
   "Nothing new in Following, so this is everyone." or "You don’t follow
   anyone yet, so this is everyone." (on a page with no one else's check-ins it
   isn't said). The button at the top right is Invite, in
-  words, and opens Invite friends (D-72, "Invites" below). The Invite card is
+  words, and opens Invite friends (D-73, "Invites" below). The Invite card is
   in the rail on desktop and under the groups strip on a phone.
   Pull down on a phone to read the feed again. A check-in of
   your own that you delete, or take off your profile, from its card's More
@@ -2486,7 +2486,7 @@ Just you).
     it out.
   - **The person isn't told**: no notification, and nothing on their own
     pages, which read their own records from their own host.
-- **Invites** (D-72, §10.84; not drawn).
+- **Invites** (D-73, §10.85; not drawn).
   - **Invite friends, the sheet**, is every invite, wherever it is asked for.
     Under what bringing friends earns (the places on the way to the next step,
     and the line beside them) it asks What to: **Just the app**, then your
@@ -2829,7 +2829,7 @@ Just you).
     ("Support monthly", "Support yearly") and the line reads "Checkout shows
     the price before you pay, and you can stop any time." Patreon, where it
     is set up beside Stripe, is a text link under the card ("Or support on
-    Patreon"); alone, it is the button. Where friends can earn it (D-72) a text
+    Patreon"); alone, it is the button. Where friends can earn it (D-73) a text
     link under the card says "Or bring 3 friends for 3 months free", and opens
     Invite friends. For 30 days after support ends the
     sheet gives the day the limits apply from, over the card. Offline the
@@ -3772,7 +3772,7 @@ accessibility, product and privacy, a first-time user) led to:
     and D0b's when
     and who,
     so the count reads "1 of 3". Someone who came by an invite is asked about it
-    first (D-72), "1 of 4"; before 2027-01-02 that was part of the middle step.
+    first (D-73), "1 of 4"; before 2027-01-02 that was part of the middle step.
     A replay with a profile and no invite skips the middle step. It opens when a whole online load finds no trackers, no
     folders (an area, or the name of a group you made) and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
@@ -4364,7 +4364,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **Every other link the app gives** is a page's own address too, with
       `?ref=` and nothing else (the owner, the same day; `docs/OG.md`, "The
       links the app gives"). A pasted invite has an address and a card of its
-      own since D-72 (§10.84).
+      own since D-73 (§10.85).
     - **No Share button on a tracker's page** (plan P19.3).
     - **Feedback's cards** (plan P19.6) are drawn over the harness's board
       only: the real one has no feedback yet. What is finished is left off
@@ -5452,7 +5452,7 @@ accessibility, product and privacy, a first-time user) led to:
       it, or copies the link and says so. The share mark is on it only where a
       sheet will open, as in Settings' Invite friends. Find people keeps the
       magnifier beside it. Since the same day a press opens Invite friends
-      instead (D-72, §10.84), which has both.
+      instead (D-73, §10.85), which has both.
     - **All stands in for Following** where nobody you follow has logged
       anything for three days, or you follow nobody. The switch reads All and
       the line over the feed says why. A press on Following goes there and is
@@ -5659,12 +5659,12 @@ accessibility, product and privacy, a first-time user) led to:
     - **Web only** (iOS spec 00, I-173). Preview: `--hosted-groups list`, and
       `crowd`, `stale`, `unset`, `nocount`, `none`, `denied`, `fail`.
 
-83. **Inviting friends** (§6 "Invites"; D-72, the owner, 2027-01-02). No
+83. **Inviting friends** (§6 "Invites"; D-73, the owner, 2027-01-02). No
     artboard: the sheet is built from New tracker's choice cards and the Support
-    sheet, the card from the Support card. Every numbered detail of D-72 is a
+    sheet, the card from the Support card. Every numbered detail of D-73 is a
     default. What it leaves open:
-    - **Nothing is earned yet.** `sql/040` waits for the owner's OK (plan
-      P46.5). Until it is in, the server says nothing about earning and neither
+    - **Nothing is earned yet.** `sql/041` waits for the owner's OK (plan
+      P47.5). Until it is in, the server says nothing about earning and neither
       does any screen: the sheet, the cards, the links and the questions are all
       there without it.
     - **Seen over fakes alone.** The counting was run over the SQL itself, in
@@ -5689,5 +5689,5 @@ accessibility, product and privacy, a first-time user) led to:
     - **The Invite card is the same on Friends and You**, and both can be seen
       in one visit. It can't be put away; it goes when everything is earned.
     - **Not on Home**, where nothing asks for anything (D-47).
-    - **Web only** (iOS spec 00, I-175). Preview: `--invites 1/2`, `--referral
+    - **Web only** (iOS spec 00, I-176). Preview: `--invites 1/2`, `--referral
       mira:challenge`.

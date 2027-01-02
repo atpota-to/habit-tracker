@@ -258,10 +258,10 @@ await check('one prompt, one lookup: Settings and first run share them', () => {
   const asked = code('src/screens/onboarding/InvitedStep.jsx')
   ok((first.match(/useReferralInvite\(/g) || []).length === 1 && !/useReferralInvite|acceptReferral|declineReferral|followUser|getProfiles/.test(asked), 'the step that asks first is the same hook, held by first run')
   ok(/INVITE_PUBLIC/.test(asked) && /CREDIT/.test(asked) && /Also follow them/.test(asked), 'and says the same things')
-  ok((code('src/hooks/useReferralInvite.js').match(/useState\(true\)|setFollow\(true\)/g) || []).length === 2, 'Also follow them starts ticked (D-72)')
+  ok((code('src/hooks/useReferralInvite.js').match(/useState\(true\)|setFollow\(true\)/g) || []).length === 2, 'Also follow them starts ticked (D-73)')
 })
 
-await check('the invite a link carries: kept until it is answered, and asked about once (D-72)', () => {
+await check('the invite a link carries: kept until it is answered, and asked about once (D-73)', () => {
   const kept = new Map()
   globalThis.localStorage = { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) }
   const open = (address, opts) => {
@@ -300,7 +300,7 @@ await check('the invite a link carries: kept until it is answered, and asked abo
   }
 })
 
-await check('being invited: who it was from, where a visitor and a new account see it (D-72)', () => {
+await check('being invited: who it was from, where a visitor and a new account see it (D-73)', () => {
   for (const f of ['src/screens/landing/Landing.jsx', 'src/screens/auth/AuthFrame.jsx', 'src/app/PublicBar.jsx']) ok(/<InvitedBy/.test(code(f)), `${f} says who invited you`)
   const line = code('src/screens/invite/InvitedBy.jsx') + code('src/hooks/useInviter.js')
   ok(/getPendingInvite/.test(line) && !/getPendingRef/.test(line), 'only for an invite, never for a plain shared link')

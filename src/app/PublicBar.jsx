@@ -15,7 +15,7 @@
 //
 // PublicLayout draws both and CSS shows the one for the width, so the tab
 // order follows what shows. One sentence at most, who invited you, where an
-// invite was opened (D-72, screens/invite/InvitedBy.jsx): the brand leads to the
+// invite was opened (D-73, screens/invite/InvitedBy.jsx): the brand leads to the
 // landing, which says what the app is.
 import { Link, useLocation } from 'react-router-dom'
 import { Button, ScrollFoot } from '../ui'

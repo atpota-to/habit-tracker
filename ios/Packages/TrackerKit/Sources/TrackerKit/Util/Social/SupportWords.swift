@@ -85,7 +85,7 @@ public enum SupportWords {
     public static let refunded = "Your support was refunded, so the badge is off."
     public static let onTheWeb = "You support the app on the web. You can change it there."
     public static let onPatreon = "You support the app on Patreon. You can change it there."
-    /// In place of `thanks`, for someone who doesn't pay (web D-55, D-72): the web's
+    /// In place of `thanks`, for someone who doesn't pay (web D-55, D-73): the web's
     /// `utils/supportPitch.js#thanksWords`, word for word.
     public static func thanks(_ via: SupportReading.Via) -> String {
         switch via {

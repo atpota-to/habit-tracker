@@ -156,15 +156,15 @@ one admin).
 - **Checks**: `cd backend && npm run check` runs `check-access` (the SQL for real,
   over PGlite, and the endpoint); `node scripts/check-full-access.mjs` the web.
 
-## Earned by inviting friends (D-72)
+## Earned by inviting friends (D-73)
 
 Three friends give three months of everything a supporter has, ten give a year
-(`sql/040`). Asked for and decided by the owner on 2027-01-02.
+(`sql/041`). Asked for and decided by the owner on 2027-01-02.
 
 - **The numbers** are `STEPS` and `DAYS` in `backend/lib/invites.js`, and go out
   with the status, so changing them needs no SQL and no release of either app.
   The apps promise nothing where the status says nothing (`invites: null`: no
-  `sql/040`, an older backend, a read that failed).
+  `sql/041`, an older backend, a read that failed).
 - **A friend counts** when their account says who invited them (the public
   `app.ethogram.referral` record), they are new (they first accepted the terms
   after the person who invited them did, and said so within 14 days of it), they
@@ -196,7 +196,7 @@ Three friends give three months of everything a supporter has, ten give a year
   asker's own.
 - **The words** are `src/utils/invites.js` (pure; `scripts/check-invites.mjs`);
   the SQL, run for real over PGlite, is `backend/scripts/check-invites.mjs`.
-- **After any re-run** of 028, 031, 032, 034 or 038, run `sql/040` again: it makes
+- **After any re-run** of 028, 031, 032, 034 or 038, run `sql/041` again: it makes
   two of their functions with its table in them.
 
 ## How it fits together

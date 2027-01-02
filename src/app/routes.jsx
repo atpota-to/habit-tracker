@@ -14,7 +14,7 @@
 // /sign-in and /create-account (OAuth lands there; signed in they go to /),
 // and /privacy, /terms and /contact (the OAuth client metadata names the
 // first two, and the landing links all three).
-// An invite's address (/invite/…, D-72) is turned into the page it opens before
+// An invite's address (/invite/…, D-73) is turned into the page it opens before
 // the router reads it (services/referralService.js#captureRefFromUrl); what is
 // left of one goes Home.
 // The /s share route (links made until 2027-01-01) is served by api/share.js before the app loads.

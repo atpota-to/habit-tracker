@@ -1,4 +1,4 @@
-// What an invite can be to (D-72), and being invited. Pure: the Invite sheet
+// What an invite can be to (D-73), and being invited. Pure: the Invite sheet
 // (screens/invite/InviteSheet.jsx), the strip over a page opened from an
 // invite, and scripts/check-invites.mjs. What inviting earns is
 // utils/invites.js; the address an invite gives is utils/inviteLink.js.

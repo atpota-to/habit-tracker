@@ -1,9 +1,9 @@
 -- ============================================================================
--- 040_invite_rewards.sql: supporter status earned by inviting friends
+-- 041_invite_rewards.sql: supporter status earned by inviting friends
 -- (trackerapp schema)
--- docs/design/decisions.md D-72, docs/SUPPORTERS.md "Earned by inviting
--- friends". Run after 038 (and 037). Idempotent: safe to run again, and after
--- any re-run of 028, 031, 032, 034 or 038 it must be: it makes their
+-- docs/design/decisions.md D-73, docs/SUPPORTERS.md "Earned by inviting
+-- friends". Run after 040 (and 037). Idempotent: safe to run again, and after
+-- any re-run of 028, 031, 032, 034, 038 or 040 it must be: it makes their
 -- trackerapp_account_dids and trackerapp_forget_private again, each with the
 -- table below in it. Before or after the backend that reads it: an older one
 -- never asks, and a newer one without it offers nothing.
@@ -193,7 +193,7 @@ REVOKE ALL ON FUNCTION trackerapp.trackerapp_invites(TEXT, JSONB, INTEGER) FROM 
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_invites(TEXT, JSONB, INTEGER) TO service_role;
 
 -- ── 4. Every account we hold something of (PRIVATE) ─────────────────────────
--- 038's view with the table above in it.
+-- 040's view with the table above in it.
 CREATE OR REPLACE VIEW trackerapp.trackerapp_account_dids
 WITH (security_invoker = true) AS
             SELECT did FROM trackerapp.trackerapp_tracker_records
@@ -220,6 +220,7 @@ WITH (security_invoker = true) AS
   UNION ALL SELECT did FROM trackerapp.trackerapp_appstore_accounts
   UNION ALL SELECT did FROM trackerapp.trackerapp_terms_acceptances
   UNION ALL SELECT did FROM trackerapp.trackerapp_account_emails
+  UNION ALL SELECT did FROM trackerapp.trackerapp_account_seen
   UNION ALL SELECT actor_did FROM trackerapp.trackerapp_moderation_actions WHERE actor_did <> 'deleted'
   UNION ALL SELECT lifted_by FROM trackerapp.trackerapp_moderation_actions WHERE lifted_by IS NOT NULL AND lifted_by <> 'deleted'
   UNION ALL SELECT referrer_did FROM trackerapp.trackerapp_invited_friends
@@ -228,7 +229,7 @@ REVOKE ALL ON trackerapp.trackerapp_account_dids FROM PUBLIC, anon, authenticate
 GRANT SELECT ON trackerapp.trackerapp_account_dids TO service_role;
 
 -- ── 5. What only the server holds of an account, but for its sign-in ────────
--- 038's function with the friends they invited, and what that earned, in it.
+-- 040's function with the friends they invited, and what that earned, in it.
 CREATE OR REPLACE FUNCTION trackerapp.trackerapp_forget_private(p_did TEXT, p_late BOOLEAN DEFAULT FALSE)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -278,6 +279,10 @@ BEGIN
   -- and their host gives the address again.
   DELETE FROM trackerapp.trackerapp_account_emails WHERE did = p_did;
   DELETE FROM trackerapp.trackerapp_terms_acceptances WHERE did = p_did;
+
+  -- The first and the last day they opened the app. The counts they are in
+  -- name nobody and stay as they are.
+  DELETE FROM trackerapp.trackerapp_account_seen WHERE did = p_did;
 
   -- Invites: who they brought goes, and the months it earned, before anything
   -- below looks at what may still bill them. Where they are the friend, the

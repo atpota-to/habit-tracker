@@ -20,7 +20,7 @@
 //   Badges      the level card with your check-in streak and your badges,
 //               both opening Achievements, and the badge you wear.
 // The Support card ends the page for someone who doesn't support the app
-// (D-47), and the Invite card is over the tabs (D-72), saying that nobody else
+// (D-47), and the Invite card is over the tabs (D-73), saying that nobody else
 // sees it.
 //
 // What is yours alone is never on it: a tracker off your profile or in a

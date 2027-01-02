@@ -15,8 +15,8 @@
 // openSupport: the Support card, the sidebar's link and every place a free
 // limit is met, D-43, D-47) and 'moderate' (a moderator's confirm before an
 // account is kept off feeds or stopped showing, openModerate, D-66) and
-// 'invite' (Invite friends, openInvite, D-72) and 'referral' (who invited a
-// new account, openReferral, D-72).
+// 'invite' (Invite friends, openInvite, D-73) and 'referral' (who invited a
+// new account, openReferral, D-73).
 // 'palette' (Search and commands, openPalette, D-49) and what it can make
 // without a page of its own: 'newArea' (openNewArea) and 'newBoard'
 // (openNewBoard). These act as the account
@@ -143,7 +143,7 @@ export function openSupport() {
 }
 
 /**
- * Invite friends (D-72): to the app, or to a challenge or a group of yours.
+ * Invite friends (D-73): to the app, or to a challenge or a group of yours.
  * `to` opens it on one of those (utils/inviteTargets.js#challengeTarget or
  * groupTarget; null for one in a space, which no link opens: the caller offers
  * none). Drawn by screens/invite/InviteSheet.jsx.
@@ -152,7 +152,7 @@ export function openInvite(to = null) {
   return openOverlay('invite', { to: to?.id ? to : null })
 }
 
-/** Who invited you, asked of a new account (D-72). `referrer` is the store's pendingReferrer. Drawn by screens/settings/ReferralSheet.jsx. */
+/** Who invited you, asked of a new account (D-73). `referrer` is the store's pendingReferrer. Drawn by screens/settings/ReferralSheet.jsx. */
 export function openReferral(referrer) {
   return findOverlay('referral') || openOverlay('referral', { referrer })
 }

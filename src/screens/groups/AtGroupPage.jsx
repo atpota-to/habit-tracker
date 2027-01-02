@@ -808,7 +808,7 @@ export default function AtGroupPage({ groupRef }) {
 
   const report = canReportGroup({ did, loading: loadingProfile, mine, entry, manages }) ? reportItem({ type: 'account', did, handle, name: entry?.profile?.about?.displayName || undefined }, myDid, 'Report the group') : null
 
-  // A member can send a link to a group people can get into from one (D-72).
+  // A member can send a link to a group people can get into from one (D-73).
   // One by invite only is invited to from Run the group.
   const invites = state === 'member' && !!did && groupTakesLinks(policy)
 

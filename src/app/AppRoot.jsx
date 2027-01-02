@@ -6,7 +6,7 @@
 //    sync (theme, haptics), the toast host, the overlay host (which takes
 //    the store's Bluesky composer requests),
 //    the level, goal and double-stop watchers, the celebration, the sign-in
-//    prompt, the free limits' reading, who invited a new account (D-72), the PWA updater, the foreground resync and the keyboard layer;
+//    prompt, the free limits' reading, who invited a new account (D-73), the PWA updater, the foreground resync and the keyboard layer;
 //    and the init calls (useBoot).
 //
 // 2. The gate, written on <html data-app> for the preview harness:

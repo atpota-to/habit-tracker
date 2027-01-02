@@ -200,13 +200,13 @@ to P44.3). **The count needs the owner**, on the droplet and the backend
 no figures. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
 open is spec §10.82.
 
-**Phase 46** (2027-01-02) is D-72: inviting friends. An invite is to the app, a
+**Phase 47** (2027-01-02) is D-73: inviting friends. An invite is to the app, a
 challenge or a group, with a card of its own; Invite friends is on Friends, You
 and the sidebar; whoever was invited is told by whom and asked first; and
 friends who use the app earn months as a supporter, 3 for 3 and a year for 10.
-Built on the server and the web (P46.1 to P46.4). **Nothing is earned until
-`sql/040` is applied** (P46.5), and until then nothing says it can be. Not in
-the iOS app (P46.7, iOS spec 00, I-175). What it leaves open is spec §10.84.
+Built on the server and the web (P47.1 to P47.4). **Nothing is earned until
+`sql/041` is applied** (P47.5), and until then nothing says it can be. Not in
+the iOS app (P47.7, iOS spec 00, I-176). What it leaves open is spec §10.85.
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -2040,34 +2040,34 @@ No artboard. No lexicon, SQL or consumer change, and nothing kept anywhere.
   change over time, a group nobody has used in a while, the page in Search and
   commands (with P40.5's).
 
-## Phase 46 · Inviting friends (D-72)
+## Phase 47 · Inviting friends (D-73)
 
 No artboard. No lexicon or consumer change: who invited whom is the
 `…referral` record there has been since `sql/018`.
 
-- [x] **P46.1** The server: `sql/040_invite_rewards.sql` (who counts, kept once
+- [x] **P47.1** The server: `sql/041_invite_rewards.sql` (who counts, kept once
   they do; the months as a row of the supporter entitlements, provider
   `invites`; what deleting your data does to both), `backend/lib/invites.js`
   (the steps and the days), the supporter status's `invites`, and
   `check-invites` in the backend's checks.
-- [x] **P46.2** Links and cards: `/invite/<handle>[/challenge/…|/group/…]`
+- [x] **P47.2** Links and cards: `/invite/<handle>[/challenge/…|/group/…]`
   (`utils/inviteLink.js`), a card for each (`docs/OG.md`, "Invites"), and the
   address remembered on the device until it is answered.
-- [x] **P46.3** Inviting: the sheet (`screens/invite/InviteSheet.jsx`,
+- [x] **P47.3** Inviting: the sheet (`screens/invite/InviteSheet.jsx`,
   `app/overlays.js#openInvite`), the card on Friends and You, the sidebar's
   link, Share on a challenge, a group's Invite, after making a challenge, the
   check-in's summary, the Support sheet and the invites page; the words in
   `utils/invites.js` and `utils/inviteTargets.js`.
-- [x] **P46.4** Being invited: who it was, on the public pages, the landing and
+- [x] **P47.4** Being invited: who it was, on the public pages, the landing and
   the sign-in; first run's first question; the one later asking
   (`app/effects/InviterPrompt.jsx`).
-- [ ] **P46.5** The owner's OK, then apply `sql/040` (`docs/SETUP.md`, the SQL
+- [ ] **P47.5** The owner's OK, then apply `sql/041` (`docs/SETUP.md`, the SQL
   table), and look at Invite friends signed in.
-- [ ] **P46.6** Look at it after a month: how many links are opened, how many
+- [ ] **P47.6** Look at it after a month: how many links are opened, how many
   say who invited them, how many count. The index has the last two.
-- [ ] **P46.7** iOS: the sheet, the card, the question, the words for support
-  earned this way (iOS spec 00, I-175).
-- [ ] **P46.8** To ask for: telling a friend's inviter as a notification when
+- [ ] **P47.7** iOS: the sheet, the card, the question, the words for support
+  earned this way (iOS spec 00, I-176).
+- [ ] **P47.8** To ask for: telling a friend's inviter as a notification when
   they count; an invite to a tracker ("track this with me"); a leaderboard of
   who brought whom (`loadReferralLeaderboard` has no screen).
 
@@ -2078,7 +2078,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-02 | claude/laughing-wozniak-w6tlqr | P46.1 to P46.4: inviting friends (D-72; SQL, the server and the web) | **The owner: "figure out a way to make the invite … loop more successful and front and center, and make it so that you can unlock paid supporter status by inviting a certain number of friends", then "3 months for 3 friends, or a year if they can get to 10 … only counts as a friend … if the person uses the app … let's make it easier to find, and … there's like different invites".** **Found first**: in the index, no referral record at all, from anyone: one link, hard to come by, whose card didn't say who was asking, and a question asked late. **Built**: an invite is an address of its own, to the app, a challenge or a group, each with its card (`/invite/…`); one sheet makes every one; Invite friends is on Friends, You, the sidebar, challenges, groups and a good streak's summary; whoever was invited is told by whom, and asked first in first run. Three friends who use the app give three months as a supporter, ten a year, counted and given by the server with nobody claiming anything. **Waits for the owner** (P46.5): `sql/040` isn't applied, and until it is no screen mentions earning. **Two faults found on the way**, mended: a handle that leads nowhere was printed as whoever invited you, for anyone who typed one; and one failed lookup threw a pending invite away, where now only an address nobody has does. **iOS**: only how someone who earned their support is spoken to (C-336); it would have said they support the app on the web. |
+| 2027-01-02 | claude/laughing-wozniak-w6tlqr | P47.1 to P47.4: inviting friends (D-73; SQL, the server and the web) | **The owner: "figure out a way to make the invite … loop more successful and front and center, and make it so that you can unlock paid supporter status by inviting a certain number of friends", then "3 months for 3 friends, or a year if they can get to 10 … only counts as a friend … if the person uses the app … let's make it easier to find, and … there's like different invites".** **Found first**: in the index, no referral record at all, from anyone: one link, hard to come by, whose card didn't say who was asking, and a question asked late. **Built**: an invite is an address of its own, to the app, a challenge or a group, each with its card (`/invite/…`); one sheet makes every one; Invite friends is on Friends, You, the sidebar, challenges, groups and a good streak's summary; whoever was invited is told by whom, and asked first in first run. Three friends who use the app give three months as a supporter, ten a year, counted and given by the server with nobody claiming anything. **Waits for the owner** (P47.5): `sql/041` isn't applied, and until it is no screen mentions earning. **Two faults found on the way**, mended: a handle that leads nowhere was printed as whoever invited you, for anyone who typed one; and one failed lookup threw a pending invite away, where now only an address nobody has does. **iOS**: only how someone who earned their support is spoken to (C-336); it would have said they support the app on the web. |
 | 2027-01-02 | #280, claude/festive-thompson-n19uch | P19.6: link cards for feedback and the plain public pages (D-44; web) | **The owner: "some of our pages or routes in the app are missing their own OG image. Like we now have the feedback board … and its routes probably need it as well, like dynamic to reflect the content."** Asked from outside first (`curl` as Slackbot): `/feedback`, each piece of feedback, the legal pages and Create an account all answered with the app's default. Built: the board's card is its top four with votes, kind and status; a piece of feedback's is what it says, by whom, with its status and votes; the other four have their heading and a line. **The same rules as the page**: only the owner's and the named moderators' repos say what is pinned, hidden or decided; hidden gets the app's card byte for byte; a failed read is never "no feedback". **Left with the app's card**: the sign-in, Groups with no group named, and the leaderboard, which names people and is for someone signed in. **Checked** with `check-link-previews` (seven new cases over the harness's board), every card drawn and looked at, long titles and handles too, and `vercel.json` put through Vercel's own route compiler. **Not checked**: a deployment, Microcosm's answers from Vercel's edge, and a real piece of feedback (the board has none). |
 | 2027-01-02 | #278, claude/zealous-einstein-t2cpk8 | P43.1, P43.2: trackers that count records naming you (D-69; web) | **The owner: "in addition to being able to … make a tracker that is linked to a specific lexicon, we could probably also do this for backlinks using microcosm or constellation … the ability to track how many new followers that they get and have a goal for new followers on Blue Sky".** **Built** (D-69, spec §10.81): a connection may say where in other people's records you are named (`linkPath`), and counts those from Constellation; New followers (a goal for the year, 100) and Mentions as ideas; From other people and See what else names you in From another app; the privacy policy, its date moved on. **Two things the index taught**: a follow's own date can be wrong (one of four real ones said January for December), so a day comes from the record's key; and a page can be short with more to come, so a read goes by the cursor. **Checked**: `check-links` (85, new), `check-sync` whole (193, four new cases), and every check script over what it touched; the catalogue's counts in five of them moved by the two ideas. Seen in the harness in both themes and sizes, axe and the Tab walk clean, and the whole flow with its writes. **Not done**: the app's code has not asked the real index (this container can't reach it; its answers for a real account were read another way), and nobody has used it signed in (P43.4). The iOS app leaves such a tracker alone (C-334, I-172), its core tested on Linux and its two screens only parsed. Numbered after #277, which took D-68 the same day. |
 | 2027-01-02 | #276, claude/upbeat-wozniak-91rxtn | P44.1 to P44.3: Groups we host (D-70; the group host, the server and the web) | **The owner: "I need to have some sort of way to monitor atmosphere groups that are created and hosted on our host … within the admin side of the app for the brand account and any moderators or admins maybe … how many people are in the groups, while still respecting their privacy, obviously."** Built as a page in Settings for a moderator or an admin: each group on our host, how many people are in it, when it came and whether it is running; People in them, each counted once. **Never who**: the host counts for itself with one query and only its answer leaves the droplet, so there is no key of ours that opens a group, and a group that keeps its profile to its members is listed by its address. Which groups there are was public already (`listRepos`). **Found while building**: `census.sql` gave its list of groups as a string in a newer sqlite than Ubuntu 24.04's; it is right in both now, and the check runs it in Node's own. **Checked**: `check-group-census` (new, 25: the query over the release's own tables, the gate, the backend over fakes, the words, the policy), every other web check, the backend's `npm run check` (without the SQL ones that need PGlite; no SQL changed), `npm run build`; the page's eight states in the harness, the list in both sizes and themes with axe and a Tab walk; `--all` on a phone; the gate's route through a real Caddy with this Caddyfile; the two public questions asked of the real host, which named its one group. **Not checked**: the count over the real host's file; `setup.sh` and the timer, for want of systemd; the page signed in. The iOS core's tests on the policy date passed on Linux. Written as D-68 and P42; #277 (Updates) took those, so it was merged over and every check run again. **Next**: P44.4, the owner's, with P23.2: the droplet has neither the gate nor the count yet. |
