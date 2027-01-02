@@ -2298,7 +2298,7 @@ Just you).
   tracker you count it with (`utils/groups.js#challengeColor`). Gaps name
   ranks ("4.4 km to 2nd", "6.3 km ahead of 2nd", "Level with 1st"); one
   won on days counts days, weeks or months ("3 weeks", "1 week to 1st",
-  §10.76). Once it has ended the board is Final standings and says who won
+  §10.78). Once it has ended the board is Final standings and says who won
   ("Won", "Won, tied", "Reached it" for a target), your own line says it too
   ("You won."), a gap reads "4 days behind 1st", and Do it again is the
   foot's main button for whoever was in it or made it and can start one
@@ -5223,7 +5223,7 @@ accessibility, product and privacy, a first-time user) led to:
       is placed at noon UTC, as before.
     - **In the iOS app's core too**, written on Linux: its screens haven't
       been built with it.
-76. **Won by the longest streak, or by the weeks that count** (D-66, a
+78. **Won by the longest streak, or by the weeks that count** (D-66, a
     person's reply on Bluesky the owner passed on, 2027-01-01). Not drawn;
     built from the challenge screens there are.
     - **How does it work?** For a yes or no: Longest streak ("The longest run
@@ -5267,7 +5267,7 @@ accessibility, product and privacy, a first-time user) led to:
       (or, where nobody's tracker is a yes or no, that nobody has logged).
     - **Hosts keep a lexicon for up to a day**, so a strict one may refuse a
       challenge that says how it is won (`winBy`) until then.
-    - **Web only** (iOS spec 00, I-169). Seen in the preview harness, never
+    - **Web only** (iOS spec 00, I-170). Seen in the preview harness, never
       with real accounts. Preview: `--social --variant streaks`
       (`"challenge:Move three days a week"`, `"challenge:Three weeks of
       stretching"`), and with `--spaces` Morning run crew's two.

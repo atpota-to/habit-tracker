@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166 and I-169; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166 and I-170; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -39,7 +39,7 @@ how a tile is drawn there, I-160 that of the consistency pass's Low
 findings, I-161 that of the web's feedback board, I-162 that of the web's
 sheet of what a friend logged, I-163 that of the web's 12-hour times and
 I-166 that of the web's You as your profile (all twenty-three
-2027-01-01), and I-169 that of the web's challenges won by the longest
+2027-01-01), and I-170 that of the web's challenges won by the longest
 streak (2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
@@ -5736,8 +5736,8 @@ your profile" at the end.
   **Default: (a)**, until it can be built and seen on a Mac; (b) is what the
   owner asked of the web. Touches 13 §5, §13.2, §13.3, 22. I-162 to I-165
   were left to the web's branches open that day.
-- **I-169 A challenge won by the longest streak, or by the weeks that count**
-  (web D-66, spec §10.76, `sql/039`). On the web a challenge with a streak goal
+- **I-170 A challenge won by the longest streak, or by the weeks that count**
+  (web D-66, spec §10.78, `sql/039`). On the web a challenge with a streak goal
   says how it is won (`winBy`, `run` or `periods`, new and optional on the
   challenge lexicon) over days, weeks or months, scored by
   `utils/challengeStreaks.js`; a yes or no won that way counts with any
@@ -5767,15 +5767,15 @@ your profile" at the end.
 
 **Challenges won by the longest streak (2027-01-02; web D-66, plan P40.1 to
 P40.3).** The front matter says what the web changed and that none of it is
-carried. §8: I-169 new. One Swift file changed, and only the sample account
+carried. §8: I-170 new. One Swift file changed, and only the sample account
 reads it: `PreviewAppView` scores the public board as the web's harness does
 now (`sql/039`: the longest run, or the periods that count; `rank_by` always
 `total`), since `PreviewWorldTests` holds the two to each other. The exporters
 were run with Node 22 and wrote the two preview worlds, `fixture-default.json`'s
 list of variants and a new `fixture-streaks.json`. `LexiconFixtureTests` and
 `LensRoundTripTests` name `winBy` beside the other fields the app doesn't read.
-The next free numbers are 325 for a ruling and 170 for an owner question (164
-and 165 are free; 167 and 168 are #227's or #258's).
+The next free numbers are 325 for a ruling and 171 for an owner question (164,
+165 and 168 are free).
 
 **Times of day, 12-hour or 24-hour (2027-01-01; web D-64, plan P38.1).** The
 front matter says what the web changed and that none of it is carried. §8:

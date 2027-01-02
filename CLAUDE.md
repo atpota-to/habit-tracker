@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-66 (D-65 is #227's), all
+- `docs/design/decisions.md`: product decisions D-1 to D-66, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's and D-66's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's and D-66's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -2429,8 +2429,8 @@ tracker, never the reverse, and the board reads that member's entries from the
 index, else their host (`services/memberTrackers.js`, which never says who is
 asking). A tracker off your profile is offered and never picked by itself.
 
-**Won on days** (P40, D-66; web only, iOS spec 00's I-169; no artboard, spec
-§10.76). A challenge whose goal is a streak is won by the longest run (`winBy`
+**Won on days** (P40, D-66; web only, iOS spec 00's I-170; no artboard, spec
+§10.78). A challenge whose goal is a streak is won by the longest run (`winBy`
 `run`, or absent) or by how many count (`periods`), of days, weeks (Monday to
 Sunday) or calendar months: a period counts with `cadence.timesPerPeriod` of
 its days done. `utils/challengeStreaks.js` holds every rule (pure) and

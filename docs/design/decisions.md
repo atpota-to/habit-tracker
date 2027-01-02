@@ -2863,7 +2863,7 @@ its days are done.
 8. **Nothing is announced.** No notification says a challenge ended.
 9. **Someone you blocked isn't on your board**, as before, so a challenge they
    won reads as won by whoever is 1st without them, you included.
-10. **Not in the iOS app** (iOS spec 00, I-169).
+10. **Not in the iOS app** (iOS spec 00, I-170).
 
 **Not built:** one target a whole group reaches together (D-9's later step),
-and days off that don't break a run. Spec §10.76 has what it leaves open.
+and days off that don't break a run. Spec §10.78 has what it leaves open.
