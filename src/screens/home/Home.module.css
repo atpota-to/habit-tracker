@@ -282,38 +282,27 @@
 }
 
 /* The greeting on a narrow phone: it shrinks (never below 26px) rather than
-   wrap beside "+ Log" and the bell. 184px is the 22px title inset, the 16px
-   gutter, the 12px gap, the 73px Log button, the 8px between the buttons and
-   the 44px bell, with 9px to spare; the divisor is each greeting's width per
-   px of Gabarito 800 (morning 6.12, afternoon 6.76, evening 5.91), rounded
-   up. Above the floor it never breaks; below it (a 320px phone) it may. */
+   wrap beside the bell. 103px is the 22px title inset, the 16px gutter, the
+   12px gap and the 44px bell, with 9px to spare; the divisor is each
+   greeting's width per px of Gabarito 800 (morning 6.12, afternoon 6.76,
+   evening 5.91), rounded up. It is whole on any phone from 280px. */
 @media (max-width: 999.98px) {
   .greet-morning :global(h1) {
-    font-size: clamp(26px, calc((100vw - 184px) / 6.2), var(--fs-title));
+    font-size: clamp(26px, calc((100vw - 103px) / 6.2), var(--fs-title));
   }
 
   .greet-afternoon :global(h1) {
-    font-size: clamp(26px, calc((100vw - 184px) / 6.8), var(--fs-title));
+    font-size: clamp(26px, calc((100vw - 103px) / 6.8), var(--fs-title));
   }
 
   .greet-evening :global(h1) {
-    font-size: clamp(26px, calc((100vw - 184px) / 6), var(--fs-title));
+    font-size: clamp(26px, calc((100vw - 103px) / 6), var(--fs-title));
   }
 }
 
-@media (min-width: 346px) and (max-width: 999.98px) {
-  .greet-morning :global(h1) {
-    white-space: nowrap;
-  }
-}
-
-@media (min-width: 360px) and (max-width: 999.98px) {
-  .greet-afternoon :global(h1) {
-    white-space: nowrap;
-  }
-}
-
-@media (min-width: 340px) and (max-width: 999.98px) {
+@media (min-width: 280px) and (max-width: 999.98px) {
+  .greet-morning :global(h1),
+  .greet-afternoon :global(h1),
   .greet-evening :global(h1) {
     white-space: nowrap;
   }

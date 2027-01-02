@@ -7,7 +7,9 @@
 // may be opened next, a few at a time, once the first screen is here. A
 // screen whose code is here draws at once, with no loading frame, so a page
 // transition (app/viewTransitions.js) draws the screen itself; `screenReady`
-// says whether it is.
+// says whether it is. One sheet is among them, AddSheet, which
+// app/OverlayHost.jsx draws: the tab bar's plus is on every page that has the
+// bar, and its sheet should be up as it is pressed.
 import { Suspense, lazy } from 'react'
 import BootScreen from './BootScreen.jsx'
 import { loadChunk } from '../utils/chunkFiles.js'
@@ -65,6 +67,7 @@ const LOADERS = {
   Terms: () => import('../screens/legal/Terms.jsx'),
   Contact: () => import('../screens/legal/Contact.jsx'),
   NotFound: () => import('../screens/notfound/NotFound.jsx'),
+  AddSheet: () => import('../screens/add/AddSheet.jsx'),
 }
 
 // Each screen's module once it has loaded. Its lazy() then gets a thenable

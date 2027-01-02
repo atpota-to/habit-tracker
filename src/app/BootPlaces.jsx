@@ -6,7 +6,7 @@
 // "Friends". Home's hero is the ink card it will be (first run gives an
 // account its check-ins), its blocks in the hero's chip tone.
 //
-//   home      the head with Log and the bell; on a phone the hero, a section
+//   home      the head with the bell (and Log on desktop); on a phone the hero, a section
 //             and its rows; on desktop the wide hero, the week's ledger card
 //             and the rail's friends card
 //   trackers  List | Board, the count and the grouping, sections of rows with
@@ -34,7 +34,7 @@ import { Board, Card, Loading, MainColumn, PageBody, PageColumns, Rail, Skeleton
 import { useIsMobile } from '../hooks/useIsMobile.js'
 import { useMinute } from '../hooks/useMinute.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
-import { dateLine, greetingFor, partOfDay } from '../utils/homeModel.js'
+import { dateLine, greetingFor, partOfDay } from '../utils/homeWords.js'
 import { Screen, ScreenBody, ScreenHeader } from './Screen.jsx'
 import SyncStatus from './SyncStatus.jsx'
 import s from './BootPlaces.module.css'
@@ -187,7 +187,7 @@ export function HomeBoot({ name, label }) {
   const { keyboardShortcuts } = useCheckinDevice()
   const actions = (
     <>
-      <Pill width={desktop ? 150 : 73} />
+      {desktop && <Pill width={150} />}
       <Dot size={44} />
     </>
   )
@@ -245,10 +245,7 @@ function TrackersHead({ titleId, desktop, at }) {
       <Switch count={3} at={at} fit seg={76} className={s.viewSwitch} />
     </>
   ) : (
-    <>
-      <Dot size={44} />
-      <Pill width={96} />
-    </>
+    <Dot size={44} />
   )
   return <ScreenHeader title="Trackers" titleId={titleId} actions={actions} className={at === 0 ? s.listHead : undefined} />
 }

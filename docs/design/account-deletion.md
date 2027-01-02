@@ -79,7 +79,8 @@ in memory); `scripts/check-accounts.mjs`, `scripts/measure.mjs`.
 |---|---|
 | `src/utils/accountDeletion.js` | pure: the orders, the tables, the flag, what follows a failure, every word |
 | `src/state/deletionStore.js` | the flag, `mayWrite`, the done note; it imports no other store |
-| `src/services/accountDeletionService.js` | the runner, `eraseAccountOnDevice` |
+| `src/services/accountDeletionRunner.js` | the runner; it comes with the pages that draw a deletion |
+| `src/services/accountDeletionService.js` | this device's part, `eraseAccountOnDevice`, which any launch may need: always in the app's first file, so no load that fails can stand in its way |
 | `src/screens/settings/DeleteAccount.jsx`, `DeletingAccount.jsx` | the page; what is drawn meanwhile, and Done |
 | `src/hooks/useBeginDeletion.js`, `useSignInHost.js` | the confirmation's presses; the host the account signs in at |
 | `src/screens/accounts/useForget.js` | Forget's two presses |
@@ -341,7 +342,7 @@ No answer waits, as offline does. (On iOS the question outlives the app, as
 
 ## 5. Deleting the records
 
-The runner is `accountDeletionService.js` over the pure `accountDeletion.js`;
+The runner is `accountDeletionRunner.js` over the pure `accountDeletion.js`;
 on iOS `AccountDeletionRunner` over `AccountDeletion`. It is made for one DID
 and reaches nothing that belongs to whichever account is in use (§6, §14).
 

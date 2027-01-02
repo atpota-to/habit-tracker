@@ -19,7 +19,7 @@
 // the newsletter by the tick here, both in Settings (utils/youSettings.js,
 // hooks/useEmailChoices.js), and each starts off.
 import { APP_NAME } from '../constants/app.js'
-import { POLICY_DATE, PRIVACY_PATH, TERMS_PATH, TERMS_VERSION } from '../constants/legal.js'
+import { POLICY_DATE, PRIVACY_PATH, TERMS_PATH, TERMS_VERSION } from '../constants/legalFacts.js'
 
 /**
  * Is the account asked to accept the terms? `accepted`: the newest version

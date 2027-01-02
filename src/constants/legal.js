@@ -8,29 +8,17 @@
 // Written from what the code stores and sends (README "Privacy", sql/,
 // backend/api/), and reviewed by the owner before launch. A change to what
 // the app keeps, where it sends data or which services it uses should be
-// carried here, and POLICY_DATE moved on.
+// carried here, and POLICY_DATE (constants/legalFacts.js) moved on.
 //
 // The blocks: ['h', heading], ['p', paragraph] and ['ul', [items]]. In the
 // text, {app} is the app's name (constants/app.js#APP_NAME), **…** is bold, [[words|/path]] a link inside the app, and an
 // email address becomes a mailto: link.
 
-// The date the pages take effect, printed at the top of Privacy and Terms:
-// the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'January 6, 2027'
-
-// Which terms an account is asked to accept (D-40): the app asks once, and
-// the server keeps the version and POLICY_DATE with the acceptance
-// (sql/034). Raise it only for a change people must agree to again (what
-// they owe or give up, a new use of their data): everyone is then asked at
-// their next launch. A rewording, or a change the pages only need to say,
-// moves POLICY_DATE alone.
-export const TERMS_VERSION = 1
-
 export { CONTACT_EMAIL } from './app.js'
 
-export const PRIVACY_PATH = '/privacy'
-export const TERMS_PATH = '/terms'
-export const CONTACT_PATH = '/contact'
+// The pages' date, the version of the terms and the three addresses are in a
+// file of their own, since the whole app asks for them and not for these words.
+export { CONTACT_PATH, POLICY_DATE, PRIVACY_PATH, TERMS_PATH, TERMS_VERSION } from './legalFacts.js'
 
 export const PRIVACY = [
   ['h', 'The short version'],

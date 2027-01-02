@@ -29,7 +29,7 @@ import { Button, Empty, Icons, Loading, Menu, PrivacyNote, Segmented, Select, Sk
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { FEEDBACK_PATH, feedbackItemPath } from '../../app/nav.js'
 import { openFeedbackForm } from '../../app/overlays.js'
-import { CONTACT_PATH } from '../../constants/legal.js'
+import { CONTACT_PATH } from '../../constants/legalFacts.js'
 import { useFeedback } from '../../hooks/useFeedback.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useRetryFocus } from '../../hooks/useRetryFocus.js'

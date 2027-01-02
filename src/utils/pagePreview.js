@@ -48,7 +48,7 @@ import { NEWS_PATH, NEWS_PUBLICATION_URI } from '../constants/news.js'
 import { NEWS_COPY, excerpt } from './newsEdit.js'
 import { FEEDBACK_SPACE_DEFAULTS } from '../constants/feedback.js'
 import { FEEDBACK_COPY, boardView, feedbackItems, replyWords, stateLabel, voteWords } from './feedback.js'
-import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../constants/legal.js'
+import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../constants/legalFacts.js'
 
 /* ==========================================================================
    Which card an address gets
