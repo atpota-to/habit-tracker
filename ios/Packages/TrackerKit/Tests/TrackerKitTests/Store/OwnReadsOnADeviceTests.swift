@@ -109,6 +109,40 @@ import Testing
         #expect(!world.backend.takeStraight().contains("listRecords entry"), "its next page is asked of nobody")
     }
 
+    /// What the host gave is what is written back: a change to one key leaves
+    /// every other byte of the record as it was, whatever this app knows of it.
+    @Test func whatWasReadGoesBackAsItCame() async throws {
+        let long = String(repeating: "👩‍👩‍👧‍👦 un cafe\u{301} et un caf\u{E9}\u{0}\u{2028} ", count: 2000)
+        let theirs: JSONObject = [
+            "$type": "com.example.more#part", "big": .int(.max), "low": .int(-9_007_199_254_740_993), "none": .null, "deep": [[["x": [[:], []]]]],
+            "bytes": ["$bytes": "AAEC/w"], "link": ["$link": "bafyreib"], "cafe\u{301}": 1, "10": "b", "9": "a", "": "",
+        ]
+        let world = AccountsWorld(), host = world.backend.host(Self.a), tracker = "at://did:plc:a/app.ethogram.number/run"
+        world.backend.openHosts()
+        Self.put(host, .preferences, "self", ["onboardedAt": "2026-10-01T10:00:00.000Z", "theirs": .object(theirs), "timeFormat": "24h", "theme": "sepia"])
+        Self.put(host, .number, "run", ["inputMethod": "value", "description": .string(long), "theirs": .object(theirs), "tile": "spiral",
+                                        "goal": ["type": "reach", "target": .int(.max), "theirs": .object(theirs)]])
+        Self.put(host, .folder, "body", ["members": [.string(tracker), "at://did:plc:a/com.example.more/x"], "theirs": .object(theirs)])
+        await world.start()
+        await world.signIn(Self.a)
+        await world.settle { world.store.loadedAt != nil }
+        #expect(world.backend.takeStraight().contains("listRecords number"))
+        let rows = [(TrackerCollection.number, "run", "name"), (.folder, "body", "name"), (.preferences, "self", "haptics")]
+        let before = rows.map { host.record($0.0.nsid, $0.1) }
+
+        world.store.updateTracker(try #require(world.store.trackers.first), ["name": .set("Runs")])
+        _ = world.store.updateFolder(try #require(world.store.folders.first), ["name": .set("Runs")])
+        await world.store.savePreferences(["haptics": .set(false)])
+        await world.store.flush()
+        for ((collection, rkey, changed), before) in zip(rows, before) {
+            var (was, now) = (try #require(before), try #require(host.record(collection.nsid, rkey)))
+            #expect(now[changed] != was[changed], "\(rkey)")
+            for key in [changed, "updatedAt"] { (was[key], now[key]) = (nil, nil) }
+            let isSame = try TrackerJSON.encode(.object(was)) == TrackerJSON.encode(.object(now))
+            #expect(isSame, "\(rkey)")
+        }
+    }
+
     /// The host stops answering: the load goes on through the backend.
     @Test func theHostStopsAnswering() async {
         let world = await world()
