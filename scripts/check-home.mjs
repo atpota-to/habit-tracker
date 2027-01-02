@@ -13,6 +13,7 @@
 // the ledger. Pure Node, no browser: `node scripts/check-home.mjs`.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { buildFixture, PREVIEW_DID, CHECKIN_DEVICE_KEYS } from './preview/fixture.mjs'
 import * as H from '../src/utils/homeModel.js'
@@ -248,6 +249,33 @@ check('friends today: today only, each tracker once, latest first, never you', (
   eq(out[1].what, 'Reading 1h 10m')
   eq(H.friendsCountText(3), '3 people checked in today')
   eq(H.friendsCountText(1), '1 person checked in today')
+  // Under the count, who they are: as many as the strip has faces, and how many more.
+  const named = (...names) => H.friendsNames(names.map((name) => ({ name })))
+  eq(named('Mira Okafor'), 'Mira Okafor')
+  eq(named('Mira Okafor', '@jonas.example', 'Sam Lee'), 'Mira Okafor, @jonas.example and Sam Lee')
+  eq(named('Mira', 'Jonas', 'Sam', 'Ana', 'Priya'), 'Mira, Jonas, Sam and 2 more')
+  eq(H.friendsNames(null), '')
+  // And the picture each was read with.
+  eq(H.friendsToday([it('mira', 'Run', '2026-10-18T19:50', { actorAvatar: 'https://cdn/mira' }), it('sam', 'Run', '2026-10-18T19:15')], now, 'me').map((p) => p.avatar), ['https://cdn/mira', ''])
+})
+
+// A face drawn from a name alone is initials for good, even where the picture
+// was read: that was the strip's, a reply's and the standings' fault until
+// 2027-01-02. The landing's people are made up and have none.
+check('every face that has a name is handed its picture', () => {
+  const src = fileURLToPath(new URL('../src/', import.meta.url))
+  const files = readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.jsx') && !/^ui.gallery|^screens.landing/.test(f))
+  let faces = 0
+  for (const f of files) {
+    const text = readFileSync(src + f, 'utf8').replace(/^\s*(\/\/|\*).*$/gm, '')
+    for (const [tag, one] of text.matchAll(/<Avatar(Stack)?\s[^]*?\/>/g)) {
+      if (!/\bnames?=/.test(tag)) continue
+      faces++
+      ok((one ? /\bsrcs=/ : /\bsrc=/).test(tag), `${f}: ${tag}`)
+    }
+  }
+  ok(faces > 30, `found ${faces}`)
+  for (const f of ['screens/friends/FeedThread.jsx', 'screens/challenge/Notes.jsx']) ok(/avatarSrc:/.test(readFileSync(src + f, 'utf8')), `${f} gives its rows theirs`)
 })
 
 check('friends: quiet words never claim a quiet day the AppView can’t see', () => {

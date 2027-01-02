@@ -2387,6 +2387,11 @@ stands on its default until you answer. These matter most:
   on the web the three dots on a log, a tracker and a public tile begin with Share,
   its own page's link. Here those menus have none. Worth doing at the next session
   on a Mac.
+- **I-189 Names and pictures where they were missing** (web plan P7.25, 2027-01-02):
+  on the web replies, notes, standings and Home's strip now draw people's pictures,
+  the strip says who, and someone else's tracker is headed by its owner. Here they
+  are still initials and `Someone else's tracker`. Worth doing at the next session on
+  a Mac.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in

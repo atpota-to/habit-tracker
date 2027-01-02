@@ -2844,6 +2844,9 @@ field clears it; the blob is uploaded first, then the record rides the outbox),
 `getBskyProfileRecord`. UI: `/profile/edit` (`screens/you/EditProfile.jsx`,
 `hooks/useProfileDraft.js`: avatar, banner, name, bio, Import from Bluesky),
 others' profiles through `hooks/useUserProfile.js`, and first run's profile step.
+Your own name and picture for a row among other people's (a reply, a note) is
+`hooks/useMyFace.js`; anyone else's in a list is `useProfiles`, and a face given a
+name is given its picture too (`check-home` holds every `<Avatar>` to it, P7.25).
 
 **Settings and preferences.** A singleton `…preferences` record (rkey `self`;
 the consumer keeps only `bskyGraph` from it) holds `theme`, `timeFormat`, `haptics`, `bskyApp`, `units`, `defaultVisibility`,

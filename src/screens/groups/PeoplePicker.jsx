@@ -208,7 +208,7 @@ export default function PeoplePicker({ value = [], onChange, label = 'Invite peo
                 </>
               }
               subtitle={p.displayName ? `@${p.handle}` : undefined}
-              leading={<Avatar name={p.displayName || p.handle} size={36} />}
+              leading={<Avatar name={p.displayName || p.handle} src={p.avatar || undefined} size={36} />}
               onClick={() => add(p)}
               onKeyDown={(e) => onMatchKey(e, i)}
               chevron={false}

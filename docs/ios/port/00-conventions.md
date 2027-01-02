@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-188; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-189; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -52,8 +52,9 @@ I-181 that of its trackers dragged into another order, I-182 that of
 picking which publications count, I-183 that of its community challenges,
 I-184 that of its Coffee, kept in Arabica, I-185 that of what each tap of a
 count adds, I-186 that of its sheets opening with the keyboard down,
-I-187 that of a group's address checked as it is typed, and I-188 that of
-sharing one tracker or one log (all twenty 2027-01-02).
+I-187 that of a group's address checked as it is typed, I-188 that of
+sharing one tracker or one log, and I-189 that of its names and pictures
+where they were missing (all twenty-one 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1070,6 +1071,13 @@ Share: that page's own address with `?ref=`, only where it has a card of its own
 the specs quote that changed: those menus' items and the names of their buttons ("Change
 or share the entry from …", "More: share Run, report it or block Mira Okafor"). The
 addresses are ones the app already opens.
+
+**Names and pictures where they were missing (2027-01-02; web plan P7.25, web spec
+§10.100).** Not carried (I-189). What the specs quote that changed: (1) someone else's
+tracker's eyebrow (12 §9) is the owner's picture and `Mira Okafor’s tracker` signed in
+too, and `Whose it is` says their name, their handle under it; (2) Home's strip (11) says who
+under its count, `homeModel.js#friendsNames`; (3) `groups.js#boardRows` passes a row's
+`avatar` on as `avatarSrc`, which the exported fixtures never have.
 
 **A group's address checked as it is typed (2027-01-02; web plan P57, web D-83, web
 spec §10.97).** Not carried (I-187), but the server's half holds here by itself: an
@@ -6283,6 +6291,11 @@ group's members" at the end.
   specific entry, log, or tracker"). Options: (a) left out; (b) the web's, as a
   `ShareLink` in the same menus over `recordShare.js`'s rules, held by a fixture.
   **Default: (b)** at the next session that touches the app on a Mac. Touches 12, 13.
+- **I-189 Names and pictures where they were missing.** On the web since 2027-01-02
+  (the owner, on the feedback board). The app has the same gaps: its replies, notes,
+  standings and Home's strip draw initials, and someone else's tracker says `Someone
+  else's tracker` signed in. Options: (a) left so; (b) the web's (web spec §10.100).
+  **Default: (b)** at the next session that touches the app on a Mac. Touches 11, 12, 13.
 
 **Numbers that name no question**
 
@@ -6295,6 +6308,11 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Names and pictures where they were missing (2027-01-02; web plan P7.25).** The front
+matter says what the web changed. §8: I-189 new. No Swift changed or was compiled. The
+next free numbers are 337 for a ruling (338 and 339 are taken) and 190 for an owner
+question.
 
 **A group or a circle (2027-01-02; web D-84, plan P58.1 and P58.2).** The front matter
 says what the web changed. §7: C-336 new; C-294, C-301 and C-302 are the web's too now.

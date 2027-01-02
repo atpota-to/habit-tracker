@@ -34,10 +34,13 @@
 // blocked pair never sees the tracker meanwhile; a block read that failed is
 // a load that failed, with Try again.
 //
+// Over its name is whose it is, signed in and out: their picture and "Mira
+// Okafor’s tracker" (the handle without a name, "Someone else's tracker" until
+// the profile answers), and Whose it is, among its rows, leads to them by name.
+//
 // Signed out (P6.19, D-22; Tracker.jsx sends every tracker here, the owner's
-// own included) it is the public page: the eyebrow names whose it is ("Mira
-// Okafor’s tracker", the handle without a name, "Tracker" until the profile
-// answers), the rows as signed in, and nothing that needs an account: no
+// own included) it is the public page: the eyebrow is "Tracker" until the
+// profile answers, the rows as signed in, and nothing that needs an account: no
 // Track this too or its note, no More. Back is the owner's profile
 // (nav.js#usePublicBack), the tab says the tracker's name. A space can't be
 // read without a session (useSpaceRecord says so at once).
@@ -89,7 +92,7 @@
 // page, not a broadcast surface. In a group's space every column shows.
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, ScrollFoot, Skeleton, SolidHero, SolidPanel, TileQuote, labelAttr } from '../../ui'
+import { Avatar, Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, ScrollFoot, Skeleton, SolidHero, SolidPanel, TileQuote, labelAttr } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { usePageFoot } from '../../app/usePageFoot.js'
@@ -377,9 +380,11 @@ export default function RemoteTracker({ uri }) {
         items={[shareRow, report, blockRow, ...staffItems].filter(Boolean)}
       />
     )
-  // Whose it is, signed out: the name, else the handle; neutral until the profile answers.
-  const ownerKnown = !!(ownerProfile?.displayName?.trim() || ownerProfile?.handle)
-  const eyebrow = !signedOut ? "Someone else's tracker" : ownerKnown ? `${personWords(person)}’s tracker` : 'Tracker'
+  // Whose it is, over its name and among its rows: their picture and their
+  // name, else the handle; neutral until the profile answers.
+  const ownerKnown = !!(person.name?.trim() || person.handle)
+  const eyebrow = ownerKnown ? `${personWords(person)}’s tracker` : signedOut ? 'Tracker' : "Someone else's tracker"
+  const ownerHandle = person.name?.trim() && person.handle ? `@${person.handle}` : ''
 
   const trackToo = async () => {
     if (busy || !canCopy || copy) return
@@ -466,6 +471,7 @@ export default function RemoteTracker({ uri }) {
             ) : undefined
           }
           eyebrow={eyebrow}
+          eyebrowIcon={<Avatar name={person.name || person.handle || ''} src={ownerProfile?.avatar || undefined} size={32} />}
           icon={<TrackerGlyph tracker={tracker} size={24} />}
           title={name}
           titleId={titleId}
@@ -507,7 +513,7 @@ export default function RemoteTracker({ uri }) {
                   linkAs={group ? Link : undefined}
                 />
               )}
-              <ListRow size="md" title="Whose it is" value="See their profile" href={profilePath(p.did)} linkAs={Link} />
+              <ListRow size="md" title="Whose it is" subtitle={ownerHandle || undefined} value={ownerKnown ? personWords(person) : 'See their profile'} href={profilePath(p.did)} linkAs={Link} />
             </List>
             {space && (
               <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>

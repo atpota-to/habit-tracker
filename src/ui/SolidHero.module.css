@@ -47,6 +47,7 @@
 }
 
 .eyebrowIcon {
+  flex: none;
   display: inline-flex;
 }
 
