@@ -93,6 +93,7 @@ export function signedOutView(pathname) {
 const FOR_A_VISITOR = ['SignIn', 'CreateAccount', 'Landing', 'Privacy', 'Terms', 'Contact']
 // What a shared page leads to besides.
 const FROM_A_PUBLIC_PAGE = ['Profile', 'Tracker', 'Challenge', 'Activity']
+const FROM_THE_UPDATES = ['News', 'NewsItem']
 // The places, then what is opened from them most.
 const FOR_AN_ACCOUNT = ['Home', 'Board', 'Friends', 'You', 'Tracker', 'Checkin', 'Trackers', 'Insights', 'CheckinDone', 'NewTracker', 'Notifications', 'Settings', 'TrackerSettings', 'Groups', 'Profile']
 
@@ -107,7 +108,8 @@ const FOR_AN_ACCOUNT = ['Home', 'Board', 'Friends', 'You', 'Tracker', 'Checkin',
 export function screensAhead(phase, pathname) {
   if (phase !== 'signed-out') return { names: phase === 'terms' ? ['FirstRun', ...FOR_AN_ACCOUNT] : FOR_AN_ACCOUNT, rest: true }
   const page = publicPageOf(pathname)
-  return { names: page && page !== 'legal' ? [...FOR_A_VISITOR, ...FROM_A_PUBLIC_PAGE] : FOR_A_VISITOR, rest: false }
+  const from = page === 'updates' || page === 'update' ? FROM_THE_UPDATES : page && page !== 'legal' ? FROM_A_PUBLIC_PAGE : []
+  return { names: [...FOR_A_VISITOR, ...from], rest: false }
 }
 
 /**

@@ -2301,6 +2301,10 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
+- **I-171 The news about the app** (web plan P42, web D-68, 2027-01-02): the
+  web has a page of updates at `/updates` and a row for each in Notifications.
+  This app has neither; its default is to wait until the web's has been used,
+  then show them here, with writing left to the web.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in
@@ -4292,6 +4296,11 @@ What the research could not confirm without Xcode, and what the build found:
     (`FriendsFeedModelTests.oneOfYoursOverAPageThatDidntCome`) failed now and then, on `main` too by its reading: it pressed
     Show older while the model was asking for that page again by itself. It waits for that now.
   - The next free numbers: C-334 and I-170.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's Updates (web plan P42, web D-68, web spec §10.80):
+  - The owner asked for a way to announce new features from inside the app. On the web it is a page at `/updates`, kept as
+    standard.site's records in the app's own account, and a row in everyone's Notifications. Not carried (I-171, new); 00's
+    front matter says what the specs quote that changed. No Swift changed and nothing was compiled.
+  - The next free numbers: C-334 and I-172.
 - 2027-01-02 (Linux cloud session, no Xcode), the web's trackers that count records naming you (web D-69).
   - The app counts none of them, and must not take one for your own records: New followers and New follows name the same
     collection (C-334; `Connections.isLinked`, `LinkedConnectionTests`). Its days show as the web counted them, its
@@ -4301,4 +4310,4 @@ What the research could not confirm without Xcode, and what the build found:
   - The app target's part, parsed and not compiled: `Screens/Tracker/TrackerPageViewModel.swift` and
     `Screens/TrackerSettings/ConnectionSection.swift`.
   - The package: @@TESTS@@
-  - The next free numbers: C-335 and I-173 (I-171 is the web's groups we host, PR #276's).
+  - The next free numbers: C-335 and I-173.

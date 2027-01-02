@@ -116,7 +116,8 @@ export function parseRecordRoute(pathname) {
  * (`/check-in/:id/done`, every answer still changeable), New tracker
  * (`/trackers/new` and any step under it), a check-in's setup form
  * (`/check-ins/:id`), your profile's editor (`/profile/edit`) and a tracker's
- * settings (`…/:rkey/edit[/:section]`). First run is not a route (the shell
+ * settings (`…/:rkey/edit[/:section]`), and writing or editing an update about
+ * the app (`/updates/new`, `/updates/:rkey/edit`). First run is not a route (the shell
  * shows it while `onboardedAt` is unset), so the shell says so with
  * `{ firstRun: true }`. Overlays holding a draft (the log sheet, the composer)
  * set the busy flag themselves.
@@ -136,6 +137,8 @@ export function isFlowPath(pathname, { firstRun = false, busy = false } = {}) {
   const segs = p.split('/')
   if (segs.length === 3 && segs[1] === 'profile' && decodeSeg(segs[2])?.toLowerCase() === 'edit') return true
   if (p === '/friends/groups/new' || p === '/friends/groups/new-group') return true
+  // Writing an update about the app, or editing one (D-68).
+  if (/^\/updates\/(new|[^/]+\/edit)$/i.test(p)) return true
   const rr = parseRecordRoute(p)
   return !!rr && rr.kind === 'record-edit'
 }

@@ -68,7 +68,7 @@ export const didDoc = (p, pds = SOCIAL_PDS) => ({
 // getRecord and listRecords (newest first) over `rows(collection)`, as a PDS
 // answers them. `afterAll`: the cursor comes after every page with a record
 // in it, the last one too, as the reference PDS gives it.
-function repoAnswer(method, q, { did, rows, afterAll = false }) {
+export function repoAnswer(method, q, { did, rows, afterAll = false }) {
   const key = (r) => r.uri.split('/').pop()
   const collection = q.get('collection')
   if (method === 'com.atproto.repo.getRecord') {

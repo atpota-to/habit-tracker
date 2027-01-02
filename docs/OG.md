@@ -7,6 +7,7 @@ each address shows; this file says how.
 | The address | What a link reader gets | The card |
 |---|---|---|
 | A page a visitor can open: a profile (also what its Share button gives), a tracker, a challenge, an entry, a group | the app's shell with that page's tags (`api/page.js`) | the page's own, from its public records (`/api/og?path=…`) |
+| The news about the app, and one update (`/updates`, `/updates/<rkey>`; D-68) | the app's shell with that page's tags, and the address of its record | the page's own; the list's needs no read |
 | An old share link (`/s?…`, which the app made until 2027-01-01) | the share page's tags (`api/share.js`) | the share's own, from its params (`/api/og?kind=…`) |
 | Anything else (`/`, Settings, an editor, a space, an address that is none) | `index.html` and its default tags | the app's own (`/api/og`) |
 
@@ -149,6 +150,8 @@ no session:
 | A challenge | `/challenge/<did>/<rkey>` or its permalink | "Challenge", its name, its rule, people and dates | the top four of the board; the rule in words when there is no board | "Autumn kilometres · a challenge on Ethogram" |
 | An entry | `/activity/<did>/<rkey>` or its permalink | who logged it, the day | what was logged, in the Friends card's words; a public route as a line | "Run: 8 km · Alex Rivera" |
 | A group | `/friends/groups?group=<handle or DID>` | "Group", `@handle` | "Sign in to see this group." | "@longrun… · a group on Ethogram" |
+| The updates | `/updates` | the app's line, as on its own card | "Updates" and what they are, in words; no read | "Updates", what they are |
+| One update | `/updates/<rkey>`, read from the app's own account's host; no moderator is asked | "Updates", the day | its title and its summary | its title, its summary |
 
 Some things to know about what a card says:
 
@@ -256,7 +259,7 @@ stands beside where the index has no `sql/038`.
 
 A link reader fetches the page's own address and doesn't run the app, so the
 tags have to be in the HTML it is handed. `vercel.json` sends `/profile/…`,
-`/challenge/…`, `/activity/…` and `/friends/groups` to `api/page.js` when the
+`/challenge/…`, `/activity/…`, `/friends/groups` and `/updates…` to `api/page.js` when the
 request's `User-Agent` is a link reader's or a crawler's; everyone else gets
 `index.html`, as before.
 
@@ -267,6 +270,12 @@ request's `User-Agent` is a link reader's or a crawler's; everyone else gets
   those apps' in-app browsers carry them, and a person must get the app. The
   readers of all five say `bot` (`Twitterbot`, `LinkedInBot`, `Slackbot`,
   `Discordbot`, `TelegramBot`).
+- **The updates have a second rule** (D-68): `/updates…` goes to `api/page.js`
+  also when the request has no `sec-fetch-dest` header, whatever it calls
+  itself. Every current browser sends that header and other programs don't,
+  and what checks that a page and a standard.site record are the same thing
+  may have any name. A person whose old browser sends none gets the app with
+  the tags in it. Not seen on Vercel yet (`docs/UPDATES.md`).
 - **The answer** is this deployment's `index.html` with the default tags
   swapped for the page's (`og/tags.js#dress`), so a reader that does run
   scripts, or a person the rule caught by mistake, still gets the app at the
@@ -279,7 +288,8 @@ request's `User-Agent` is a link reader's or a crawler's; everyone else gets
   `og:image` with its size and alt, and the `twitter:` four. A page with no
   card of its own claims no address and points at `/api/og`. A read that
   ran out of time says the app's words but points at the page's picture,
-  which asks again.
+  which asks again. The updates' pages add `<link rel="site.standard.publication">`
+  or `<link rel="site.standard.document">` with the record's address.
 - **Never kept at the edge**: `cache-control: public, max-age=0,
   must-revalidate` and `vary: user-agent`, since the same address answers a
   person with `index.html`.

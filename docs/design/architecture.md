@@ -137,7 +137,16 @@ src/
     home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
-    library/ palette/ feedback/
+    library/ palette/ feedback/ news/
+    news/               Updates, the news about the app (P42, D-68; rule 27):
+                        News.jsx (the page, and setting it up), NewsItem.jsx
+                        (one), NewsEditor.jsx (writing and editing one),
+                        Markdown.jsx (its text, from utils/markdown.js's
+                        blocks) and parts.jsx (the byline, the picture, the
+                        Allow sheet and its gate), over hooks/useNews.js,
+                        state/newsStore.js and newsWriter.js,
+                        services/newsService.js and the pure utils/news.js
+                        and newsEdit.js
     feedback/           the feedback board (P35, D-61; rule 25): Feedback.jsx
                         (the board), FeedbackItem.jsx (one piece of feedback
                         and its replies), FeedbackSheet.jsx (Send feedback, an
@@ -678,7 +687,21 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     units viewer, so nothing is passed down; a memo that words a time names
     `useReader()`. What is stored, typed or exported stays `'HH:MM'` or ISO.
     `check-time-format` fails when another file under `src/` words one.
-27. **A connection may count other people's records** (D-69): one with a
+27. **Updates are standard.site's records, in the app's own account** (D-68;
+    rule 16 for a third app). A `site.standard.*` record is built only by
+    `utils/newsEdit.js` and written only through `state/newsWriter.js` and
+    `services/newsService.js`, over the network, never the outbox, always in
+    `NEWS_OWNER_DID`'s repo with that account's own sign-in
+    (`oauthClient.agentFor(did)`, which is null where it isn't signed in on
+    this device, and is for nothing else). A screen offers a write only on
+    `useNewsWriter()`. The shell loads `utils/news.js` and
+    `state/newsStore.js`, for Notifications, and nothing else of it: how one
+    is written, its words and the Markdown reader come with the screens
+    (`check-news` holds the list of files that may import them). Its text is
+    somebody's typing: draw it only through `screens/news/Markdown.jsx`, which
+    makes elements from data and never HTML, and lets a link through only by
+    `markdown.js#safeHref`.
+28. **A connection may count other people's records** (D-69): one with a
     `linkPath` counts the records that name its owner. Ask
     `utils/linkSources.js#isLinked(connection)` before reading, wording or
     comparing a source by its collection alone, and pass the whole connection
