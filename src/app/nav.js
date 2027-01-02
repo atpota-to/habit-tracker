@@ -165,6 +165,10 @@ export function activityPath(didOrUri, rkey) {
 export function groupPagePath(uri) {
   return uri ? `${GROUPS_PATH}?group=${encodeURIComponent(uri)}` : GROUPS_PATH
 }
+/** Everyone in a group, either kind: its page under the group's own. */
+export function groupMembersPath(group) {
+  return group ? `${GROUPS_PATH}/members?group=${encodeURIComponent(group)}` : GROUPS_PATH
+}
 /** A challenge: `/challenge/:did/:rkey`, or its space permalink. */
 export function challengePath(uri) {
   const p = splitAtUri(uri)

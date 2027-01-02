@@ -209,6 +209,7 @@ await check('previewTarget: everything else gets the home card', () => {
     `/profile/alex.sample.org/com.example.thing/3abc`,
     `/space/${PREVIEW_DID}/${NS}.personal/self/${PREVIEW_DID}/${NS}.number/3abc`,
     `/friends/groups?group=${encodeURIComponent(`${SPACE}`)}`,
+    '/friends/groups/members?group=longrun.sample.org',
     `/friends/groups?group=${encodeURIComponent(`at:space/${PREVIEW_DID}/${NS}.group/3abc`)}`,
     '/check-in/evening', '/trackers/new', '//evil.sample.org/profile/x', 'https://evil.sample.org/profile/x',
   ]) {

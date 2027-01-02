@@ -1,0 +1,30 @@
+/*
+ * Everyone in a group (GroupMembers.jsx): the search, how many it lists, and
+ * the rows, which are the group's page's own. The two lines between them are
+ * statuses kept in the page, so that what they come to say is announced.
+ */
+
+.count,
+.net {
+  margin: 0 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.count {
+  margin-top: var(--s-3);
+  margin-bottom: var(--s-1);
+  min-height: var(--lh-caption);
+}
+
+.net:not(:empty) {
+  margin-bottom: var(--s-2);
+}
+
+@media (min-width: 1000px) {
+  .count {
+    margin-bottom: var(--s-3);
+  }
+}

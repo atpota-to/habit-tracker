@@ -28,6 +28,7 @@ const LOADERS = {
   Friends: () => import('../screens/friends/Friends.jsx'),
   Activity: () => import('../screens/friends/Activity.jsx'),
   Groups: () => import('../screens/groups/Groups.jsx'),
+  GroupMembers: () => import('../screens/groups/GroupMembers.jsx'),
   NewChallenge: () => import('../screens/groups/NewChallenge.jsx'),
   NewGroup: () => import('../screens/groups/NewGroup.jsx'),
   Challenge: () => import('../screens/challenge/Challenge.jsx'),
