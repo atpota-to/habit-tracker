@@ -32,6 +32,7 @@ import { PERSONAS } from './onboardingPresets.js'
 const AREAS = Object.freeze({
   athlete: { name: 'Training', blurb: 'Runs, rides and strength work' },
   health: { name: 'Health', blurb: 'Sleep, water, weight and how you feel' },
+  care: { name: 'Personal care', blurb: 'Teeth, skin, hair and nails' },
   mind: { name: 'Mind', blurb: 'Mood, meditation and a journal' },
   reader: { name: 'Reading', blurb: 'Books, pages and time spent' },
   cinephile: { name: 'Film and TV', blurb: 'What you watch, and trips to the cinema' },

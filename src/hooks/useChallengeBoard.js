@@ -47,7 +47,7 @@ export function useChallengeBoard(challenge, { myDid = null, joined = false, act
   const mine = joined ? boardSelfValue(v, status) : null
   const ranked = useMemo(() => {
     if (space || !pub.rows.length) return []
-    const rows = pub.rows.map((r) => ({ id: r.did, did: r.did, name: r.name, current: r.did === myDid && mine != null ? mine : r.current, you: !!myDid && r.did === myDid }))
+    const rows = pub.rows.map((r) => ({ id: r.did, did: r.did, name: r.name, avatar: r.avatar, current: r.did === myDid && mine != null ? mine : r.current, you: !!myDid && r.did === myDid }))
     if (joined && counted && myDid && mine != null && !rows.some((r) => r.you)) rows.push({ id: myDid, did: myDid, name: 'You', current: mine, you: true })
     return rankPage(rows, v, { of: pub.of, place: pub.place })
   }, [space, pub.rows, pub.of, pub.place, myDid, mine, joined, counted, v, day]) // eslint-disable-line react-hooks/exhaustive-deps

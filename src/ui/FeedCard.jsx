@@ -246,8 +246,9 @@ function Figure({ kind, count, one, many, icon }) {
  * Props
  *   id            put it on the thread so the card's replies button can
  *                 point at it (aria-controls)
- *   replies       [{ id, name, initials?, text, badge? }] (badge: a node
- *                 after the name, the supporter badge)
+ *   replies       [{ id, name, initials?, avatarSrc?, text, badge? }]
+ *                 (avatarSrc: their picture; badge: a node after the name,
+ *                 the supporter badge)
  *   value, onChange(string), onSend(value)
  *   replyTo       "Mira": the field's placeholder and name ("Reply to Mira")
  *   fieldLabel    the field's placeholder and name outright, when it isn't a
@@ -278,7 +279,7 @@ export function FeedReplies({
     <ul role="list" className={s.replyList}>
       {replies.map((r) => (
         <li key={r.id ?? r.text} className={s.reply}>
-          <Avatar name={r.name} initials={r.initials} size={32} />
+          <Avatar name={r.name} initials={r.initials} src={r.avatarSrc} size={32} />
           <p className={s.replyText}>
             <strong className={s.replyName}>{r.name}</strong>
             {r.badge} {r.text}

@@ -773,7 +773,8 @@ async function ideasCatalogue() {
     preset: i.preset,
     note: both((system) => N.presetNote(i.preset, { system })),
   }))
-  const groups = I.ideaGroups().map((g) => ({
+  const ours = I.ideaGroups().filter((g) => g.id !== CARE)
+  const groups = ours.map((g) => ({
     id: g.id,
     label: g.label,
     emoji: g.emoji,
@@ -788,7 +789,7 @@ async function ideasCatalogue() {
   }
   const seeded = both(() => R.seedItemsFor(I.IDEAS, {}, { now: built[0] }).map((x) => ({ id: x.id, substrate: x.substrate, fields: noRowIds(x.fields) })))
   const picked = ['idea:running', 'preset:fit-ride', 'preset:health-vitamins', 'idea:books', 'custom:knitting']
-  const counts = Object.fromEntries(I.ideaGroups().map((g) => [g.id, I.pickedCount(g, picked)]))
+  const counts = Object.fromEntries(ours.map((g) => [g.id, I.pickedCount(g, picked)]))
 
   // An idea's line in New tracker, with its kind and under a heading that names it.
   const lineDays = [built[0], built[2]]
@@ -809,7 +810,7 @@ async function ideasCatalogue() {
   }))
 
   // The area templates, what each ticks to begin with, and first run's areas.
-  const templates = T.AREA_TEMPLATES.map((t) => ({
+  const templates = T.AREA_TEMPLATES.filter((t) => t.id !== CARE).map((t) => ({
     id: t.id,
     name: t.name,
     blurb: t.blurb,
@@ -858,13 +859,16 @@ async function ideasCatalogue() {
 
 // The ideas the app can make: not the ones that count records naming you
 // (D-69, a connection with a `linkPath`), which only the web counts (00, I-172),
-// nor Coffee, which only the web keeps in Arabica (D-82; 00, I-184).
+// nor Coffee, which only the web keeps in Arabica (D-82; 00, I-184), nor
+// Personal care, a group only the web has yet (00, I-190).
 const inArabica = (preset) => String(preset?.connection?.collection || '').startsWith('social.arabica.')
-const onWebOnly = (preset) => !!preset?.connection?.linkPath || inArabica(preset)
+const CARE = 'care'
+const isCare = (preset) => String(preset?.id || '').startsWith(`${CARE}-`)
+const onWebOnly = (preset) => !!preset?.connection?.linkPath || inArabica(preset) || isCare(preset)
 async function presetsHere() {
   const P = await mod('src/constants/onboardingPresets.js')
   const PRESETS = Object.fromEntries(Object.entries(P.PRESETS).filter(([, p]) => !onWebOnly(p)))
-  const PERSONAS = P.PERSONAS.map((g) => ({ ...g, presetIds: g.presetIds.filter((id) => PRESETS[id]) }))
+  const PERSONAS = P.PERSONAS.filter((g) => g.id !== CARE).map((g) => ({ ...g, presetIds: g.presetIds.filter((id) => PRESETS[id]) }))
   return { ...P, PRESETS, PERSONAS, SEARCH_PRESETS: P.SEARCH_PRESETS.filter((p) => PRESETS[p.id]) }
 }
 

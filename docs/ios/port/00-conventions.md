@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-189; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-191; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -53,8 +53,10 @@ picking which publications count, I-183 that of its community challenges,
 I-184 that of its Coffee, kept in Arabica, I-185 that of what each tap of a
 count adds, I-186 that of its sheets opening with the keyboard down,
 I-187 that of a group's address checked as it is typed, I-188 that of
-sharing one tracker or one log (all twenty 2027-01-02), and I-189 that of
-the web's New artists and New albums (2027-01-01).
+sharing one tracker or one log, I-189 that of its names and pictures
+where they were missing, I-190 that of its personal care ideas (all
+twenty-two 2027-01-02), and I-191 that of its New artists and New albums
+(2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1072,6 +1074,13 @@ the specs quote that changed: those menus' items and the names of their buttons 
 or share the entry from …", "More: share Run, report it or block Mira Okafor"). The
 addresses are ones the app already opens.
 
+**Names and pictures where they were missing (2027-01-02; web plan P7.25, web spec
+§10.100).** Not carried (I-189). What the specs quote that changed: (1) someone else's
+tracker's eyebrow (12 §9) is the owner's picture and `Mira Okafor’s tracker` signed in
+too, and `Whose it is` says their name, their handle under it; (2) Home's strip (11) says who
+under its count, `homeModel.js#friendsNames`; (3) `groups.js#boardRows` passes a row's
+`avatar` on as `avatarSrc`, which the exported fixtures never have.
+
 **A group's address checked as it is typed (2027-01-02; web plan P57, web D-83, web
 spec §10.97).** Not carried (I-187), but the server's half holds here by itself: an
 admin of People with full access may start a group with an address or a name kept for
@@ -1259,7 +1268,7 @@ on Bluesky matches “x”."). The policy has a line for it, under January 3, th
 day's other changes had given it (`Terms.policyDate`, `terms.json`).
 
 **New artists and New albums, from the plays (2027-01-01; web D-45's 11, web
-plan P20.7).** Not carried (I-189). The web's catalogue of suggestions (05
+plan P20.7).** Not carried (I-191). The web's catalogue of suggestions (05
 §2.28a, C-314) has two more entries after Articles published: New artists and
 New albums, over the three collections Songs played reads, each a number
 tracker whose connection counts new values (`metric` `distinct`) of a name:
@@ -4516,7 +4525,7 @@ your profile" at the end.
 **Raised by the web's Friends opening on All (2027-01-02): I-167**, under
 "Friends opens on All" at the end.
 
-**Raised by the web's New artists and New albums (2027-01-01): I-189**,
+**Raised by the web's New artists and New albums (2027-01-01): I-191**,
 under "New artists and New albums" at the end.
 
 **Raised by a group's members on the web (2027-01-02): I-169**, under "A
@@ -6073,7 +6082,7 @@ group's members" at the end.
 
 **New artists and New albums** (web D-45's 11, web plan P20.7, 2027-01-01)
 
-- **I-189 The web suggests New artists and New albums, and the app
+- **I-191 The web suggests New artists and New albums, and the app
   doesn't.** Two more rows under From your other apps on the web, in first
   run and in New tracker, for an account with recent teal.fm plays or
   Rocksky scrobbles: each makes a number tracker counting the names in those
@@ -6323,11 +6332,22 @@ group's members" at the end.
 
 **Sharing one tracker or one log** (web D-44, web spec §10.98, 2027-01-02)
 
+- **I-190 Personal care among the ideas.** On the web since 2027-01-02 (asked for on the
+  feedback board): a 24th group of ideas, seven of them new, and an area template
+  `care`. `export-trackerkit-data.mjs` leaves them out (`isCare`). Options: (a) left out;
+  (b) the web's: the exporter's filter goes, `AreaTemplates.areas` gains `care`, and the
+  tests' counts move (23 groups, 159 presets). **Default: (b)** at the next session
+  that can build the package. Touches 05, 11.
 - **I-188 Share behind the three dots.** On the web since 2027-01-02 (the owner: "you
   should be able to tap 3 dots on entries and trackers and stuff to share a link to that
   specific entry, log, or tracker"). Options: (a) left out; (b) the web's, as a
   `ShareLink` in the same menus over `recordShare.js`'s rules, held by a fixture.
   **Default: (b)** at the next session that touches the app on a Mac. Touches 12, 13.
+- **I-189 Names and pictures where they were missing.** On the web since 2027-01-02
+  (the owner, on the feedback board). The app has the same gaps: its replies, notes,
+  standings and Home's strip draw initials, and someone else's tracker says `Someone
+  else's tracker` signed in. Options: (a) left so; (b) the web's (web spec §10.100).
+  **Default: (b)** at the next session that touches the app on a Mac. Touches 11, 12, 13.
 
 **Numbers that name no question**
 
@@ -6341,11 +6361,21 @@ group's members" at the end.
 
 ## Review notes
 
+**Names and pictures where they were missing (2027-01-02; web plan P7.25).** The front
+matter says what the web changed. §8: I-189 new. No Swift changed or was compiled. The
+next free numbers are 337 for a ruling (338 and 339 are taken) and 190 for an owner
+question.
+
 **A group or a circle (2027-01-02; web D-84, plan P58.1 and P58.2).** The front matter
 says what the web changed. §7: C-336 new; C-294, C-301 and C-302 are the web's too now.
 §8: nothing new. The core was built and its tests run on Linux; the screens were only
 parsed. The next free numbers are 337 for a ruling (338 and 339 are taken) and 189 for an
 owner question.
+
+**Personal care among the ideas (2027-01-02; web plan P34.7).** §8: I-190 new (I-189 is
+another branch's of the same day). The exporter leaves the group out, and wrote seven
+more names in `tracker-marks.json`, whose marks come from words the list had. No Swift
+changed or was compiled. The next free owner question is 191.
 
 **Sharing one tracker or one log (2027-01-02; web D-44, plan P19.7).** The front matter
 says what the web changed. §8: I-188 new. No Swift changed or was compiled. The next
@@ -6515,13 +6545,13 @@ take).
 
 **New artists and New albums (2027-01-01; web D-45's 11, web plan P20.7).**
 The front matter says what the web changed and that none of it is carried.
-§8: I-189 new (written as I-161, then I-162 and I-167: `main` gave each away
+§8: I-191 new (written as I-161, then I-162, I-167 and I-189: `main` gave each away
 while this waited).
 No spec is edited: 05 §2.28a describes what the app does,
 which is the web before this. `export-trackerkit-data.mjs` was run and wrote
 nothing (143 files: the first-run oracle's plays name no artist or album),
 and no Swift changed or was compiled. The next free numbers are 337 for a
-ruling and 190 for an owner question.
+ruling and 192 for an owner question.
 
 **Times of day, 12-hour or 24-hour (2027-01-01; web D-64, plan P38.1).** The
 front matter says what the web changed and that none of it is carried. §8:
@@ -6746,8 +6776,8 @@ so it is C-335 (C-338, Inviting friends, and C-339, which publications count, we
 (Inviting friends), I-181 (trackers dragged into your own order), I-182 (picking
 which publications count), I-183 (community challenges), I-184 (Coffee), I-185 (what
 each tap adds), I-186 (a sheet opens with the keyboard down), I-187 (a group's
-address checked as it is typed), I-188 (sharing one tracker or one log) and I-189
-(New artists and New albums), so it is I-190.
+address checked as it is typed), I-188 (sharing one tracker or one log), I-189
+(names and pictures), I-190 (personal care) and I-191 (New artists and New albums), so it is I-192.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

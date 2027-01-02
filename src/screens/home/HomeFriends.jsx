@@ -1,4 +1,5 @@
-// Friends on Home: the phone strip ("3 people checked in today", D1) and the
+// Friends on Home: the phone strip ("3 people checked in today", D1, with
+// their pictures and under it their names) and the
 // desktop rail card ("Friends today", DD1). Both read the Following feed from
 // the AppView (hooks/useHomeFriends), today only, and say honestly when there
 // is nothing to read yet (utils/homeModel.js#friendsQuiet): the AppView not
@@ -9,10 +10,10 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, AvatarStack, Button, Card, Icons, List, ListRow, Loading, SkeletonRow } from '../../ui'
 import { FRIENDS_PATH, profilePath } from '../../app/nav.js'
-import { FRIENDS_FAILED, friendsCountText, friendsQuiet } from '../../utils/homeModel.js'
+import { FRIENDS_FAILED, friendsCountText, friendsNames, friendsQuiet } from '../../utils/homeModel.js'
 import s from './Home.module.css'
 
-/** The phone strip under the day (D1): faces, a count, to Friends. */
+/** The phone strip under the day (D1): faces, a count, who they are, to Friends. */
 export function FriendsStrip({ className, ...friends }) {
   const { people } = friends
   const quiet = friendsQuiet(friends)
@@ -35,7 +36,8 @@ export function FriendsStrip({ className, ...friends }) {
       variant="card"
       className={[s.strip, className].filter(Boolean).join(' ')}
       title={friendsCountText(people.length)}
-      leading={<AvatarStack names={people.map((p) => p.name)} size={32} />}
+      subtitle={<span className={s.oneLine}>{friendsNames(people)}</span>}
+      leading={<AvatarStack names={people.map((p) => p.name)} srcs={people.map((p) => p.avatar)} size={32} />}
       href={FRIENDS_PATH}
       linkAs={Link}
     />

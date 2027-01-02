@@ -1642,7 +1642,7 @@ choose its areas.
 **The ideas** (P34.1 to P34.4, D-60; first run's chips are D0a, the rest has
 no artboard: spec §6 "Ideas", §10.70; in the iOS app too, iOS spec 00's
 C-324, its screens only parsed). The tracker ideas first run and New tracker
-offer are one catalogue, `constants/onboardingPresets.js`: 162 presets in 23
+offer are one catalogue, `constants/onboardingPresets.js`: 169 presets in 24
 groups (`PERSONAS`, Fitness to Cutting back, each with the `starter` few an
 area template ticks) and Essentials, each a whole tracker, using every kind
 there is (workouts, forms, clocks, journals, projects, games, connected
@@ -1668,7 +1668,8 @@ each pick what will be made today (`trackerForm.js#ideaLine`: "A workout ·
 250 km in all by 31 Dec"). New tracker lists the ideas of the kind picked
 under the kinds (`ideasForKind`, `kindIdeasTitle`, five then "Show n more";
 none for a workout, Books, Films or Coffee: `KINDS_WITHOUT_IDEAS`), and its search
-covers `SEARCH_PRESETS` (155). Every detail is a default the owner hasn't
+covers `SEARCH_PRESETS` (162). Personal care (`care-*`) is the web's alone: the iOS
+exporter leaves it out (iOS spec 00's I-190). Every detail is a default the owner hasn't
 reviewed, the lists and their figures first. Preview: `--variant first-run`,
 `/trackers/new`.
 
@@ -1823,7 +1824,7 @@ played (teal.fm's `fm.teal.feed.play`, then `fm.teal.alpha.feed.play`, then
 Rocksky's scrobbles: one suggestion for the three), Books and Films (D-31's
 trackers), Coffee (D-82's), Episodes watched (Popfeed), Links saved (Semble's link cards) and
 Articles published (standard.site), then **New artists** and **New albums**
-(D-45 §11, 2027-01-01; web only, iOS spec 00's I-189): the same plays as
+(D-45 §11, 2027-01-01; web only, iOS spec 00's I-191): the same plays as
 Songs played, counted as "How many new ones" (`metric: 'distinct'`) over
 the artists' names (`artists.artistName` in a teal.fm play, `artist` in a
 Rocksky scrobble) and the album's (`releaseName`, `album`), a name on the
@@ -2854,6 +2855,9 @@ field clears it; the blob is uploaded first, then the record rides the outbox),
 `getBskyProfileRecord`. UI: `/profile/edit` (`screens/you/EditProfile.jsx`,
 `hooks/useProfileDraft.js`: avatar, banner, name, bio, Import from Bluesky),
 others' profiles through `hooks/useUserProfile.js`, and first run's profile step.
+Your own name and picture for a row among other people's (a reply, a note) is
+`hooks/useMyFace.js`; anyone else's in a list is `useProfiles`, and a face given a
+name is given its picture too (`check-home` holds every `<Avatar>` to it, P7.25).
 
 **Settings and preferences.** A singleton `…preferences` record (rkey `self`;
 the consumer keeps only `bskyGraph` from it) holds `theme`, `timeFormat`, `haptics`, `bskyApp`, `units`, `defaultVisibility`,

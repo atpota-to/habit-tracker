@@ -376,6 +376,7 @@ check('a board’s rows: a figure that couldn’t be read is blank, with no bar,
     [3, 'You', '10.0', 0.2, undefined],
     [4, 'Sam', '', null, '/p/b'],
   ])
+  eq(G.boardRows(rows.map((r) => ({ ...r, avatar: r.did === 'c' ? '' : `https://cdn/${r.did}` })), autumn.value).map((r) => r.avatarSrc), ['https://cdn/a', 'https://cdn/b', undefined, undefined], 'a picture where there is one, never on yours, which says You')
   const least = { ...autumn.value, goal: { type: 'limit', targetValue: 500, period: 'day' } }
   eq(G.rankOrder(least), 'asc')
   eq(G.boardRows(G.rankRows(rows, least), least).map((r) => [r.name, r.fraction]), [['You', 1], ['A member', 0.4], ['Mira', 0.2], ['Sam', null]], 'the least wins: an unread figure is no 0 to beat')

@@ -33,6 +33,7 @@ import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { spaceOf } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
+import { useMyFace } from '../../hooks/useMyFace.js'
 import { useChallengeNotes } from '../../hooks/useChallengeNotes.js'
 import { noteAuthor, notesPrivacy } from '../../utils/groupsNotes.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
@@ -51,13 +52,14 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
   const signedOut = useSignedOut()
   const staff = useModerator()
   const poster = canPost && !signedOut
-  // Yours reads "You", with your own initials on the avatar.
-  const myInitials = initialsOf(session?.displayName || session?.handle || '')
+  // Yours reads "You", with your own picture, your initials under it.
+  const me = useMyFace()
+  const myInitials = initialsOf(me.name)
   const mod = useModeration()
   const rows = notes.map((n) => {
     const name = noteAuthor(n, byDid.get(n.did), { space })
     const more = n.mine || signedOut ? null : noteMenu(n, byDid.get(n.did), session?.did || null, mod, staff)
-    return { id: n.id, name, initials: n.mine && myInitials ? myInitials : undefined, text: n.text, ...(more ? { more } : {}) }
+    return { id: n.id, name, initials: n.mine && myInitials ? myInitials : undefined, avatarSrc: n.mine ? me.avatarSrc : byDid.get(n.did)?.avatar || undefined, text: n.text, ...(more ? { more } : {}) }
   })
 
   if (!poster && !rows.length && !failed) return null

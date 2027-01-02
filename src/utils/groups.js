@@ -697,6 +697,7 @@ export function rankPage(rows, v, { of = 0, place = null } = {}) {
  * Map(id → words), puts a line under a row's figure (where each stands
  * against the pace, utils/challengeLines.js#paceStandings). A count of days,
  * weeks or months has its word as the row's `unit`, for who hears the board.
+ * A row's `avatar` goes on as `avatarSrc`, but for yours.
  */
 export function boardRows(ranked, v, { hrefFor = null, notes = null } = {}) {
   const rows = ranked || []
@@ -716,6 +717,7 @@ export function boardRows(ranked, v, { hrefFor = null, notes = null } = {}) {
       fraction: fraction == null ? null : Math.max(0, Math.min(1, fraction)),
       you: !!r.you,
       href: r.you || !r.did || !hrefFor ? undefined : hrefFor(r.did, r),
+      ...(r.avatar && !r.you ? { avatarSrc: r.avatar } : null),
       ...(counted && cur != null ? { unit: counted(cur).replace(/^\S+ /, '') } : null),
       ...(notes?.get(r.id || r.did) ? { note: notes.get(r.id || r.did) } : null),
     }

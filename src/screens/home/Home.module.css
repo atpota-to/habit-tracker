@@ -73,7 +73,7 @@
   padding-top: 8px;
 }
 
-/* The friends strip (D1): a 56px card row. */
+/* The friends strip (D1): a card row, 64px with its names under the count. */
 .strip {
   min-width: 0;
 }
