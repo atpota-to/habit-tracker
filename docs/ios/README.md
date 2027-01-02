@@ -244,7 +244,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 335 rulings (§7, C-1 to C-335). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-176.
+   free number, C-336, and a new question I-177.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2324,6 +2324,12 @@ stands on its default until you answer. These matter most:
   People with full access, and its page shows an admin how much the app is used. This
   app keeps its Moderation row and shows no figures; its opens are counted, by the
   session check it already makes.
+- **I-176 Who may start a group** (web plan P47, web D-73, 2027-01-02): on the
+  app's own host one group after logging on seven different days, five for a
+  supporter. The server holds this app to it, and the app says the server's
+  words when it refuses. The web also shows the days so far in place of New
+  group's form, and five groups among what support gives. Not carried until it
+  can be seen on a Mac.
 - **I-171 The news about the app** (web plan P42, web D-68, 2027-01-02): the
   web has a page of updates at `/updates` and a row for each in Notifications.
   This app has neither; its default is to wait until the web's has been used,
@@ -4341,6 +4347,14 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
   - No file of the app target changed.
   - The next free numbers: C-335 and I-176.
+- 2027-01-02 (Linux cloud session, no Xcode), with the web's D-73: who may start a group on the app's host.
+  - The server decides, so this app is held to it with no screen changed. A refused start says the server's own words,
+    how many days there are so far among them (`AtGroups.errorWords`, `NoGroupRoom`), and one that couldn't be checked
+    says so. New group here shows its form first and the refusal after it; the web shows the days in its place (I-176).
+  - `Util/Social/AtGroups/AtGroupWords.swift` is the one file changed, with its test. Before the entries above were
+    merged in, the package was 6,482 tests in 537 suites, all passing but the four `TypedNumberTests` checks that fail on
+    Linux only. The exporters wrote `fixture-catalogues.json` (`sql/041`).
+  - The next free numbers: C-335 and I-177.
 - 2027-01-02 (Linux cloud session, no Xcode), the plus in the tab bar (web D-76, its P50.1 and P50.2; C-335, 11 §2.20).
   - **What it is**: a disc between Trackers and Friends that opens one sheet, your trackers as tiles and then New tracker,
     New challenge, New group and Invite friends. A count goes up by its step and a yes or no is done by the press itself, with
@@ -4358,4 +4372,4 @@ What the research could not confirm without Xcode, and what the build found:
     tab's symbol at its own size, and nobody has seen it there.
   - The package: 6,499 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing more on a second run (148 files).
-  - The next free numbers: C-336 and I-176.
+  - The next free numbers: C-336 and I-177.
