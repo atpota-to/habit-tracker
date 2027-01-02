@@ -24,6 +24,7 @@ const NOTIFICATIONS = 'trackerapp_notifications';
 // count here (sql/032, D-36). The table alone where 032 isn't applied.
 const BLOCK_EDGES = 'trackerapp_block_edges';
 const BLOCKS = 'trackerapp_block_records';
+const MODERATED = 'trackerapp_moderated'; // sql/038: is this hidden?
 
 const RUN_BUDGET_MS = 22 * 1000; // inside the function's 30s
 const DIGEST_ACCOUNTS = 500; // accounts one digest run takes on
@@ -86,10 +87,38 @@ async function blockedFor(db, did) {
 }
 
 /**
+ * What a moderator took down (sql/038, D-66), asked for these notifications.
+ * The index's own read rules keep such a row from the app; this reads with
+ * the server's key, which passes them, so it asks the same question itself:
+ * is the one who did it stopped, is what it is about or what it says hidden,
+ * or a record of a stopped account. → a test for one row.
+ *
+ * Where sql/038 isn't applied (no such function) nothing is hidden. Any other
+ * failure throws, so that account's digest is tried again at the next run
+ * and never sent unfiltered.
+ */
+async function moderatedFor(db, rows) {
+  const ownerOf = (uri) => (typeof uri === 'string' && uri.startsWith('at://') ? uri.slice('at://'.length).split('/')[0] : null);
+  const about = (n) => [n.subject_uri, n.reason_uri].filter((u) => typeof u === 'string' && u);
+  const uris = [...new Set(rows.flatMap(about))];
+  const dids = [...new Set(rows.flatMap((n) => [n.actor_did, ...about(n).map(ownerOf)]).filter(Boolean))];
+  if (!uris.length && !dids.length) return () => false;
+  const { data, error } = await db.rpc(MODERATED, { p_dids: dids.slice(0, 200), p_uris: uris.slice(0, 200) });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return () => false;
+    throw error;
+  }
+  const stopped = new Set((data && data.dids) || []);
+  const hidden = new Set((data && data.uris) || []);
+  return (n) => stopped.has(n.actor_did) || about(n).some((u) => hidden.has(u) || stopped.has(ownerOf(u)));
+}
+
+/**
  * Send each opted-in account one email listing its in-app notifications
  * indexed after its mark (the later of notify_sent_until and when it last
  * turned email notifications on) and up to `now`, then move the mark to `now`. Notifications
- * from someone either side blocked are left out, as in the app. A failed send
+ * from someone either side blocked are left out, as in the app, and so is
+ * anything a moderator took down. A failed send
  * leaves the mark where it was, so the next run tries again.
  *
  * Whoever has waited longest goes first (the oldest mark, then none at all
@@ -138,7 +167,7 @@ async function runDigest({ now = Date.now(), db = defaultDb(), config = emailCon
       }
       const { data: rows, error: readError } = await db
         .from(NOTIFICATIONS)
-        .select('type, actor_did, actor_handle, record, indexed_at')
+        .select('type, actor_did, actor_handle, subject_uri, reason_uri, record, indexed_at')
         .eq('recipient_did', acct.did)
         .gt('indexed_at', since)
         .lte('indexed_at', until)
@@ -146,7 +175,8 @@ async function runDigest({ now = Date.now(), db = defaultDb(), config = emailCon
         .limit(DIGEST_ROWS);
       if (readError) throw readError;
       const blocked = rows?.length ? await blockedFor(db, acct.did) : new Set();
-      const shown = (rows || []).filter((n) => n.actor_did !== acct.did && !blocked.has(n.actor_did));
+      const takenDown = rows?.length ? await moderatedFor(db, rows) : () => false;
+      const shown = (rows || []).filter((n) => n.actor_did !== acct.did && !blocked.has(n.actor_did) && !takenDown(n));
       if (!shown.length) {
         await markUntil(acct.did);
         stats.nothing += 1;
@@ -254,5 +284,6 @@ module.exports = {
   sendNewsletter,
   readNewsletterInput,
   blockedFor,
+  moderatedFor,
   latest,
 };

@@ -19,7 +19,7 @@ import { Navigate } from 'react-router-dom'
 import AppRoot from './AppRoot.jsx'
 import Shell from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
-import RecordRoute from './RecordRoute.jsx'
+import RecordRoute, { ShortRecordRoute } from './RecordRoute.jsx'
 import { RootError, ScreenError } from './RouteError.jsx'
 import { Lazy, S } from './screens.jsx'
 
@@ -55,8 +55,9 @@ export const SHELL_ROUTES = [
   { path: 'friends/groups', element: page(S.Groups) },
   { path: 'friends/groups/members', element: page(S.GroupMembers) },
   { path: 'friends/groups/requests', element: page(S.GroupRequests) },
-  { path: 'challenge/:did/:rkey', element: page(S.Challenge) },
-  { path: 'activity/:did/:rkey', element: page(S.Activity) },
+  // The two short addresses: a handle in one resolves before the screen reads.
+  { path: 'challenge/:did/:rkey', element: <ShortRecordRoute kind="challenge" /> },
+  { path: 'activity/:did/:rkey', element: <ShortRecordRoute kind="activity" /> },
   { path: 'profile', element: page(S.You) },
   { path: 'profile/edit', element: page(S.EditProfile) },
   { path: 'profile/:actor', element: page(S.Profile) },
@@ -65,6 +66,7 @@ export const SHELL_ROUTES = [
   { path: 'space/:authority/:type/:skey/:did/:nsid/:rkey/*', element: <RecordRoute /> },
   { path: 'settings', element: page(S.Settings) },
   { path: 'settings/blocked', element: page(S.Blocked) },
+  { path: 'settings/moderation', element: page(S.Moderation) },
   { path: 'settings/spaces', element: page(S.Spaces) },
   { path: 'settings/invites', element: page(S.Invites) },
   { path: 'settings/access', element: page(S.Access) },

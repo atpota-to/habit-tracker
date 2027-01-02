@@ -65,6 +65,14 @@
 //                             phone's time, which is what they go by
 //   -deleting [<state>], -deletes <state>, -keep <new|on>
 //                             the account's data being deleted (`PreviewDeletion`)
+//   -moderator                the account is a moderator (web D-66; brings
+//                             -social): the menus that carry Report gain the
+//                             moderator's items, and Settings' Moderation has a
+//                             queue of reports (`PreviewModeration`)
+//   -moderated <marks>        what a moderator did before the app opened (brings
+//                             -social): stop:<person>, limit:<person>,
+//                             hide:detail:<p>/<tracker>, hide:activity:<p>,
+//                             hide:challenge:<Name>, joined by commas
 
 #if DEBUG
 import Foundation
@@ -219,6 +227,10 @@ public struct PreviewArguments: Sendable, Hashable {
     public var groupReads: HostMode?
     /// nil: signed in as no group yet, and any host says yes.
     public var groupSession: GroupSession?
+    /// The account is a moderator (web D-66).
+    public var moderator: Bool
+    /// What a moderator did before the app opened, as written; nil: nothing.
+    public var moderated: String?
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
@@ -229,7 +241,7 @@ public struct PreviewArguments: Sendable, Hashable {
                 storeKit: Bool = false, referrals: Int = 0, referral: String? = nil, accounts: Bool = false,
                 bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil, glance: Bool = false,
                 deleting: Bool = false, deletes: DeletionSample? = nil, keep: Keep? = nil, groups: Bool = false,
-                groupReads: HostMode? = nil, groupSession: GroupSession? = nil) {
+                groupReads: HostMode? = nil, groupSession: GroupSession? = nil, moderator: Bool = false, moderated: String? = nil) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -243,7 +255,8 @@ public struct PreviewArguments: Sendable, Hashable {
         self.route = route
         self.now = now
         self.clock = clock
-        self.social = social
+        // The index is where moderation is enforced.
+        self.social = social || moderator || moderated != nil
         self.appView = appView
         // The variant's private parts live in the personal space, so the web
         // makes the run say whether there is one; here there is. A group is
@@ -281,6 +294,8 @@ public struct PreviewArguments: Sendable, Hashable {
         self.keep = keep
         self.groupReads = groupReads
         self.groupSession = groupSession
+        self.moderator = moderator
+        self.moderated = moderated
     }
 
     /// The arguments of a launch, the app's own name first or not. nil when
@@ -321,6 +336,8 @@ public struct PreviewArguments: Sendable, Hashable {
             throw PreviewArgumentError("\(flag.rawValue) needs private spaces, which -spaces off takes away")
         }
         let groupSession = has(.groupSession) ? try one(.groupSession, of: [GroupSession.denied]) ?? .signedIn : nil
+        // A bad mark is said before anything is made.
+        _ = try PreviewModeration.marks(value(.moderated))
         self.init(value(.fixture) ?? "default", route: value(.route), now: value(.now), clock: value(.clock), social: has(.social),
                   appView: try one(.social, AppViewMode.self), spaces: spaces, host: try value(.pds).map(Self.hostFailure),
                   offline: has(.offline), offlineAfter: try value(.offline).map(Self.seconds) ?? 0, offlineWhenTold: value(.offline) == Self.told,
@@ -333,7 +350,8 @@ public struct PreviewArguments: Sendable, Hashable {
                   bskyProfile: has(.bskyProfile), bskyLookup: try one(.bskyProfile, HostMode.self), health: try one(.health, Health.self),
                   glance: has(.glance), deleting: has(.deleting),
                   deletes: try one(.deletes, DeletionSample.self) ?? one(.deleting, DeletionSample.self), keep: try one(.keep, Keep.self),
-                  groups: has(.groups), groupReads: try one(.groups, HostMode.self), groupSession: groupSession)
+                  groups: has(.groups), groupReads: try one(.groups, HostMode.self), groupSession: groupSession,
+                  moderator: has(.moderator), moderated: value(.moderated))
     }
 
     private enum Flag: String {
@@ -345,10 +363,11 @@ public struct PreviewArguments: Sendable, Hashable {
         case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health", glance = "-glance"
         case deleting = "-deleting", deletes = "-deletes", keep = "-keep"
         case groups = "-groups", groupSession = "-group-session"
+        case moderator = "-moderator", moderated = "-moderated"
 
         var takesValue: Bool {
             switch self {
-            case .booting, .cold, .unread, .storeKit, .accounts, .glance: false
+            case .booting, .cold, .unread, .storeKit, .accounts, .glance, .moderator: false
             default: true
             }
         }

@@ -36,6 +36,7 @@ struct RouteDestination: View {
         case .leaderboard: LeaderboardView()
         case .settings: SettingsView()
         case .blockedAccounts: BlockedAccountsView()
+        case .moderation: ModerationView()
         case .spaces: PrivateSpacesView()
         case .invites: InvitesView()
         case .deleteAccount: DeleteAccountView()

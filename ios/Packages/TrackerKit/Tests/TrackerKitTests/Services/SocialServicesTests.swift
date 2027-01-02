@@ -75,7 +75,7 @@ struct LevelingServiceTests {
         let service = LevelingService(db: try AppViewClientTests.client(net)), heard = HeardErrors()
         #expect(await service.loadLeaderboard(onError: heard.handler)
             == [UserLevel(did: "did:plc:a", xp: 900), UserLevel(did: "did:plc:b", xp: 40)])
-        #expect(net.urls[0] == "https://db.example/rest/v1/trackerapp_levels?select=did%2Chandle%2Cxp%2Cequipped_badge&order=xp.desc&limit=50")
+        #expect(net.urls[0] == "https://db.example/rest/v1/trackerapp_xp_leaderboard?select=did%2Chandle%2Cxp%2Cequipped_badge&order=xp.desc&limit=50")
         #expect(heard.count == 0)
         #expect(await service.loadLeaderboard(limit: 5, onError: heard.handler) == [])
         #expect(net.urls[1].hasSuffix("&limit=5"))

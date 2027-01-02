@@ -10,8 +10,10 @@
 // mirroring feedService / notificationService.
 
 import { supabase } from './supabase.js'
+import { onView } from './views.js'
 
 const LEVELS_VIEW = 'trackerapp_levels'
+const LEADERBOARD_VIEW = 'trackerapp_xp_leaderboard'
 
 // The columns the UI needs (skip the per-source counts unless asked).
 const COLS = 'did,handle,xp,equipped_badge'
@@ -50,11 +52,9 @@ export async function loadLevel(did, { onError = null } = {}) {
 export async function loadLeaderboard({ limit = 50, onError = null } = {}) {
   if (!supabase) return []
   try {
-    const { data, error } = await supabase
-      .from(LEVELS_VIEW)
-      .select(COLS)
-      .order('xp', { ascending: false })
-      .limit(limit)
+    // The leaderboard's own view leaves out accounts a moderator keeps off
+    // the feeds (sql/038, D-66); on an index without it, the levels view.
+    const { data, error } = await onView(LEADERBOARD_VIEW, LEVELS_VIEW, (from) => from.select(COLS).order('xp', { ascending: false }).limit(limit))
     if (error) {
       onError?.(error)
       return []

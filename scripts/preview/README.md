@@ -37,6 +37,7 @@ PNG.
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
 | `deletion.mjs` | Delete account's states for `--variant deleting:<state>` and `deleted:<left>`: what the device holds, what the fake host and backend answer, what the page is made to do, and the words each is there on; and the fake's own answers to `com.atproto.repo.applyWrites` and `POST /account/delete`. |
+| `moderation.mjs` | `--moderator` and `--moderated` (D-66): `buildModeration(social, { marks, moderator, me, now, feedback })` → what moderators have done and the queue of reports, as one state per context: the fake `/moderation/review` (`review`), `rpc trackerapp_moderated` (`probe`) and the lists the fake index filters its rows by (`lists`, `moderatedRows`); `MODERATED_COLUMNS`, `MODERATED_VIEWS` and `MODERATED_CLOSED` (the board the app's key can no longer read) are sql/038's read rules, held to the SQL by `scripts/check-moderation.mjs`. |
 | `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce; and the refusal your own PDS gives for someone else's repo (`foreignRepo`). |
 | `serve-built.mjs` | A static server for a production build, answering as the hosting does, that can fail files under `/assets/` (gone for good, or a 404 the browser kept): for a run with `PREVIEW_URL` against what a deploy does to a page (How it works, 1). |
 
@@ -411,6 +412,10 @@ accessibility tree).
                      monthly (one plan), failed (Stripe didn't answer: null for each) or none
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
+--moderator          the account is a moderator (D-66, below; brings --social)
+--moderated <marks>  what a moderator did before the page opened (below; brings --social):
+                     stop:<person> | limit:<person> | hide:detail:<person>/<tracker> |
+                     hide:activity:<person>[/<tracker>] | hide:challenge:<Name>, comma separated
 --terms <mode>       what the fake BFF says about the terms (D-40, below): accepted | due |
                      fail. Without it the backend keeps no acceptances and nobody is asked
 --email <mode>       a fake BFF that keeps addresses (D-41, below): kept | news | unconfirmed |
@@ -1474,6 +1479,53 @@ presses it).
 node scripts/preview/shoot.mjs --social --report signed-out /friends --click "More: report or block" --click "Report Run 8.4 km" --click Spam --click "Send report" --size both --theme both
 node scripts/preview/shoot.mjs --social --report hold /friends --click "More: report or block" --click "Report Run 8.4 km" --click Spam --click "Send report" --tag busy
 node scripts/preview/shoot.mjs --social "challenge:100 km in November" --click "More: Jonas Berg" --click "Report this note" --tag note   # someone else's note
+```
+
+## `--moderator` and `--moderated <marks>` (D-66)
+
+Moderators' controls (`docs/MODERATION.md` §4). Both bring `--social`: the
+index is where a hide is enforced, so the fake one has to be lit.
+
+`--moderator` makes Alex a moderator: `/oauth/session` says
+`capabilities.moderator`, every menu that carries Report gains the
+moderator's items (the menu's name becomes "More: report, block or moderate
+Mira Okafor"), and `/settings/moderation` has a queue: two reports about one
+of Tomas's check-ins, one about a reply and one about Ben's account, and with
+`--feedback` one about a piece of feedback on the fake board, which the fake
+endpoint won't hide (400 `not_indexed`, as the real one). The fake
+`/moderation/review` acts as `sql/038` does (a stop replaces a limit, a limit
+asked for where a stop stands answers the stop as `already`, an action closes
+the reports it answers, an undo reopens them), and from that moment the fake
+index leaves the rows out, as production's read rules would: a stopped
+account's, a hidden record's, and what points at either (a hidden tracker's
+check-ins, the replies under them, everyone's place in a stopped account's
+challenge). With either flag the fake index is one with `sql/038` in: it
+refuses `trackerapp_challenge_leaderboard` by name (401, `42501`), so a board
+draws only if the app reads `trackerapp_challenge_standings`. Without
+`--moderator` the endpoint answers 403 `not_moderator` and nothing is drawn.
+
+`--moderated` is what stood before the page opened, by another moderator:
+`stop:Jonas` (nothing of his is shown), `limit:Sam` (off All, Following,
+Discover, Starting soon and the leaderboard; her profile still opens), and
+`hide:` with one of the harness's own shortcuts for a record
+(`hide:detail:Mira/Run` a tracker, `hide:activity:Mira` her newest check-in,
+`hide:challenge:100 km in November`). Alone, the viewer is anyone else: the
+page says it isn't available and offers nothing. With `--moderator` the same
+page has the button that undoes it, and Hidden lists all of it. A hidden
+challenge the account joined keeps a row on Groups and challenges ("A
+challenge that isn’t shown") and its page offers Remove it from your list:
+join one and hide it as steps, as the last line below does.
+
+```
+node scripts/preview/shoot.mjs --moderator /settings/moderation --size both --theme both
+node scripts/preview/shoot.mjs --moderator /settings/moderation --click "Check-in by Tomas Kral"     # a group of reports
+node scripts/preview/shoot.mjs --moderator --feedback /settings/moderation --click "Feedback by"    # a report about feedback: no Hide, Open it
+node scripts/preview/shoot.mjs --moderator /friends --click "nth:0:More: report, block or moderate Mira Okafor" --click "Keep Mira Okafor off feeds"   # the confirm
+node scripts/preview/shoot.mjs --moderator /friends --click "nth:0:More: report, block or moderate Mira Okafor" --click "Hide Run 8.4 km for everyone" --click Undo
+node scripts/preview/shoot.mjs --moderated "stop:Jonas,hide:detail:Mira/Run" person:Jonas detail:Mira/Run activity:Mira    # as anyone else
+node scripts/preview/shoot.mjs --moderator --moderated "stop:Jonas,limit:Sam,hide:detail:Mira/Run" /settings/moderation --click Hidden
+node scripts/preview/shoot.mjs --logged-out --moderated stop:Jonas person:Jonas                                            # a visitor
+node scripts/preview/shoot.mjs --moderator challenge:"100 km in November" --click Join --click "nth:1:Join" --click More --click "Hide for everyone" --goto /friends/groups   # one you joined, taken down
 ```
 
 ## `--terms <accepted|due|fail>` and `--email <kept|news|unconfirmed|none|fail>` (D-40, D-41)

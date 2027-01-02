@@ -25,6 +25,10 @@ public struct UserLevel: Sendable, Equatable, Codable {
 public struct LevelingService: Sendable {
     public static let columns = "did,handle,xp,equipped_badge"
     private static let view = "trackerapp_levels"
+    /// The leaderboard's own view, which leaves out accounts a moderator
+    /// keeps off the feeds (sql/038, web D-66); on an index without it, the
+    /// levels view.
+    static let leaderboard = "trackerapp_xp_leaderboard"
 
     private let db: AppViewClient?
 
@@ -68,7 +72,7 @@ public struct LevelingService: Sendable {
     public func loadLeaderboard(limit: Int = 50, onError: ReadErrorHandler? = nil) async -> [UserLevel] {
         guard let db else { return [] }
         let answer = await db.execute(
-            PostgRESTQuery(Self.view).select(Self.columns).order("xp", ascending: false).limit(limit))
+            PostgRESTQuery(Self.view).select(Self.columns).order("xp", ascending: false).limit(limit), onView: Self.leaderboard)
         if let error = answer.error {
             onError?(error)
             return []

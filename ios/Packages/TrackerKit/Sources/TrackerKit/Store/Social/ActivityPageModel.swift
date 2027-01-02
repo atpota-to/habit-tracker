@@ -15,6 +15,8 @@ import Observation
     @ObservationIgnored private let given: FeedCardModel?
     @ObservationIgnored private let read: ActivityItemModel
     @ObservationIgnored private let blocks: BlocksModel
+    /// Whether a moderator hid it or its tracker, or stopped showing its owner (web D-66).
+    @ObservationIgnored private let taken: TakenDownModel
     @ObservationIgnored private let counts: FriendsCountsModel
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private let own: OwnFeedItems
@@ -27,9 +29,17 @@ import Observation
         self.uri = uri
         self.given = given
         let at = Permalinks.splitAtUri(uri)
-        did = at?.did ?? ""
-        read = ActivityItemModel(cx, did: did, rkey: at?.rkey ?? "", uri: uri, given: given?.lead)
+        let named = at?.did ?? ""
+        did = named
+        let read = ActivityItemModel(cx, did: named, rkey: at?.rkey ?? "", uri: uri, given: given?.lead)
+        self.read = read
         blocks = BlocksModel(cx)
+        // The page reads it from its owner's own server, so the index is
+        // asked. Never about your own (`ModeratedReads.keys`).
+        taken = TakenDownModel(cx) {
+            let item = read.item
+            return TakenDownModel.Asked(did: item?.actorDid.flatMap { $0.isEmpty ? nil : $0 } ?? named, uris: [uri] + [item?.trackerUri].compactMap { $0 })
+        }
         counts = FriendsCountsModel(cx)
         own = OwnFeedItems(cx)
     }
@@ -38,6 +48,7 @@ import Observation
         guard !watch.isRunning else { return }
         read.start()
         blocks.start()
+        taken.start()
         counts.start()
         watch.follow({ [weak self] in self?.base.map { card in card.items.filter { $0.uri != card.lead.uri } } ?? [] }) { [weak self] others in
             self?.counts.items = others
@@ -48,6 +59,7 @@ import Observation
         watch.stop()
         read.stop()
         blocks.stop()
+        taken.stop()
         counts.stop()
     }
 
@@ -97,7 +109,7 @@ import Observation
         }
         return ActivityPage.state(
             card: card, isMine: isMine, youBlocked: store.isBlocked(owner), blocks: isMine ? BlockSet.BlockedBy() : blocks.blockedBy(owner),
-            own: store.ownGraph(.block, fresh: true), signedIn: viewer?.isEmpty == false,
+            taken: isMine ? .nothing : taken.state, own: store.ownGraph(.block, fresh: true), signedIn: viewer?.isEmpty == false,
             person: PersonRef(did: owner, handle: item?.actorHandle, name: item?.actorName), isLoading: read.isLoading,
             hasFailed: read.hasFailed, online: cx.sync.online)
     }
@@ -107,16 +119,24 @@ import Observation
     /// Whether what Try again reads is being read.
     public func isBusy(_ again: ActivityPage.Again) -> Bool {
         switch again {
-        case .blocks: blocks.blockedBy(owner).busy
+        case .blocks: blocks.blockedBy(owner).with(taken.state).busy
         case .item: read.isRetrying
         }
     }
 
     public func retry(_ again: ActivityPage.Again) {
         switch again {
-        case .blocks: blocks.retry()
+        case .blocks:
+            blocks.retry()
+            taken.retry()
         case .item: read.retry()
         }
+    }
+
+    /// What the page that stands in its place is of, once it is taken down.
+    public var takenTarget: ReportTarget {
+        let item = read.item
+        return ReportTarget(type: ReportType.entry.rawValue, did: owner, uri: uri, handle: item?.actorHandle, name: item?.actorName)
     }
 
     /// Unblock, on the page of someone you blocked.

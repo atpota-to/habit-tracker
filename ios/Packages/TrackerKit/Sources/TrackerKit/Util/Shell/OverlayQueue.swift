@@ -13,6 +13,9 @@ public enum OverlayQueue {
         /// The log sheet.
         case log
         case report
+        /// A moderator's confirm before an account is kept off feeds or no
+        /// longer shown (web D-66).
+        case moderate
         /// A workout's Import from a file (P8.6).
         case `import`
         /// Switching and adding accounts (P9.1).
@@ -25,7 +28,7 @@ public enum OverlayQueue {
 
     /// `OVERLAY_NEEDS_ACCOUNT`: the kinds that act as the account, so none is
     /// drawn signed out (D-22). All of them, today.
-    public static let needsAccount: [Kind] = [.compose, .log, .report, .import, .accounts, .library, .who]
+    public static let needsAccount: [Kind] = [.compose, .log, .report, .moderate, .import, .accounts, .library, .who]
 
     /// `holdsCompose`: whether the composer waits: while the check-in's cards
     /// are on screen (its summary counts as the end) or anything is open.

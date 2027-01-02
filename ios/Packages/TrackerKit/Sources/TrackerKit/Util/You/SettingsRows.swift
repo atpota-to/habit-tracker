@@ -40,7 +40,7 @@ public enum SettingsRows {
         case checkins, pause
         case visibility, engagement, streak, spaces, appleHealth, autoShare
         case theme, units, keys, haptics
-        case accounts, notifications, emailNews, emailNotify, blocked, bskyGraph, data, agent, deleteAccount
+        case accounts, notifications, emailNews, emailNotify, blocked, moderation, bskyGraph, data, agent, deleteAccount
         case support, referral, invite
         case replay, privacy, terms, contact, acknowledgements
 
@@ -49,7 +49,7 @@ public enum SettingsRows {
             case .checkins, .pause: .checkins
             case .visibility, .engagement, .streak, .spaces, .appleHealth, .autoShare: .sharing
             case .theme, .units, .keys, .haptics: .device
-            case .accounts, .notifications, .emailNews, .emailNotify, .blocked, .bskyGraph, .data, .agent, .deleteAccount: .account
+            case .accounts, .notifications, .emailNews, .emailNotify, .blocked, .moderation, .bskyGraph, .data, .agent, .deleteAccount: .account
             case .support, .referral, .invite: .support
             case .replay, .privacy, .terms, .contact, .acknowledgements: .about
             }
@@ -74,6 +74,7 @@ public enum SettingsRows {
             case .emailNews: "Email newsletter"
             case .emailNotify: "Email notifications"
             case .blocked: "Blocked accounts"
+            case .moderation: Moderator.row
             case .bskyGraph: BskyGraph.row
             case .data: "Your data"
             case .agent: "Agent access"
@@ -92,7 +93,7 @@ public enum SettingsRows {
         /// What a press does.
         public var opens: Opens {
             switch self {
-            case .checkins, .spaces, .appleHealth, .notifications, .blocked, .deleteAccount, .invite, .acknowledgements: .page
+            case .checkins, .spaces, .appleHealth, .notifications, .blocked, .moderation, .deleteAccount, .invite, .acknowledgements: .page
             case .replay: .action
             case .privacy: .legal(.privacy)
             case .terms: .legal(.terms)
@@ -156,6 +157,14 @@ public enum SettingsRows {
     }
 
     /// What the rows are read from.
+    /// A moderator's queue, as its row says it.
+    public struct Staff: Sendable, Hashable {
+        /// The open reports; nil until the queue has been read.
+        public var reports: Int?
+
+        public init(reports: Int? = nil) { self.reports = reports }
+    }
+
     public struct Inputs: Sendable {
         /// The Settings page; You's list is the short one.
         public var full: Bool
@@ -184,6 +193,8 @@ public enum SettingsRows {
         /// (`TrackerStore.ownGraph(.block)`).
         public var blocked: Int
         public var ownBlocks: OwnRecordsState
+        /// A moderator's queue (web D-66); nil for everyone else, who has no row.
+        public var moderation: Staff?
         /// Whether your Bluesky follows and blocks count here, and whether the
         /// AppView has said it can count them.
         public var graph: BskyGraph.Settings
@@ -201,7 +212,7 @@ public enum SettingsRows {
                     checkins: CheckinsValue? = nil, checkinsKnown: Bool = false, spaces: SpaceGateInput, health: Health = Health(),
                     theme: ThemePreference = .system, keyboardShortcuts: Bool = true, hasKeyboard: Bool = false,
                     canVibrate: Bool = false, signedInAccounts: Int = 1, unread: Int = 0, email: EmailChoices? = nil, blocked: Int = 0,
-                    ownBlocks: OwnRecordsState, graph: BskyGraph.Settings = BskyGraph.Settings(nil), graphOffered: Bool = false, support: SupportInputs, supporterInHead: Bool = false,
+                    ownBlocks: OwnRecordsState, moderation: Staff? = nil, graph: BskyGraph.Settings = BskyGraph.Settings(nil), graphOffered: Bool = false, support: SupportInputs, supporterInHead: Bool = false,
                     referrerDid: String? = nil, referrerName: String = "", legal: Set<LegalPage> = []) {
             self.full = full
             self.ready = ready
@@ -220,6 +231,7 @@ public enum SettingsRows {
             self.email = email
             self.blocked = blocked
             self.ownBlocks = ownBlocks
+            self.moderation = moderation
             self.graph = graph
             self.graphOffered = graphOffered
             self.support = support
@@ -272,6 +284,10 @@ public enum SettingsRows {
         }
         // "None" only once the blocks are known to be all of them.
         rows.append(Row(.blocked, i.ownBlocks == .known || i.blocked > 0 ? YouSettings.blockedWord(i.blocked) : ""))
+        // For a moderator alone, on Settings: the reports waiting, once read.
+        if i.full, let staff = i.moderation {
+            rows.append(Row(.moderation, staff.reports.map { $0 > 0 ? Moderator.reportsCount($0) : "No reports" } ?? ""))
+        }
         // Offered once the AppView can count them; one that is on can always be turned off.
         if i.full, i.graphOffered || i.graph.isOn { rows.append(Row(.bskyGraph, mine(BskyGraph.word(i.graph)))) }
         rows.append(Row(.data, mine("Download")))

@@ -9,6 +9,7 @@
 // Running". The entry's at-uri is the subject that likes and comments hang off.
 
 import { supabase } from './supabase.js'
+import { onView } from './views.js'
 import { getProfiles } from './bskyService.js'
 import { TRACKER_COLLECTIONS } from './trackerService.js'
 import { blockMemory } from '../utils/blockMemory.js'
@@ -21,6 +22,13 @@ import { isSpaceUri } from '../utils/spaceUri.js'
 // is public now (sql/033, D-38), so a tracker taken off its owner's profile takes
 // its old check-ins with it. Never the entry table: it can't say that.
 const FEED_VIEW = 'trackerapp_feed_entries'
+// One account's check-ins, for their profile: the same, but an account a
+// moderator keeps off the feeds is still here (sql/038, D-66). On an index
+// without it, the feed view (services/views.js).
+const PROFILE_VIEW = 'trackerapp_profile_entries'
+// Their public trackers, likewise: Discover's view leaves such an account out.
+const PROFILE_TRACKERS = 'trackerapp_profile_trackers'
+const DISCOVERY_VIEW = 'trackerapp_tracker_discovery'
 const TRACKER_TABLE = 'trackerapp_tracker_records'
 const LIKE_TABLE = 'trackerapp_like_records'
 const COMMENT_TABLE = 'trackerapp_comment_records'
@@ -200,21 +208,25 @@ const after = (q, { indexedAt, uri }) => q.lte('indexed_at', indexedAt).or(`inde
 // (visibility public and backfill false, by indexed_at then uri, newest
 // first): asked any other way, a page reads past every imported row.
 const MOST_ROUNDS = 8
-async function feedRows({ narrow, exclude, limit, before = null, cols = ENTRY_COLS }) {
+async function feedRows({ narrow, exclude, limit, before = null, cols = ENTRY_COLS, profile = false }) {
   const rows = []
   let cursor = before
   for (let round = 0; round < MOST_ROUNDS; round++) {
-    let q = supabase
-      .from(FEED_VIEW)
-      .select(cols)
-      .eq('visibility', 'public')
-      .eq('backfill', false) // keep imported history out of the feed
-      .order('indexed_at', { ascending: false })
-      .order('uri', { ascending: false })
-      .limit(limit)
-    q = narrow(q, round ? await exclude.whole : exclude.known)
-    if (cursor) q = after(q, cursor)
-    const [{ data, error }, out] = await Promise.all([q, exclude.whole])
+    const named = round ? await exclude.whole : exclude.known
+    const ask = (from) => {
+      let q = from
+        .select(cols)
+        .eq('visibility', 'public')
+        .eq('backfill', false) // keep imported history out of the feed
+        .order('indexed_at', { ascending: false })
+        .order('uri', { ascending: false })
+        .limit(limit)
+      q = narrow(q, named)
+      return cursor ? after(q, cursor) : q
+    }
+    // A profile reads its own view, which keeps someone a moderator keeps off
+    // the feeds (sql/038, D-66); on an index without it, the feeds' view.
+    const [{ data, error }, out] = await Promise.all([profile ? onView(PROFILE_VIEW, FEED_VIEW, ask) : ask(supabase.from(FEED_VIEW)), exclude.whole])
     if (error) return { rows: [], error }
     const got = data || []
     rows.push(...got.filter((r) => !out.has(r.did)))
@@ -313,7 +325,7 @@ export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], lo
       await exclude.whole
       return []
     }
-    const { rows, error } = await feedRows({ narrow: (q) => q.eq('did', did), exclude, limit, before })
+    const { rows, error } = await feedRows({ narrow: (q) => q.eq('did', did), exclude, limit, before, profile: true })
     if (error) {
       onError?.(error)
       return []
@@ -341,7 +353,8 @@ export async function loadRecentEntries({ did, since, viewerDid = null, blockedD
   let partial = true
   try {
     const exclude = leftOut(viewerDid, blockedDids, { localOutgoing })
-    const page = (before) => feedRows({ narrow: (q) => q.eq('did', did), exclude, limit: RECENT_PAGE, before, cols: TILE_COLS })
+    // Their profile's view, as loadUserFeed: someone kept off the feeds still has their tiles (sql/038, D-66).
+    const page = (before) => feedRows({ narrow: (q) => q.eq('did', did), exclude, limit: RECENT_PAGE, before, cols: TILE_COLS, profile: true })
     const [first, forms] = await Promise.all([page(null), supabase.from(TRACKER_TABLE).select('uri,fields,own:record->fields').eq('did', did).eq('kind', 'dataset')])
     if (forms.error) throw forms.error
     columns = new Map((forms.data || []).map((t) => [t.uri, t.fields || t.own]).filter(([, f]) => Array.isArray(f)))
@@ -562,17 +575,14 @@ export async function loadFollowerDids(did, limit = 200, { onError = null } = {}
 }
 
 // Public trackers a user shares, for the profile sheet's Trackers tab. Reads the
-// discovery view (already filtered to visibility='public' AND not archived) so
+// profile's view (already filtered to visibility='public' AND not archived) so
 // the rows carry the full `record` needed by the save/copy card.
 export async function loadPublicTrackers(did, limit = 30, { onError = null } = {}) {
   if (!supabase || !did) return []
   try {
-    const { data, error } = await supabase
-      .from('trackerapp_tracker_discovery')
-      .select('uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record')
-      .eq('did', did)
-      .order('created_at', { ascending: false })
-      .limit(limit)
+    const { data, error } = await onView(PROFILE_TRACKERS, DISCOVERY_VIEW, (from) =>
+      from.select('uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record').eq('did', did).order('created_at', { ascending: false }).limit(limit),
+    )
     if (error) {
       onError?.(error)
       return []

@@ -1805,6 +1805,8 @@ await check('a list of people from the index names nobody until it is known who 
     trackerapp_tracker_records: [MIRA, SAM].map((did) => ({ did, name: 'Run', uri: `at://${did}/app.ethogram.number/t` })),
     trackerapp_challenge_records: [theirChallenge(MIRA), theirChallenge(SAM)],
   }
+  // sql/038's views, which these lists ask first (D-66): with nobody moderated, each is the one it stands beside.
+  Object.assign(tables, { trackerapp_challenge_standings: tables.trackerapp_challenge_leaderboard, trackerapp_xp_leaderboard: tables.trackerapp_levels, trackerapp_challenge_discovery: tables.trackerapp_challenge_records })
   let edges = null // the answer about who blocked you
   const answer = (table) => (table === 'trackerapp_block_edges' ? edges : { data: tables[table] || [], count: (tables[table] || []).length, error: null })
   const AWAY = { data: null, error: { message: '503' } }
@@ -1849,6 +1851,8 @@ await check('a list of people from the index names nobody until it is known who 
 })
 
 await check('someone’s profile: each part lands as it is answered, and nothing of theirs is asked for until the page says', async () => {
+  // An index with sql/038: a profile reads its own two views (`profile_trackers`, `profile_entries`),
+  // which keep someone a moderator keeps off the feeds (D-66). Without them it asks the feeds' (check-bsky-graph).
   const waits = {}
   const asked = []
   let down = ''
@@ -1862,7 +1866,7 @@ await check('someone’s profile: each part lands as it is answered, and nothing
   const answer = (table, f) => {
     const name = nameOf(table, f)
     if (table === 'trackerapp_block_edges') return { data: [{ did: SAM }], error: null }
-    return held(name, name === down ? { data: null, error: { message: '503' } } : { data: name === 'tracker_discovery' ? [{ uri: `at://${MIRA}/t/1` }] : name.startsWith('list') ? [{ did: SAM, subject_did: SAM }] : [], count: counts[name] ?? 0, error: null })
+    return held(name, name === down ? { data: null, error: { message: '503' } } : { data: name === 'profile_trackers' ? [{ uri: `at://${MIRA}/t/1` }] : name.startsWith('list') ? [{ did: SAM, subject_did: SAM }] : [], count: counts[name] ?? 0, error: null })
   }
   const world = (globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, follows: [], blocks: [block('did:plc:blocked')] }), supabase: appView(answer) })
   world.profiles = () => held('profile', new Map([[MIRA, { did: MIRA, handle: 'mira.test', displayName: 'Mira on Bluesky', description: 'Here.' }]]))
@@ -1890,11 +1894,11 @@ await check('someone’s profile: each part lands as it is answered, and nothing
   opts = { ...opts, open: true }
   h.render()
   await tick()
-  eq(asked.slice(2).sort(), ['count followers', 'count followers 2', 'count following', 'count following 2', 'supporters', 'tracker_discovery'], 'no activity yet, and no list of people: this tab draws neither')
-  down = 'feed_entries'
-  waits.tracker_discovery()
+  eq(asked.slice(2).sort(), ['count followers', 'count followers 2', 'count following', 'count following 2', 'profile_trackers', 'supporters'], 'no activity yet, and no list of people: this tab draws neither')
+  down = 'profile_entries'
+  waits.profile_trackers()
   await tick()
-  eq([asked.slice(8), h.result.waiting.feed], [['feed_entries'], true], 'the next tab’s, once the tiles are answered')
+  eq([asked.slice(8), h.result.waiting.feed], [['profile_entries'], true], 'the next tab’s, once the tiles are answered')
   eq([h.result.waiting.trackers, h.result.publicTrackers.length, h.result.waiting.counts, h.result.countsKnown.followers], [false, 1, true, false], 'the tiles don’t wait for the counts')
   for (const k of Object.keys(waits).filter((n) => /count|supporters/.test(n))) waits[k]()
   await tick()
@@ -1918,15 +1922,15 @@ await check('someone’s profile: each part lands as it is answered, and nothing
   h.render()
   await tick()
   eq([asked.slice(n), h.result.waiting.feed, h.result.publicTrackers.length], [[], true, 1])
-  waits.feed_entries()
+  waits.profile_entries()
   await tick()
   eq([h.result.waiting.feed, h.result.failed, h.result.feed], [false, { counts: false, feed: true, trackers: false, people: false }, []])
   n = asked.length
   down = ''
   h.result.retry()
   await tick()
-  eq([asked.slice(n).sort(), h.result.failed.feed, h.result.waiting.feed, h.result.countsKnown.followers], [['feed_entries', 'profile', 'record'], true, true, true], 'Try again asks for what failed, and the head')
-  waits.feed_entries()
+  eq([asked.slice(n).sort(), h.result.failed.feed, h.result.waiting.feed, h.result.countsKnown.followers], [['profile', 'profile_entries', 'record'], true, true, true], 'Try again asks for what failed, and the head')
+  waits.profile_entries()
   await tick()
   eq([h.result.failed.feed, h.result.waiting.feed], [false, false])
   // A list of people is all its page reads beside the head.

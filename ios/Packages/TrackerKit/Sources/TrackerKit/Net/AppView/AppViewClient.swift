@@ -5,6 +5,7 @@
 // is the dark AppView (`supabase === null`).
 
 import Foundation
+import Synchronization
 
 /// supabase-js's `{ data, error, count, status }`.
 public struct PostgRESTResponse: Sendable, Hashable {
@@ -42,6 +43,45 @@ public struct AppViewClient: Sendable {
     private let headers: [String: String]
     private let transport: any HTTPTransport
     private let sleep: @Sendable (Duration) async throws -> Void
+    /// The views this AppView was found not to have, and when: every copy of
+    /// one client shares them.
+    private let views: Views
+
+    /// `MISSING_FOR_MS`, `NO_PROBE_FOR_MS`: how long a view or a function
+    /// found missing isn't asked for again. Then it is: an app left open
+    /// starts reading it soon after the migration goes in. That matters for
+    /// sql/038, whose views are where "kept off feeds" is enforced.
+    public static let missingFor: TimeInterval = 5 * 60
+
+    /// `services/views.js`'s memory, and the probe's (`moderationService.js`).
+    private final class Views: Sendable {
+        /// A view or a function → when it was found missing.
+        private let missing = Mutex<[String: Date]>([:])
+        let now: @Sendable () -> Date
+
+        init(now: @escaping @Sendable () -> Date) { self.now = now }
+
+        /// Found missing less than five minutes ago.
+        func isMissing(_ name: String) -> Bool {
+            let now = now()
+            return missing.withLock { $0[name].map { now.timeIntervalSince($0) < AppViewClient.missingFor } ?? false }
+        }
+
+        func note(missing name: String) {
+            let now = now()
+            missing.withLock { $0[name] = now }
+        }
+
+        func note(found name: String) { missing.withLock { $0[name] = nil } }
+        func forget() { missing.withLock { $0.removeAll() } }
+    }
+
+    /// PostgREST's and Postgres's "no such relation".
+    static let noSuchRelation = ["PGRST205", "42P01"]
+    /// PostgREST's and Postgres's "no such function".
+    static let noSuchFunction = ["PGRST202", "42883"]
+    /// Postgres's "permission denied": an answer, not a missing name.
+    static let permissionDenied = "42501"
 
     /// nil when the build names no AppView, or one that isn't an http(s) address.
     public init?(config: AppConfig, transport: any HTTPTransport) {
@@ -49,7 +89,8 @@ public struct AppViewClient: Sendable {
     }
 
     /// For tests: the wait between tries passed in.
-    init?(config: AppConfig, transport: any HTTPTransport, sleep: @escaping @Sendable (Duration) async throws -> Void) {
+    init?(config: AppConfig, transport: any HTTPTransport, sleep: @escaping @Sendable (Duration) async throws -> Void,
+          now: @escaping @Sendable () -> Date = { Date() }) {
         guard config.appViewConfigured, let url = config.supabaseURL, let key = config.supabaseAnonKey,
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
         let address = url.absoluteString
@@ -57,6 +98,7 @@ public struct AppViewClient: Sendable {
         headers = ["apikey": key, "Authorization": "Bearer \(key)", "Accept-Profile": config.supabaseSchema]
         self.transport = transport
         self.sleep = sleep
+        views = Views(now: now)
     }
 
     /// Runs the read. A request that fails, a 503 or a 520 is tried up to 3
@@ -70,7 +112,12 @@ public struct AppViewClient: Sendable {
         }
         var request = HTTPRequest(method: q.method, url: url, headers: headers)
         if let count = q.count { request.headers["Prefer"] = "count=" + count.rawValue }
+        return await tried(request) { Self.read($0, for: q) }
+    }
 
+    /// One read by address, tried again as `execute` says.
+    private func tried(_ request: HTTPRequest, read: (HTTPResponse) -> PostgRESTResponse) async -> PostgRESTResponse {
+        var request = request
         var attempt = 0
         while true {
             if attempt > 0 { request.headers["X-Retry-Count"] = String(attempt) }
@@ -78,11 +125,11 @@ public struct AppViewClient: Sendable {
             do {
                 let response = try await transport.send(request)
                 guard attempt < Self.maxRetries, response.status == 503 || response.status == 520 else {
-                    return Self.read(response, for: q)
+                    return read(response)
                 }
                 if let after = response.header("Retry-After") {
                     let seconds = max(0, Self.leadingInt(after) ?? 0)
-                    guard seconds <= Self.longestWait else { return Self.read(response, for: q) }
+                    guard seconds <= Self.longestWait else { return read(response) }
                     delay = .seconds(seconds)
                 }
             } catch {
@@ -95,6 +142,47 @@ public struct AppViewClient: Sendable {
         }
     }
 
+    /// `services/views.js#onView`: `q`, asked of `view` first: a view a later
+    /// migration adds. On an index that doesn't have it yet, `q`'s own table,
+    /// the name the view stood in for: so the app can run against an index a
+    /// migration behind and read what it read before. A view found missing
+    /// isn't asked for again for five minutes (`missingFor`), and then is.
+    ///
+    /// A refusal is an answer: only a name that isn't there sends the read
+    /// to the older one. And where the OLDER name refuses the app's key
+    /// inside those five minutes (sql/038 closes the challenge board, which
+    /// is read through its view from then on), the migration went in since
+    /// the view was found missing: the view is asked for at once, so a board
+    /// open while the migration is applied never says it didn't load.
+    @concurrent public func execute(_ q: PostgRESTQuery, onView view: String) async -> PostgRESTResponse {
+        func lacksIt(_ answer: PostgRESTResponse) -> Bool { answer.error.map { Self.noSuchRelation.contains($0.code) } ?? false }
+        guard views.isMissing(view) else {
+            let answer = await execute(q.on(view))
+            guard lacksIt(answer) else {
+                views.note(found: view)
+                return answer
+            }
+            views.note(missing: view)
+            return await execute(q)
+        }
+        let older = await execute(q)
+        guard older.error?.code == Self.permissionDenied else { return older }
+        let answer = await execute(q.on(view))
+        if lacksIt(answer) { return older }
+        views.note(found: view)
+        return answer
+    }
+
+    /// Whether a function was found missing in the last five minutes
+    /// (`probeMissingAt`), the note that it is (an index from before the
+    /// migration that adds it), and the note that it answered.
+    func lacks(function name: String) -> Bool { views.isMissing("rpc/" + name) }
+    func note(missingFunction name: String) { views.note(missing: "rpc/" + name) }
+    func note(foundFunction name: String) { views.note(found: "rpc/" + name) }
+
+    /// For the tests: ask for every view and function again (`forgetViews`).
+    func forgetViews() { views.forget() }
+
     /// `supabase.rpc(name, args)`: a question put by POST, for what doesn't fit
     /// an address. Asked once, as supabase-js asks it: only a read by address
     /// is tried again. `data` is whatever the function gives back, nil for null.
@@ -106,16 +194,32 @@ public struct AppViewClient: Sendable {
         headers["Content-Profile"] = headers.removeValue(forKey: "Accept-Profile")
         headers["Content-Type"] = "application/json"
         do {
-            let response = try await transport.send(HTTPRequest(method: .POST, url: url, headers: headers, body: body))
-            guard response.ok else { return Self.refused(response) }
-            guard !response.body.isEmpty else { return PostgRESTResponse(status: response.status) }
-            guard let json = try? response.json() else {
-                return PostgRESTResponse(error: PostgRESTError(code: "", message: response.text), status: response.status)
-            }
-            return PostgRESTResponse(data: json.isNull ? nil : json.foreign, status: response.status)
+            return Self.readFunction(try await transport.send(HTTPRequest(method: .POST, url: url, headers: headers, body: body)))
         } catch {
             return Self.failed(Task.isCancelled ? CancellationError() : error)
         }
+    }
+
+    /// `supabase.rpc(name, args, { get: true })`: a function that only reads,
+    /// asked as a read: its arguments in the address, in the order given, a
+    /// list as PostgREST's array literal (`{a,b}`, nothing quoted, as the web
+    /// sends it). Tried again as any read by address is.
+    @concurrent public func rpc(_ name: String, get arguments: [(name: String, list: [String])]) async -> PostgRESTResponse {
+        let query = FormURLEncoding.query(items: arguments.map { ($0.name, .string("{" + $0.list.joined(separator: ",") + "}")) })
+        guard let url = URL(string: base + "rpc/" + URIComponent.encode(name) + (query.isEmpty ? "" : "?" + query)) else {
+            return Self.failed(URLError(.badURL))
+        }
+        return await tried(HTTPRequest(method: .GET, url: url, headers: headers), read: Self.readFunction)
+    }
+
+    /// A function's answer: whatever it gives back, nil for null or nothing.
+    private static func readFunction(_ response: HTTPResponse) -> PostgRESTResponse {
+        guard response.ok else { return refused(response) }
+        guard !response.body.isEmpty else { return PostgRESTResponse(status: response.status) }
+        guard let json = try? response.json() else {
+            return PostgRESTResponse(error: PostgRESTError(code: "", message: response.text), status: response.status)
+        }
+        return PostgRESTResponse(data: json.isNull ? nil : json.foreign, status: response.status)
     }
 
     // MARK: Reading an answer

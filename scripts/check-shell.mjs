@@ -412,6 +412,7 @@ await group('nav · tabForPath', () => {
     [`/space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2`, 'trackers'],
     ['/settings', 'you'],
     ['/settings/blocked', 'you'],
+    ['/settings/moderation', 'you'],
     ['/settings/spaces', 'you'],
     ['/settings/invites', 'you'],
     [nav.DELETE_ACCOUNT_PATH, 'you'],
@@ -536,6 +537,7 @@ await group('pageTransition · which way a route change moves', async () => {
     [run, `${run}/history`, 'PUSH', 'forward'],
     ['/profile', '/settings', 'PUSH', 'forward'],
     ['/settings', '/settings/blocked', 'PUSH', 'forward'],
+    ['/settings', '/settings/moderation', 'PUSH', 'forward'],
     ['/friends', mira, 'PUSH', 'forward'],
     ['/settings', nav.DELETE_ACCOUNT_PATH, 'PUSH', 'forward'],
     ['/profile/did:plc:mira', '/profile/did:plc:mira/followers', 'PUSH', 'forward'],
@@ -878,6 +880,17 @@ await group('overlays · store and holdsCompose', () => {
   overlays.closeAllOverlays()
 })
 
+await group('overlays · a moderator’s confirm (D-66)', async () => {
+  overlays.closeAllOverlays()
+  const target = { type: 'account', did: 'did:plc:them', handle: 'them.example.com' }
+  const choice = { key: 'stop', action: 'stop', confirm: true }
+  const a = overlays.openModerate(target, choice)
+  const o = overlays.getOverlays().open.find((x) => x.id === a)
+  ok(o?.kind === 'moderate' && eq(o.payload, { target, choice }), 'openModerate opens a moderate overlay with whose it is and what to do')
+  ok(!overlays.overlaysBusy(), 'it holds no draft: an app update needn’t wait')
+  overlays.closeAllOverlays()
+})
+
 await group('overlays · the import sheet (P8.6)', async () => {
   overlays.closeAllOverlays()
   const RUNS = `at://${ME}/${NS}.dataset/running`
@@ -892,8 +905,8 @@ await group('overlays · the import sheet (P8.6)', async () => {
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
   ok(
-    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'feedback', 'import', 'library', 'log', 'newArea', 'newBoard', 'palette', 'report', 'support', 'who']),
-    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, Search and commands and what it makes, and the feedback form (D-61) too',
+    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'feedback', 'import', 'library', 'log', 'moderate', 'newArea', 'newBoard', 'palette', 'report', 'support', 'who']),
+    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, a moderator’s confirm, Search and commands and what it makes, and the feedback form (D-61) too',
   )
   // The feedback form (D-61): an overlay, so an app update waits for a draft.
   const fbk = overlays.openFeedbackForm()

@@ -13,6 +13,9 @@ public struct ChallengeListItem: Sendable, Hashable, Identifiable {
         case missing
         /// It couldn't be read just now.
         case unreachable
+        /// A moderator hid it, or its maker isn't shown (web D-66): the row
+        /// says so and carries no challenge.
+        case down
     }
 
     public var uri: String
@@ -40,8 +43,14 @@ public struct ChallengeListItem: Sendable, Hashable, Identifiable {
 @MainActor @Observable public final class ChallengeListModel {
     @ObservationIgnored private let cx: SocialContext
     @ObservationIgnored private let watch = SocialWatch()
+    /// One a moderator hid, or whose maker isn't shown: it is read from its
+    /// maker's own server, so the index is asked (`useTakenDown`).
+    @ObservationIgnored private let taken: TakenDownList
 
-    public init(_ cx: SocialContext) { self.cx = cx }
+    public init(_ cx: SocialContext) {
+        self.cx = cx
+        taken = TakenDownList(cx) { [store = cx.store] in Self.remote(store) }
+    }
 
     private struct Ask: Equatable { var did: String?, uris: [String] }
 
@@ -55,9 +64,13 @@ public struct ChallengeListItem: Sendable, Hashable, Identifiable {
             guard let self, let ask else { return }
             for uri in ask.uris { Task { [caches = cx.caches] in await caches.remoteChallenges.readChallenge(uri, did: ask.did) } }
         }
+        taken.start()
     }
 
-    public func stop() { watch.stop() }
+    public func stop() {
+        watch.stop()
+        taken.stop()
+    }
 
     /// Those you joined that aren't in the store's own list, each once.
     static func remote(_ store: TrackerStore) -> [String] {
@@ -71,14 +84,17 @@ public struct ChallengeListItem: Sendable, Hashable, Identifiable {
         let store = cx.store, did = store.did, remote = cx.caches.remoteChallenges
         let own = Dictionary(store.challenges.lazy.map { ($0.uri, $0) }, uniquingKeysWith: { $1 })
         let trackers = Dictionary(store.trackers.lazy.map { ($0.uri, $0) }, uniquingKeysWith: { first, _ in first })
+        let down = taken.down
         var seen: Set<String> = [], items: [ChallengeListItem] = []
         for p in store.participations {
             guard let uri = Analytics.truthyString(p.value["challenge"]), seen.insert(uri).inserted else { continue }
             let local = own[uri]
             let read = local == nil ? remote.readState(uri, did: did) : .ready
-            // One read before shows while it is read again, unless the read says it is gone.
-            let challenge = local ?? (read == .gone ? nil : remote.cachedChallenge(uri, did: did))
-            let state: ChallengeListItem.State = challenge != nil ? .ready : read == .gone ? .missing
+            let isDown = local == nil && down.contains(uri)
+            // One read before shows while it is read again, unless the read
+            // says it is gone. Nothing of one taken down is drawn.
+            let challenge = local ?? (isDown || read == .gone ? nil : remote.cachedChallenge(uri, did: did))
+            let state: ChallengeListItem.State = challenge != nil ? .ready : isDown ? .down : read == .gone ? .missing
                 : read == .unreachable ? .unreachable : .loading
             items.append(ChallengeListItem(uri: uri, challenge: challenge, participation: p,
                                            tracker: Analytics.truthyString(p.value["tracker"]).flatMap { trackers[$0] },

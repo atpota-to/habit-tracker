@@ -17,6 +17,7 @@ struct ProfileTrackersTab: View {
     @Environment(\.services) private var services
     @Environment(\.storeClock) private var clock
     @Environment(\.isSignedOut) private var isSignedOut
+    @AsModerator private var staff
     /// The tile whose sheet is open.
     @State private var detail: DiscoverSheet.Open?
 
@@ -60,8 +61,11 @@ struct ProfileTrackersTab: View {
         let target = ReportTarget(
             type: ReportType.tracker.rawValue, did: page.did, uri: row.uri, collection: Permalinks.splitAtUri(row.uri)?.collection,
             handle: person.handle, name: person.name, label: title)
-        return ReportItems.item(target: target, viewerDid: store.did, label: "Report this tracker", services: services, router: router)
-            .map { MoreMenu(label: "More: report \(name)", items: [$0]) }
+        let report = ReportItems.item(target: target, viewerDid: store.did, label: "Report this tracker", services: services, router: router)
+        // A moderator can hide the tracker (web D-66); the two that act on
+        // the account are in the head's menu, on this same page.
+        let items = [report].compactMap(\.self) + (isSignedOut ? [] : staff?.items(target, account: false) ?? [])
+        return items.isEmpty ? nil : MoreMenu(label: "More: report \(name)", items: items)
     }
 }
 

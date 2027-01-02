@@ -46,6 +46,15 @@ const BUDGET_MS = 8000
 const JSON_MAX = 600_000
 const PICTURE_MAX = 1_500_000
 const FEED = 'trackerapp_feed_entries'
+// One account's check-ins and trackers, as its pages show them (sql/038): an
+// account a moderator keeps off the feeds is still in these. On an index
+// without them, the names they stood in for.
+const PAGE_ENTRIES = 'trackerapp_profile_entries'
+const PAGE_TRACKERS = 'trackerapp_profile_trackers'
+const DISCOVERY = 'trackerapp_tracker_discovery'
+// A public challenge's board, less what a moderator took down (sql/038).
+const STANDINGS = 'trackerapp_challenge_standings'
+const LEADERBOARD = 'trackerapp_challenge_leaderboard'
 const SUBSTRATE_OF = Object.fromEntries(TRACKER_SUBSTRATES.map((s) => [C[s], s]))
 
 /* ==========================================================================
@@ -279,14 +288,52 @@ async function view(name, params, ctx, extra = {}) {
   })
 }
 
+// PostgREST's code for an answer that wasn't one ('PGRST205' no such table or
+// view, 'PGRST202' no such function), else ''.
+function codeOf(r) {
+  try {
+    const said = parse(r.bytes)
+    return typeof said?.code === 'string' ? said.code : ''
+  } catch {
+    return ''
+  }
+}
+
+// Has a moderator taken it down (D-66, sql/038)? Asked of the index about
+// the account and the records a card is about to draw: an account that isn't
+// shown to anyone, or a hidden record, gets the app's own card, byte for
+// byte as anything private does, so a preview never says it is there. An
+// index that isn't set up, or has no such question yet, hides nothing. One
+// that didn't answer is never read as "nothing is hidden": the read fails,
+// and the card is the app's own, kept only briefly.
+const PLAIN = /^[^"\\{}\s,]+$/
+async function standing(did, uris, ctx) {
+  if (!ctx.appview) return
+  const dids = [did].filter((x) => typeof x === 'string' && PLAIN.test(x))
+  const list = (uris || []).filter((x) => typeof x === 'string' && x.startsWith('at://') && PLAIN.test(x))
+  if (!dids.length && !list.length) return
+  const array = (a) => `{${a.map((x) => `"${x}"`).join(',')}}`
+  const r = await view('rpc/trackerapp_moderated', { p_dids: array(dids), p_uris: array(list) }, ctx)
+  if (!r.ok) {
+    if (codeOf(r) === 'PGRST202') return
+    throw new Error('The index did not say')
+  }
+  const said = foreign(parse(r.bytes))
+  const down = [...(Array.isArray(said?.dids) ? said.dids : []), ...(Array.isArray(said?.uris) ? said.uris : [])]
+  if (down.some((x) => dids.includes(x) || list.includes(x))) throw nothing('taken down')
+}
+
 // A view's rows, or null when the index isn't set up or didn't answer (never
 // read as none: architecture rule 9). An index that is set up and didn't
 // answer marks the card `dim`: drawn without what it would have said, and
 // kept only briefly, so the next reader asks again.
-async function rows(name, params, ctx, { maybe = false } = {}) {
+async function rows(name, params, ctx, { or = null, maybe = false } = {}) {
   if (!ctx.appview) return null
   try {
-    const r = await view(name, params, ctx)
+    let r = await view(name, params, ctx)
+    // A view of a later migration that this index doesn't have yet: the
+    // name it stood in for (`or`).
+    if (or && r && !r.ok && codeOf(r) === 'PGRST205') r = await view(or, params, ctx)
     const data = r?.ok ? foreign(parse(r.bytes)) : null
     if (Array.isArray(data)) return data
     // A column an index from before sql/036 hasn't got: not online yet, and no fault to ask again about.
@@ -339,15 +386,16 @@ async function profilePage(target, ctx) {
   const [who, prefs, trackers, level] = await Promise.all([
     whoIs(id, ctx),
     quiet(record(id, C.preferences, 'self', ctx)),
-    rows('trackerapp_tracker_discovery', { select: 'uri,kind,name,description,record', did: `eq.${id.did}`, order: 'created_at.desc', limit: '30' }, ctx),
+    rows(PAGE_TRACKERS, { select: 'uri,kind,name,description,record', did: `eq.${id.did}`, order: 'created_at.desc', limit: '30' }, ctx, { or: DISCOVERY }),
     ctx.depth === 'words' ? null : rows('trackerapp_levels', { select: 'did,xp,equipped_badge', did: `eq.${id.did}`, limit: '1' }, ctx),
+    standing(id.did, [], ctx),
   ])
   // The view lists public trackers only; held to it again here.
   const shown = (trackers || []).filter((t) => t?.uri && !isSpaceUri(t.uri) && t.record?.visibility === 'public')
   const LIMIT = 300
   const [feed, avatar] = await Promise.all([
     shown.length && ctx.depth !== 'words'
-      ? rows(FEED, { select: ENTRY_COLS, did: `eq.${id.did}`, visibility: 'eq.public', or: '(backfill.is.null,backfill.eq.false)', order: 'entry_date.desc,created_at.desc', limit: String(LIMIT) }, ctx)
+      ? rows(PAGE_ENTRIES, { select: ENTRY_COLS, did: `eq.${id.did}`, visibility: 'eq.public', or: '(backfill.is.null,backfill.eq.false)', order: 'entry_date.desc,created_at.desc', limit: String(LIMIT) }, ctx, { or: FEED })
       : null,
     picture(who.face, ctx),
   ])
@@ -372,13 +420,14 @@ async function trackerPage(target, ctx) {
     record(id, target.collection, target.rkey, ctx),
     whoIs(id, ctx),
     quiet(record(id, C.preferences, 'self', ctx)),
+    standing(id.did, [`at://${id.did}/${target.collection}/${target.rkey}`], ctx),
   ])
   if (!tracker) throw nothing('no such tracker')
   // Off its owner's profile: off a preview too.
   if (tracker.value.visibility !== 'public') throw nothing('not public')
   const LIMIT = 200
   const [feed, avatar] = await Promise.all([
-    ctx.depth === 'words' ? null : rows(FEED, { select: ENTRY_COLS, tracker_uri: `eq.${tracker.uri}`, visibility: 'eq.public', order: 'entry_date.desc,created_at.desc', limit: String(LIMIT) }, ctx),
+    ctx.depth === 'words' ? null : rows(PAGE_ENTRIES, { select: ENTRY_COLS, tracker_uri: `eq.${tracker.uri}`, visibility: 'eq.public', order: 'entry_date.desc,created_at.desc', limit: String(LIMIT) }, ctx, { or: FEED }),
     picture(who.face, ctx),
   ])
   readAs(id, prefs)
@@ -389,12 +438,16 @@ async function trackerPage(target, ctx) {
 
 async function challengePage(target, ctx) {
   const id = await identify(target.actor, ctx)
-  const [challenge, prefs] = await Promise.all([record(id, C.challenge, target.rkey, ctx), quiet(record(id, C.preferences, 'self', ctx))])
+  const [challenge, prefs] = await Promise.all([
+    record(id, C.challenge, target.rkey, ctx),
+    quiet(record(id, C.preferences, 'self', ctx)),
+    standing(id.did, [`at://${id.did}/${C.challenge}/${target.rkey}`], ctx),
+  ])
   if (!challenge) throw nothing('no such challenge')
   const scored = ctx.depth !== 'words' && boardMeasure(challenge.value)
   const newer = newerBoard(challenge.value)
   const [standings, people] = await Promise.all([
-    scored ? rows('trackerapp_challenge_leaderboard', { select: `participant_did,participant_handle,total,days_logged${newer ? ',measure' : ''}`, challenge_uri: `eq.${challenge.uri}`, order: `score.${rankOrder(challenge.value) === 'asc' ? 'asc' : 'desc'}.nullslast,participant_did.asc`, limit: '200' }, ctx, { maybe: newer }) : null,
+    scored ? rows(STANDINGS, { select: `participant_did,participant_handle,total,days_logged${newer ? ',measure' : ''}`, challenge_uri: `eq.${challenge.uri}`, order: `score.${rankOrder(challenge.value) === 'asc' ? 'asc' : 'desc'}.nullslast,participant_did.asc`, limit: '200' }, ctx, { or: LEADERBOARD, maybe: newer }) : null,
     count('trackerapp_challenge_participant_records', { select: 'challenge_uri', challenge_uri: `eq.${challenge.uri}` }, ctx),
   ])
   // The names of the few the card shows, from Bluesky.
@@ -417,13 +470,15 @@ async function entryPage(target, ctx) {
     record(id, C.entry, target.rkey, ctx),
     whoIs(id, ctx),
     quiet(record(id, C.preferences, 'self', ctx)),
+    standing(id.did, [`at://${id.did}/${C.entry}/${target.rkey}`], ctx),
   ])
   if (!entry) throw nothing('no such entry')
   // Its tracker, in the same repo: a tracker in a space is never named here.
   const of = String(entry.value.tracker || '')
   const t = isSpaceUri(of) ? null : splitAtUri(of)
   if (!t || t.did !== id.did || !SUBSTRATE_OF[t.collection] || !t.rkey) throw nothing('no tracker to read')
-  const [tracker, avatar] = await Promise.all([record(id, t.collection, t.rkey, ctx), picture(who.face, ctx)])
+  // A hidden tracker takes its check-ins with it.
+  const [tracker, avatar] = await Promise.all([record(id, t.collection, t.rkey, ctx), picture(who.face, ctx), standing(null, [`at://${id.did}/${t.collection}/${t.rkey}`], ctx)])
   if (!tracker) throw nothing('no such tracker')
   readAs(id, prefs)
   const card = entryCard({ entry, tracker, person: who.person })
@@ -436,7 +491,7 @@ async function entryPage(target, ctx) {
 async function groupPage(target, ctx) {
   const id = await identify(target.actor, ctx)
   // Only a group that asked to be found (docs/GROUPS.md "Finding groups").
-  const declared = await record(id, ATGRP.declaration, 'self', ctx)
+  const [declared] = await Promise.all([record(id, ATGRP.declaration, 'self', ctx), standing(id.did, [], ctx)])
   if (!declared) throw nothing('not a listed group')
   let handle = id.handle
   if (!handle) {

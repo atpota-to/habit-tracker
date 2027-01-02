@@ -15,10 +15,19 @@ import Observation
 
     @ObservationIgnored private let cx: SocialContext
     @ObservationIgnored private let watch = SocialWatch()
+    /// One a moderator hid, or whose maker isn't shown, is never the one
+    /// picked (web D-66, `useTakenDown`).
+    @ObservationIgnored private var taken: TakenDownList?
 
     public init(_ cx: SocialContext, trackers: Set<String>? = nil) {
         self.cx = cx
         self.trackers = trackers
+        taken = TakenDownList(cx) { [weak self] in self?.remote ?? [] }
+    }
+
+    /// Those joined that aren't the store's own.
+    private var remote: [String] {
+        Set(joined.compactMap { Analytics.truthyString($0.value["challenge"]) }).filter { own($0) == nil }.sorted(by: Analytics.precedes)
     }
 
     private struct Wanted: Equatable { var did: String?, uris: [String] }
@@ -27,16 +36,19 @@ import Observation
         guard !watch.isRunning else { return }
         watch.follow({ [weak self] () -> Wanted? in
             guard let self else { return nil }
-            let joined = Set(participations.compactMap { Analytics.truthyString($0.value["challenge"]) })
-            return Wanted(did: cx.store.did, uris: joined.filter { self.own($0) == nil }.sorted(by: Analytics.precedes))
+            return Wanted(did: cx.store.did, uris: remote)
         }) { [weak self] wanted in
             guard let self, let wanted else { return }
             let caches = cx.caches
             for uri in wanted.uris { Task { await caches.remoteChallenges.readChallenge(uri, did: wanted.did) } }
         }
+        taken?.start()
     }
 
-    public func stop() { watch.stop() }
+    public func stop() {
+        watch.stop()
+        taken?.stop()
+    }
 
     /// The one to show at `now`; nil when you are in none that is running.
     public func picked(now: Date) -> ChallengePick? {
@@ -52,9 +64,17 @@ import Observation
             && reads.cachedChallenge(uri, did: did) == nil && reads.readState(uri, did: did) != .gone
     }
 
-    private var participations: [ParticipantRef] {
+    /// The places asked about: every one, or those of `trackers`.
+    private var joined: [ParticipantRef] {
         guard let trackers else { return cx.store.participations }
         return cx.store.participations.filter { $0.value["tracker"]?.stringValue.map(trackers.contains) ?? false }
+    }
+
+    /// Less those in a challenge that was taken down.
+    private var participations: [ParticipantRef] {
+        let down = taken?.down ?? []
+        guard !down.isEmpty else { return joined }
+        return joined.filter { $0.value["challenge"]?.stringValue.map { !down.contains($0) } ?? true }
     }
 
     private func own(_ uri: String) -> ChallengeRef? { cx.store.challenges.first { $0.uri == uri } }

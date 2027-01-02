@@ -13,6 +13,7 @@ const { notifyConfig: spaceNotifyConfig } = require('../../lib/space-notify');
 const { acceptedVersion } = require('../../lib/account-terms');
 const { emailHeld } = require('../../lib/account-email');
 const { getSupabaseClient } = require('../../lib/supabase');
+const { isModerator } = require('../../lib/moderators');
 
 const PUBLIC_APPVIEW_URL = (process.env.PUBLIC_APPVIEW_URL || 'https://public.api.bsky.app').replace(/\/+$/, '');
 
@@ -205,6 +206,10 @@ module.exports = async (req, res) => {
         // address at the next sign-in.
         terms: accepted.known === true,
         email: config.emailEnabled === true && kept.known === true,
+        // `moderator`: this account is in MODERATOR_DIDS (lib/moderators.js),
+        // so the app draws the moderator's controls. It grants nothing:
+        // /moderation/review asks again on every call.
+        moderator: isModerator(validation.userDid),
       },
       // The newest terms version this account accepted (0: none), or null
       // when it couldn't be read.

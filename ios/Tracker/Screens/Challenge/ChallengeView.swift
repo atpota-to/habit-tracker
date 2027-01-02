@@ -37,6 +37,10 @@ private struct ChallengeScreen: View {
             switch model.state {
             case .loading: ChallengeFrame { ChallengeLoading() }
             case .unavailable(let why): ChallengeFrame { ChallengeUnavailable(model: model, why: why) }
+            case .takenDown(let stopped):
+                ChallengeFrame {
+                    TakenDownView(noun: "challenge", target: model.takenTarget, stopped: stopped) { OffYourList(model: model) }
+                }
             case .page(let challenge): ChallengePageView(model: model, challenge: challenge)
             }
         }
@@ -67,6 +71,23 @@ private struct ChallengeFrame<Content: View>: View {
 
 private struct ChallengeLoading: View {
     var body: some View { LoadingRegion(label: "Loading the challenge") { SkeletonText(lines: 3) } }
+}
+
+/// A challenge a moderator hid, for someone who joined it (web D-66): the way
+/// to take it off their list, as a challenge that is gone has. Nothing for
+/// anyone else.
+private struct OffYourList: View {
+    let model: ChallengePageModel
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        if model.hasPlace {
+            Button(ChallengePage.removeLabel) {
+                if model.removeTakenDown() { router.goBack(fallback: Paths.groupsPath) }
+            }
+            .buttonStyle(.concept(.secondary, size: .sm, busy: model.isRemoving, busyLabel: ChallengePage.removeBusy))
+        }
+    }
 }
 
 /// Why it can't be shown: gone, out of reach, or for its group alone.
