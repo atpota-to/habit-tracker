@@ -1,0 +1,42 @@
+/* Admin (D-71): what Settings' own classes don't have. The tiles are the
+   board's (ui/Board, ui/Tile) and a measure's page a tracker's (ui/SolidHero). */
+
+.periods {
+  margin-bottom: var(--s-3);
+}
+
+.more {
+  padding-top: var(--s-1);
+}
+
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+/* A measure's page, and the panel under its head. */
+.page {
+  min-width: 0;
+}
+
+.panel {
+  padding-bottom: var(--s-6);
+}
+
+@media (min-width: 1000px) {
+  .panel {
+    padding-bottom: 0;
+  }
+
+  /* As Admin's own column, so the page a tile opens starts where the tiles do. */
+  .page {
+    padding: var(--s-10) var(--main-pad);
+  }
+
+  /* The period switch stands in the heading's row, taller than its words: room under it. */
+  .tiles {
+    margin-top: var(--s-2);
+  }
+}

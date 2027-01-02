@@ -110,6 +110,8 @@ export const GROUPS_PATH = '/friends/groups'
 export const YOU_PATH = '/profile'
 export const CHECKINS_PATH = '/check-ins'
 export const SETTINGS_PATH = '/settings'
+/** The app's own side (D-71): its row in Settings is drawn for a moderator or an admin alone. */
+export const ADMIN_PATH = '/settings/admin'
 
 /** A tracker's page (its permalink, public or space form); `suffix` 'history' | 'log' | 'edit'. */
 export function trackerPath(uri, suffix) {
@@ -342,6 +344,7 @@ export const YOU_PARENTS = Object.freeze({
   home: Object.freeze({ href: HOME_PATH, label: 'Home' }),
   you: Object.freeze({ href: YOU_PATH, label: 'You' }),
   settings: Object.freeze({ href: SETTINGS_PATH, label: 'Settings' }),
+  admin: Object.freeze({ href: ADMIN_PATH, label: 'Admin' }),
 })
 
 /**
@@ -417,9 +420,11 @@ export const openSpaces = () => go(SPACES_PATH, { state: fromHere() })
 export const INVITES_PATH = '/settings/invites'
 export const openInvites = () => go(INVITES_PATH, { state: fromHere() })
 export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
-/** People with full access (D-55): its row is drawn for an admin alone. */
+/** One measure of the app's use (D-71), a page further in from Admin: `?by=` day, week or month. */
+export const usagePath = (id, by) => `${ADMIN_PATH}/usage/${enc(id)}${by ? `?by=${enc(by)}` : ''}`
+/** People with full access (D-55): a row on Admin, drawn for an admin alone. */
 export const ACCESS_PATH = '/settings/access'
-/** The moderators' page (D-66): its row is drawn for a moderator alone. */
+/** The moderators' page (D-66): a row on Admin, drawn for a moderator alone. */
 export const MODERATION_PATH = '/settings/moderation'
 /** The groups on our group host (D-70): its row is drawn for a moderator or an admin. */
 export const HOSTED_GROUPS_PATH = '/settings/groups'

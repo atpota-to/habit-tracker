@@ -13,7 +13,7 @@ import { clockTime } from './timeOfDay.js'
 
 export const HOSTED_ROW = 'Groups we host'
 
-/** Who has the row in Settings: a moderator (D-66) or an admin (D-55), where the host is ours. */
+/** Who has the row on Admin (D-71): a moderator (D-66) or an admin (D-55), where the host is ours. */
 export const hostedRowShown = ({ moderator = false, admin = false, hosts = false } = {}) => hosts === true && (moderator === true || admin === true)
 
 const DAY = 24 * 60 * 60 * 1000

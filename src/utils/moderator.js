@@ -28,7 +28,7 @@ import { personWords, snippet } from './moderation.js'
 export const MOD_ACTIONS = ['hide', 'limit', 'stop', 'dismiss']
 export const MOD_RECORD_TYPES = ['tracker', 'entry', 'comment', 'challenge']
 
-/** The row in Settings, the page's title, and its address's last part. */
+/** The row on Admin, the page's title, and its address's last part. */
 export const MOD_ROW = 'Moderation'
 
 // at://<did>/<collection>/<rkey>: a public record. Nothing in a space is in
@@ -314,6 +314,9 @@ const nounOf = (type) => NOUN[type] || 'Record'
 const subjectNoun = (subject) => FEEDBACK_NOUNS[recordOf(subject.uri)?.collection] || nounOf(subject.type)
 
 export const reportsCount = (n) => `${n} ${n === 1 ? 'report' : 'reports'}`
+
+/** A row's value: how many reports wait, from the moderators' state (state/moderationStore.js); '' until they are read. */
+export const reportsWord = (state) => (state?.loadedAt ? (state.reports.length ? reportsCount(state.reports.length) : 'No reports') : '')
 
 /**
  * Open reports grouped by what they are about, the newest group first: a

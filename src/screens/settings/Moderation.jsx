@@ -7,7 +7,7 @@
 //             hidden), each with the button that undoes it
 //   Log       the last hundred actions, by every moderator
 //
-// Only a moderator gets here: the row in Settings is drawn for nobody else,
+// Only a moderator gets here: the row on Admin is drawn for nobody else,
 // and for anyone who types the address the page says so and reads nothing.
 // The server checks every call itself. Nobody is told they were reported,
 // hidden or kept off feeds, and the page says so once.
@@ -272,7 +272,7 @@ function Log({ log, byDid }) {
 /* ---- the page -------------------------------------------------------------- */
 
 export default function Moderation() {
-  const back = useYouBack('settings')
+  const back = useYouBack('admin')
   const titleId = useId()
   const online = useOnline()
   const mod = useModerator()
@@ -342,7 +342,7 @@ export default function Moderation() {
       </Empty>
     )
   } else {
-    // How many wait, the figure Settings' row says, not how many rows they make.
+    // How many wait, the figure Admin's row says, not how many rows they make.
     const views = MOD_VIEWS.map((v) => (v.value === 'reports' && reports.length ? { ...v, label: `${v.label} ${reports.length}` } : v))
     body = (
       <div className={s.stack}>

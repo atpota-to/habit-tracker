@@ -384,9 +384,10 @@ await check('when it was counted, and when that has stopped', () => {
 
 await check('who has the row, and where it is', () => {
   eq([{ moderator: true, hosts: true }, { admin: true, hosts: true }, { hosts: true }, { moderator: true }, { admin: true, moderator: true }, {}, { admin: 'x', hosts: true }].map((o) => hostedRowShown(o)), [true, true, false, false, false, false, false])
-  ok(/hostedRowShown\(\{ moderator: staff\.moderator, admin: supportPlaces\.admin, hosts: hostsGroups \}\) \? \{ id: 'hostedGroups', group: 'account', title: HOSTED_ROW, href: HOSTED_GROUPS_PATH \} : null/.test(code('src/screens/settings/SettingsRows.jsx')))
+  ok(/hostedRowShown\(\{ moderator: staff\.moderator, admin, hosts: hostsGroups \}\) && \{ id: 'hostedGroups', title: HOSTED_ROW, href: HOSTED_GROUPS_PATH \}/.test(code('src/screens/settings/Admin.jsx')), 'on Admin (D-71)')
+  ok(/useYouBack\('admin'\)/.test(code('src/screens/settings/HostedGroups.jsx')), 'which its page goes back to')
   ok(/HOSTED_GROUPS_PATH = '\/settings\/groups'/.test(read('src/app/nav.js')) && /path: 'settings\/groups', element: page\(S\.HostedGroups\)/.test(read('src/app/routes.jsx')))
-  for (const f of ['src/screens/you/You.jsx', 'src/utils/palette.js', 'src/screens/groups/Groups.jsx']) ok(!/HOSTED|hostedGroups/.test(code(f)), `${f} doesn't offer it`)
+  for (const f of ['src/screens/settings/SettingsRows.jsx', 'src/screens/you/You.jsx', 'src/utils/palette.js', 'src/screens/groups/Groups.jsx']) ok(!/HOSTED|hostedGroups/.test(code(f)), `${f} doesn't offer it`)
 })
 
 await check('a name is asked only of a group that lets anyone read it, and nothing is kept or changed', () => {
