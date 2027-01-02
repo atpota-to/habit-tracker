@@ -6286,6 +6286,12 @@ group's members" at the end.
 
 **Sharing one tracker or one log** (web D-44, web spec §10.98, 2027-01-02)
 
+- **I-190 Personal care among the ideas.** On the web since 2027-01-02 (asked for on the
+  feedback board): a 24th group of ideas, seven of them new, and an area template
+  `care`. `export-trackerkit-data.mjs` leaves them out (`isCare`). Options: (a) left out;
+  (b) the web's: the exporter's filter goes, `AreaTemplates.areas` gains `care`, and the
+  tests' counts move (23 groups, 159 presets). **Default: (b)** at the next session
+  that can build the package. Touches 05, 11.
 - **I-188 Share behind the three dots.** On the web since 2027-01-02 (the owner: "you
   should be able to tap 3 dots on entries and trackers and stuff to share a link to that
   specific entry, log, or tracker"). Options: (a) left out; (b) the web's, as a
@@ -6319,6 +6325,11 @@ says what the web changed. §7: C-336 new; C-294, C-301 and C-302 are the web's 
 §8: nothing new. The core was built and its tests run on Linux; the screens were only
 parsed. The next free numbers are 337 for a ruling (338 and 339 are taken) and 189 for an
 owner question.
+
+**Personal care among the ideas (2027-01-02; web plan P34.7).** §8: I-190 new (I-189 is
+another branch's of the same day). The exporter leaves the group out, and wrote seven
+more names in `tracker-marks.json`, whose marks come from words the list had. No Swift
+changed or was compiled. The next free owner question is 191.
 
 **Sharing one tracker or one log (2027-01-02; web D-44, plan P19.7).** The front matter
 says what the web changed. §8: I-188 new. No Swift changed or was compiled. The next

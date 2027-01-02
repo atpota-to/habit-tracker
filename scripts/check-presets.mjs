@@ -166,7 +166,7 @@ group('presetGoal: each kind of goal', () => {
 const NO_GROUP = ['athlete-run', 'reader-shelf', 'film-log', 'writer-wpd', 'musician-minutes', 'student-hours', 'engineer-focus', 'workout-run', 'workout-ride', 'workout-swim', 'workout-walk', 'workout-hike', 'workout-row', 'cycling-maintenance']
 
 group('the catalogue: every idea is whole', () => {
-  eq([all.length, PERSONAS.length, SEARCH_PRESETS.length], [162, 23, 155], '162 ideas in 23 groups, 155 of them searched')
+  eq([all.length, PERSONAS.length, SEARCH_PRESETS.length], [169, 24, 162], '169 ideas in 24 groups, 162 of them searched')
   ok(Object.entries(PRESETS).every(([id, p]) => p.id === id), 'each knows its id')
   for (const p of all) {
     ok(typeof p.name === 'string' && p.name.trim() === p.name && p.name.length >= 3 && p.name.length <= 24, `${p.id}: a short name (${p.name})`)
@@ -188,9 +188,9 @@ group('the catalogue: every idea is whole', () => {
 
 group('the catalogue: the groups', () => {
   eq(PERSONAS.map((g) => g.label), [
-    'Fitness', 'Health and body', 'Mind', 'Reading', 'Film and TV', 'Listening', 'Writing', 'Art and making', 'Playing music', 'Learning', 'Work and focus', 'Money',
+    'Fitness', 'Health and body', 'Personal care', 'Mind', 'Reading', 'Film and TV', 'Listening', 'Writing', 'Art and making', 'Playing music', 'Learning', 'Work and focus', 'Money',
     'Home', 'Family and friends', 'Garden', 'Farm and land', 'Kitchen', 'Food and drink', 'Outdoors', 'Pets', 'Games', 'Online', 'Cutting back',
-  ], 'the 23, in order')
+  ], 'the 24, in order')
   for (const g of PERSONAS) {
     ok(g.id && g.emoji && g.blurb && !/—|&|!/.test(`${g.label}${g.blurb}`), `${g.id}: a name, an emoji and a plain line`)
     ok(g.presetIds.length >= 4 && g.presetIds.length <= 10, `${g.id}: four to ten ideas (${g.presetIds.length})`)
@@ -209,7 +209,7 @@ group('the catalogue: the groups', () => {
   ok(ESSENTIALS.presetIds.every((id) => grouped.has(id)), 'each of which a group lists')
   // One idea two groups list: the same preset, counted for both.
   const twice = Object.keys(PRESETS).filter((id) => PERSONAS.filter((g) => g.presetIds.includes(id)).length > 1)
-  eq(twice, ['mind-outside', 'music-scrobbles', 'money-nospend'], 'Time outside, Songs played and No-spend day sit in two groups each')
+  eq(twice, ['health-floss', 'mind-outside', 'music-scrobbles', 'money-nospend'], 'Floss, Time outside, Songs played and No-spend day sit in two groups each')
 })
 
 group('the catalogue: goals', () => {

@@ -326,7 +326,7 @@ group('readings and lines', () => {
 group('area templates: every persona, named for what it holds', () => {
   // One per group of the ideas catalogue (D-60: 23 of them), in its order.
   const NAMES = {
-    athlete: 'Training', health: 'Health', mind: 'Mind', reader: 'Reading', cinephile: 'Film and TV', musiclover: 'Listening', writer: 'Writing',
+    athlete: 'Training', health: 'Health', care: 'Personal care', mind: 'Mind', reader: 'Reading', cinephile: 'Film and TV', musiclover: 'Listening', writer: 'Writing',
     artist: 'Art', musician: 'Music', student: 'Study', engineer: 'Work', money: 'Money', home: 'Home', parent: 'Family', gardener: 'Garden',
     farmer: 'Farm', cook: 'Kitchen', taster: 'Tasting', outdoors: 'Outdoors', pets: 'Pets', gamer: 'Games', online: 'Online', less: 'Cutting back',
   }
