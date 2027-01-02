@@ -275,7 +275,7 @@ export const isConnectable = (t) => substrateOf(t) === 'number'
 // substrate: number/time/list/dataset compete on their goal; project competes on
 // milestone completion. Time sessions carry a real duration `value`, so they
 // contribute to SUM(value) leaderboards like number. (What the public board
-// scores is sql/038: totals, averages, a form's rows or one of its columns, a
+// scores is sql/039: totals, averages, a form's rows or one of its columns, a
 // project's steps, and runs of days, weeks or months; a game is left out of challenges by their lexicon.)
 export const isChallengeEligible = (t) =>
   ['number', 'time', 'list', 'dataset', 'game', 'project'].includes(substrateOf(t))

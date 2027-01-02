@@ -408,6 +408,7 @@ group('challenge lines · the longest streak so far', () => {
   const m = L.challengeLines(v, [{ id: ME, you: true, days }], { now: NOW })
   eq(m.lines[0].values.slice(0, 9), [1, 2, 3, 3, 3, 3, 3, 4, 4], 'it never drops back: three, a miss, then four')
   eq(m.axisWords, 'Longest streak, in days', 'the axis')
+  ok(m.valueText(0).endsWith(': You 1 day.') && m.valueText(1).endsWith(': You 2 days.'), 'one day, two days')
   const most = L.challengeLines({ ...v, winBy: 'periods' }, [{ id: ME, you: true, days }], { now: NOW })
   eq([most.lines[0].values.slice(0, 9), most.axisWords], [[1, 2, 3, 3, 4, 5, 6, 7, 7], 'Days done'], 'the most days adds them up')
 })

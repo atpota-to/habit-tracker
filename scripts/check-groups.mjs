@@ -51,7 +51,7 @@ const F = await import('../src/utils/trackerForm.js')
 const K = await import('../src/utils/challengeStreaks.js')
 const A = await import('../src/utils/challengeAgain.js')
 
-// The two ways to win on days, last in every list of them (D-65).
+// The two ways to win on days, last in every list of them (D-66).
 const ON_DAYS = ['Longest streak', 'Most weeks or months']
 
 let failed = 0
@@ -431,7 +431,7 @@ check('a recorded miss is not a day done', () => {
   eq([...K.doneDays(v, entries)], ['2026-10-13', '2026-10-14'], 'a No is no day, one logged twice is one, and only the challenge’s own days')
 })
 
-/* ---- won on days (D-65): every figure here is counted by hand ---- */
+/* ---- won on days (D-66): every figure here is counted by hand ---- */
 
 // 21 September is a Monday and 1 November a Sunday: six whole weeks, the
 // fourth of them ending today, Sunday 18 October.
@@ -484,6 +484,45 @@ check('months, a year’s end, and what a week needs', () => {
   eq([won('run', 'daily'), won('run', 'weekly', 1), won('run', 'weekly', 3), won('periods', 'weekly', 7), won('periods', 'monthly', 12), won('periods', 'daily')], ['Longest streak', 'Longest run of weeks', 'Longest run of 3-day weeks', 'Most full weeks', 'Most 12-day months', 'Most days'])
 })
 
+check('how many periods a window holds, counted without listing them', () => {
+  // The same worked out day by day: each period's days inside the dates.
+  const DAY = 864e5
+  const key = (ms) => new Date(ms).toISOString().slice(0, 10)
+  const monday = (ms) => ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY
+  const slow = (start, end, freq, need) => {
+    const held = new Map()
+    for (let at = Date.parse(start); at <= Date.parse(end); at += DAY) {
+      const p = freq === 'weekly' ? key(monday(at)) : freq === 'monthly' ? key(at).slice(0, 7) : freq === 'yearly' ? key(at).slice(0, 4) : key(at)
+      if (!held.has(p)) held.set(p, [])
+      held.get(p).push(key(at))
+    }
+    return [...held.values()].filter((d) => d.length >= need).map((d, i) => [i + 1, d[0], d.at(-1)])
+  }
+  let seed = 7
+  const pick = (n) => (seed = (seed * 16807) % 2147483647) % n
+  for (let i = 0; i < 400; i++) {
+    const freq = ['daily', 'weekly', 'monthly', 'yearly'][i % 4]
+    const from = Date.parse('2026-01-01') + pick(800) * DAY
+    const [start, end] = [key(from), key(from + pick(i % 4 === 3 ? 1200 : 160) * DAY)]
+    const need = 1 + pick({ daily: 1, weekly: 7, monthly: 28, yearly: 365 }[freq])
+    const v = { startDate: G.dayIso(start), endDate: G.dayIso(end), winBy: 'periods', goal: { type: 'streak', cadence: { frequency: freq, timesPerPeriod: need } } }
+    const all = slow(start, end, freq, need)
+    const today = from + (pick(300) - 60) * DAY
+    const at = new Date(`${key(today)}T12:00:00`)
+    const where = `${start} to ${end}, ${need} a ${freq} period, on ${key(today)}`
+    eq(K.periodsIn(v), all.length, where)
+    const upTo = all.filter(([, a]) => a <= key(today)).length
+    const skip = Math.max(0, upTo - 8)
+    eq(K.periodColumns(v, { now: at, max: 8 }).map((p) => [p.n, p.from, p.to]), all.length <= 8 ? all : all.slice(skip, skip + 8), where)
+  }
+  // Someone else's dates, and a year half typed: neither takes the page with it.
+  const far = (startDate, endDate, frequency) => ({ startDate, endDate, goal: { type: 'streak', cadence: { frequency } } })
+  const t = performance.now()
+  for (const f of ['daily', 'weekly', 'monthly']) for (const s of ['0002-01-01', '0202-01-01', '2026-10-01']) K.periodColumns(far(s, '9999-12-31', f), { now })
+  eq(K.periodsIn(far('0202-01-01', '2027-01-31', 'daily')) > 600000, true)
+  ok(performance.now() - t < 200, 'at once')
+})
+
 check('starting one won on days: whole weeks or months, until someone picks the dates', () => {
   const draft = { ...G.emptyDraft(now), source: 'scratch', kind: 'yesno', name: 'Out the door' }
   const weeks = { ...draft, ...G.winPatch(draft, { win: 'periods' }, now) }
@@ -496,6 +535,9 @@ check('starting one won on days: whole weeks or months, until someone picks the 
   eq([back.start, back.end, G.datesNote(back)], [draft.start, draft.end, ''], 'and back to 30 days')
   const own = { ...draft, start: '2026-10-20' }
   eq(G.winPatch(own, { win: 'periods' }, now), { win: 'periods' }, 'dates someone picked stay')
+  // What it counts changed, so how it's won is asked again: its dates go back with it.
+  const over = { ...months, ...G.winPatch(months, { kind: 'amount', win: null }, now) }
+  eq([over.start, over.end], [draft.start, draft.end], 'another kind starts from the usual 30 days')
   const short = { ...weeks, start: '2026-10-23', end: '2026-10-24' }
   eq(G.tooShort({ ...threeDays }, '2026-10-23', '2026-10-24'), 'No week in these dates has 3 days.')
   eq(G.draftProblem(short, { now })?.message, 'No week in these dates has 3 days.')
@@ -523,6 +565,11 @@ check('once it is over: who won, and your own line', () => {
   eq(G.resultLine([row('me', 1, 4, true), row('mira', 2, 1)], threeDays), 'You won.')
   eq(notes([row('me', 1, 0, true), row('mira', 1, 0)], threeDays), [], 'nobody wins with nothing')
   eq(notes([row('me', 1, 4, true)], threeDays), [], 'nor against nobody')
+  // By a limit the figure is the day's; where the least is 1st, someone who never logged has the least.
+  eq(notes([row('me', 1, 0, true), row('mira', 1, 0), row('sam', 3, 2)], { substrate: 'number', goal: { type: 'limit', targetValue: 3 } }), [], 'a limit has no winner')
+  const least = { substrate: 'number', goal: { type: 'reach', direction: 'decrease', aggregation: 'sum' }, template: {} }
+  eq(notes([row('me', 1, 0, true), row('mira', 2, 4)], least), [], 'the least of anything isn’t none of it')
+  eq(notes([row('me', 1, 3, true), row('mira', 2, 4)], least), [['me', 'Won']])
   // A target is everyone's own: 100 km.
   const km = [row('mira', 1, 120), row('me', 2, 100, true), row('sam', 3, 99.9)]
   eq([notes(km, november.value), G.resultLine(km, november.value)], [[['mira', 'Reached it'], ['me', 'Reached it']], 'You reached it.'])
@@ -540,6 +587,9 @@ check('doing it again: as long, the same setup, the same people', () => {
   const f = A.againFields(stretch, { name: ' Again ', start: '2026-10-18', end: '2026-11-07', myDid: ME })
   eq(Object.keys(f).sort(), ['endDate', 'goal', 'name', 'startDate', 'substrate', 'template', 'winBy'], 'its setup, and nothing it doesn’t know')
   eq([f.name, f.goal, f.startDate], ['Again', stretch.goal, G.dayIso('2026-10-18')])
+  const named = (name, extra = {}) => A.againFields({ ...stretch, ...extra }, { name, start: '2026-10-18', end: '2026-11-07', myDid: ME, space: !!extra.space })
+  eq(Array.from(named('🏃'.repeat(150)).name).length, G.NAME_MAX, 'no longer than a name may be')
+  eq([named('A', { visibility: 'unlisted' }).visibility, named('A', { visibility: 'unlisted', space: true }).visibility], ['unlisted', undefined], 'one by link stays by link')
   const invited = { ...stretch, allowlist: [ME, 'did:plc:mira', 'did:plc:mira', 42] }
   eq(A.againFields(invited, { name: 'A', start: '2026-10-18', end: '2026-11-07', myDid: ME, makerDid: 'did:plc:jonas' }).allowlist, [ME, 'did:plc:mira', 'did:plc:jonas'], 'whoever made the last one is asked too')
   eq(A.againFields(invited, { name: 'A', start: '2026-10-18', end: '2026-11-07', space: true, myDid: ME }).allowlist, undefined, 'a group’s is the group’s')
@@ -598,7 +648,7 @@ check('the public board only where it measures the same thing', () => {
   eq(G.boardMeasure({ substrate: 'number', goal: { type: 'limit', targetValue: 2 } }), null)
   eq(G.boardMeasure({ substrate: 'number', goal: { type: 'range' } }), null)
   eq(G.boardMeasure(reading.value), 'run', 'time, a streak')
-  ok(G.newerBoard(reading.value) && !G.newerBoard(autumn.value), 'a streak needs sql/038’s view')
+  ok(G.newerBoard(reading.value) && !G.newerBoard(autumn.value), 'a streak needs sql/039’s view')
   eq([G.boardSays([{ measure: 'days' }], reading.value), G.boardSays([{ measure: 'run' }], reading.value), G.boardSays([{}], autumn.value)], [false, true, true], 'the view before it ranks by days logged, which nobody is shown')
   eq(G.boardMeasure({ substrate: 'time', goal: { type: 'reach', aggregation: 'sum' } }), 'total')
   eq(G.boardMeasure({ substrate: 'time', goal: { type: 'reach', aggregation: 'mean' } }), null, 'a day’s average of time isn’t the view’s')

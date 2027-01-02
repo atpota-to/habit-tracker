@@ -16,7 +16,7 @@
 //     hooks/useChallengePeople, before anyone has logged: D14's "214
 //     people"), the name, the rule and the end, and your rank big ("3rd")
 //     with your total and the gap in ranks, not names ("4.4 km to 2nd"), and
-//     under it your pace, how your run stands today (D-65: "2 of 3 days this
+//     under it your pace, how your run stands today (D-66: "2 of 3 days this
 //     week.") or, once it has ended, how it came out ("You won.");
 //   - Standings (hooks/useChallengeBoard): a private group's board,
 //     assembled from the members' repos (works today); a public challenge's
@@ -37,7 +37,7 @@
 //   - the people it invites, for an invite-only public challenge;
 //   - the foot: Invite and the main log action for the tracker you count it
 //     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
-//     clock), or, once it has ended, Do it again (D-65, AgainSheet.jsx) for
+//     clock), or, once it has ended, Do it again (D-66, AgainSheet.jsx) for
 //     whoever was in it or made it, or Join (D14's sheet) when you are not in it (or the tracker
 //     you joined with is gone); once you join, focus moves to the main
 //     action that took Join's place. Not being in it is known only once the
@@ -258,7 +258,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   const upcoming = phase === 'upcoming'
   // Where each row stands against the even pace to the target (D-51), under its figure.
   const paceNotes = measure === 'total' && board.ranked.length ? paceStandings(v, board.ranked, { now, measure }) : null
-  // Over, they say how it came out (D-65), once everyone's figure is in.
+  // Over, they say how it came out (D-66), once everyone's figure is in.
   const over = phase === 'ended' && !board.loading && !board.partial
   const rows = boardRows(board.ranked, v, { hrefFor: (did) => profilePath(did), notes: over ? resultNotes(board.ranked, v) : paceNotes })
   // Ink with the alert icon and Try again online; offline, that it needs a connection.
@@ -350,7 +350,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
                       ? // Nothing counts before the first day, whoever is in.
                         'The standings start when the challenge does.'
                       : live && board.measure
-                        ? // Its own read answered and the AppView is known to be live: its board (sql/038) only has people who logged inside the window.
+                        ? // Its own read answered and the AppView is known to be live: its board (sql/039) only has people who logged inside the window.
                           joined && mine
                           ? 'Nobody else has logged anything for it yet.'
                           : 'Nobody has logged anything for it yet.'
@@ -776,7 +776,7 @@ function Page({ challenge }) {
 
   // Your pace toward its target (D-30 §6), or how your run stands today: while
   // it runs, with you in it and counting ('' for anything else).
-  // Once it has ended, how it came out for you (D-65), when everyone's figure is in.
+  // Once it has ended, how it came out for you (D-66), when everyone's figure is in.
   const pace =
     !joined || trackerGone || stopped ? '' : phase === 'ended' ? (board.loading || board.partial ? '' : resultLine(ranked, v, status)) : streakNote(status) || paceLine(v, status, phase, now)
 

@@ -104,6 +104,15 @@ on a server of its own) — plus **Supabase**.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
+- ⬜ **`sql/039_challenge_streaks.sql` is to apply** (D-66): the public board
+  for a challenge won by the longest streak or by the weeks or months that
+  count. Best just before the web app that reads it goes out; until it is in,
+  such a challenge says everyone's standings come online soon, and every other
+  board is as it was. It
+  replaces the challenge leaderboard view alone, writes nothing, can be run
+  again, and needs no change to the consumer. Where moderators' controls
+  (#227's `sql/038`) are in first, its header says how: that file's view reads
+  this one, so the two go in order.
 - ✅ **`sql/036_challenge_kinds.sql` is applied** (D-57, 2027-01-01, on
   `zdzjtziydmwkxbzlkwxv`, as `trackerapp_036_challenge_kinds`), just after the
   web app that reads it was merged. It replaces the challenge leaderboard view
@@ -222,6 +231,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/034_terms_and_email.sql` | `trackerapp_terms_acceptances` (who accepted which version of the terms, D-40); on `trackerapp_account_emails`, `withheld` (set by hand for someone who asked us not to keep their address; a trigger then clears the address and both choices at every write) and an address that may be empty only on such a row (D-41); 032's `trackerapp_account_dids` and 031's `trackerapp_forget_private` again, with both tables; after `027_account_email`, `028_email_sending` and 032, before the backend that reads them, and again after any re-run of 028, 031 or 032 | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/035_level_scoring.sql` | the `trackerapp_levels` view under D-46's scoring (`src/utils/leveling.js`); after 023, with the web app that has the same rules | (a view, `security_invoker`) |
 | `sql/036_challenge_kinds.sql` | `trackerapp_challenge_leaderboard` again (D-57): besides 025's totals and days it scores an average, a form's or a workout's rows or one of its columns, and a project's steps, and says which in a new column, `measure`; after 025, before or after the web app that reads it | (a materialized view, public SELECT) |
+| `sql/039_challenge_streaks.sql` | `trackerapp_challenge_leaderboard` again (D-66): 036's, with a challenge won on days scored by its longest run or by how many days, weeks or months count (`measure` `run` or `periods`), a No never a day; after 036, best just before the web app that reads it, and again after any re-run of 036 | (a materialized view, public SELECT) |
 | `sql/037_full_access.sql` | full access without paying (D-55): the `grant` provider on `…_supporter_entitlements`, `trackerapp_set_access` (the only thing that writes one), the private view `trackerapp_anisota_members` over Anisota's `public.membership_tiers`, and 027's `trackerapp_supporters` and 028's `trackerapp_delete_account` again; after 034, before the backend that reads it, and again after any re-run of 027_supporters_apple or 028_account_deletion | (views and functions; the members' view is service-role only) |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 

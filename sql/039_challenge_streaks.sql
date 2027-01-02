@@ -1,6 +1,6 @@
 -- ============================================================================
--- 038_challenge_streaks.sql: the public board scores a challenge won on days by
--- its longest run, or by how many weeks or months count (D-65,
+-- 039_challenge_streaks.sql: the public board scores a challenge won on days by
+-- its longest run, or by how many weeks or months count (D-66,
 -- docs/design/decisions.md)
 --
 -- Re-creates trackerapp_challenge_leaderboard (036's). What changes is the
@@ -33,6 +33,12 @@
 --
 -- Safe to run again. After any re-run of 036, run this again. The functions
 -- that refresh or read the view (028, 031, 032) name it and go on working.
+--
+-- WHERE ANOTHER VIEW READS THIS ONE (038's moderators' controls are to add
+-- trackerapp_challenge_standings): the DROP below is refused while it stands,
+-- and the whole file with it, so nothing is half done. Drop that view, run
+-- this, then run the file that made it again, which also closes the grants at
+-- the foot of this one.
 -- ============================================================================
 
 BEGIN;

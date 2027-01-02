@@ -136,10 +136,10 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
       ? boardLine(board.ranked, v)
       : rows.length === 1
         ? rows[0].you
-          ? ended
+          ? ended && !board.partial
             ? 'Nobody else joined it.'
             : 'Only you so far. The standings show once someone else joins.'
-          : ended
+          : ended && !board.partial
             ? 'One member joined it.'
             : 'One member has joined so far.'
         : 'Nobody has logged anything for it yet.'

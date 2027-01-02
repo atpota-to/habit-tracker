@@ -1,4 +1,4 @@
-// Doing a challenge that has ended again (D-65): the same setup in a new
+// Doing a challenge that has ended again (D-66): the same setup in a new
 // record of your own. Pure; screens/challenge/AgainSheet.jsx draws it.
 //
 //   againDates(v, now)                       → { start, end } day keys
@@ -8,7 +8,7 @@
 //   againWho(v, { space, myDid })            → who it is for, in a line
 
 import { dayKey } from './dates.js'
-import { datesProblem, dayIso, dayOf, suggestedDates } from './groups.js'
+import { NAME_MAX, datesProblem, dayIso, dayOf, suggestedDates } from './groups.js'
 import { periodsIn, streakRule } from './challengeStreaks.js'
 import { compatibleTrackers, dayTrackers } from './challenge.js'
 
@@ -52,8 +52,10 @@ export function againPeople(v, myDid) {
 
 /** The `createChallenge` fields for doing `v` again: its setup, a name and dates, and the same people (a public one's allowlist, with you on it). */
 export function againFields(v, { name, start, end, space = false, myDid = null, makerDid = null } = {}) {
-  const fields = { name: String(name || '').trim(), startDate: dayIso(start), endDate: dayIso(end) }
+  const fields = { name: Array.from(String(name || '').trim()).slice(0, NAME_MAX).join(''), startDate: dayIso(start), endDate: dayIso(end) }
   for (const k of KEPT) if (v?.[k] !== undefined) fields[k] = v[k]
+  // One kept off the lists (older versions and other apps make them) stays off.
+  if (!space && v?.visibility === 'unlisted') fields.visibility = 'unlisted'
   const people = againPeople(v, myDid)
   // Whoever made the last one counted on it without being invited to their own.
   if (!space && people.length) fields.allowlist = [...new Set([myDid, ...people, makerDid].filter(Boolean))].slice(0, 500)

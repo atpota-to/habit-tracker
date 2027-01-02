@@ -36,7 +36,7 @@ const CHALLENGES = 'trackerapp_challenge_records'
 const PARTICIPANTS = 'trackerapp_challenge_participant_records'
 const ENTRIES = 'trackerapp_entry_records'
 const STANDING_COLUMNS = 'participant_did,participant_handle,total,days_logged,rank_by'
-// Only the views sql/036 and 038 made have it: asked for where a board needs one of those.
+// Only the views sql/036 and 039 made have it: asked for where a board needs one of those.
 const MEASURE_COLUMN = 'measure'
 const NO_SUCH_COLUMN = '42703'
 const CHALLENGE_COLUMNS = 'uri,did,handle,name,start_date,end_date,visibility,record'
@@ -62,7 +62,7 @@ const dark = (uri) => !supabase || !uri || isSpaceUri(uri)
  * their row comes last and `place` is where it stands (ties share one); null
  * otherwise, and when that couldn't be read (the top still stands).
  *
- * `newer`: the board needs the view sql/036 made, or sql/038's
+ * `newer`: the board needs the view sql/036 made, or sql/039's
  * (utils/groups.js#newerBoard: a form, a project, an average, one won on
  * days), and its rows say what they measure (`measure`). Where the index has an older one, which
  * would answer with nobody or with sums, it reads as dark: not online yet.
@@ -123,7 +123,7 @@ export async function countChallengePeople(uri) {
 }
 
 /** The names a challenge's two reads are begun and picked up under. */
-export const standingsKey = (uri, { viewerDid = null, least = false, newer = false } = {}) => `standings ${uri} ${viewerDid || ''} ${least ? 'least' : 'most'}${newer ? ' newer' : ''}`
+export const standingsKey = (uri, { viewerDid = null, least = false } = {}) => `standings ${uri} ${viewerDid || ''} ${least ? 'least' : 'most'}`
 export const peopleKey = (uri) => `people ${uri}`
 
 /**
@@ -131,13 +131,15 @@ export const peopleKey = (uri) => `people ${uri}`
  * will draw them (hooks/useChallengeStandings, useChallengePeople). Nothing for
  * one in a space. Returns what lets go of both. The address doesn't say which
  * way the board ranks, so it is asked the usual way, the highest first; the
- * page of one that ranks the lowest first asks for itself.
+ * page of one that ranks the lowest first asks for itself. Nor what it is won
+ * by, so the rows are asked what they measure (`newer`), which one won on days
+ * needs and the others pass over.
  */
 export function beginChallengeReads(uri, viewerDid = null) {
   if (dark(uri)) return () => {}
   const ends = [
     headStart(standingsKey(uri, { viewerDid }), async () => {
-      const res = await loadChallengeStandings(uri, { viewerDid })
+      const res = await loadChallengeStandings(uri, { viewerDid, newer: true })
       // Who they are is remembered (bskyService.js), so the board finds them there.
       if (res.rows.length) getProfiles(res.rows.map((r) => r.participant_did))
       return res

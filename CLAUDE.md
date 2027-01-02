@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-64, all
+- `docs/design/decisions.md`: product decisions D-1 to D-66 (D-65 is #227's), all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's and D-64's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's and D-66's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -203,7 +203,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `037`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `039`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -224,7 +224,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   kind of challenge (D-57), `037` full access without paying
   (D-55; it makes 027's `trackerapp_supporters` and 028's
   `trackerapp_delete_account` again: after any re-run of `027_supporters_apple` or
-  `028`, run `037` again). All objects live in a dedicated **`trackerapp` Postgres schema**
+  `028`, run `037` again), `039` the challenge board again, for one won by the
+  longest streak or by the weeks that count (D-66; after any re-run of `036`,
+  run `039` again; not applied yet). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -333,9 +335,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-group-names` (what a group may not be called under our domain, the
   gate's calls and limit, the backend's copy, the Caddyfile's and
   `env.example`'s lists), `check-groups` (its dates are en-GB's; a challenge's window inside one
-  month runs again in processes started in en-US, ja-JP and fa-IR),
-  `check-challenge-board` (the public board, `sql/036` in PGlite, against the
-  app's own figures for every kind of challenge; says when it is skipped),
+  month runs again in processes started in en-US, ja-JP and fa-IR; one won on
+  days or weeks, who won, and Do it again, D-66),
+  `check-challenge-board` (the public board, `sql/036` and `sql/039` in PGlite,
+  against the app's own figures for every kind of challenge; says when it is
+  skipped),
   `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
   to end, a form row's part and an area's folder part both; also an import's
@@ -452,8 +456,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   scopes, the three figures, What changed and its words, Your week and no
   fullest day from under three weeks; a challenge's lines, a member's days
   from the device and from the
-  index, the pace notes agreeing with the head's pace, a group's week
-  together);
+  index, the pace notes agreeing with the head's pace, a longest streak's
+  lines, the grid of weeks or months, a group's week together);
   link previews `check-link-previews` (`utils/pagePreview.js`, `og/` and the
   two functions over the harness's fakes, in UTC and en-US: which address
   gets which card, the cards' words, every private or off-profile thing
@@ -572,7 +576,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   someone who isn't here: Friends' empty Following feed says so, D-56),
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
-  your other apps; `/trackers/new/details?kind=auto`), …; `first-run` with
+  your other apps; `/trackers/new/details?kind=auto`), `streaks` (with
+  `--social`: Move three days a week, under way, and Three weeks of
+  stretching, ended; Sam's Ten days a month to join; with `--spaces`, Morning
+  run crew's two; D-66), …; `first-run` with
   `--spaces` is a new account with no space yet, whose last step offers A
   private space and whose Finish makes it),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
@@ -1262,6 +1269,9 @@ only: Friends and the social graph, below.
 Phase 37 is You as your profile (P37.1, D-63), on the web only: "You", below.
 Phase 38 is times of day, 12-hour until the account picks 24-hour (P38.1, D-64), on
 the web only: Conventions, "Times of day", and the Time format row in Settings.
+Phase 40 is challenges won by the longest streak or by the weeks that count,
+who won, and doing one again (P40.1 to P40.3, D-66), on the web only: "Won on
+days", below; `sql/039` is to apply (P40.4).
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -2225,7 +2235,8 @@ was built and taken out at the owner's word, "for now": plan P26.8 says how
 it comes back.) `utils/challengeLines.js` is a challenge's people:
 `challengeLines` (running totals over its window against the even pace to a
 target), `paceStandings` (each row against that pace, held where the pace
-stood when today began, the rule the head's own line uses) and
+stood when today began, the rule the head's own line uses), `periodGrid` (the
+weeks or months of one won on them, D-66) and
 `togetherModel` (a private group's total and who logged each day this week).
 
 **Whose figures.** Whatever draws someone else's passes `viewer: true`, which
@@ -2264,8 +2275,9 @@ and `LinesChart` (each one tab stop, a slider the arrow keys move, the
 picked point read out under it, so no figure is behind a hover), `MonthHeat`,
 `WeekdayBars`, `SparkPair` and `WeekGrid`; a chart draws in once and again
 when it changes (`--dur-chart`, `--chart-stagger`, a `drawKey`), still under
-reduced motion. Lines are drawn for a total and for days logged; an average,
-a limit, a range, a group's streak and a project draw none. Not seen over
+reduced motion. Lines are drawn for a total and for a streak in days (one won
+on weeks or months is a grid, D-66); an average, a limit, a range and a
+project draw none. Not seen over
 real index rows. Preview: `detail:Run`, `detail:Mood`, `detail:Mira/Run`
 with `--social`, `/trackers/insights[?scope=private]`, `"challenge:Autumn
 kilometres"` (with `--variant pace` it has a target), and a group's through
@@ -2383,8 +2395,8 @@ search for people, ask `typeahead.waow.tech` and then Bluesky
 (`bskyService.js#searchActorsTypeahead`, data-map §3.7) and build an
 advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
-`sql/036`: totals, averages, a form's rows or one column, a project's steps,
-days);
+`sql/036` and `sql/039`: totals, averages, a form's rows or one column, a
+project's steps, the longest streak, the weeks that count);
 a rollup, a latest reading, and range/limit ordering are on-device
 self-progress. The public board reads what the
 consumer indexed. A private group's board is assembled from its members'
@@ -2416,6 +2428,26 @@ trackers count too: the participant record in the space names the public
 tracker, never the reverse, and the board reads that member's entries from the
 index, else their host (`services/memberTrackers.js`, which never says who is
 asking). A tracker off your profile is offered and never picked by itself.
+
+**Won on days** (P40, D-66; web only, iOS spec 00's I-169; no artboard, spec
+§10.76). A challenge whose goal is a streak is won by the longest run (`winBy`
+`run`, or absent) or by how many count (`periods`), of days, weeks (Monday to
+Sunday) or calendar months: a period counts with `cadence.timesPerPeriod` of
+its days done. `utils/challengeStreaks.js` holds every rule (pure) and
+`challengeProgressFor` goes by it, so your figure, a group's board, the lines
+and the head agree; `sql/039` and the harness's `appview.mjs` have the same
+rules, and the iOS preview's `PreviewAppView.swift`: change one, change all
+(`check-challenge-board`). A run is the longest in the dates and never drops
+back; a No or a 0 is no day done. An index from before `039` answers `days`,
+which such a board reads as not online (`groups.js#boardSays`). Dates that hold
+no week or month that could count are refused (`groups.js#tooShort`), in the
+owner's edit too. A yes or no won on days takes any tracker of yours but a
+project or a game (`challenge.js#dayTrackers`, `DayTrackers.jsx`), never picked
+by itself. Once it has ended the page says who won (`groups.js#resultNotes`,
+`resultLine`; a target reached is nobody's win alone) and whoever was in it or
+made it can do it again (`AgainSheet.jsx` over `utils/challengeAgain.js`): a new
+challenge of theirs, the same length, for the same people. Preview:
+`--social --variant streaks`.
 
 **Notifications.** The consumer's `notify()` hooks derive `trackerapp_notifications`
 rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
@@ -3342,7 +3374,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/036` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01;
+through `sql/037` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01,
+and `sql/039` isn't yet;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
 admin made, the same day; `ENABLE_EMAIL` is on in

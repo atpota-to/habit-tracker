@@ -243,7 +243,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 offers Start again. Autumn kilometres counts up to 100
 //                 km (1000 at scale 1), so the challenge's page and Home's
 //                 card say its pace: P9.2
-//   streaks       challenges won on days (D-65). "Move three days a week"
+//   streaks       challenges won on days (D-66). "Move three days a week"
 //                 (a yes or no, the most 3-day weeks, six weeks from the
 //                 Monday four weeks back), counted with Run; "Three weeks
 //                 of stretching" (a yes or no, the longest streak, 21 days
@@ -395,7 +395,7 @@ function at(now, off, hour, minute) {
 // (src/utils/groups.js#dayIso), so it is that day in every zone.
 export const challengeDay = (now, off) => `${dateKey(dayOf(now, off))}T12:00:00.000Z`
 
-/** The `streaks` variant's challenges as the record says what wins them (D-65), by day of the week so that weeks are whole. */
+/** The `streaks` variant's challenges as the record says what wins them (D-66), by day of the week so that weeks are whole. */
 export function streakWindows(now) {
   const monday = (dayOf(now, 0).getDay() + 6) % 7
   const won = (winBy, frequency, timesPerPeriod) => ({ winBy, goal: { type: 'streak', cadence: { frequency, ...(timesPerPeriod ? { timesPerPeriod } : {}) } } })
@@ -3214,7 +3214,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
     }
   }
 
-  // ---- streaks: two challenges of the crew's won on days (D-65), a yes or
+  // ---- streaks: two challenges of the crew's won on days (D-66), a yes or
   //      no of each member's own in both, and the days back they did it
   if (flags.includes('streaks')) {
     const w = streakWindows(now)

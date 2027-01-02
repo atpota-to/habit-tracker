@@ -409,7 +409,7 @@ function mostWords(col, unit) {
   return unit ? `Most ${unit}` : 'Most in total'
 }
 
-/* A challenge won on days (D-65; the rules are utils/challengeStreaks.js'). */
+/* A challenge won on days (D-66; the rules are utils/challengeStreaks.js'). */
 
 /** What its figures count, with the word: "1 day", "5 weeks"; null for a challenge that isn't won on days. */
 export function streakFigure(v) {
@@ -761,7 +761,7 @@ export function standingFor({ v, status = null, board = null } = {}) {
 }
 
 /**
- * What the AppView's public board (sql/038) measures for a challenge, when it
+ * What the AppView's public board (sql/039) measures for a challenge, when it
  * measures what this app scores you by:
  *   - 'total': what adds up over the window (an amount, a time, a list's
  *     entries, a form's rows or one of its columns, a project's steps done);
@@ -789,14 +789,14 @@ const WON_ON_DAYS = new Set(['run', 'periods'])
 
 /**
  * Does a challenge's board need a view newer than the first (sql/036 for a
- * form, a project and an average, sql/038 for one won on days)? The read then
+ * form, a project and an average, sql/039 for one won on days)? The read then
  * asks for the `measure` column only those have, and where there is none the
  * board reads as not online.
  */
 export const newerBoard = (v) => !!boardMeasure(v) && (v.substrate === 'dataset' || v.substrate === 'project' || boardMeasure(v) === 'mean' || WON_ON_DAYS.has(boardMeasure(v)))
 
 /**
- * Do a board's rows say what this challenge is won by? The view before sql/038
+ * Do a board's rows say what this challenge is won by? The view before sql/039
  * counts the days logged where a run belongs (`measure` 'days'), which nobody
  * should be ranked by: that board isn't online yet.
  */
@@ -999,7 +999,7 @@ const sameFirst = (list, connection) => (connection?.collection ? [...list.filte
 // May it be picked for you? Not one you keep off your profile; one in the group is the group's already.
 const offered = (t, spaceOf) => !!spaceOf?.(t) || t.value?.visibility === 'public'
 
-// Your other trackers, for a yes or no won on days (D-65): one card for all of
+// Your other trackers, for a yes or no won on days (D-66): one card for all of
 // them, `others` what it picks from. null where there are none.
 function otherOption(challenge, trackers, spaceOf) {
   const others = dayTrackers(challenge, trackers, spaceOf).map((t) => ({ value: t.uri, label: nameOf(t), tracker: t }))
@@ -1133,7 +1133,7 @@ export function checkinWords(checkin) {
 }
 
 /* ==========================================================================
-   Once it is over (D-65)
+   Once it is over (D-66)
    ========================================================================== */
 
 // A figure everyone aims for, and whether one of them got to it.
@@ -1144,7 +1144,9 @@ const gotThere = (v, n) => n != null && (v.goal.direction === 'decrease' ? n <= 
  * How an ended challenge came out, as a line under a board row's figure:
  * Map(id → "Won" | "Won, tied" | "Reached it"). A target is everyone's own, so
  * whoever got there did; any other way has whoever is 1st. Nobody won with
- * nothing to show, on a board of one, or where there was no goal.
+ * nothing to show (where the least is 1st, that is whoever never logged), on a
+ * board of one, where there was no goal, or by a limit or a range, whose
+ * figure is the day's and not the challenge's.
  */
 export function resultNotes(ranked, v) {
   const out = new Map()
@@ -1153,8 +1155,9 @@ export function resultNotes(ranked, v) {
     for (const r of rows) if (gotThere(v, r.current)) out.set(r.id, 'Reached it')
     return out
   }
-  const first = v?.goal?.type || v?.substrate === 'project' ? rows.filter((r) => r.rank === 1) : []
-  if (rows.length < 2 || !first.length || (rankOrder(v) !== 'asc' && !(Number(first[0].current) > 0))) return out
+  const type = v?.goal?.type
+  const first = (type && type !== 'limit' && type !== 'range') || v?.substrate === 'project' ? rows.filter((r) => r.rank === 1) : []
+  if (rows.length < 2 || !first.length || !(Number(first[0].current) > 0)) return out
   for (const r of first) out.set(r.id, first.length > 1 ? 'Won, tied' : 'Won')
   return out
 }
@@ -1320,7 +1323,7 @@ const metricSpec = (m) =>
  */
 export function winOptions(m) {
   if (!m || m.substrate === 'project') return []
-  // Won on days (D-65): which periods, and how many days each takes, are asked under the one picked.
+  // Won on days (D-66): which periods, and how many days each takes, are asked under the one picked.
   const onDays = [
     { id: 'streak', title: 'Longest streak', description: 'The longest run without a miss wins.' },
     { id: 'periods', title: 'Most weeks or months', description: 'The most with enough days done wins.' },

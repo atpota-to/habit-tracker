@@ -74,6 +74,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-62 | A press on what a friend logged opens it as a sheet | Friends, profiles, a check-in's page | **decided** 2027-01-01 (the owner's ask); built on the web; the numbered details are defaults |
 | D-63 | You is your profile, with Settings a press away | You, Settings, someone's profile | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-64 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-66 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -2089,9 +2090,9 @@ on someone else's tracker page is good, and seen together is good.").**
   Compare in Insights, which opened Seen together on that tracker, went
   with it.
 - A public challenge draws you and its seven leaders, and says how many more
-  are in the standings. Lines are drawn for a total and for days logged; a
-  group draws them for a total. An average, a limit, a range, a group's
-  streak and a project draw none.
+  are in the standings. Lines are drawn for a total and for a streak in days,
+  in a group too; one won on weeks or months has a grid (D-66). An average, a
+  limit, a range and a project draw none.
 - A weekday is named the fullest or the thinnest only once there are three
   weeks to go by, and only where the grid shades the two differently.
 
@@ -2804,3 +2805,65 @@ is a setting, under Units in Settings.
 
 Web only: the iOS app prints 24-hour still (iOS spec 00, I-163). Spec §10.74
 has what it leaves open.
+
+## D-66 · Won by the longest streak, or by the weeks that count
+
+A challenge of yes or no could be won by "Every day", which said "The longest
+run of days wins." or by the most days. Someone who had just found the app
+asked for more (Kai Jellinghaus, on Bluesky, 2027-01-01): "Yes/No but longest
+streak/number of weeks wins - so you answer every day but the week(/month?) is
+what gets counted. Could also work nicely with existing trackers people may
+have."
+
+**The owner, 2027-01-02**, with that post: "can we do this and other
+engancements to challenges and groups?" The design, and which others, were left
+open.
+
+**Found while building it, and mended.** "Every day" didn't do what it said. A
+public board ranked by the days logged, and a "No" counted as one. A private
+group's board showed each person's run as it stood that day, so a broken run
+lost its figure and everyone fell to 0 the day after the challenge ended.
+
+**Built: what wins is the longest run, or how many count, of days, weeks or
+months.** Everyone logs as they do now. A week or a month counts once enough of
+its days are done.
+
+- **The record says so.** The challenge's goal is the streak it already could
+  hold (`cadence`: how long a period is, and how many days it takes), and a new
+  optional field, `winBy`, says `run` or `periods`. Without it a challenge is a
+  run, which is what every one made before this promised.
+- **One set of rules**, `utils/challengeStreaks.js`, for your own figure, a
+  group's board, the charts and the words; `sql/039` has the same rules for
+  the public board, and `check-challenge-board` runs the two against each
+  other.
+- **When it is over** the page says who won, and Do it again starts the same
+  one over.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A run never drops back.** It is the longest in the challenge's dates, not
+   the one going now, so a miss costs the lead and not what was done.
+2. **A "No" is not a day done**, and neither is a 0. A day logged twice is one
+   day.
+3. **Weeks run Monday to Sunday and months are the calendar's**, as everywhere
+   in the app. A week that the dates cut short counts only if enough of its
+   days are left.
+4. **Three days a week and ten a month** to start with, and the dates offered
+   are whole weeks or months.
+5. **Any tracker can count a yes or no won on days**: a day counts when
+   anything is logged in it. A project or a game can't. A tracker already set
+   up as a yes or no is still the one offered first.
+6. **A target has no single winner.** Whoever got there reads "Reached it";
+   any other challenge has whoever is 1st, shared when they are level, and
+   nobody where the best is nothing, or by a limit or a range.
+7. **Anyone who was in it, or made it, can do it again**, wherever they can
+   start a challenge (in a private group that is whoever made the group), for
+   the same people: everyone in the group, or the people a public one counted.
+   It is their own new record, and the description, emoji and setup go with it.
+8. **Nothing is announced.** No notification says a challenge ended.
+9. **Someone you blocked isn't on your board**, as before, so a challenge they
+   won reads as won by whoever is 1st without them, you included.
+10. **Not in the iOS app** (iOS spec 00, I-169).
+
+**Not built:** one target a whole group reaches together (D-9's later step),
+and days off that don't break a run. Spec §10.76 has what it leaves open.

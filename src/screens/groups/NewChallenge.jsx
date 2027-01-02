@@ -11,7 +11,7 @@
 //      their own (utils/challengeMake.js).
 //   2. The rules: what a form or a workout is raced on (its distance, its
 //      rows…), how it is won (the most, a target, or on days: the longest
-//      streak, or the most weeks or months with enough days done, D-65), the
+//      streak, or the most weeks or months with enough days done, D-66), the
 //      name and the dates, which are whole weeks or months for one won on them
 //      until someone picks others.
 //   3. Who it is for: a public challenge, or a private group (a space, only
@@ -159,8 +159,8 @@ const STEPS = [
 const TITLES = { what: 'What will it count?', rules: 'How does it work?', who: 'Who’s it for?' }
 const NEXT = { what: 'Next: the rules', rules: 'Next: who it’s for' }
 
-// What it counts changed: how it's won and what it's counted with are asked again.
-const START_OVER = { count: null, win: null, target: '', countWith: null }
+// What it counts changed: how it's won and what it's counted with are asked again, and dates that went with how it was won go back.
+const startOver = (draft, change, now) => winPatch(draft, { ...change, count: null, win: null, target: '', countWith: null }, now)
 
 // What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km", "… · A private space".
 // A workout (D-28) is its own kind, in its distance's unit ("A workout · km", a swim's "m").
@@ -224,7 +224,7 @@ function MakeFields({ make, onMake, tried, phone, online, fieldRef }) {
   )
 }
 
-function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRef }) {
+function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRef, now }) {
   const sources = sourceTrackers(trackers)
   const kind = scratchKind(draft.kind)
   // Only an amount measures (a count never does). A new measure moves the
@@ -241,7 +241,7 @@ function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRe
   }
   return (
     <>
-      <ChoiceGroup legend="Start from" hideLegend value={draft.source} onChange={(v) => patch({ source: v, ...START_OVER })}>
+      <ChoiceGroup legend="Start from" hideLegend value={draft.source} onChange={(v) => patch(startOver(draft, { source: v }, now))}>
         <ChoiceCard
           value="tracker"
           title="One of my trackers"
@@ -254,7 +254,7 @@ function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRe
         <ChoiceGroup
           legend="Which tracker"
           value={draft.trackerUri}
-          onChange={(uri) => patch({ trackerUri: uri, ...START_OVER })}
+          onChange={(uri) => patch(startOver(draft, { trackerUri: uri }, now))}
         >
           {sources.map((t) => (
             <ChoiceCard
@@ -270,7 +270,7 @@ function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRe
       )}
       {draft.source === 'scratch' && (
         <>
-          <ChoiceGroup legend="It counts" layout="grid" value={draft.kind} onChange={(k) => patch({ kind: k, make: makeFor(k), ...START_OVER })} className={s.kinds}>
+          <ChoiceGroup legend="It counts" layout="grid" value={draft.kind} onChange={(k) => patch(startOver(draft, { kind: k, make: makeFor(k) }, now))} className={s.kinds}>
             {SCRATCH_KINDS.map((k) => {
               const Glyph = Icons[k.icon] || Icons.amount
               return <ChoiceCard key={k.id} value={k.id} layout="tile" title={k.title} description={k.sub} icon={<Glyph size={22} />} />
@@ -301,7 +301,7 @@ function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRe
   )
 }
 
-// How one won on days counts (D-65): what the run is of, or what there can be
+// How one won on days counts (D-66): what the run is of, or what there can be
 // the most of, and how many days a week or a month of them takes.
 function DaysFields({ draft, patchWin }) {
   const id = useId()
@@ -606,7 +606,7 @@ export default function NewChallenge() {
         const make = fn(d.make)
         if (make === d.make) return d
         const kind = scratchKind(kindOf(make)) ? kindOf(make) : d.kind
-        return { ...d, make, kind, ...(kind !== d.kind ? START_OVER : {}) }
+        return { ...d, ...(kind !== d.kind ? startOver(d, { make, kind }, new Date()) : { make }) }
       })
     },
     [maker],
@@ -864,7 +864,7 @@ export default function NewChallenge() {
             <h1 id={titleId} className={s.title}>
               {TITLES[step]}
             </h1>
-            {step === 'what' && <WhatStep draft={draft} patch={patch} onMake={onMake} trackers={trackers} tried={tried} phone={phone} online={online} makeRef={refs.make} />}
+            {step === 'what' && <WhatStep draft={draft} patch={patch} onMake={onMake} trackers={trackers} tried={tried} phone={phone} online={online} makeRef={refs.make} now={now} />}
             {step === 'rules' && <RulesStep draft={draft} patch={patch} source={source} metric={metric} problem={shown} refs={refs} now={now} />}
             {step === 'who' && <WhoStep draft={draft} patch={patch} full={full} counting={counting} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} refs={refs} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} />}
           </div>

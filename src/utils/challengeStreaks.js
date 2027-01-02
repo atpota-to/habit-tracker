@@ -1,4 +1,4 @@
-// A challenge won on days (D-65): everyone logs each day, and what counts is
+// A challenge won on days (D-66): everyone logs each day, and what counts is
 // the longest run of days, weeks or months without a miss, or how many weeks
 // or months had enough days. Pure; but for what wins (`streakWords`), the
 // words are utils/groups.js'.
@@ -11,7 +11,7 @@
 //   runningFigures(v, days, list)     → the figure at the end of each day of `list`
 //   periodColumns(v, { now, max })    → the weeks (or months) of the window
 //
-// THE RULES, which sql/038 repeats for the public board
+// THE RULES, which sql/039 repeats for the public board
 // (scripts/check-challenge-board.mjs holds the two together):
 //   - a day is done when something is logged on it: a No, a 0, is not, and a
 //     day logged twice is one day;
@@ -154,7 +154,7 @@ export function streakStanding(v, days, now = new Date()) {
     const left = dayNumber(until) - dayNumber(today) + (days?.has?.(today) ? 0 : 1)
     current = { done, need: rule.need, met: done >= rule.need, left }
   }
-  return { rule, value: t.figure(), going, now: current, total: start && end ? windowPeriods(v, rule).length : null }
+  return { rule, value: t.figure(), going, now: current, total: start && end ? windowPeriods(v, rule).count : null }
 }
 
 /**
@@ -191,25 +191,35 @@ export function runningFigures(v, days, list) {
   })
 }
 
-// The window's periods that hold enough days to count, oldest first.
+// The window's periods that hold enough days to count: `{ first, count, span }`,
+// `span(p)` a period's days inside the dates. Only the first and the last can be
+// cut short (`need` is never more than a whole one holds), so they are counted
+// and never listed: someone else's dates may run to the year 9999, and a year
+// being typed passes through 0002.
 function windowPeriods(v, rule) {
   const start = keyOf(v?.startDate)
   const end = keyOf(v?.endDate)
-  if (!start || !end || end < start || Number.isNaN(dayNumber(start)) || Number.isNaN(dayNumber(end))) return []
-  const out = []
-  for (let p = periodOf(start, rule.freq), last = periodOf(end, rule.freq); p <= last; p++) {
+  const none = { first: 0, count: 0, span: null }
+  if (!start || !end || end < start || Number.isNaN(dayNumber(start)) || Number.isNaN(dayNumber(end))) return none
+  const span = (p) => {
     const [a, b] = spanOf(p, rule.freq)
-    const from = a < start ? start : a
-    const to = b > end ? end : b
-    if (dayNumber(to) - dayNumber(from) + 1 >= rule.need) out.push({ index: p, from, to })
+    return [a < start ? start : a, b > end ? end : b]
   }
-  return out
+  const holds = (p) => {
+    const [from, to] = span(p)
+    return dayNumber(to) - dayNumber(from) + 1 >= rule.need
+  }
+  let first = periodOf(start, rule.freq)
+  let last = periodOf(end, rule.freq)
+  if (!holds(first)) first += 1
+  if (last >= first && !holds(last)) last -= 1
+  return last < first ? none : { first, count: last - first + 1, span }
 }
 
 /** How many periods of a window can count: 0 when its dates are too short for even one. */
 export const periodsIn = (v) => {
   const rule = streakRule(v)
-  return rule ? windowPeriods(v, rule).length : 0
+  return rule ? windowPeriods(v, rule).count : 0
 }
 
 /**
@@ -221,12 +231,15 @@ export function periodColumns(v, { now = new Date(), max = 8 } = {}) {
   const rule = streakRule(v)
   if (!rule) return []
   const today = todayKey(now)
-  const all = windowPeriods(v, rule).map((p, i) => ({ n: i + 1, from: p.from, to: p.to, state: p.to < today ? 'past' : p.from > today ? 'ahead' : 'now' }))
-  if (all.length <= max) return all
-  const ahead = all.findIndex((p) => p.state === 'ahead')
-  const upTo = ahead < 0 ? all.length : ahead
-  const first = Math.max(0, upTo - max)
-  return all.slice(first, first + max)
+  const { first, count, span } = windowPeriods(v, rule)
+  if (!count) return []
+  // How many have begun: the one today is in, and every one before it.
+  const begun = span(first)[0] > today ? 0 : Math.max(0, Math.min(count, periodOf(today, rule.freq) - first + 1))
+  const skip = count <= max ? 0 : Math.max(0, begun - max)
+  return Array.from({ length: Math.min(count, max) }, (_, i) => {
+    const [from, to] = span(first + skip + i)
+    return { n: skip + i + 1, from, to, state: to < today ? 'past' : from > today ? 'ahead' : 'now' }
+  })
 }
 
 /** How many of someone's days are in a period's `from` to `to`. */

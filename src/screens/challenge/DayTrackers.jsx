@@ -1,7 +1,7 @@
 import { Select } from '../../ui'
 
 /**
- * Which of your other trackers counts a yes or no won on days (D-65): inside
+ * Which of your other trackers counts a yes or no won on days (D-66): inside
  * the card that holds them, in the Join sheet and in Start something together.
  * `option` is utils/groups.js' (`others`), `value` the address picked.
  */

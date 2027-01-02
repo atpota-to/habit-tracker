@@ -1,6 +1,6 @@
 // useChallengeStandings(challenge): a public challenge's cross-user standings
 // from the AppView (AV), for D13. The consumer indexes every participant
-// record and entry, and `trackerapp_challenge_leaderboard` (sql/038) works out
+// record and entry, and `trackerapp_challenge_leaderboard` (sql/039) works out
 // each participant's figure inside the window.
 // The read is services/challengeService.js#loadChallengeStandings, which
 // owns the dark state, and which a challenge's page begins with its record
@@ -70,7 +70,9 @@ export function useChallengeStandings(challenge, { enabled = true, blocks = null
     ;(async () => {
       const how = { viewerDid: myDid, least: rankOrder(v) === 'asc', newer: newerBoard(v) }
       const read = () => loadChallengeStandings(uri, how)
-      const res = await (nonce ? read() : pickUp(standingsKey(uri, how), read))
+      let res = await (nonce ? read() : pickUp(standingsKey(uri, how), read))
+      // The one begun early asks what the rows measure, which a view from before sql/036 can't say and an ordinary board doesn't need.
+      if (!res.answered && !res.failed && !how.newer) res = await read()
       if (!alive) return
       const online = res.answered && boardSays(res.rows, v)
       if (!online || !res.rows.length) {

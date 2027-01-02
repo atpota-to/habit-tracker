@@ -138,7 +138,7 @@ no session:
   PostgREST with the anon key (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
   read from the function's environment): `trackerapp_tracker_discovery`,
   `trackerapp_feed_entries`, `trackerapp_levels`,
-  `trackerapp_challenge_leaderboard` (`sql/036`; the column `measure` says
+  `trackerapp_challenge_leaderboard` (`sql/039`; the column `measure` says
   what a total is) and a count of
   `trackerapp_challenge_participant_records`.
 

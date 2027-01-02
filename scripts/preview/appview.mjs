@@ -71,7 +71,7 @@ export const APPVIEW_PATH = '/__appview'
 export const APPVIEW_ANON_KEY = 'preview-harness-anon-key'
 
 const BY_NSID = new Map(COLLECTIONS.map((d) => [d.nsid, d]))
-/** What sql/038's challenge leaderboard scores a challenge row by, or null for one it can't. */
+/** What sql/039's challenge leaderboard scores a challenge row by, or null for one it can't. */
 function boardMeasureOf(c) {
   const g = c.goal || {}
   if (c.substrate === 'project') return 'steps'
@@ -82,7 +82,7 @@ function boardMeasureOf(c) {
 }
 const WON_ON_DAYS = new Set(['run', 'periods'])
 /**
- * The longest run of periods that count, or how many do: sql/038's `done`,
+ * The longest run of periods that count, or how many do: sql/039's `done`,
  * `met`, `runs` and `streaks`, written out again. `days` are day keys.
  */
 function streakScore(measure, goal, days) {
@@ -263,7 +263,7 @@ export function computeViews(tables, social) {
   const refCounts = groupCount(T('trackerapp_referral_records'), (r) => r.referrer_did)
   const referrals = [...refCounts].map(([did, n]) => ({ referrer_did: did, handle: handles.get(did) ?? null, referrals: n }))
 
-  // ---- trackerapp_challenge_leaderboard (sql/038, over 036 and 025): number,
+  // ---- trackerapp_challenge_leaderboard (sql/039, over 036 and 025): number,
   // time (seconds sum like a number) and list added up, an average, a form's
   // rows or one of its columns, a project's steps done, and, for one won on
   // days, the longest run or how many weeks or months count (any tracker may

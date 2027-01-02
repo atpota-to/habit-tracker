@@ -398,7 +398,7 @@ struct PreviewAppView: Sendable {
     }
 
     /// `computeViews`: sql/014 discovery, sql/033's feed entries, sql/018
-    /// referrals, sql/036's challenge leaderboard and sql/035's levels.
+    /// referrals, sql/039's challenge leaderboard and sql/035's levels.
     private static func views(_ tables: [String: [JSONObject]], people: PreviewPeople, exempt: Set<String>) -> [String: [JSONObject]] {
         func rows(_ name: String) -> [JSONObject] { tables["trackerapp_\(name)_records"] ?? [] }
         func did(_ row: JSONObject) -> String? { row["did"]?.stringValue }
@@ -439,7 +439,7 @@ struct PreviewAppView: Sendable {
         value?.stringValue.flatMap { JSDate.parse($0, cal: utc) }.map { utc.dayKey($0) }
     }
 
-    /// What sql/036 scores a challenge by (`appview.mjs#boardMeasureOf`), or
+    /// What sql/039 scores a challenge by (`appview.mjs#boardMeasureOf`), or
     /// nil for one it can't: a form's total, a latest reading, a game.
     private static func boardMeasure(_ c: JSONObject) -> String? {
         let goal = c["goal"]?.objectValue ?? [:]
@@ -447,13 +447,42 @@ struct PreviewAppView: Sendable {
         let substrate = c["substrate"]?.stringValue ?? ""
         if substrate == "project" { return "steps" }
         guard ["number", "time", "list", "dataset"].contains(substrate) else { return nil }
-        if goalIs("type", "streak") { return "days" }
+        if goalIs("type", "streak") { return c["record"]?.objectValue?["winBy"]?.stringValue == "periods" ? "periods" : "run" }
         if substrate == "dataset" {
             guard goalIs("type", "reach") else { return nil }
             if goalIs("basis", "count") { return "rows" }
             return goalIs("basis", "field") && goalIs("aggregation", "sum") ? "column" : nil
         }
         return goalIs("type", "reach") && goalIs("aggregation", "mean") && substrate == "number" ? "average" : "total"
+    }
+
+    /// The longest run of days, weeks, months or years that count, or how many
+    /// of them do (`appview.mjs#streakScore`): one counts once it holds as many
+    /// days as the goal's cadence asks for. `days` are day keys.
+    private static func streakScore(_ measure: String, _ goal: JSONObject?, _ days: Set<String>) -> Int {
+        let cadence = goal?["cadence"]?.objectValue
+        let every = cadence?["frequency"]?.stringValue ?? ""
+        let most = ["weekly": 7, "monthly": 28, "yearly": 365][every] ?? 1
+        let need = max(1, min(cadence?["timesPerPeriod"]?.intValue ?? 1, most))
+        func period(_ day: String) -> Int? {
+            let parts = day.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3, let at = JSDate.parse("\(day)T00:00:00.000Z", cal: utc) else { return nil }
+            let n = Int((at.timeIntervalSince1970 / 86400).rounded(.down))
+            switch every {
+            case "weekly": return Int((Double(n - 4) / 7).rounded(.down))
+            case "monthly": return parts[0] * 12 + parts[1]
+            case "yearly": return parts[0]
+            default: return n
+            }
+        }
+        let met = Dictionary(grouping: days.compactMap(period), by: { $0 }).filter { $0.value.count >= need }.keys.sorted()
+        if measure == "periods" { return met.count }
+        var (best, run) = (0, 0)
+        for (i, p) in met.enumerated() {
+            run = i > 0 && met[i - 1] == p - 1 ? run + 1 : 1
+            best = max(best, run)
+        }
+        return best
     }
 
     /// A column a challenge adds up, in a tracker's record: there, public
@@ -472,8 +501,9 @@ struct PreviewAppView: Sendable {
             .allSatisfy { word(mine, $0.0, $0.1) == word(theirs, $0.0, $0.1) }
     }
 
-    /// Every challenge sql/036 can score: one participant per challenge and
-    /// account, scored on a tracker that measures what the challenge does,
+    /// Every challenge sql/039 can score: one participant per challenge and
+    /// account, scored on a tracker that measures what the challenge does
+    /// (any tracker, for one won on days),
     /// whatever its visibility (joining is the grant).
     private static func leaderboard(_ challenges: [JSONObject], _ participants: [JSONObject], _ trackers: [JSONObject],
                                     _ entries: [JSONObject]) -> [JSONObject] {
@@ -499,12 +529,12 @@ struct PreviewAppView: Sendable {
             guard let c = challenge[text(p, "challenge_uri")], let measure = boardMeasure(c) else { return nil }
             if let allowed = c["allowlist"]?.arrayValue, !allowed.isEmpty, !allowed.contains(p["did"] ?? .null) { return nil }
             let tracker = text(p, "tracker_uri")
-            guard (dimension[tracker] ?? nil) == text(c, "dimension") else { return nil }
-            let byDays = measure == "days"
+            let onDays = measure == "run" || measure == "periods"
+            guard onDays || (dimension[tracker] ?? nil) == text(c, "dimension") else { return nil }
             func row(_ total: JSONValue, _ days: Int) -> JSONObject {
                 ["challenge_uri": p["challenge_uri"] ?? .null, "participant_did": p["did"] ?? .null,
                  "participant_handle": p["handle"] ?? .null, "total": total, "days_logged": .int(days),
-                 "rank_by": byDays ? "days_logged" : "total", "score": byDays ? .int(days) : total, "measure": .string(measure)]
+                 "rank_by": "total", "score": total, "measure": .string(measure)]
             }
             if measure == "steps" {
                 guard let mine = byURI[tracker], text(mine, "did") == text(p, "did") else { return nil }
@@ -519,6 +549,12 @@ struct PreviewAppView: Sendable {
                 return text(e, "did") == text(p, "did") && (from.map { day >= $0 } ?? true) && (to.map { day <= $0 } ?? true)
             }
             guard !counted.isEmpty else { return nil }
+            if onDays {
+                // A No is a 0, and no day done.
+                let done = counted.filter { e in e["value"]?.doubleValue.map { $0 > 0 } ?? true }
+                return row(.int(streakScore(measure, c["goal"]?.objectValue, Set(done.compactMap { text($0, "entry_date") }))),
+                           Set(counted.map { text($0, "entry_date") }).count)
+            }
             func figure(_ entry: JSONObject) -> Int? {
                 guard measure == "column" else { return entry["value"]?.intValue }
                 return entry["fields"]?.arrayValue?.lazy.compactMap(\.objectValue).first { $0["key"]?.stringValue == key }?["value"]?.intValue

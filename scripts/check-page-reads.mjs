@@ -470,6 +470,21 @@ await check('a challenge’s board and its people are asked for beside it, and n
     return boards() - at
   }
   eq([await open(v, ME), await open(v, null), await open({ ...v, goal: { ...v.goal, direction: 'decrease' } }, ME)], [0, 1, 1])
+  // One won on days needs what its rows measure, which the early read has asked (D-66).
+  const streak = { ...v, goal: { type: 'streak', cadence: { frequency: 'daily' } } }
+  eq(await open(streak, ME), 0, 'a streak’s board')
+  // An index whose view can't say that (before sql/036) still answers an ordinary board, asked again without.
+  const old = index((table, filters) => (!table.includes('leaderboard') ? { count: 2, error: null } : filters.select[0][0].includes('measure') ? { data: null, error: { code: '42703' } } : { data: [{ participant_did: SAM, participant_handle: 'sam.test', total: 12, days_logged: 3 }], error: null }))
+  supabase.from = old.supabase.from
+  const shown = async (value) => {
+    M.C.beginChallengeReads(CHALLENGE)
+    const one = M.React.renderHook(() => M.Board.useChallengeStandings({ uri: CHALLENGE, value }))
+    one.render()
+    await tick()
+    await tick()
+    return [one.result.rows.length, one.result.answered]
+  }
+  eq([await shown(v), await shown(streak)], [[1, true], [0, false]], 'and a streak’s isn’t online there')
 })
 
 await check('a group’s board reads a member’s public tracker from the index, else at their own host, and never anyone else’s (D-57)', async () => {

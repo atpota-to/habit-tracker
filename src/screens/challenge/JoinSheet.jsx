@@ -8,7 +8,7 @@
 //     can join a check-in so you are asked for it. The default is your
 //     tracker when one qualifies, else the copy; the other is one tap away.
 //     A yes or no won on days takes any other tracker of yours too, in one
-//     card that lists them (D-65, DayTrackers.jsx);
+//     card that lists them (D-66, DayTrackers.jsx);
 //   - the one privacy sentence (public, or the group's with the
 //     not-encrypted sentence);
 //   - Cancel and Join. A copy wears the colour the challenge shows (`color`).
