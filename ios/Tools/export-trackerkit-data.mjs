@@ -17,6 +17,7 @@
  * package, ios/Packages/TrackerKit):
  *
  *   P/Sources/TrackerKit/Resources/emojis.json
+ *   P/Sources/TrackerKit/Resources/tracker-words.json  (D-77: constants/trackerWords.js and emojiColours.js)
  *       src/constants/emojis.js: EMOJI_CATEGORIES as the module holds it (9
  *       categories, in order, each { id, label, icon, emojis: [[emoji,
  *       keywords]] }) and SUGGESTED_EMOJIS. ALL_EMOJIS is derived at load.
@@ -286,6 +287,22 @@ async function londonPart() {
     // point (D-37): Swift has no public Extended_Pictographic, so the running
     // Node's table goes along, as [first, last] ranges.
     ...pictographicTable(),
+  }
+
+  // ---- Resources/tracker-words.json (D-77)
+  const TW = await mod('src/constants/trackerWords.js')
+  const TM = await mod('src/utils/trackerMark.js')
+  const labels = { b: 'brick', s: 'slate', m: 'mustard', o: 'moss', p: 'plum', k: 'kraft' }
+  const letterOf = Object.fromEntries(Object.entries(labels).map(([letter, label]) => [label, letter]))
+  const wordRows = (text) => text.trim().split('\n').map((line) => line.split(' '))
+  out[`${RESOURCES}/tracker-words.json`] = {
+    generator: GENERATOR,
+    source: 'src/constants/trackerWords.js, src/constants/emojiColours.js',
+    words: wordRows(TW.TRACKER_WORDS),
+    light: wordRows(TW.LIGHT_WORDS),
+    labels,
+    // A letter for each emoji of emojis.json's categories, in their order, the ones picked by hand in place.
+    colours: Object.fromEntries(E.EMOJI_CATEGORIES.map((c) => [c.id, c.emojis.map(([e]) => letterOf[TM.colourForEmoji(e)]).join('')])),
   }
 
   // ---- Resources/onboarding-presets.json
@@ -1610,8 +1627,23 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
   const typedRows = typed.map((text) => {
     const idea = FI.customIdea(text)
     const [item] = idea ? FR.seedItemsFor([idea], {}, { now: presetNow }) : []
-    return { text, id: idea?.id ?? null, label: idea?.label ?? null, icon: item?.fields?.icon ?? null }
+    return { text, id: idea?.id ?? null, label: idea?.label ?? null, icon: item?.fields?.icon ?? null, color: item?.fields?.color ?? null }
   })
+
+  // The mark a name's own words ask for (D-77), and the colour that goes with an emoji.
+  const TM = await mod('src/utils/trackerMark.js')
+  const ON = await mod('src/constants/onboardingPresets.js')
+  const named = [
+    ...Object.values(ON.PRESETS).map((p) => p.name),
+    ...texts, ...typed, ...names,
+    'Morning run', 'Running', 'Runs', 'Couch to 5k', 'Walk the dog', 'Dog walks', 'Water the plants', 'Water the garden', 'WATER!!', 'Blood pressure',
+    'Café visits', 'CAFÉ', 'Mum’s phone call', "Mum's phone call", 'Push-ups', 'Pushups', 'push ups', 'No phone in bed', 'To-do list', 'Lie-in', 'One-on-one',
+    'Photos', 'Tomatoes', 'Babies', 'Planes', 'Trains', 'Training', 'Dishes', 'Swimming', 'Jogged', 'Scarf', 'Team', 'Catering', 'Begin',
+    'Morning', 'Time', 'Work', 'The', '日本語', '12', '!?', 'Zorbing',
+  ]
+  const marks = [...new Set(named)].map((name) => [name, TM.wordMark(name)?.emoji ?? null, TM.wordMark(name)?.color ?? null])
+  const everyEmoji = (await mod('src/constants/emojis.js')).ALL_EMOJIS.map(([e]) => e)
+  const markColours = [...everyEmoji.filter((_, i) => i % 9 === 0), '', 'x', '❤'].map((e) => [e, TM.colourForEmoji(e)])
 
   // A challenge's row.
   const challenge = []
@@ -1622,21 +1654,24 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
   return {
     generator: GENERATOR,
     source:
-      'src/utils/trackerGlyph.js (GLYPH_EMOJI, SPORT_EMOJI, TROPHY_EMOJI, emojiOf, emojiFor, glyphNameFor), emojiSearch.js (emojiForWords, suggestEmojis), ' +
-      'trackerForm.js (EMOJI_BLOCKER, createBlocker, settingsBlocker, pickKind, pickSport), firstRun.js#seedItemsFor over firstRunIdeas.js, groups.js#challengeEmoji',
+      'src/utils/trackerGlyph.js (GLYPH_EMOJI, SPORT_EMOJI, TROPHY_EMOJI, emojiOf, emojiFor, glyphNameFor), emojiSearch.js (suggestEmojis), ' +
+      'trackerForm.js (EMOJI_BLOCKER, createBlocker, settingsBlocker, pickKind, pickSport), firstRun.js#seedItemsFor over firstRunIdeas.js, ' +
+      'trackerMark.js (wordMark, colourForEmoji), groups.js#challengeEmoji',
     glyphEmoji: G.GLYPH_EMOJI,
     sportEmoji: G.SPORT_EMOJI,
     trophyEmoji: G.TROPHY_EMOJI,
     emojiOf: icons.map((icon) => [icon, G.emojiOf(icon)]),
     grid,
     subjects,
-    words: texts.map((text) => ({ text, emoji: ES.emojiForWords(text), suggested: ES.suggestEmojis(text, 12) })),
+    words: texts.map((text) => ({ text, suggested: ES.suggestEmojis(text, 12) })),
     emojiBlocker: TF.EMOJI_BLOCKER,
     pickers,
     blocker,
     seeds,
     ideas: ideaRows,
     typed: typedRows,
+    marks,
+    markColours,
     challenge,
   }
 }
@@ -2250,7 +2285,7 @@ const FIXTURE_NOTES = {
   'preview-space-london-2026-10-18T2020.json': 'scripts/preview/fixture.mjs#buildSpaceFixture(PREVIEW_DID, ARTBOARD_NOW) Europe/London, default and measured (06 §5.0, check-spaces).',
   'preview-worlds-london.json': 'A4.3: what the web\'s harness says of its own build at a list of variants and moments, Europe/London, as [rows, the hash of their hashes]: the snapshot slice by slice, the AppView\'s tables and views (appview.mjs), and its answers to a list of requests, socialNet.mjs\'s and the catalogues\' (ios/Tools/preview-fixtures.mjs). PreviewWorldTests holds the app\'s own fixtures to it.',
   'preview-worlds-new-york.json': 'The same built in America/New_York, where the same wall clock is another instant.',
-  'tracker-marks.json': 'D-37: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), emojiForWords and suggestEmojis, New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji (seedItemsFor), a challenge row\'s (challengeEmoji), and the two pickers\' words (src/utils/pickers.js: the search\'s note, the group an emoji is in, the heading, the seven, a colour drawn a shade off).',
+  'tracker-marks.json': 'D-37: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), suggestEmojis, what a name\'s words ask for and the colour that goes with an emoji (D-77: trackerMark.js), New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji and a typed one\'s colour (seedItemsFor), a challenge row\'s (challengeEmoji), and the two pickers\' words (src/utils/pickers.js: the search\'s note, the group an emoji is in, the heading, the seven, a colour drawn a shade off).',
   'landing-features.json': 'The landing\'s words under its board: the headline\'s second line, What else it does (three cards with their sample rows, four shorter items; src/utils/landingFeatures.js) and How your data works\' three words (read out of src/screens/landing/DataLevels.jsx), for LandingFeatures, LandingNote and DataLevel.',
   'splash.json': 'The mark\'s drawing (src/ui/brandMark.js: the tile\'s corner, the sheets and their turns, the cells, the shadow, where the stack is set) and the splash\'s motion as src/ui/splash.css declares it (its times, its spring, each animation\'s keyframes), for SplashMark and SplashMotion.',
   'ideas.json': 'D-60: the ideas catalogue by the web\'s own code: what a goal for the year comes to on a run of days (src/utils/yearGoal.js: the plan, its stamps, a figure\'s share, roundFigure), every yearly preset\'s built goal on four days in both systems (trackerDraft.js#presetFields), each idea\'s note for its chip (presetNotes.js), first run\'s chips and groups (firstRunIdeas.js) and what it makes of each chip (firstRun.js#seedItemsFor), an idea\'s line and each kind\'s ideas in New tracker (trackerForm.js#ideaLine, ideasForKind, kindIdeasTitle), and the area templates with what each ticks and the areas first run makes (areaTemplates.js, areas.js). Europe/London, words in en-US.',

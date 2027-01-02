@@ -12,15 +12,39 @@
 //   size       the font size in px (default 20, where a line icon was 20)
 //   spoken     leave it to be read out, by its own name (a picker's cell,
 //              whose button has no other words)
+//   changes    one that can change where it is (New tracker's, which follows
+//              the name as it is typed, D-77): the new one pops in over
+//              --dur-card as the last fades out under it. Never on its first
+//              draw; fades alone under reduced motion
 //   className
+import { useState } from 'react'
 import s from './Emoji.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
-export default function Emoji({ children, size = 20, spoken = false, className }) {
+// The emoji there now over the one it took the place of.
+function Changing({ emoji }) {
+  const [drawn, setDrawn] = useState({ now: emoji, was: null, n: 0 })
+  if (drawn.now !== emoji) setDrawn({ now: emoji, was: drawn.now, n: drawn.n + 1 })
+  const { now, was, n } = drawn
   return (
-    <span className={cx(s.emoji, className)} style={{ '--emoji': `${size}px` }} aria-hidden={spoken ? undefined : 'true'}>
-      {children}
+    <>
+      {was && (
+        <span key={`out-${n}`} className={s.out}>
+          {was}
+        </span>
+      )}
+      <span key={n} className={s.in} data-in={n ? '' : undefined}>
+        {now}
+      </span>
+    </>
+  )
+}
+
+export default function Emoji({ children, size = 20, spoken = false, changes = false, className }) {
+  return (
+    <span className={cx(s.emoji, changes && s.changes, className)} style={{ '--emoji': `${size}px` }} aria-hidden={spoken ? undefined : 'true'}>
+      {changes ? <Changing emoji={children} /> : children}
     </span>
   )
 }

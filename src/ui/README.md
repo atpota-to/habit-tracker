@@ -418,8 +418,9 @@ Any colour: a field of one hue's shades over a hue slider. Not drawn (D-37).
 
 #### Emoji (`Emoji.jsx`)
 An emoji drawn as a picture at a size, in the platform's emoji face (`--font-emoji`). D-37.
-- Props: `{ children, size = 20, spoken = false, className }`; `size` is the font size in px (a custom property, the one inline style); the box is square, 1.2 times the size, since an emoji's width differs by device.
+- Props: `{ children, size = 20, spoken = false, changes = false, className }`; `size` is the font size in px (a custom property, the one inline style); the box is square, 1.2 times the size, since an emoji's width differs by device.
 - Accessibility: `aria-hidden` (the row, heading or button around it carries the words) unless `spoken`, for a picker's cell whose button has no other words.
+- `changes` is for one that may become another while it is looked at (New tracker's, as the name is typed; D-77): the new one grows in as the old fades (`--dur-card`), never on the first draw; under reduced motion it only fades. Leave it off in a list, where a row drawn again isn't a change.
 
 #### ChipToggle, ChipToggleGroup (`ChipToggle.jsx`)
 Multi-select idea chips. Artboard: D0a; the second line is D-60's, with no artboard.

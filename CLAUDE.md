@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-74, all
+- `docs/design/decisions.md`: product decisions D-1 to D-77, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's and D-74's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's and D-77's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -133,7 +133,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
     `libraryStore.js`, `limitsStore.js`, `feedbackStore.js`, `newsStore.js` (the updates, read), `newsWriter.js` (written) and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, `news.js`, `links.js`, the
-    presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
+    presets, `areaTemplates.js`, `emojis.js`, `trackerWords.js`, what a tracker's name means as an emoji, and `emojiColours.js`, a colour for each, D-77), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
   a session per DID and the accounts this device has signed in with, P9.1).
@@ -255,7 +255,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
-  D-46 and today's); `build-emojis.js`; `skip-build.sh` (`vercel.json`'s
+  D-46 and today's); `build-emojis.js`; `build-emoji-colours.mjs` (D-77); `skip-build.sh` (`vercel.json`'s
   `ignoreCommand`: no deployment for a push that leaves the web app as it was);
   `keep-files.mjs` (after the build, on Vercel: the files of earlier builds a
   deployment carries);
@@ -329,7 +329,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   included); `npm run preview` serves it.
 - `npm run lint:lexicons`: sanity-check the lexicon JSON (record lexicons and the
   two space declarations; a field of a type atproto hasn't got, `float` above all, fails it). `npm run build:emojis` regenerates
-  `src/constants/emojis.js` after bumping its data packages.
+  `src/constants/emojis.js` after bumping its data packages; then `node
+  scripts/build-emoji-colours.mjs`, whose colours go by its order.
 - Check scripts, `node scripts/<name>.mjs`, each asserting pure models (run the
   ones covering what you touched): check-ins `check-checkin`, `check-checkin-flow`,
   `check-checkin-setup`, `check-reminders`, `check-home` (also Home with
@@ -360,7 +361,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   changed, and a mark of the counting code that holds `COUNTED_AS`), `check-glyphs` (a
   tracker's emoji and colour: its own emoji, the stand-in's
   order, a hex colour, a caller's kind never changing a tracker's mark, the
-  pickers' words and rules in `utils/pickers.js`);
+  pickers' words and rules in `utils/pickers.js`), `check-tracker-mark` (a new
+  tracker's emoji and colour from its name, D-77: the word list, names as people
+  write them, a colour for every emoji, whose pick wins, first run's typed ideas);
   people `check-friends` (a card per sitting, a line for each log and a yes said
   twice, an automatic figure at the time it was counted; also your own rows in the feed yielding to the
   store, what was deleted here, and a list's rows arriving and leaving,
@@ -1378,6 +1381,8 @@ Phase 47 is who may start a group on our own host (P47.1 to P47.3, D-73), on the
 server, in the host's gate and on the web: "Atmosphere Groups", below.
 Phase 48 is a yes or no to do so many times a month showing this month (P48.1, D-74),
 on the web only: Trackers, below.
+Phase 51 is a new tracker's emoji and colour following its name (P51.1 to P51.3,
+D-77), on the web, and in the iOS app for first run alone: "Emoji and any colour", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1562,15 +1567,25 @@ emoji (`icon`), drawn on every screen that draws a tracker
 `ui/Emoji`): on the colour's tint in a row or a tile, on a white tile on a
 solid. One without an emoji wears a stand-in (a word in its name, its sport,
 how it is logged, its substrate: `GLYPH_EMOJI`, `SPORT_EMOJI`) and nothing is
-written for it. An emoji is asked for when a tracker is made
-(`trackerForm.js#createBlocker`, `EMOJI_BLOCKER`: the Details step's button
-reads "Pick an emoji" and opens the sheet); a workout, Books and Films start
-with theirs; first run writes one for every idea
-(`firstRun.js#seedItemsFor`, a typed idea's from `emojiSearch.js#emojiForWords`);
-saving settings never asks (`settingsBlocker`). The emoji sheet
-(`screens/shared/EmojiSheet.jsx`) searches every emoji
-(`utils/emojiSearch.js#searchEmojis` over `constants/emojis.js`), in nine
-groups, with suggestions from the tracker's name. The colour is six swatches
+written for it. **A new one takes both from its name** (P51, D-77; spec
+§10.89): typing "Guitar" in New tracker puts 🎸 on the button and turns the
+colour Plum, a third of a second after the last key, and nobody is asked for an
+emoji. `utils/trackerMark.js` (pure; `check-tracker-mark`) holds every rule:
+`wordMark(name)` reads our own word list (`constants/trackerWords.js`, one line
+an emoji; a wrong guess is mended by moving a word there), never the emoji set's
+keywords, which are for the sheet's search; `colourForEmoji` is one of the six
+labels (`constants/emojiColours.js`, generated, under `PICKED_COLOURS`, set by
+hand); `wornMark` says whose pick wins: a pick by hand (`draft.picked`, set
+through `form.pickMark`), a workout's, Books' or Films' own, an idea's own while
+it keeps its name (`draft.markName`), the name's, the kind's stand-in. Only
+`hooks/useCreateTracker.js` asks it, so a tracker that exists never changes by
+its name, and neither key reaches the record. It crossfades (`ui/Emoji`'s
+`changes`). First run writes both for every idea (`firstRun.js#ideaMark`).
+`trackerForm.js#createBlocker`'s `EMOJI_BLOCKER` is only met in the iOS app now
+(iOS spec 00, I-179). The emoji sheet (`screens/shared/EmojiSheet.jsx`) searches
+every emoji (`utils/emojiSearch.js#searchEmojis` over `constants/emojis.js`), in
+nine groups, with suggestions from the tracker's name, and one press uses one and
+closes it. The colour is six swatches
 and Any colour (`ui/Swatches`' `more`), which opens the colour sheet
 (`screens/shared/ColourSheet.jsx`: `ui/ColorField`, Hex, the seven): a hex,
 upper case, in the `color` field, which the lexicons already allow, so there
