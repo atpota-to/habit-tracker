@@ -3,6 +3,7 @@
 
 import SwiftUI
 import Testing
+import TrackerKit
 
 @testable import Tracker
 

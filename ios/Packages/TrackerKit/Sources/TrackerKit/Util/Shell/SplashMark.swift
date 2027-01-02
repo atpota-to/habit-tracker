@@ -39,6 +39,16 @@ public enum SplashMark {
         public let width: Double
         public let height: Double
         public let radius: Double
+
+        /// The app makes one for each cell (`BootSplash`), from outside the
+        /// package, where a struct's own initializer can't be reached.
+        public init(x: Double, y: Double, width: Double, height: Double, radius: Double) {
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+            self.radius = radius
+        }
     }
 
     public static let size = 1024.0

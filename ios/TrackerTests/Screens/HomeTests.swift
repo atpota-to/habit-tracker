@@ -131,7 +131,7 @@ import TrackerKit
 
     /// Each tap as the button a row draws.
     @Test func aRowsButton() {
-        func button(_ kind: OneTapKind, _ label: String, pressed: Bool? = nil, word: String? = nil) -> TrackerRowAction {
+        func button(_ kind: OneTapKind, _ label: String, pressed: Bool? = nil, word: (text: String, ariaLabel: String)? = nil) -> TrackerRowAction {
             TrackerRowAction(OneTapAction(kind: kind, label: label, ariaLabel: "\(label) it", pressed: pressed), word: word) {}
         }
         let toggle = button(.toggle, "Done", pressed: true)
@@ -142,7 +142,10 @@ import TrackerKit
         #expect(stop.wide && stop.kind == .solid && stop.icon == .stop && stop.text == "Stop")
         #expect(button(.start, "Start").wide && button(.start, "Start").icon == .play)
         #expect(button(.open, "Open").sameAsRow && !button(.sheet, "Log").sameAsRow)
-        #expect(button(.sheet, "Log", word: "Note").text == "Note" && button(.sheet, "Log", word: "Note").label == "Log it")
+        // A sheet's button says and is named what Trackers' row says (`OneTap.sheetWord`).
+        let note = button(.sheet, "Log", word: (text: "Note", ariaLabel: "Add a note to Diary"))
+        #expect(note.text == "Note" && note.label == "Add a note to Diary")
+        #expect(button(.sheet, "Log").text == "Log" && button(.sheet, "Log").label == "Log it")
     }
 
     // MARK: Friends

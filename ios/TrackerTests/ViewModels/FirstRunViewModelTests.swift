@@ -124,7 +124,7 @@ import UIKit
         func made(_ name: String) throws -> String { try #require(rig.store.trackers.first { $0.tracker.name == name }?.uri) }
         #expect(try made("Journal").hasPrefix("\(space)/"))
         #expect(try !SpaceURI.isSpace(made("Water")))
-        #expect(rig.names(rig.store.checkins?.checkins.checkins.first?.trackers) == ["Water"])
+        #expect(rig.names(rig.store.checkins?.checkins.checkins?.first?.trackers) == ["Water"])
         #expect(!rig.app.onboarding.open)
     }
 
