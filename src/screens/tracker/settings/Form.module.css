@@ -64,7 +64,8 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: box-shadow var(--dur-quick) var(--ease-out);
+  /* The colour behind it runs to the next one as the emoji changes (D-77). */
+  transition: background-color var(--dur-card) var(--ease-out), box-shadow var(--dur-quick) var(--ease-out);
 }
 
 .emojiButton[data-label] {

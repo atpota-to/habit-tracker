@@ -4909,7 +4909,7 @@ web's own code (the three tables; `emojiOf` over what an `icon` may hold;
 `glyphNameFor` and `emojiFor` over a grid of substrate by input method by
 card kind and over a list of trackers: every preset,
 `check-tracker-models`' sixteen, names, workouts, Books and Films,
-connected ones; `emojiForWords` and `suggestEmojis`; the blocker and the
+connected ones; `wordMark`, `colourForEmoji` and `suggestEmojis`; the blocker and the
 emoji a template brings; every first-run idea's; a challenge row's; the
 pickers' words), and `TrackerMarksTests`.
 
@@ -4951,18 +4951,22 @@ check-in's cards and queue; `boardTiles`; the summary), and a draft's is
   `seedItemsFor` gives every idea its emoji.
 
 **First run** (`firstRun.js#seedItemsFor`, 2.20 amended): every tracker it
-makes has an emoji. After `fields = buildFields(draft, { now })`: `if
-(!fields.icon) fields.icon = emojiForWords(idea.label) || emojiFor({
-substrate: draft.substrate, value: fields })`. `firstRunIdeas.js`' ideas
+makes has an emoji and a colour. Before `buildFields(draft, { now })`:
+`Object.assign(draft, ideaMark(idea))` (web D-77), where `ideaMark(idea)` is
+`icon = preset.icon || wordMark(idea.label)?.emoji || emojiFor({ substrate:
+preset.substrate, value: preset })` and `color = preset.color ||
+colourForEmoji(icon)`. `firstRunIdeas.js`' ideas
 carry their own (`icon` in each `preset`: Running 🏃, Mood 🙂, Reading 📖,
 Workouts 🏋️, Weight ⚖️, Journal 📓, Stretching 🤸, Gardening 🌱, Guitar
 practice 🎸, Bluesky posts 🦋; the ones built on a `PRESETS` entry keep
 that preset's, where they dropped it before), and a typed idea has none
-until `seedItemsFor`. `emojiSearch.js#emojiForWords(text)` is the first of
-`wordEmojis(text, 1)`, `''` when no word names one (`suggestEmojis` is
-`wordEmojis(text, limit)`, else `SUGGESTED_EMOJIS.slice(0, limit)`, as
-before). Swift: `EmojiSearch.emojiForWords(_:)`,
-`FirstRun.seedItemsFor`. The app's two web-writes fixtures
+until `seedItemsFor`. `trackerMark.js#wordMark(name)` reads our own word list
+(`constants/trackerWords.js`, `Resources/tracker-words.json`): the longest
+phrase, then the first word, then the first light word, plurals and -ing and
+-ed forms too; null when none is known. (`emojiSearch.js#emojiForWords`, which
+read the emoji set's keywords, is gone; `suggestEmojis` is as it was.) Swift:
+`TrackerMark.word(_:)`, `TrackerMark.color(for:)`, `FirstRun.ideaMark`,
+`FirstRun.seedItems`. The app's two web-writes fixtures
 (`ios/TrackerTests/Fixtures/first-run-writes.json`, 4 runs, and
 `new-tracker-writes.json`, 9 runs) were pressed through the web again on
 2026-12-28: every tracker gained its `icon` and nothing else changed,
@@ -7645,7 +7649,6 @@ suggestEmojis(text, limit = 12):
   perWord = words.map(w => hits = searchEmojis(w, 8, EXACT_KEY).emojis; [...non-faces, ...faces].slice(0, 4))
   round-robin rank 0...3 over perWord, skipping seen, until `limit`      // wordEmojis(text, limit), D-37
   none → SUGGESTED_EMOJIS.slice(0, limit)
-emojiForWords(text) = wordEmojis(text, 1)[0] || ''                        // D-37: first run's emoji for a typed idea
 ```
 
 Gotchas: `e.includes(raw)` is a UTF-16 substring test (a pasted part of a
@@ -7709,8 +7712,8 @@ parts.join(' ')
   (not null, not skipped, not a repeated id): `draft = draftFromPreset(idea.preset, { now })`;
   none → skip; `draft.name = idea.label`; `idea.prompt` → `draft.prompt`;
   `v` from a Map or an object; public/unlisted → `draft.visibility`;
-  `fields = buildFields(draft, { now })`; with no `fields.icon`, the emoji
-  the idea's words point at, else its kind's (D-37, 2.7.5); push
+  the idea's emoji and colour (`ideaMark`, D-77, 2.7.5) into the draft;
+  `fields = buildFields(draft, { now })`; push
   `{ id: idea.id, substrate: draft.substrate, fields }`.
   The fields carry no `$type`/`createdAt` (createTracker stamps them).
   Both calls take the viewer's system by default (no `system` passed), so
@@ -9102,6 +9105,7 @@ outputs.
 | `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`trackerCsv`, `trackerJson`, `trackerJsonDocument`, `exportDocument`, `accountPartsHold`, `accountExportNote`, `filename(for:)`), `ExportFile` (`name`, `mime`, `data`), `AccountPartsHold` |
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
 | `Util/Emoji/EmojiCatalog.swift` | `constants/emojis.js` | `EmojiCatalog` (`categories`, `all`, `suggested`, `isEmojiGlyph`), `EmojiCategory`, `EmojiEntry`; data in `Resources/emojis.json` |
+| `Util/Trackers/TrackerMark.swift` | `trackerMark.js` (`wordMark`, `colourForEmoji`; not `suggestFor` nor New tracker's `wornMark`, `wearMark` and `pickMark`, 00 I-179) | `TrackerMark` (`word(_:)`, `color(for:)`), `TrackerMark.Mark`; data in `Resources/tracker-words.json` |
 | `Util/FirstRun/FirstRun.swift` | `firstRun.js` | `FirstRun` (every export; `areaWrites` since `ddecb23`), `CheckinPlan`, `PlannedCheckin`, `SeedItem`, `CheckinWrite`, `FirstCheckin`, `StartTimes`, `AreaWrite` |
 | `Util/FirstRun/FirstRunIdeas.swift` | `firstRunIdeas.js` | `FirstRunIdeas` (`IDEAS` as `ideas`, `ideaGroups`, `customName`, `customIdea`, `findIdea`, `ideaIndex`), `TrackerIdea` (22 mirrors it as `IdeaShape`), `IdeaGroup` |
 | `Util/FirstRun/FirstRunProfile.swift` | `firstRunProfile.js` (pure half) | `FirstRunProfile` (`isRecordNotFound`, `inviterName`, `inviterHandle`, `profileWrite`), `ProfileProbe` (`found`/`absent`/`failed`); `probeBskyProfile` lives in `Services/ProfileProbe.swift` over `RepoClient` |

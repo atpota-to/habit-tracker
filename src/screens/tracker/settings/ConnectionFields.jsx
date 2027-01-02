@@ -830,7 +830,12 @@ function SuggestedSources({ draft, setDraft }) {
     if (!next) return
     const before = last.current
     last.current = next
-    setDraft((d) => (next.library ? pickKind(d, next.library) : draftWithSuggestion(d, next, before) || d))
+    setDraft((d) => {
+      if (next.library) return pickKind(d, next.library)
+      const made = draftWithSuggestion(d, next, before)
+      // Its emoji is the suggestion's while its name is (D-77).
+      return made ? { ...made, markName: made.name === next.preset.name ? made.name : d.markName } : d
+    })
   }
   return (
     <div className={s.suggested}>
