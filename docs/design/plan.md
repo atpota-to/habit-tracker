@@ -1444,7 +1444,7 @@ What was measured, how, and the whole list: `docs/performance.md`.
   for, as `docs/performance.md` says under "The iPhone app" (iOS spec 00's C-330 to
   C-333). Tested on Linux; the app itself is still to be built and seen on a Mac.
 - [x] **P22.18** The app's first file without Home's, a profile's and a tracker page's
-  models, the legal pages' words and a deletion's run: 488 KB compressed to 442
+  models, the legal pages’ words and a deletion’s run: 493 KB compressed to 447
   (`utils/homeWords.js`, `profileTabs.js`, `whyMissing.js`, `constants/legalFacts.js`,
   `services/accountDeletionRunner.js`; `MonthSection.jsx` out of `TrackerBody.jsx`, so
   someone else's tracker doesn't bring your own page's code). `check-terms`.

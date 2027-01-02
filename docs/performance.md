@@ -163,7 +163,7 @@ answering in 150 ms.
    profile's and a tracker page's models, of which the shell used a few small
    functions (`utils/homeWords.js`, `profileTabs.js`, `whyMissing.js`); every word
    of the legal pages (`constants/legalFacts.js`); the run of a deletion, which now
-   comes with the pages that draw it. 488 KB compressed became 442, its stylesheet
+   comes with the pages that draw it. 493 KB compressed became 447, its stylesheet
    the same bytes. It had been 354 after the second round: what is built since is in
    it, so look at it again now and then.
 
