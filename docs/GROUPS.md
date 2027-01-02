@@ -265,10 +265,34 @@ and how to change them. They are read twice:
   group on another host is named by that host's rules, not ours.
 
 A refusal is `InvalidHandle` for the address and `NameNotAllowed` for the
-name, and New group says so and goes to that field
-(`utils/atgroups.js#groupErrorWords`). The gate answers other apps with
+name, and New group says so at that field and goes to it
+(`utils/atgroups.js#groupErrorWords`, `addressAnswerOf`). The gate answers other apps with
 `InvalidHandle` and `InvalidRequest`, which the host's console shows as they
 are, and says an address it would refuse isn't free (`checkAddress`).
+
+**Asked as it is typed** (D-83). `GET /groups/address?handle=` answers a signed-in
+person `{ state }`: `free`, `taken` or `refused`. What the rules refuse is answered
+here, without the host. The rest is the host's `checkAddress`. Anything else, a host
+that is down included, is an error and never a no.
+
+**Names kept for us, for an admin of ours** (D-83). Someone who may change People with
+full access (D-55) may start a group with an address or a name that is refused only as
+`official`: one that passes for us or for an official page. `lib/group-names.js` takes
+`{ ours: true }` for it; what is offensive, in another alphabet, or one of `IN_USE`'s
+(an address that leads somewhere of ours) stays refused. `lib/access.js#isAdminNow` is
+asked only when such a name comes up, and a read that failed starts nothing (503
+`GROUP_ROOM_READ_FAILED`). Three things to know:
+
+- **The gate goes by its own list**, the operators in `GROUP_HOST_ADMINS` on the
+  droplet. An admin who isn't one is refused there, which comes back as 403
+  `NotOperator` with words that say which settings decide it.
+- **The gate calls every kept address unavailable**, whoever asks, so whether one of
+  those is really taken is asked by `com.atproto.identity.resolveHandle` instead. The
+  answer carries `kept: true`, and only an admin ever sees it.
+- **Only a start.** `/groups/act` holds a group's `org.atgrp.about` to the rules
+  whoever asks, as the gate does. A group of ours with an official name needs its DID
+  in `OWN_GROUPS` (`names.cjs`, both copies, and the gate restarted) before its
+  details can be saved.
 
 ## Who may start a group
 

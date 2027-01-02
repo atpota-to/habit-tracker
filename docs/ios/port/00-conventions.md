@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177, I-179 to I-182 and I-184 to I-186; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177, I-179 to I-182 and I-184 to I-187; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -50,8 +50,9 @@ its yes or nos to do so many times a month, I-179 that of its emoji and
 colour following a tracker's name, I-180 that of its inviting friends,
 I-181 that of its trackers dragged into another order, I-182 that of
 picking which publications count, I-184 that of its Coffee, kept in
-Arabica, I-185 that of what each tap of a count adds, and I-186 that of
-its sheets opening with the keyboard down (all seventeen 2027-01-02).
+Arabica, I-185 that of what each tap of a count adds, I-186 that of
+its sheets opening with the keyboard down, and I-187 that of a group's address
+checked as it is typed (all eighteen 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1037,6 +1038,16 @@ Coffee line, `POLICY_DATE` as it was; (8) Delete account says what stays in Arab
 `export-trackerkit-data.mjs` and `preview-fixtures.mjs` leave each of these out, so
 the only line they write is one more name in `tracker-marks.json`. In the app such a
 tracker is a connected number, which fills itself in and is counted the same.
+
+**A group's address checked as it is typed (2027-01-02; web plan P57, web D-83, web
+spec §10.97).** Not carried (I-187), but the server's half holds here by itself: an
+admin of People with full access may start a group with an address or a name kept for
+us, since `/groups/rpc` decides. What the specs quote that changed: (1) New group's
+address (13) shows a check, a cross or an arc, its words from
+`atgroups.js#addressView`, over `GET /groups/address`; (2) a refusal is said at the
+field it is about, no longer in the foot; (3) a start may be refused `NotOperator`
+(`groupErrorWords`), whose words are the server's. `check-atgroups.mjs` and the
+backend's `check-groups.mjs` assert it.
 
 **Which publications an articles tracker counts (2027-01-02; web plan P53, web
 D-79, web spec §10.91).** The count is carried (C-339) and the picker isn't
@@ -6205,6 +6216,15 @@ group's members" at the end.
   with the keyboard waiting for a tap in every sheet. **Default: (a)**, until the
   owner has seen New board on a phone in the app. Touches 10, 11, 12, 14.
 
+**A group's address checked as it is typed** (web D-83, web spec §10.97, 2027-01-02)
+
+- **I-187 A check or a cross by the address.** On the web since 2027-01-02 (the
+  owner: "more visual and have a check or x maybe if it's available"). The app's New
+  group says what the handle would be, and the refusal once Make is pressed. Options:
+  (a) left so; (b) the web's: `addressView` ported and held by a fixture, the field's
+  mark, and the refusal at its own field. **Default: (b)** at the next session that
+  touches the app on a Mac. Touches 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -6216,6 +6236,11 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**A group's address checked as it is typed (2027-01-02; web D-83, plan P57.1 and
+P57.2).** The front matter says what the web changed. §8: I-187 new. No Swift changed
+or was compiled. The next free numbers are 336 for a ruling (338 and 339 are taken)
+and 188 for an owner question (183 is in an open pull request).
 
 **Coffee (2027-01-02; web D-82, plan P56.1 to P56.3).** §7: nothing new. §8: I-184
 new, clear of an open pull request's I-183. The exporters leave it out and
@@ -6587,8 +6612,9 @@ so it is C-335 (C-338, Inviting friends, and C-339, which publications count, we
 (which Bluesky app things open in there), I-176 (who may start a group), I-177
 (so many times a month), I-179 (the emoji and colour follow the name), I-180
 (Inviting friends), I-181 (trackers dragged into your own order), I-182 (picking
-which publications count), I-184 (Coffee), I-185 (what each tap adds) and I-186 (a
-sheet opens with the keyboard down), so it is I-187 (I-183 is in an open pull request).
+which publications count), I-184 (Coffee), I-185 (what each tap adds), I-186 (a
+sheet opens with the keyboard down) and I-187 (a group's address checked as it is
+typed), so it is I-188 (I-183 is in an open pull request).
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

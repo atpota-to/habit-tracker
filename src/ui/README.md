@@ -464,10 +464,11 @@ Five stars in halves, as Bookhive and Popfeed keep a rating (1 to 10). Not drawn
 
 #### Field, FieldLabel, FieldMessages, AlertIcon, useFieldIds (`Field.jsx`)
 A label above a 52px input. Artboards: D4b, D8, DD4 (outline per spec 10.1). The label, the hint and the error start 6px in (D8 drew 4): the edge a section's heading and a row's text start on, so a form's words have one left edge (spec §10.66).
-- Props: `Field: forwardRef({ label, note, hideLabel = false, hint, error, unit, type = 'text', leading, trailing, active = false, id, className, disabled, readOnly, 'aria-describedby', ...input })`; `FieldLabel({ id, htmlFor, note, as, className, children })` (the same label for a non-text control: give the control `labelledBy={id}`); `FieldMessages({ hint, hintId, error, errorId })`; `AlertIcon({ size = 16 })`; `useFieldIds({ id, hint, error, unit })`
+- Props: `Field: forwardRef({ label, note, hideLabel = false, hint, error, unit, type = 'text', status, leading, trailing, active = false, id, className, disabled, readOnly, 'aria-describedby', ...input })`; `FieldLabel({ id, htmlFor, note, as, className, children })` (the same label for a non-text control: give the control `labelledBy={id}`); `FieldMessages({ hint, hintId, error, errorId, marked = false })`; `AlertIcon({ size = 16 })`; `useFieldIds({ id, hint, error, unit })`
   - `type = 'number'` renders a text input with `inputMode="decimal"`; the caller reads the string with `utils/scale.js#typedNumber`, given `format.js#viewerLocale()` and the places the value keeps: it takes a decimal comma, and thousands grouped as the viewer's language groups them (its comment has the whole rule). Never read one with `Number()`.
+  - `status`: a value checked as it is typed (New group's address, D-83): `'checking'` (a turning arc) · `'yes'` (a filled ink disc with a check; `hint` goes bold ink) · `'no'` (a ringed cross; the words go in `error`, with no icon of their own) · `null` for nothing to say yet. Leave it out for a field nobody checks.
 - States: rest (1px `--line-field`, 3:1), focused or `active` (2px ink inset ring), error, read-only (sunken, quiet outline), disabled.
-- Accessibility: `aria-describedby` joins the unit, error and hint; an error sets `aria-invalid` and is ink text with an icon, never red. A press on the unit or padding focuses the input. The ref is the input.
+- Accessibility: `aria-describedby` joins the unit, error and hint; with a `status`, a yes or a no is also announced as it comes (the mark itself is hidden); an error sets `aria-invalid` and is ink text with an icon, never red. A press on the unit or padding focuses the input. The ref is the input.
 
 #### TextArea (`TextArea.jsx`)
 A Field for more than a line. Spec 10.3 (the note card), D4b.

@@ -90,6 +90,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-79 | A tracker of your articles can count only the publications you pick, one or several | From another app in New tracker and a tracker's settings, the number and challenge lexicons, the iOS app's core | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-80 | Trackers are dragged into your own order on the board | Trackers' board and list, an area, a check-in, the six tracker lexicons | asked for by the owner 2027-01-02; built on the web; the numbered details are defaults |
 | D-82 | Coffee kept in Arabica: brews with their beans, recipe and rating | New tracker, a tracker's page, new sheets, suggestions, the ideas, the sign-in's scopes, the privacy policy | asked for by the owner 2027-01-02, as Books and Films are; built on the web; the numbered details are defaults (D-81 is an open pull request's) |
+| D-83 | New group says as you type whether an address can be had, with a check or a cross, and an admin may use a name kept for us | New group, the fields, the server's groups endpoints | asked for by the owner 2027-01-02, with a phone shot; built on the server and the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -180,6 +181,9 @@ the word "displayed"; where an order is kept and how the drag feels are defaults
 chosen while building, none yet reviewed.
 D-82 (coffee) is the owner's of 2027-01-02, in one sentence that named Arabica
 and Books as the model; its numbered details are defaults chosen while building.
+D-83 (an address checked as it is typed, and reserved names for admins) is the
+owner's of 2027-01-02, in two sentences with a phone shot; its numbered details
+are defaults chosen while building.
 
 ---
 
@@ -1934,7 +1938,7 @@ table):
 6. **The refusal never says which word.** "That address can’t be used here. Try
    another."
 7. **Operators are exempt** where they sign the call themselves (`atgrp`), so names
-   of ours stay ours to take.
+   of ours stay ours to take. In our app, so are admins (D-83).
 8. **Nothing is taken back.** A group already here keeps its address and name.
 
 **What this doesn't settle.**
@@ -3814,3 +3818,55 @@ its source, read on 2027-01-02, and held to its fields and limits by
 `check-coffee`. Its collections are marked `alpha`, so they may yet change their
 names, and every record here would then need the new one. Spec §10.94 has what it
 leaves open.
+
+## D-83 · A check or a cross by a group's address, and reserved names for admins
+
+**The owner, 2027-01-02,** with a phone shot of New group: the name "Ethogram
+Community", the address `community`, and in small grey words over the button "That
+address can’t be used here. Try another." "1) i as an admin should be able to make a
+group that's name is reserved like this. 2) the name checker or confirmation should
+be more visual and have a check or x maybe if it's available?"
+
+**Before.** Nobody was told anything until they pressed Make: the field said "Its
+handle: community.ethogram.app" as if it could be had, and the refusal came back in
+the foot, far from the field it was about. D-48's rules held everyone in our app, its
+admins too; only the host's operators were past them, and only in the host's console.
+
+**Built.** The address is asked about as it is typed, and the field ends in a filled
+check or a ringed cross with the words under it. An admin (D-55) may start a group at
+an address, or by a name, that is kept for us.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Who an admin is: People with full access' admins** (D-55), asked of the
+   database at the moment a kept name comes up, never taken from the page. Not
+   moderators (D-66), and not members on that list.
+2. **What an admin may use**: whatever is refused for passing for us or for an
+   official page. Nothing offensive, no address in another alphabet, and not the four
+   that are somewhere of ours already (`www`, `api`, `groups`, `dashboard`), whose
+   group would have an address that leads somewhere else.
+3. **They are told it is reserved**: "support.ethogram.app is reserved. You can use
+   it as an admin." Anyone else hears what they did before, "That address can’t be
+   used here. Try another.", and never that it is kept, nor whether we have it.
+4. **The host has the last word.** Its gate goes by its own operators
+   (`GROUP_HOST_ADMINS`, on the droplet), so an admin who isn't one is refused there,
+   and told which two settings decide it. The two lists stay apart on purpose: one
+   is who looks after the app, the other who runs a server.
+5. **Starting only.** A group renamed later is held to the rules whoever asks, since
+   the gate can't see who is asking then. So one started as "Ethogram Support" can't
+   have its name or about saved again until its DID is in `OWN_GROUPS`
+   (`group-host/names.cjs`).
+6. **A check and a cross by shape, never by colour** (spec §1): a filled ink disc and
+   a ring. An arc while it is asked about, 0.4 seconds after the last key.
+7. **No answer is never a cross.** Offline, with an older server or a host that is
+   down, the field says only what the handle would be, and Make decides, as before.
+8. **A refusal is said at its own field**, the name's under the name. The foot keeps
+   what is about neither.
+9. **Only the address has the mark.** A name isn't unique, so there is nothing to be
+   available; one that can't be used is said when Make is pressed.
+10. **Web only** (iOS spec 00, I-187), but for 1, which is the server's and so holds
+    in the iOS app.
+
+`community.ethogram.app` itself isn't only kept, it is taken: the operator started it
+in the host's console on 2026-12-31. So the field says "is taken" there, to an admin
+too. Spec §10.97 has what it leaves open.

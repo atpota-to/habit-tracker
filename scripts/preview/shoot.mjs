@@ -2300,7 +2300,7 @@ async function main() {
     const feedbackMode = scenario.loggedOut ? null : opts.feedback || (opts.all ? 'open' : null)
     const fb = feedbackMode ? buildFeedbackFixture(fixture, now, feedbackMode) : null
     if (fb && !String(scenario.variant || '').split(',').includes('first-run')) for (const o of fb.own) repo.put(o.collection, o.rkey, o.value)
-    const groupHost = spaces && scenario.groups ? makeGroupHost({ spaces, me: PREVIEW_DID, signedIn: opts.groupSession, now, waiting, room: opts.groupRoom }) : null
+    const groupHost = spaces && scenario.groups ? makeGroupHost({ spaces, me: PREVIEW_DID, signedIn: opts.groupSession, now, waiting, room: opts.groupRoom, admin: ['list', 'alone'].includes(opts.access) }) : null
     // --bsky-profile: the account's own Bluesky profile record (first run's Use Bluesky).
     if (opts.bskyProfile) repo.put('app.bsky.actor.profile', 'self', bskyProfileRecord(fixture))
     // --social: the people, their repos and the AppView over them, built from

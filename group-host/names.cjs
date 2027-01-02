@@ -48,6 +48,10 @@ const RESERVED = `
   careers policy policies tos gdpr dmca community trust safety partners copyright developer developers sandbox internal proxy gateway server servers
   database backup system atproto atp bsky bluesky atmosphere
 `;
+// The ones that are somewhere of ours already. The rest are kept for us, so an
+// admin of ours may use them (D-83); a group at one of these would have an
+// address that leads somewhere else.
+const IN_USE = `www api groups dashboard`;
 
 // Words an official page uses. A name made of nothing else, or of these and a
 // company's name, reads as that page: "support-team", "account-security",
@@ -243,6 +247,7 @@ function says(list, words) {
 const isOffensive = (words) => says(offensive, words) || (!runs(words).some((w) => gettingThrough.has(w)) && says(topics, words));
 
 const reserved = setOf(RESERVED);
+const inUse = setOf(IN_USE);
 const official = setOf(OFFICIAL);
 const filler = setOf(FILLER);
 const brands = setOf(BRANDS);
@@ -314,8 +319,12 @@ const MESSAGES = {
   nameOfficial: 'That name looks like an official one. Try another.',
 };
 
-/** Why a group can't have `label` as its address (the part before our domain), or null. */
-function checkAddress(label) {
+/**
+ * Why a group can't have `label` as its address (the part before our domain),
+ * or null. `ours`: an admin of ours is asking (D-83), who may use what is
+ * refused only for passing for us or for an official page.
+ */
+function checkAddress(label, { ours = false } = {}) {
   const v = String(label ?? '').toLowerCase();
   if (!/^[a-z0-9](?:[a-z0-9-]{1,61})[a-z0-9]$/.test(v)) return no('address', 'shape', MESSAGES.addressShape);
   // xn-- is how another alphabet is written in an address, and a browser shows
@@ -324,6 +333,7 @@ function checkAddress(label) {
   const words = v.split('-').filter(Boolean);
   const whole = words.join('');
   if (isOffensive(words) || says(swearing, words)) return no('address', 'offensive', MESSAGES.address);
+  if (ours) return inUse.has(v) ? no('address', 'official', MESSAGES.address) : null;
   const looksOfficial =
     looks(whole).some((s) => s.includes(OURS)) ||
     spellings(whole).some((s) => reserved.has(s)) ||
@@ -334,13 +344,14 @@ function checkAddress(label) {
   return null;
 }
 
-/** Why a group can't be called `name`, or null. */
-function checkName(name) {
+/** Why a group can't be called `name`, or null. `ours` as for an address. */
+function checkName(name, { ours: byUs = false } = {}) {
   // The host takes 64 characters, which fold can make three of each. Longer is
   // never read, since reading one is what costs.
   if (String(name ?? '').length > 640 || fold(name).length > NAME_MOST) return no('name', 'shape', MESSAGES.nameLong);
   for (const words of wordings(name)) {
     if (isOffensive(words)) return no('name', 'offensive', MESSAGES.name);
+    if (byUs) continue;
     const ours = looks(words.join('')).some((s) => s.includes(OURS));
     const reads = readsAs(words, ours);
     const beside = ours && words.some((w) => company.has(w) || looks(w).some((s) => official.has(s) || phishing.has(s)));
@@ -389,17 +400,17 @@ function renamed(space, writes) {
   return { names: writes.filter((w) => w?.collection === ABOUT).flatMap((w) => nameOf(w.record ?? w.value)) };
 }
 
-/** Why a call to a group host can't be passed on, as { field, reason, message }, or null. */
-function checkCall(method, input) {
+/** Why a call to a group host can't be passed on, as { field, reason, message }, or null. `by`: { ours }, as above. */
+function checkCall(method, input, by = {}) {
   if (!Object.hasOwn(CALLS, method)) return null;
   const { addresses = [], names = [] } = CALLS[method](input && typeof input === 'object' ? input : {});
   for (const a of addresses) {
-    const why = a === null ? no('address', 'missing', MESSAGES.addressMissing) : checkAddress(a);
+    const why = a === null ? no('address', 'missing', MESSAGES.addressMissing) : checkAddress(a, by);
     if (why) return why;
   }
   if (names.length > NAMES_MOST) return no('name', 'shape', MESSAGES.name);
   for (const n of names) {
-    const why = checkName(n);
+    const why = checkName(n, by);
     if (why) return why;
   }
   return null;

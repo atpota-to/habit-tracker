@@ -244,7 +244,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 337 rulings (§7, C-1 to C-339, 336 and 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-186 (I-183 is in an open pull request).
+   free number, C-336, and a new question I-188 (I-183 is in an open pull request).
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2363,6 +2363,11 @@ stands on its default until you answer. These matter most:
   device, since the keyboard covered it. Here the system moves a sheet above the
   keyboard, so New board's name, a note's words and New area's name still take it.
   Left so until you have seen them on a phone.
+- **I-187 A check or a cross by a group's address** (web plan P57, web D-83,
+  2027-01-02): on the web New group says as you type whether the address can be
+  had. Here it says so once Make is pressed. An admin starting a group with a name
+  kept for us works here too, since the server decides. Worth doing at the next
+  session on a Mac.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in

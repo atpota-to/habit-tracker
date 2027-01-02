@@ -21,8 +21,15 @@
 //
 // --group-session starts you signed in as Saturday Long Run; without it,
 // Sign in as the group "round-trips" at once (the fake host approves).
+//
+// A new group's address and name are held to the backend's own rules
+// (backend/lib/group-names.js); with --access list|alone the account is an
+// admin, who may use one kept for us (D-83).
 
+import { createRequire } from 'node:module'
 import { C, NS, SPACE_MEMBERS, at, dateKey, dayOf, deterministicEntryRkey, tidAt } from './fixture.mjs'
+
+const { checkAddress, checkCall } = createRequire(import.meta.url)('../../backend/lib/group-names.js')
 
 export const GROUP_HOST = { url: 'https://groups.test', host: 'groups.test', did: 'did:web:groups.test', domains: ['.groups.test'] }
 export const LONGRUN = { did: 'did:plc:preview7group7longrun', handle: 'longrun.groups.test', name: 'Saturday Long Run' }
@@ -338,7 +345,7 @@ export function roomOf(mode) {
   return { ...base, may: true, reason: null }
 }
 
-export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), waiting = null, room = null }) {
+export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), waiting = null, room = null, admin = false }) {
   const states = groupStates(now)
   if (waiting) {
     const long = states.find((g) => g.did === LONGRUN.did)
@@ -429,6 +436,8 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), 
       const handle = String(input.handle || '')
       if (room === 'fail') return err(503, 'Supabase unavailable', 'GROUP_ROOM_READ_FAILED')
       if (!roomOf(room).may) return err(403, 'You can’t start a group here.', 'NoGroupRoom')
+      const why = checkCall(method, input, { ours: admin })
+      if (why) return err(400, why.message, why.field === 'name' ? 'NameNotAllowed' : 'InvalidHandle')
       if (byHandle[handle]) return err(400, 'Handle taken', 'HandleTaken')
       const did = `did:plc:preview7group7made${++made}`
       const g = (groups[did] = { did, handle, name: input.displayName, policy: input.joinPolicy || 'approval', signedIn: false, requests: [] })
@@ -529,6 +538,12 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), 
           return ok(GROUP_HOST)
         case 'room':
           return room === 'fail' ? err(503, 'Supabase unavailable', 'GROUP_ROOM_READ_FAILED') : ok(roomOf(room))
+        case 'address': {
+          const handle = String(query.get('handle') || '').toLowerCase()
+          const label = handle.split('.')[0]
+          if (checkAddress(label, { ours: admin })) return ok({ state: 'refused' })
+          return ok({ state: byHandle[handle] ? 'taken' : 'free', ...(checkAddress(label) ? { kept: true } : {}) })
+        }
         case 'resolve': {
           const g = find(query.get('group'))
           return g ? ok({ did: g.did, handle: g.handle, host: GROUP_HOST.url, hostDid: GROUP_HOST.did }) : err(404, 'That group could not be found', 'GroupNotFound')
