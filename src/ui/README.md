@@ -821,7 +821,7 @@ A context panel in the desktop check-in's right column. Artboard: DD2 "Mood, thi
 ### Shell
 
 #### TabBar (`shell/TabBar.jsx`)
-The phone's bottom bar: four destinations, an icon over a 12px word, and an action in the middle of them (the plus, D-72: no artboard). Artboard: D1.
+The phone's bottom bar: four destinations, an icon over a 12px word, and an action in the middle of them (the plus, D-73: no artboard). Artboard: D1.
 - Props: `{ items = DESTINATIONS, current, currentSub = false, onNavigate(id, event), linkAs, action, label = 'Main', fixed = false, className }`; items are `[{ id, label, href, icon?, badge?, badgeLabel? }]` (a known id draws its own icon); `action` is `{ label, onClick? }`, drawn as a plus on a 56 by 44px `--ink` shape (`--r-field`) with no word. It opens a sheet, so it is never current. Left out, the four places have the whole bar.
 - States: current (the icon and the word together on one `--fill-on` shape, 50px tall and at most 84px wide, the word at 800, a heavier icon stroke; the shape gives 4% under a press), badge (a count on the icon, ringed in the shape's colour), an action with no `onClick` (the app is still loading: drawn quiet, its place kept, so nothing moves when it wakes).
 - Accessibility: a labelled `nav` holding a `ul`; the action is a `button` named by its `label` with `aria-haspopup="dialog"`, its target the whole column (`aria-disabled` while it does nothing); `aria-current="page"` on the current link, `"true"` with `currentSub` (one of its sub-pages: Settings under You); a badge adds ", 3 new" to the link's name. 60px and `--tabbar-inset` (`max(8px, safe-bottom)`). `fixed` pins it (the shell does).

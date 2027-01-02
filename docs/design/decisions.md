@@ -81,7 +81,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-69 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
 | D-71 | Admin: one page for the app's own side, and how much the app is used | Settings, Moderation, People with full access, the server's database (`sql/040`), the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
-| D-72 | A plus in the middle of the tab bar: log or start something from anywhere | the phone's tab bar in both apps, a new sheet, Home's and Trackers' headers | **decided** by the owner 2027-01-02, from drawings; built on the web and written for the iOS app; the numbered details are defaults |
+| D-73 | A plus in the middle of the tab bar: log or start something from anywhere | the phone's tab bar in both apps, a new sheet, Home's and Trackers' headers | **decided** by the owner 2027-01-02, from drawings; built on the web and written for the iOS app; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -3278,7 +3278,7 @@ tracker, each opening a page drawn as a tracker's page is.**
 
 ---
 
-## D-72 · A plus in the middle of the tab bar
+## D-73 · A plus in the middle of the tab bar
 
 **The owner, 2027-01-02:** "I wonder what it would look like if we updated
 the nav bar, like the mobile nav bar in the iOS app and on the web app, so
@@ -3335,4 +3335,4 @@ away."
    bar of places. From 1000px and on iPad the sidebar stays as it was, with
    New tracker in it, and Home keeps Log something.
 
-Spec §6 "The plus" and §10.84 have the rest, and what it leaves open.
+Spec §6 "The plus" and §10.85 have the rest, and what it leaves open.

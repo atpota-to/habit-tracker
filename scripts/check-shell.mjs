@@ -968,7 +968,7 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(/lazy\(\(\) => loadChunk\(\(\) => import\('\.\.\/screens\/library\/LibrarySheet\.jsx'\)\)\)/.test(host), 'and draws the library sheet lazily')
 })
 
-await group('overlays · the plus’s sheet (D-72)', async () => {
+await group('overlays · the plus’s sheet (D-73)', async () => {
   overlays.closeAllOverlays()
   const a = overlays.openAddSheet()
   ok(overlays.getOverlays().open.find((x) => x.id === a)?.kind === 'add', 'openAddSheet opens the sheet')

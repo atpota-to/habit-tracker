@@ -94,7 +94,7 @@ const FOR_A_VISITOR = ['SignIn', 'CreateAccount', 'Landing', 'Privacy', 'Terms',
 // What a shared page leads to besides.
 const FROM_A_PUBLIC_PAGE = ['Profile', 'Tracker', 'Challenge', 'Activity']
 const FROM_THE_UPDATES = ['News', 'NewsItem']
-// The places and the sheet behind the plus between them (D-72), then what is
+// The places and the sheet behind the plus between them (D-73), then what is
 // opened from them most.
 const FOR_AN_ACCOUNT = ['Home', 'Board', 'Friends', 'You', 'AddSheet', 'Tracker', 'Checkin', 'Trackers', 'Insights', 'CheckinDone', 'NewTracker', 'Notifications', 'Settings', 'TrackerSettings', 'Groups', 'Profile']
 

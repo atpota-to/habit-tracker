@@ -2,7 +2,7 @@
 // check-in, what is still to come, today and this week.
 //
 // Phone (D1, D1b): the greeting and date with the bell (D1's "+ Log" is the
-// tab bar's plus, D-72); last night's leftovers; the hero for the check-in due soonest (Start, or Space)
+// tab bar's plus, D-73); last night's leftovers; the hero for the check-in due soonest (Start, or Space)
 // with the rest as rows under it; "So far today"; on Mondays "A new week";
 // before noon "Last night"; and the friends strip.
 // Desktop (DD1): the same head with "Log something", the wide hero, the week as a ledger, and a

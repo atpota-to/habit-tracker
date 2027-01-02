@@ -12,7 +12,7 @@ public enum OverlayQueue {
         case compose
         /// The log sheet.
         case log
-        /// The sheet behind the tab bar's plus (web D-72).
+        /// The sheet behind the tab bar's plus (web D-73).
         case add
         case report
         /// A moderator's confirm before an account is kept off feeds or no

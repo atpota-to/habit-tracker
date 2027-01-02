@@ -1,4 +1,4 @@
-// The sheet behind the tab bar's plus (web D-72): `AddSheet` against
+// The sheet behind the tab bar's plus (web D-73): `AddSheet` against
 // `src/utils/addSheet.js`'s own answers, written by
 // `ios/Tools/export-trackerkit-data.mjs` into `add-sheet.json`
 // (docs/ios/port/11-screens-home-checkin.md §2.20; check-add-sheet).

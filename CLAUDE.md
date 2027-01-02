@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-72, all
+- `docs/design/decisions.md`: product decisions D-1 to D-73, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's and D-72's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's and D-73's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -70,7 +70,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61; `openAddSheet`, the sheet behind the tab bar's plus, D-72),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61; `openAddSheet`, the sheet behind the tab bar's plus, D-73),
     `commands.js` (what a row of Search and commands or a tracker page's key
     does; imported only by lazy chunks, never the shell),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
@@ -106,7 +106,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     book and film sheets and a library tracker's page parts, P10; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
     feedback board, P35; `news/` Updates, the news about the app, P42; `add/` the sheet
-    behind the tab bar's plus, P46), and `shared/` for what several draw
+    behind the tab bar's plus, P47), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `TilePicture`, `OrderList`, a
     list while its order is changed, `rowAction`, a tracker's row button built
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
@@ -1360,7 +1360,7 @@ Phase 44 is Groups we host (P44.1 to P44.3, D-70), on the group host, the
 server and the web: "Atmosphere Groups", below; its count waits for the owner (P44.4).
 Phase 45 is Admin, one page for the app's own side, and how much the app is used
 (P45.1 to P45.3, D-71), on the server and the web: "Admin and Usage", below.
-Phase 46 is a plus in the middle of a phone's tab bar (P46.1, P46.2, D-72), in both
+Phase 47 is a plus in the middle of a phone's tab bar (P47.1, P47.2, D-73), in both
 apps, the iOS one written on Linux: "The plus", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -1418,7 +1418,7 @@ account and Sign in, the foot on a phone, a banner with the brand on desktop).
 `/` is the landing, `/create-account` Create an account, and every other address
 shows the sign-in there.
 
-**The plus** (P46, D-72; no artboard, spec §4.1, §6 "The plus", §10.84; in the iOS
+**The plus** (P47, D-73; no artboard, spec §4.1, §6 "The plus", §10.85; in the iOS
 app too, iOS spec 00's C-335, its screens only parsed). In the middle of a phone's tab
 bar, between Trackers and Friends, sits an action and not a place (`ui/shell/TabBar`'s
 `action`; quiet while the app loads), which opens one sheet over the page

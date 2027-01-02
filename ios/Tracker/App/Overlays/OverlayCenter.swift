@@ -18,7 +18,7 @@ nonisolated enum OverlayPayload: Sendable {
     case compose(SharePayload)
     /// No tracker: the picker first. `rkey` with `edit`: History's Edit.
     case log(trackerUri: String?, date: String?, rkey: String?, edit: Bool)
-    /// The tab bar's plus: log or start something (web D-72).
+    /// The tab bar's plus: log or start something (web D-73).
     case add
     case report(ReportTarget)
     /// A moderator's confirm before an account is kept off feeds or no longer

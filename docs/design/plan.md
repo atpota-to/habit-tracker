@@ -199,11 +199,11 @@ to P44.3). **The count needs the owner**, on the droplet and the backend
 (P44.4), and goes in with the gate (P23.2); until then the page lists the groups with
 no figures. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
 open is spec §10.82.
-**Phase 46** (2027-01-02) is D-72: a plus in the middle of a phone's tab bar,
+**Phase 47** (2027-01-02) is D-73: a plus in the middle of a phone's tab bar,
 in both apps, which opens one sheet to log a tracker (a count or a yes or no
 by the press itself) or start something. Built on the web; the iOS app's part
-was written on Linux, its core tested and its screens never built (P46.3).
-What it leaves open is spec §10.84.
+was written on Linux, its core tested and its screens never built (P47.3).
+What it leaves open is spec §10.85.
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -2062,23 +2062,23 @@ No artboard (spec §6 "Admin", §10.83). No lexicon and no consumer change.
 - [ ] **P45.5** To ask for: by kind of tracker, by app, who came back, who joined;
   the iOS app (iOS spec 00's I-174).
 
-## Phase 46 · A plus in the middle of the tab bar (D-72)
+## Phase 47 · A plus in the middle of the tab bar (D-73)
 
 No artboard: the owner picked from drawings. Nothing server side, no lexicon.
 
-- [x] **P46.1** The web: the bar's `action` (`ui/shell/TabBar`), the sheet
+- [x] **P47.1** The web: the bar's `action` (`ui/shell/TabBar`), the sheet
   (`screens/add/AddSheet.jsx`, `logNow.js`) over `utils/addSheet.js` (pure:
   the tiles, what a press does, the order, the words, what Undo writes),
   `openAddSheet` in `app/overlays.js`, the boot chrome's quiet plus, and the
   phone's headers without + Log and + New. `check-add-sheet` (new),
   `check-shell`.
-- [x] **P46.2** iOS, written on Linux (iOS spec 00, C-335; 11 §2.20): the
+- [x] **P47.2** iOS, written on Linux (iOS spec 00, C-335; 11 §2.20): the
   core (`Util/Trackers/AddSheet.swift`, `Store/TrackerStore+AddSheet.swift`)
   held to the web's file by `Fixtures/add-sheet.json`, and the app
   (`PlaceTabs`, `TabPressGuard`, `Screens/Add/AddSheetView.swift`).
-- [ ] **P46.3** iOS, on a Mac: build it, run its tests, and look at the plus
+- [ ] **P47.3** iOS, on a Mac: build it, run its tests, and look at the plus
   in the system's bar in light, dark and at the largest text sizes.
-- [ ] **P46.4** The owner's look at the defaults (D-72), the order and the
+- [ ] **P47.4** The owner's look at the defaults (D-73), the order and the
   seven tiles first, on a phone.
 
 ## Session log
@@ -2088,7 +2088,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-02 | #283, claude/practical-brahmagupta-lg45wf | P46.1, P46.2: a plus in the middle of the tab bar (D-72; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,499 tests, all but the four that fail there only); the app was only parsed, never built or seen (P46.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. |
+| 2027-01-02 | #283, claude/practical-brahmagupta-lg45wf | P47.1, P47.2: a plus in the middle of the tab bar (D-73; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,499 tests, all but the four that fail there only); the app was only parsed, never built or seen (P47.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. |
 | 2027-01-02 | #279, claude/practical-cray-wkf4zl | P45.1 to P45.3: Admin, and how much the app is used (D-71; web and server) | **The owner: "improve the admin side of the app … different sections … a little dashboard of trackers that are basically like internal trackers … usage of the app over time … number of active users … day, week, month … top users".** Built: one Admin row in Settings, its page with a row for each part, and Usage for an admin: eight tiles drawn as the board draws a tracker, each with a page drawn as a tracker's. **Worth knowing**: more than half of the people who opened the app on 2 January had logged nothing in public, so opens are counted apart (a first and a last day for each account and a number for each period, never which days). The figures are the server's, in its own time zone, and distinct people are never added up on the client. A new row for whoever looks after the app goes on Admin, and `check-you` fails on a second one in Settings. Numbered D-71, P45, §10.83 and I-174, since #276 and #278 had the ones before; #276 was merged first and its row moved onto Admin here. `sql/040` applied the same day, at the owner's word, its days in Eastern time. Open: the page seen signed in. |
 | 2027-01-02 | #280, claude/festive-thompson-n19uch | P19.6: link cards for feedback and the plain public pages (D-44; web) | **The owner: "some of our pages or routes in the app are missing their own OG image. Like we now have the feedback board … and its routes probably need it as well, like dynamic to reflect the content."** Asked from outside first (`curl` as Slackbot): `/feedback`, each piece of feedback, the legal pages and Create an account all answered with the app's default. Built: the board's card is its top four with votes, kind and status; a piece of feedback's is what it says, by whom, with its status and votes; the other four have their heading and a line. **The same rules as the page**: only the owner's and the named moderators' repos say what is pinned, hidden or decided; hidden gets the app's card byte for byte; a failed read is never "no feedback". **Left with the app's card**: the sign-in, Groups with no group named, and the leaderboard, which names people and is for someone signed in. **Checked** with `check-link-previews` (seven new cases over the harness's board), every card drawn and looked at, long titles and handles too, and `vercel.json` put through Vercel's own route compiler. **Not checked**: a deployment, Microcosm's answers from Vercel's edge, and a real piece of feedback (the board has none). |
 | 2027-01-02 | #278, claude/zealous-einstein-t2cpk8 | P43.1, P43.2: trackers that count records naming you (D-69; web) | **The owner: "in addition to being able to … make a tracker that is linked to a specific lexicon, we could probably also do this for backlinks using microcosm or constellation … the ability to track how many new followers that they get and have a goal for new followers on Blue Sky".** **Built** (D-69, spec §10.81): a connection may say where in other people's records you are named (`linkPath`), and counts those from Constellation; New followers (a goal for the year, 100) and Mentions as ideas; From other people and See what else names you in From another app; the privacy policy, its date moved on. **Two things the index taught**: a follow's own date can be wrong (one of four real ones said January for December), so a day comes from the record's key; and a page can be short with more to come, so a read goes by the cursor. **Checked**: `check-links` (85, new), `check-sync` whole (193, four new cases), and every check script over what it touched; the catalogue's counts in five of them moved by the two ideas. Seen in the harness in both themes and sizes, axe and the Tab walk clean, and the whole flow with its writes. **Not done**: the app's code has not asked the real index (this container can't reach it; its answers for a real account were read another way), and nobody has used it signed in (P43.4). The iOS app leaves such a tracker alone (C-334, I-172), its core tested on Linux and its two screens only parsed. Numbered after #277, which took D-68 the same day. |

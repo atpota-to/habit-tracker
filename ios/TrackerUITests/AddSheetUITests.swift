@@ -1,5 +1,5 @@
 // The plus in the middle of a phone's tab bar (docs/ios/port/
-// 11-screens-home-checkin.md §2.20; web D-72) as a finger meets it: a glass
+// 11-screens-home-checkin.md §2.20; web D-73) as a finger meets it: a glass
 // logged by one press and taken back, what needs more opening its own sheet, and
 // what can be started. Which tile does what is TrackerKit's AddSheetTests'.
 

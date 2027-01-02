@@ -1,7 +1,7 @@
 // The top of Trackers (docs/ios/port/12-screens-trackers.md §2.2, §2.3;
 // `TrackersTop.jsx`, `ViewSwitch.jsx`). On a phone: the title with Search, then
 // the search field once it is opened and the List | Board switch across the
-// width; New tracker is behind the tab bar's plus (web D-72). On iPad the field
+// width; New tracker is behind the tab bar's plus (web D-73). On iPad the field
 // and the switch stand beside the title, and New tracker is the sidebar's.
 
 import SwiftUI
