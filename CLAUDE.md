@@ -2786,7 +2786,9 @@ page's head says the total (`sharedFigure`, `challengeView.js#sharedNote`), the
 standings who added what. The total is `hooks/useSharedTotal.js`'s: a public one's from
 the index (`sql/043` through `challengeService.loadChallengeTotal`, plus what this
 device logged since), a group's its board's sum; not known is said, never 0
-(`screens/shared/SharedTotal.jsx` draws it on cards). Preview: `community:together`.
+(`screens/shared/SharedTotal.jsx` draws it on cards). A yes or no adds up in "days done"
+(`groups.js#DAYS_DONE`), since "days" alone reads as how long it lasts, and
+`doersNote` says under its target how many people that takes. Preview: `community:together`.
 
 **Notifications.** The consumer's `notify()` hooks derive `trackerapp_notifications`
 rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and

@@ -178,6 +178,7 @@ import {
   challengeColor,
   colorTrackerFor,
   dayOf,
+  doersNote,
   eyebrowFor,
   gapWords,
   joinable,
@@ -579,7 +580,7 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
             unit={t.unit || undefined}
             value={draft.target}
             readOnly={!t.editable}
-            hint={t.reason || (copy && !t.shared ? 'Your copy takes the new target too.' : undefined)}
+            hint={t.reason || (t.shared ? doersNote(v, { ...draft, now, locale: viewerLocale() }) : copy && 'Your copy takes the new target too.') || undefined}
             onChange={set('target')}
             error={err('target')}
           />

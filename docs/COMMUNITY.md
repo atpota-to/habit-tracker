@@ -50,6 +50,9 @@ entries, workouts.
 - **Pick a target you can change your mind about.** It can be edited only until
   somebody joins. A few people a day for a month add up to less than you would
   think: ten people running 5 km twice a week is 430 km in a month.
+- **A yes or no adds up in days done**: each person adds 1 for every day they do
+  it, so ten people for 30 days is 300 at most. The line under the target says how
+  many people it takes, every day, as you type it.
 - The total is everyone who joined, and grows as the index hears of each log,
   usually within a few minutes.
 

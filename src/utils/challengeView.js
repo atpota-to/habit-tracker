@@ -105,7 +105,7 @@ export function sharedNote(v, figure, lifecycle, now = new Date()) {
   if (lifecycle !== 'ended') return paceLine(asOne(v), { type: 'reach', direction: 'increase', current: figure.value, target: figure.max }, lifecycle, now)
   const fig = challengeFigure(asOne(v))
   const short = figure.max - figure.value
-  return fig.amount(short) < (readsAsTime(v) ? 1 / 60 : 0.05) ? 'It ended just short.' : `It ended ${fig(short)} short.`
+  return fig.amount(short) < (readsAsTime(v) ? 1 / 60 : 0.05) ? 'It ended just short.' : `It ended ${fig(short, { alone: true })} short.`
 }
 
 /** The same total on a card: "3,412 km so far", "10,240 km, reached together", "8,760 km in all". */

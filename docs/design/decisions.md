@@ -3855,6 +3855,16 @@ it can join; they have a place of their own.
       A group's is worked out on the device from everyone in it. Where the
       index can't say, the page says it is coming online and draws no figure.
     - **The target can change only until someone joins**, like any other.
+    - **A yes or no adds up in "days done", never "days"** (the owner,
+      2027-01-02: "it says days, and that is a little confusing"). "100 days"
+      read as how long the challenge lasts. So the target, the total and the
+      rule all say "100 days done", the way to win says "Each person adds 1 for
+      every day they do it.", and under the target, as it is typed, is what it
+      asks of people over its dates: "About 4 people doing it every day." (100
+      over 30 days, rounded up), or "One person could reach it alone." where it
+      is too small for a crowd. What it takes a day and how far short it ended
+      are the number alone ("4.2 a day gets you there", "It ended 58 short."):
+      "4.2 days done a day" would say day twice over.
 
 `docs/COMMUNITY.md` is the how-to for whoever runs them, and spec §10.93 what it
 leaves open. There is no community challenge yet: the first one is the owner's to
