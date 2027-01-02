@@ -25,6 +25,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  DayBoxes,
   IconButton,
   Icons,
   List,
@@ -108,6 +109,7 @@ export function TrackerFigure({ tracker, entries, now, ctx, liveSeconds }) {
         </span>
       )}
       {h.progress && <ProgressBar value={h.progress.value} max={h.progress.max} mark={h.progress.mark} partial={h.progress.partial} />}
+      {h.slots && <DayBoxes days={h.slots.days} columns={h.slots.columns} decorative />}
       {h.note && <span className={s.figNote}>{h.note}</span>}
     </div>
   )

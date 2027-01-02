@@ -13,6 +13,7 @@ import { goalLineFor, kindOf, previewModel, projectStepsWords, shapeOf } from '.
 import { useMinute } from '../../hooks/useMinute.js'
 import { outlastsWeek } from '../../utils/boardTiles.js'
 import { drawnTile } from '../../utils/tileViews.js'
+import { timesGoalOf } from '../../utils/timesGoal.js'
 import { draftAsTracker } from '../../utils/trackerGlyph.js'
 import TilePicture from '../shared/TilePicture.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -140,15 +141,18 @@ function TileChart({ tile }) {
   }
 }
 
-// The tile a new tracker starts with where its goal adds up over longer than a
-// week (D-58): the goal's progress, as the board will draw it on its first day.
-// Null for anything else, and for one that logs itself, which has nothing to
-// count until it is made.
+// The tile a new tracker starts with where that is its goal, as the board will
+// draw it on its first day: one that adds up over longer than a week (D-58), a
+// yes or no to do so many times a week or a month (D-72). Null for anything
+// else, and for one that logs itself, which has nothing to count until it is
+// made.
 function firstTile(draft, now) {
-  if (!outlastsWeek(draft.goal) || draft.connection || (draft.substrate !== 'number' && draft.substrate !== 'time')) return null
+  if (draft.connection || (draft.substrate !== 'number' && draft.substrate !== 'time')) return null
   const { substrate, ...value } = shapeOf(draft)
-  const tile = drawnTile({ uri: '', substrate, value: { ...value, goal: draft.goal, createdAt: now.toISOString() } }, [], { now })
-  return tile.kind === 'progress' ? tile : null
+  const tracker = { uri: '', substrate, value: { ...value, goal: draft.goal, createdAt: now.toISOString() } }
+  if (!outlastsWeek(draft.goal) && !timesGoalOf(tracker)) return null
+  const tile = drawnTile(tracker, [], { now })
+  return tile.kind === 'progress' || tile.kind === 'times' ? tile : null
 }
 
 // The metric lines in words, for the preview's description ("This month

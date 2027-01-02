@@ -9,6 +9,9 @@
  *   src/utils/tileViews.js    the pictures its owner may pick, what each
  *                             counts, which are offered, and what a pick
  *                             that can't be drawn falls back to
+ *   src/utils/timesGoal.js    a yes or no to do so many times a week, a month
+ *                             or a year (D-72): where the period stands, and
+ *                             every surface that says it
  *
  * What the store writes for a pick is in check-tracker-models; the field's
  * parity across the six lexicons in validate-lexicons. Every expected value
@@ -21,7 +24,11 @@ process.env.TZ = 'Europe/London'
 import { readFileSync } from 'node:fs'
 import { goalTile, outlastsWeek, tileModel } from '../src/utils/boardTiles.js'
 import { CALENDAR_WEEKS, TILE_VIEWS, drawnTile, pickedView, tileViewOf, tileViewOptions } from '../src/utils/tileViews.js'
-import { heroModel } from '../src/utils/trackerPage.js'
+import { heroModel, weekStats } from '../src/utils/trackerPage.js'
+import { MAX_SLOTS, timesGoalOf, timesInWeek, timesNote, timesReading, timesSlots, timesStreak, timesWords } from '../src/utils/timesGoal.js'
+import { rowReading as listReading } from '../src/utils/boardTiles.js'
+import { rowReading as homeReading, weekFigure } from '../src/utils/homeModel.js'
+import { cardMeta } from '../src/utils/checkinFlow.js'
 import { setUnitsViewer } from '../src/utils/units.js'
 
 let failures = 0
@@ -115,6 +122,103 @@ group('…and nothing else changes what it starts with', () => {
   const films = tracker('number', 'Films', { inputMethod: 'value', unit: 'films', goal: year(2026, 24) })
   eq(drawnTile(films, [row('2026-10-07', 1)], { now: NOW, weekOffset: -1 }).kind, 'bars', 'last week: the week’s days')
   eq(drawnTile(pick(films, 'year'), [row('2026-10-07', 1)], { now: NOW, weekOffset: -1 }).chart.values.length, 7, 'last week over a pick too')
+})
+
+// Yes or nos to do so many times a period (D-72). NOW is Sunday 18 October
+// 2026: the week's last day, 14 days of the month to go, today among them.
+const often = (times, frequency = 'monthly', value = {}) => tracker('number', 'Outing', { name: 'Outing', inputMethod: 'toggle', goal: { type: 'streak', cadence: { frequency, timesPerPeriod: times } }, ...value })
+const yes = (...days) => days.map((d) => row(d, 1))
+
+group('four times a month: this month, a slot for each time (D-72)', () => {
+  const t = often(4)
+  const at = (list) => {
+    const m = drawnTile(t, list, { now: NOW })
+    return [m.kind, m.value, m.unit, m.note, m.chart.days.join(' '), m.summary]
+  }
+  eq(at([]), ['times', '0', 'of 4 this month', '', 'todo todo todo todo', 'Outing, 0 of 4 this month'], 'none yet: four empty slots, never 0 months')
+  eq(at(yes('2026-09-20')), ['times', '0', 'of 4 this month', '', 'todo todo todo todo', 'Outing, 0 of 4 this month'], 'last month’s one is last month’s')
+  eq(at(yes('2026-10-05', '2026-10-18')), ['times', '2', 'of 4 this month', '', 'done done todo todo', 'Outing, 2 of 4 this month'], 'two done')
+  eq(at([...yes('2026-10-05'), row('2026-10-06', 0)]), ['times', '1', 'of 4 this month', '', 'done todo todo todo', 'Outing, 1 of 4 this month'], 'a No is not a time done')
+  const august = yes('2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06')
+  const september = yes('2026-09-01', '2026-09-02', '2026-09-08', '2026-09-30')
+  eq(at([...august, ...september]), ['times', '0', 'of 4 this month', '2-month streak', 'todo todo todo todo', 'Outing, 0 of 4 this month, 2-month streak'], 'two whole months behind it')
+  const met = yes('2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05')
+  eq(at([...september, ...met]), ['times', '5', 'of 4 this month', '2-month streak', 'done done done done', 'Outing, 5 of 4 this month, 2-month streak'], 'more than it asks for: the slots full, the count true')
+  eq(at(met)[3], '', 'the first month kept is no streak yet')
+})
+
+group('its page, its row, Home and the check-in’s card agree', () => {
+  const head = (t, list, now = NOW) => {
+    const h = heroModel(t, list, { now, ctx: {} })
+    return [h.label, h.value, h.unit, h.progress, h.slots?.days.join(' ') ?? null, h.note]
+  }
+  const t = often(4)
+  eq(head(t, []), ['This month', '0', 'of 4 times', null, 'todo todo todo todo', '4 to go, 14 days left.'], 'none yet')
+  eq(head(t, yes('2026-10-05', '2026-10-18'))[5], '2 to go, 13 days left.', 'done today: today is no longer one of the days left')
+  eq(head(t, yes('2026-10-01', '2026-10-02', '2026-10-03', '2026-10-05'))[5], 'Done for this month.', 'enough')
+  const met = [...yes('2026-09-01', '2026-09-02', '2026-09-08', '2026-09-30'), ...yes('2026-10-01', '2026-10-02', '2026-10-03', '2026-10-05')]
+  eq(head(t, met)[5], 'Done for this month. 2-month streak.', 'and the month before')
+  eq(head(t, [], new Date(2026, 9, 31, 9))[5], '4 to go, 1 day left.', 'the month’s last day')
+  eq(head(t, yes('2026-10-31'), new Date(2026, 9, 31, 9))[5], '3 to go, no days left.', 'and done on it')
+  eq(head(often(3, 'weekly'), yes('2026-10-13'))[5], '2 to go, 1 day left.', 'a week ends on Sunday')
+  eq(head(often(3, 'weekly'), yes('2026-10-13'), new Date(2026, 9, 14, 9)), ['This week', '1', 'of 3 times', null, 'done todo todo', '2 to go, 5 days left.'], 'Wednesday')
+  eq(head(often(12, 'yearly'), [])[5], '12 to go, 75 days left.', 'a year ends on 31 December')
+  eq(weekStats(t, yes('2026-10-13'), NOW), [], 'no Days done of 7, and none missed')
+  const list = yes('2026-10-05', '2026-10-13')
+  eq([listReading(t, list, { now: NOW }), homeReading(t, list, NOW, {})], ['2 of 4 this month', '2 of 4 this month'], 'the list’s row and Home’s')
+  eq([cardMeta(t, 'yesno', list, '2026-10-18'), cardMeta(t, 'yesno', list, '2026-10-13')], ['2 of 4 this month', '1 of 4 this month'], 'the card: where it stood before its day')
+  eq(cardMeta(t, 'yesno', list, '2026-11-01'), '0 of 4 this month', 'and in its month')
+  const win = { cols: ['12', '13', '14', '15', '16', '17', '18'].map((d) => ({ key: `2026-10-${d}` })) }
+  eq(weekFigure(t, list, '1 of 7 days', win, NOW), '2 of 4 in Oct', 'the week’s table names the month')
+  eq(weekFigure(often(3, 'weekly'), list, '', win, NOW), '1 of 3', 'a weekly one is the week’s')
+  eq(timesInWeek(timesReading(often(12, 'yearly'), list, { now: NOW }), NOW), '2 of 12 in 2026', 'and a yearly one the year')
+})
+
+group('once a period is done or not yet', () => {
+  const t = often(1, 'weekly')
+  const at = (list) => {
+    const m = drawnTile(t, list, { now: NOW })
+    const h = heroModel(t, list, { now: NOW, ctx: {} })
+    return [m.value, m.unit, m.chart.days.join(' '), listReading(t, list, { now: NOW }), h.label, h.value, h.unit, h.note]
+  }
+  eq(at([]), ['Not yet', 'this week', 'todo', 'Not done yet this week', 'This week', 'Not yet', '', '1 day left.'], 'not yet')
+  eq(at(yes('2026-10-14')), ['Done', 'this week', 'done', 'Done this week', 'This week', 'Done', '', ''], 'done')
+  eq(at(yes('2026-10-07', '2026-10-14'))[7], '2-week streak.', 'and the week before')
+  eq(timesGoalOf(often(undefined)), { of: 1, freq: 'monthly', scope: 'month' }, 'no number said is once')
+})
+
+group('the slots: one row to ten, two to twenty, then a bar', () => {
+  const columns = (n) => timesSlots(timesReading(often(n), yes('2026-10-05'), { now: NOW }))?.columns ?? null
+  eq([1, 4, 10, 11, 15, MAX_SLOTS, MAX_SLOTS + 1].map(columns), [1, 4, 10, 6, 8, 10, null], 'the columns')
+  const many = drawnTile(often(25), yes('2026-10-05', '2026-10-06'), { now: NOW })
+  eq([many.kind, many.value, many.unit, many.chart], ['progress', '2', 'of 25 this month', { value: 2, max: 25 }], 'twenty-five a month: a bar')
+  const head = heroModel(often(25), yes('2026-10-05', '2026-10-06'), { now: NOW, ctx: {} })
+  eq([head.progress, head.slots], [{ value: 2, max: 25 }, undefined], 'and on its page')
+})
+
+group('its other pictures, last week, and what has no such goal', () => {
+  const list = yes('2026-10-06', '2026-10-08', '2026-10-13')
+  const t = often(4)
+  const offered = tileViewOptions(t, list, { now: NOW })
+  eq(offered.map((o) => o.label), ['Progress', 'This week', 'Last 12 weeks', 'This year', 'Just the figure'], 'its slots are its Progress, offered once')
+  eq([...new Set(offered.map((o) => `${o.model.value} ${o.model.unit}`))], ['3 of 4 this month'], 'the same figure over each')
+  eq(drawnTile(pick(t, 'week'), list, { now: NOW }).chart.days.join(' '), 'missed done missed missed missed missed pending', 'This week: its days')
+  eq(drawnTile(pick(t, 'progress'), list, { now: NOW }).kind, 'times', 'a pick of Progress is the slots')
+  const last = (x) => {
+    const m = drawnTile(x, list, { now: NOW, weekOffset: -1 })
+    return [m.kind, m.value, m.unit]
+  }
+  eq([last(t), last(often(3, 'weekly'))], [['boxes', '2', 'of 7 days'], ['boxes', '2', 'of 3']], 'last week: its days, of the times a weekly one asks for')
+  const none = [
+    often(1, 'daily'),
+    often(4, 'monthly', { goal: null }),
+    often(4, 'monthly', { goal: { type: 'streak', cadence: { frequency: 'monthly', timesPerPeriod: 4, rate: 80 } } }),
+    often(4, 'monthly', { inputMethod: 'counter' }),
+    tracker('dataset', 'Gym', { goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } } }),
+  ]
+  eq(none.map((x) => [timesGoalOf(x), timesReading(x, list, { now: NOW })]), none.map(() => [null, null]), 'every day, no goal, a share of the months, a count and a form read as they did')
+  const r = timesReading(t, list, { now: NOW })
+  eq([timesWords(r), timesNote(r), timesStreak(r)], ['3 of 4 this month', '1 to go, 14 days left.', ''], 'the words alone')
 })
 
 group('the progress tile says what the tracker’s page says', () => {

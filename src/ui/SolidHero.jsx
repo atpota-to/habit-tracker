@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import BackLink from './BackLink.jsx'
 import ProgressBar from './ProgressBar.jsx'
+import DayBoxes from './charts/DayBoxes.jsx'
 import Tick from './Tick.jsx'
 import { labelAttr } from './labels.js'
 import s from './SolidHero.module.css'
@@ -44,6 +45,9 @@ import s from './SolidHero.module.css'
  *                  (decorative: the figure says it; `mark` where the pace
  *                  toward a goal's date stands today, D-30; `partial` what
  *                  is under way and not yet counted, P10.4)
+ *   slots          { days, columns }: in place of the bar, a slot for each
+ *                  time the goal asks for, the ones done filled ("1 of 4
+ *                  times", D-72; DayBoxes, decorative as the bar is)
  *   note           a 15px line at the foot
  */
 export default function SolidHero({
@@ -62,6 +66,7 @@ export default function SolidHero({
   unit,
   aside,
   progress,
+  slots,
   note,
   className,
 }) {
@@ -123,6 +128,7 @@ export default function SolidHero({
         </div>
       )}
       {progress && <ProgressBar className={s.progress} value={progress.value} max={progress.max} mark={progress.mark} partial={progress.partial} tone="on-solid" />}
+      {slots && <DayBoxes className={s.progress} days={slots.days} columns={slots.columns} tone="solid" decorative />}
       {note && <p className={s.note}>{note}</p>}
     </header>
   )

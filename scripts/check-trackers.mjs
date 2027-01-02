@@ -193,13 +193,19 @@ await group('board tiles (D5, DD3)', () => {
   ok(tile('Water').action?.kind === 'step', 'Water has its plus')
   eq(tile('Stretch').kind, 'boxes', 'Stretch is day boxes')
   eq(`${tile('Stretch').value} ${tile('Stretch').unit}`, '5 day streak', "its streak, in no word that reads as the sport")
-  // A streak is counted in what its goal is kept by, on the tile, in its name and in the row.
-  for (const [frequency, word] of [['daily', 'day'], ['weekly', 'week'], ['monthly', 'month']]) {
-    const t = { ...T('Stretch'), value: { ...T('Stretch').value, goal: { type: 'streak', cadence: { frequency } } } }
-    const none = bt.tileModel(t, [], { now, ctx })
-    eq(`${none.value} ${none.unit}`, `0 ${word} streak`, `${frequency}, nothing logged: 0 ${word} streak`)
-    ok(none.summary.startsWith(`Stretch, 0-${word} streak, `), `${frequency}: and so its link's name`)
-    ok(new RegExp(`^[1-9]\\d*-${word} streak$`).test(bt.rowReading(t, E('Stretch'), { now, ctx })), `${frequency}: and its row`)
+  // A streak of days is a run of days, on the tile, in its name and in the row.
+  const every = (frequency) => ({ ...T('Stretch'), value: { ...T('Stretch').value, goal: { type: 'streak', cadence: { frequency } } } })
+  const none = bt.tileModel(every('daily'), [], { now, ctx })
+  eq(`${none.value} ${none.unit}`, '0 day streak', 'daily, nothing logged: 0 day streak')
+  ok(none.summary.startsWith('Stretch, 0-day streak, '), "daily: and so its link's name")
+  eq(bt.rowReading(every('daily'), E('Stretch'), { now, ctx }), '5-day streak', 'daily: and its row')
+  // By the week or the month it is this period that is read, never 0 weeks (D-72; check-tile-views).
+  for (const [frequency, word] of [['weekly', 'week'], ['monthly', 'month']]) {
+    const t = every(frequency)
+    const empty = bt.tileModel(t, [], { now, ctx })
+    eq(`${empty.value} ${empty.unit}`, `Not yet this ${word}`, `${frequency}, nothing logged: not yet this ${word}`)
+    eq(empty.summary, `Stretch, not done yet this ${word}`, `${frequency}: and so its link's name`)
+    eq(bt.rowReading(t, E('Stretch'), { now, ctx }), `Done this ${word}`, `${frequency}: and its row`)
   }
   eq(tile('Stretch').chart.days.join(','), 'missed,done,done,done,done,done,pending', "this week's boxes")
   eq(tile('Mood').kind, 'line', 'Mood is a line')

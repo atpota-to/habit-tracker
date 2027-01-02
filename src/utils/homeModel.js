@@ -67,6 +67,7 @@ import { reminderEligibility } from './reminders.js'
 import { figureUnit, measuredFigure, measuredFigureStored } from './figures.js'
 import { itemTracker } from './figureHelpers.js'
 import { paceClause, workoutRowWords, workoutWeek } from './trackerPage.js'
+import { timesInWeek, timesReading, timesWords } from './timesGoal.js'
 import { isWorkout } from './workout.js'
 import { libraryOf, libraryRowWords } from './library.js'
 import { broadcastFields, privateFieldKeys, privatePartsHold } from './fieldPrivacy.js'
@@ -759,7 +760,8 @@ export function steadySplit(today, pins) {
 
 /**
  * A tracker row's reading on Home: a yes/no reads its streak ("13-day
- * streak") or today ("Done today", "Not done yet"), a clock reads today's
+ * streak") or today ("Done today", "Not done yet"), one to do so many times a
+ * week, a month or a year its count ("1 of 4 this month", D-72), a clock today's
  * time when there is some ("1h 06m today"), a rating not given yet reads
  * "Not rated yet" (D4), a workout its Trackers row's week ("27.5 km this
  * week", trackerPage.js#workoutRowWords); anything else is
@@ -775,6 +777,8 @@ export function rowReading(tracker, entries, now, ctx) {
   const key = dayKey(now)
   const today = onDay(list, key)
   if (sub === 'number' && inputMethodOf(tracker) === 'toggle') {
+    const times = timesReading(tracker, list, { now })
+    if (times) return timesWords(times)
     const week = weekSummary(tracker, list, { window: weekWindow(now, now), now, ctx })
     if (/-day streak$/.test(week)) return week
     if (!today.length) return 'Not done yet'
@@ -929,8 +933,9 @@ function ledgerCell(c, pending, pendingWords) {
 /**
  * The ledger's "This week" figure: kept.weekSummary's, with two of DD1's
  * readings it doesn't give: a weekly streak counts its days against the
- * times a week ("2 of 3", Strength), and a daily target drops its unit
- * ("4 days at 8", the column is 118px).
+ * times a week ("2 of 3", Strength), a yes/no to do so many times a month or
+ * a year names which ("1 of 4 in Oct", D-72), and a daily target drops its
+ * unit ("4 days at 8", the column is 118px).
  */
 export function weekFigure(tracker, entries, summary, win, now) {
   const g = hasActiveGoal(tracker) ? goalOf(tracker) : null
@@ -945,6 +950,8 @@ export function weekFigure(tracker, entries, summary, win, now) {
     const days = new Set(kept.map((e) => e.value.date)).size
     return `${days} of ${per}`
   }
+  const times = timesReading(tracker, entries, { now })
+  if (times) return timesInWeek(times, now)
   // The unit the summary printed (a measured one's in its reader's units).
   const unit = figureUnit(tracker)
   // Zero reads as the phone's "A new week" does: "0 days at 8", "0 of 20 km".
