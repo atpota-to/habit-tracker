@@ -42,6 +42,8 @@ import { decorateOwnItem, itemReading, rowWords } from './friendsFeed.js'
 import { itemTracker } from './figureHelpers.js'
 import { boardFigure, boardMeasure, boardRows, boardSays, challengeColor, peopleWords, rankRows, saidDay, whatWords } from './groups.js'
 import { isWorkout } from './workout.js'
+import { NEWS_PATH, NEWS_PUBLICATION_URI } from '../constants/news.js'
+import { NEWS_COPY, excerpt } from './newsEdit.js'
 
 /* ==========================================================================
    Which card an address gets
@@ -69,6 +71,8 @@ const decode = (seg) => {
  *   { kind: 'group', actor }                          /friends/groups?group=<handle or DID>
  *   { kind: 'invite', actor, to }                     /invite/<actor>[/…] (utils/inviteLink.js): `to`
  *                                                     the challenge or group as above, or null for the app
+ *   { kind: 'news' }                                  /updates (D-68)
+ *   { kind: 'update', rkey }                          /updates/:rkey
  *
  * `actor` is a DID or a handle, as the address has it. Everything that is
  * not one of these is `home`: a record in a space (never public), a private
@@ -99,6 +103,11 @@ export function previewTarget(address) {
     if (!group || isSpaceUri(group) || group.includes('/')) return home
     return { kind: 'group', actor: group.replace(/^@/, '') }
   }
+  if (`/${first}` === NEWS_PATH) {
+    if (segs.length === 1) return { kind: 'news' }
+    const rkey = decode(segs[1])
+    return segs.length === 2 && rkey && rkey.toLowerCase() !== 'new' ? { kind: 'update', rkey } : home
+  }
   if (first !== 'profile') return home
   const route = parseRecordRoute(pathname)
   if (!route) return home
@@ -119,7 +128,8 @@ export function previewTarget(address) {
 export function canonicalPath(address) {
   const raw = String(address || '/')
   const [pathname, query = ''] = raw.split('#')[0].split('?')
-  const path = `/${pathname.replace(/^\/+/, '')}`
+  // A rewrite with nothing after `/updates/` hands over the slash (vercel.json).
+  const path = `/${pathname.replace(/^\/+/, '')}`.replace(/^(\/updates)\/+$/, '$1')
   const group = new URLSearchParams(query).get('group')
   return previewTarget(raw).kind === 'group' && group ? `${path}?group=${encodeURIComponent(group)}` : path
 }
@@ -539,6 +549,33 @@ export function groupCard({ handle } = {}) {
     panel: { eyebrow: 'Group', group: { initials: initialsOf('', h) }, title: at(h), sub: '' },
     layout: 'words',
     words: { emoji: '👥', text: 'Sign in to see this group.', sub: '' },
+  }
+}
+
+/**
+ * The news about the app (D-68): the page of it, and one update. `records`
+ * are the addresses a reader of standard.site's records looks for in a page's
+ * head, to know that the page and the record are the same thing
+ * (og/tags.js).
+ */
+export const newsCard = () => ({
+  kind: 'news',
+  meta: { title: NEWS_COPY.title, description: NEWS_COPY.about, records: { publication: NEWS_PUBLICATION_URI } },
+  panel: { headline: APP_TAGLINE },
+  layout: 'words',
+  words: { emoji: '📣', text: NEWS_COPY.title, sub: NEWS_COPY.about },
+})
+const DAY_YEAR = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+/** One update (utils/news.js#updateOf). */
+export function updateCard(update) {
+  const day = DAY_YEAR.format(new Date(update.at))
+  const about = excerpt(update)
+  return {
+    kind: 'update',
+    meta: { title: clip(update.title, 150), description: about || day, records: { publication: NEWS_PUBLICATION_URI, document: update.uri } },
+    panel: { eyebrow: NEWS_COPY.title, title: day, sub: '' },
+    layout: 'words',
+    words: { emoji: '📣', text: clip(update.title, 120), sub: clip(about, 90) },
   }
 }
 

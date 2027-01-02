@@ -32,6 +32,8 @@ import { extractPdsEndpoint } from '../src/utils/didResolver.js'
 import { foreign } from '../src/utils/foreign.js'
 import { NS, NS_BEFORE, TRACKER_COLLECTIONS as C, TRACKER_SUBSTRATES } from '../src/services/trackerService.js'
 import { ATGRP } from '../src/constants/groups.js'
+import { NEWS_OWNER_DID, STANDARD } from '../src/constants/news.js'
+import { updateOf } from '../src/utils/news.js'
 import { effectiveProfile } from '../src/utils/profile.js'
 import { splitAtUri } from '../src/utils/permalinks.js'
 import { isSpaceUri } from '../src/utils/spaceUri.js'
@@ -40,7 +42,7 @@ import { decodePolyline } from '../src/utils/route.js'
 import { dayKey } from '../src/utils/dates.js'
 import { boardMeasure, newerBoard, rankOrder } from '../src/utils/groups.js'
 import {
-  challengeCard, challengeInviteCard, challengeLeaders, entriesFromRows, entryCard, groupCard, groupInviteCard, homeCard, inviteCard, personOf, previewTarget, profileCard, trackerCard,
+  challengeCard, challengeInviteCard, challengeLeaders, entriesFromRows, entryCard, groupCard, groupInviteCard, homeCard, inviteCard, newsCard, personOf, previewTarget, profileCard, trackerCard, updateCard,
 } from '../src/utils/pagePreview.js'
 
 const REQUEST_MS = 3500
@@ -552,7 +554,19 @@ async function invitePage(target, ctx) {
   return { card: challengeInviteCard({ card: got.card, person: named?.person }), avatar: named ? await picture(named.face, ctx) : null }
 }
 
-const PAGES = { profile: profilePage, tracker: trackerPage, challenge: challengePage, entry: entryPage, group: groupPage, invite: invitePage }
+// The news about the app (D-68): the app's own account's records, so no
+// moderator is asked about them.
+const newsPage = async () => ({ card: newsCard() })
+async function updatePage(target, ctx) {
+  // What may be a record's key: anything else names nothing.
+  if (!/^[A-Za-z0-9._:~-]{1,512}$/.test(target.rkey)) throw nothing('no such update')
+  const id = await identify(NEWS_OWNER_DID, ctx)
+  const update = updateOf(await record(id, STANDARD.document, target.rkey, ctx), { now: ctx.now })
+  if (!update) throw nothing('no such update')
+  return { card: updateCard(update) }
+}
+
+const PAGES = { news: newsPage, update: updatePage, profile: profilePage, tracker: trackerPage, challenge: challengePage, entry: entryPage, group: groupPage, invite: invitePage }
 
 /**
  * An app address as its card.

@@ -817,14 +817,19 @@ await check('vercel.json: link readers, and only they, get api/page.js, on the p
   eq(rewrites[0], { source: '/s', destination: '/api/share' }, 'the share page first')
   eq(rewrites[rewrites.length - 1].destination, '/index.html', 'the app last')
   const paged = rewrites.filter((r) => r.destination.startsWith('/api/page'))
-  eq(paged.map((r) => r.source), ['/profile/:tail*', '/challenge/:tail*', '/activity/:tail*', '/friends/groups', '/invite/:tail*'])
-  for (const r of paged) {
+  eq(paged.map((r) => r.source), ['/profile/:tail*', '/challenge/:tail*', '/activity/:tail*', '/friends/groups', '/invite/:tail*', '/updates/:tail*', '/updates/:tail*'])
+  // The news about the app (D-68) is also asked for by what checks that a
+  // page and a record are the same thing, under any name: whatever isn't a
+  // browser opening a page (they all say `sec-fetch-dest`) gets its tags.
+  eq(paged[6].missing, [{ type: 'header', key: 'sec-fetch-dest' }], 'the updates: and by whoever is no browser')
+  eq([paged[6].destination, paged[6].has], ['/api/page?path=/updates/:tail*', undefined])
+  for (const r of paged.slice(0, 6)) {
     eq(r.destination, `/api/page?path=${r.source}`, 'the address handed over as `path`')
     eq([r.has.length, r.has[0].type, r.has[0].key], [1, 'header', 'user-agent'], `${r.source}: by its reader`)
-    eq(r.has[0].value, paged[0].has[0].value, 'one rule for them all')
+    eq(r.has[0].value, paged[0].has[0].value, 'one rule for all six')
   }
   // Every kind of card has a way in, and nothing else is sent.
-  for (const [address, kind] of [['/profile/alex.sample.org', 'profile'], [`/profile/alex.sample.org/${NS}.number/3abc`, 'tracker'], [`/challenge/${PREVIEW_DID}/3abc`, 'challenge'], [`/activity/${PREVIEW_DID}/3abc`, 'entry'], ['/friends/groups?group=longrun.sample.org', 'group'], ['/invite/alex.sample.org', 'invite'], ['/invite/alex.sample.org/group/longrun.sample.org', 'invite']]) {
+  for (const [address, kind] of [['/profile/alex.sample.org', 'profile'], [`/profile/alex.sample.org/${NS}.number/3abc`, 'tracker'], [`/challenge/${PREVIEW_DID}/3abc`, 'challenge'], [`/activity/${PREVIEW_DID}/3abc`, 'entry'], ['/friends/groups?group=longrun.sample.org', 'group'], ['/invite/alex.sample.org', 'invite'], ['/invite/alex.sample.org/group/longrun.sample.org', 'invite'], ['/updates', 'news'], ['/updates/3my3pe4rh2223', 'update']]) {
     eq(P.previewTarget(address).kind, kind)
     ok(paged.some((r) => address.split('?')[0].startsWith(r.source.replace('/:tail*', ''))), `${address} is sent`)
   }
@@ -867,7 +872,7 @@ await check('vercel.json: every address is the app’s but a file of the build�
   const app = whole(rewrites[rewrites.length - 1].source)
   for (const a of ['/', '/trackers/board', '/check-in/evening', '/sign-in', '/privacy', '/assets', '/assetsabc', `/profile/alex.sample.org/${NS}.number/3abc/history`, '/profile/alex.sample.org/assets/x', '/some/page.js', '/api/nope']) ok(app.test(a), `${a} is the app’s`)
   for (const a of ['/assets/Home-Cwy5oINi.js', '/assets/index-DalZbzLc.css', '/assets/']) ok(!app.test(a), `${a} is not`)
-  eq(headers.map((h) => [h.source, h.headers.map((x) => x.key)]), [['/assets/(.*)', ['Cache-Control']]], 'one header')
+  eq(headers.map((h) => [h.source, h.headers.map((x) => x.key)]), [['/assets/(.*)', ['Cache-Control']], ['/.well-known/site.standard.publication/(.*)', ['Content-Type']]], 'one header for the files, and plain text for the address that vouches for the updates (D-68)')
   // Vercel sends it with a 404 too, and a device that kept one can't install a
   // build that has the file until it runs out: long enough for the worker to
   // take what the page has just fetched, and no longer.
@@ -886,7 +891,7 @@ await check('index.html: the default tags, and the service worker leaves the fun
   const config = repo('../vite.config.js')
   ok(config.includes('APP_NAME|APP_DESCRIPTION|APP_ORIGIN') && config.includes('process.env.VITE_APP_URL || APP_ORIGIN'), 'vite.config.js fills them in')
   ok(/^https:\/\/[a-z0-9.-]+$/.test(APP_ORIGIN), 'the origin is https, with no trailing slash')
-  ok(config.includes('navigateFallbackDenylist: [/^\\/s(?:[?#]|$)/, /^\\/api\\//]'), '/api/ never falls back to the shell')
+  ok(config.includes('navigateFallbackDenylist: [/^\\/s(?:[?#]|$)/, /^\\/api\\//, /^\\/\\.well-known\\//]'), '/api/ and /.well-known/ never falls back to the shell')
 })
 
 await check('og/board.js: every colour is a token’s, the light one, as tokens.css has it', async () => {

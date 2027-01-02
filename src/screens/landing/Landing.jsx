@@ -66,6 +66,7 @@ import Features from './Features.jsx'
 import IosSoon from './IosSoon.jsx'
 import InvitedBy from '../invite/InvitedBy.jsx'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
+import { NEWS_PATH } from '../../constants/news.js'
 import s from './Landing.module.css'
 
 const SIGN_IN = '/sign-in'
@@ -306,7 +307,9 @@ export default function Landing() {
             <IosSoon className={s.panel} />
           </section>
 
-          <nav className={s.legal} aria-label="Legal">
+          <nav className={s.legal} aria-label="More">
+            <Link to={NEWS_PATH}>Updates</Link>
+            <span aria-hidden="true">·</span>
             <Link to={PRIVACY_PATH}>Privacy policy</Link>
             <span aria-hidden="true">·</span>
             <Link to={TERMS_PATH}>Terms of use</Link>

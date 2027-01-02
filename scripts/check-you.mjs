@@ -647,7 +647,7 @@ check('the Units row sits after Theme on You and Settings; its sheet writes thro
 check('Delete account is the last row of Your account, and on Settings alone', () => {
   const src = readFileSync(new URL('../src/screens/settings/SettingsRows.jsx', import.meta.url), 'utf8')
   const rows = [...src.matchAll(/^    (.*?)\{ id: '(\w+)', group: 'account', title: ([^,]+),(.*)$/gm)].map(([, before, id, title, rest]) => ({ before, id, title, rest }))
-  eq(rows.map((r) => r.id), ['accounts', 'notifications', 'emailNews', 'emailNotify', 'blocked', 'moderation', 'bskyGraph', 'data', 'agent', 'deleteAccount'], 'Your account')
+  eq(rows.map((r) => r.id), ['accounts', 'notifications', 'emailNews', 'emailNotify', 'blocked', 'moderation', 'hostedGroups', 'bskyGraph', 'data', 'agent', 'deleteAccount'], 'Your account')
   // Moderation (D-66): for a moderator alone. Settings' rows are on Settings alone (D-63).
   ok(/\n    staff\.moderator\n      \? \{ id: 'moderation', group: 'account', title: MOD_ROW,[^\n]*href: MODERATION_PATH \}\n      : null,/.test(src), 'the Moderation row is drawn for a moderator alone')
   const row = rows.at(-1)

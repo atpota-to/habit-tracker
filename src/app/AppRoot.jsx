@@ -66,6 +66,7 @@ import { overlaysBusy, useOverlays } from './overlays.js'
 import { isUpdateHeld, sealUpdateGate, subscribeUpdateGate } from '../utils/updateGate.js'
 import RouterBridge from './effects/RouterBridge.jsx'
 import PageTransitions from './effects/PageTransitions.jsx'
+import NewsSync from './effects/NewsSync.jsx'
 import PreferencesSync from './effects/PreferencesSync.jsx'
 import Toaster from './effects/Toaster.jsx'
 import LevelWatcher from './effects/LevelWatcher.jsx'
@@ -259,6 +260,7 @@ export default function AppRoot() {
       {!held && (
         <>
           <PreferencesSync />
+          <NewsSync />
           <LevelWatcher />
           <GoalWatcher />
           <ReconcileTimerWatcher />

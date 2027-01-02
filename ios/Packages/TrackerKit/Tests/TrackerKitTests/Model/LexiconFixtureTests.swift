@@ -485,6 +485,7 @@ struct LexiconFixtureTests {
         case (_, "#goal.countFrom"): return (all(GoalCountFrom.self), true)
         case (_, "#reached.kind"): return (all(ReachedKind.self), true)
         case (_, "#main.tile"): return (all(TilePicture.self), true)
+        case ("challenge", "#main.winBy"): return (all(ChallengeWinBy.self), true)
         case (_, "#cadence.frequency"): return (all(CadenceFrequency.self), false)
         case (_, "#field.type"): return (all(FieldType.self), false)
         case (_, "#metric.basis"): return (all(MetricBasis.self), true)
