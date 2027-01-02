@@ -55,8 +55,9 @@ const ANSWERS = {
   profile: { did: ANN, handle: 'ann.example', displayName: 'Ann' },
   terms: { known: true, version: 2 },
   email: { known: true, held: true },
+  seen: undefined, // an open counted (lib/usage.js): the answer carries nothing of it
 };
-const TOGETHER = ['email', 'profile', 'restore', 'terms'];
+const TOGETHER = ['email', 'profile', 'restore', 'seen', 'terms'];
 
 /** The handler asked once: `reads` in the order they started, and `answer(name, value | Error)` for each. */
 function asked({ email = true, db = true, token = 'Bearer t' } = {}) {
@@ -73,6 +74,7 @@ function asked({ email = true, db = true, token = 'Bearer t' } = {}) {
     './oauth-client': { restoreSession: read('restore'), signInOf: read('signIn') },
     './account-terms': { acceptedVersion: read('terms') },
     './account-email': { emailHeld: read('email') },
+    './usage': { noteSeen: read('seen') },
   };
   const file = join(BACKEND, 'api/oauth/session.js');
   delete require.cache[file];
@@ -115,10 +117,10 @@ await group('a session that isn\'t good: answered, and nothing else is read', as
 
 let whole;
 await group('a good one: what needs only the DID starts together, and any order gives one answer', async () => {
-  for (const order of [TOGETHER, [...TOGETHER].reverse(), ['restore', 'email', 'terms', 'profile'], ['profile', 'restore', 'terms', 'email']]) {
+  for (const order of [TOGETHER, [...TOGETHER].reverse(), ['restore', 'email', 'terms', 'seen', 'profile'], ['profile', 'restore', 'terms', 'email', 'seen']]) {
     const a = asked();
     await a.answer('validate');
-    same([...a.reads].sort(), [...TOGETHER, 'validate'], 'all four, before any has answered');
+    same([...a.reads].sort(), [...TOGETHER, 'validate'], 'all five, before any has answered');
     for (const name of order) {
       ok(!a.res.headersSent, 'not answered yet');
       await a.answer(name);
@@ -135,8 +137,8 @@ await group('a good one: what needs only the DID starts together, and any order 
 });
 
 await group('one that fails while the sign-in is still being restored: its part is unknown, the rest as before', async () => {
-  const unknown = { profile: { user: { did: ANN } }, terms: { terms: null }, email: { email: null } };
-  for (const failing of [['profile'], ['terms'], ['email'], ['profile', 'terms', 'email']]) {
+  const unknown = { profile: { user: { did: ANN } }, terms: { terms: null }, email: { email: null }, seen: {} };
+  for (const failing of [['profile'], ['terms'], ['email'], ['seen'], ['profile', 'terms', 'email', 'seen']]) {
     const a = asked();
     await a.answer('validate');
     for (const name of failing) await a.answer(name, new Error(`${name} failed`));
@@ -158,7 +160,7 @@ await group('no sign-in to restore: three tries, and the rest of the answer', as
   try {
     const a = asked();
     await a.answer('validate');
-    for (const name of ['profile', 'terms', 'email']) await a.answer(name);
+    for (const name of ['profile', 'terms', 'email', 'seen']) await a.answer(name);
     for (const gone of [null, new Error('x'), null]) { await a.answer('restore', gone); await wait(10); }
     await a.done;
     ok(a.reads.filter((r) => r === 'restore').length === 3 && !a.reads.includes('signIn'), `tried three times (${a.reads})`);
@@ -169,7 +171,7 @@ await group('no sign-in to restore: three tries, and the rest of the answer', as
 });
 
 await group('what this server doesn\'t keep isn\'t asked for', async () => {
-  for (const [what, options, without] of [['addresses off', { email: false }, ['email']], ['no database', { db: false }, ['email', 'terms']]]) {
+  for (const [what, options, without] of [['addresses off', { email: false }, ['email']], ['no database', { db: false }, ['email', 'seen', 'terms']]]) {
     const a = asked(options);
     await a.answer('validate');
     const left = TOGETHER.filter((name) => !without.includes(name));

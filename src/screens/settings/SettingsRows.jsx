@@ -15,6 +15,8 @@
 //                                 the one honest line)
 //   Private spaces · Just you     (P6.10: Not available, Just you or 2 groups;
 //                                 always there, so the reason is reachable)
+//   Bluesky app · Ask each time   (D-72: where Bluesky profiles and posts
+//                                 open; screens/bluesky/AppSheet.jsx)
 //   Theme · System                (D-5; applies at once, synced)
 //   Units · Metric                (D-24; synced; the device's region until chosen)
 //   Keyboard shortcuts · On       (spec §8, D-17; this device)
@@ -27,8 +29,6 @@
 //                                 sign-in; both start off, and the newsletter
 //                                 can be turned on at the terms step too;
 //                                 hooks/useEmailChoices)
-//   Groups we host                (for a moderator or an admin,
-//                                 D-70: its page, HostedGroups.jsx)
 //   Bluesky follows and blocks · On   (D-36: whether they count
 //                                 here, BskyGraphSheet; once the AppView can)
 //   Your data · Download          (P6.17: the account as one JSON file)
@@ -43,8 +43,8 @@
 //   You were invited · Mira Okafor  while a ?ref= invite is unanswered: the
 //                                 same prompt as first run (ReferralSheet)
 //   Invite friends · 1 of 3 friends   the invites page (/settings/invites)
-//   People with full access       (for the app's admins alone,
-//                                 D-55: its page, Access.jsx)
+//   Admin · 3 reports             (for the app's moderators and admins
+//                                 alone, D-71: its page, Admin.jsx)
 //   Privacy policy, Terms of use, Contact   (the legal pages)
 //   Sign out                      (asks first when it would lose something;
 //                                 "Signed in as" beside it)
@@ -57,7 +57,7 @@
 // that can vibrate, and that the app is a beta and its version at the foot.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { ACCESS_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, HOSTED_GROUPS_PATH, INVITES_PATH, MODERATION_PATH, NEWS_PATH, SPACES_PATH } from '../../app/nav.js'
+import { ADMIN_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, INVITES_PATH, NEWS_PATH, SPACES_PATH } from '../../app/nav.js'
 import { APP_STAGE_LINE } from '../../constants/app.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -72,8 +72,8 @@ import { useSupportPlaces } from '../../hooks/useSupportPitch.js'
 import { useEmailChoices } from '../../hooks/useEmailChoices.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useModerator } from '../../hooks/useModerator.js'
-import { MOD_ROW, reportsCount } from '../../utils/moderator.js'
-import { openAccounts, openShortcuts, openSupport } from '../../app/overlays.js'
+import { reportsWord } from '../../utils/moderator.js'
+import { openAccounts, openBskyApps, openShortcuts, openSupport } from '../../app/overlays.js'
 import { accountsRowValue } from '../../utils/accounts.js'
 import {
   applyEngagementToAll,
@@ -104,6 +104,7 @@ import { spacesRowValue } from '../../utils/spacesView.js'
 import { useSpaces } from '../../state/spaceStore.js'
 import { checkForUpdates, getVersionInfo } from '../../utils/versionService.js'
 import {
+  ADMIN_ROW,
   ENGAGEMENT_SHEET_WORDS,
   STREAK_HONESTY_FULL,
   YOUR_DATA_WORDS,
@@ -137,9 +138,8 @@ import {
   visibilityChoices,
   visibilityWord,
 } from '../../utils/youSettings.js'
+import { BSKY_APP_ROW, bskyAppOf, bskyAppWord } from '../../utils/bskyApps.js'
 import { GRAPH_ROW, graphSettings, graphWord } from '../../utils/bskyGraph.js'
-import { ACCESS_ROW } from '../../utils/fullAccess.js'
-import { HOSTED_ROW, hostedRowShown } from '../../utils/hostedGroups.js'
 import { inviteRowWord } from '../../utils/invites.js'
 import { supportRowWord } from '../../utils/supportPitch.js'
 import AgentSheet from './AgentSheet.jsx'
@@ -179,7 +179,7 @@ function useRows({ open, theme, referrerName, email }) {
   const { invites } = useInvites()
   const now = useMinute()
   const own = useOwnGraph('block')
-  const { accounts, hostsGroups } = useAuth()
+  const { accounts } = useAuth()
   const staff = useModerator({ load: true })
   const p = settings?.value
   const bsky = graphSettings(p)
@@ -206,6 +206,8 @@ function useRows({ open, theme, referrerName, email }) {
     // There even where they don't work, so the reason stays reachable.
     { id: 'spaces', group: 'sharing', title: 'Private spaces', value: spacesRowValue(spaces), href: SPACES_PATH },
     { id: 'autoShare', group: 'sharing', title: 'Post to Bluesky as you log', value: when(p?.autoShareEnabled === false ? 'Paused' : 'On'), ...opens('autoShare') },
+    // Where a Bluesky profile or post opens (D-72): one app, or the list each time.
+    { id: 'bskyApp', group: 'sharing', title: BSKY_APP_ROW, value: when(bskyAppWord(bskyAppOf(p))), onClick: () => openBskyApps(), dialog: true },
     { id: 'theme', group: 'device', title: 'Theme', value: themeWord(theme), ...opens('theme') },
     // Metric or Imperial (D-24): until the account chooses, the device's region.
     { id: 'units', group: 'device', title: 'Units', value: when(unitsWord(unitsOf(p))), ...opens('units') },
@@ -220,12 +222,6 @@ function useRows({ open, theme, referrerName, email }) {
     email?.email ? { id: 'emailNotify', group: 'account', title: 'Email notifications', value: onOffWord(email.notifications), ...opens('emailNotify') } : null,
     // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || graph.blocks.length ? blockedWord(graph.blocks.length) : '', href: '/settings/blocked' },
-    // For a moderator alone (D-66): the reports waiting, once read.
-    staff.moderator
-      ? { id: 'moderation', group: 'account', title: MOD_ROW, value: staff.state?.loadedAt ? (staff.state.reports.length ? reportsCount(staff.state.reports.length) : 'No reports') : '', href: MODERATION_PATH }
-      : null,
-    // How many people are in each group on our own host (D-70). No figure here: it would ask the host each time Settings opens.
-    hostedRowShown({ moderator: staff.moderator, admin: supportPlaces.admin, hosts: hostsGroups }) ? { id: 'hostedGroups', group: 'account', title: HOSTED_ROW, href: HOSTED_GROUPS_PATH } : null,
     graphOffered ? { id: 'bskyGraph', group: 'account', title: GRAPH_ROW, value: when(graphWord(bsky)), ...opens('bskyGraph') } : null,
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
     { id: 'agent', group: 'account', title: 'Agent access', ...opens('agent') },
@@ -248,8 +244,9 @@ function useRows({ open, theme, referrerName, email }) {
     { id: 'feedback', group: 'support', title: 'Feedback', href: FEEDBACK_PATH },
     // The news about the app (D-68); who can write one does so from there.
     { id: 'updates', group: 'support', title: 'Updates', href: NEWS_PATH },
-    // For the app's admins alone (D-55): the status says so, and the server asks again.
-    supportPlaces.admin ? { id: 'access', group: 'support', title: ACCESS_ROW, href: ACCESS_PATH } : null,
+    // For a moderator (D-66) or an admin (D-55) alone, once each: the reports waiting, where they
+    // are a moderator. The page draws what each may open, and the server asks again (D-71).
+    staff.moderator || supportPlaces.admin ? { id: 'admin', group: 'support', title: ADMIN_ROW, value: reportsWord(staff.state), href: ADMIN_PATH } : null,
     { id: 'replay', group: 'about', title: 'Replay first run', onClick: () => openOnboarding() },
     // The legal pages (constants/legal.js), also public and linked from the landing.
     { id: 'privacy', group: 'about', title: 'Privacy policy', href: PRIVACY_PATH },

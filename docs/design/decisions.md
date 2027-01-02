@@ -80,6 +80,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-68 | Updates: the news about the app, written in it, in standard.site's records | `/updates`, Notifications, Settings, the landing's foot, the backend's scopes, link previews, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-69 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
+| D-71 | Admin: one page for the app's own side, and how much the app is used | Settings, Moderation, People with full access, the server's database (`sql/040`), the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-72 | Bluesky things open in the Bluesky app you pick, from a list we keep | a profile's More, a post's View, the composer, Settings, the preferences and private settings lexicons, the privacy policy | asked for by the owner 2027-01-02; built on the web; which apps are listed and the other numbered details are defaults |
 | D-73 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -150,6 +152,10 @@ chosen while building, none yet reviewed.
 D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
 they want to see and that it not go too far; its numbered details are defaults
 chosen while building.
+D-72 (which Bluesky app things open in) is the owner's of 2027-01-02, in one
+message that named Aturi's waypoints package, a list we curate and a setting for a
+default; which apps are on the list and how it works are defaults chosen while
+building, none yet reviewed.
 D-73 (inviting friends) is the owner's of 2027-01-02: what is earned, that only a
 friend who uses the app counts, that it be easier to find, and that an invite
 may be to a challenge or a group with a card of its own. How each works is a
@@ -3224,6 +3230,115 @@ people are in each, and how many people that is in all.
 Until the count is turned on, on the droplet and the backend
 (`group-host/README.md`, "Counting the groups"), the page lists the groups with no
 figures and says so. Spec §10.82 has what it leaves open.
+
+## D-71 · Admin: one page for the app's own side, and how much the app is used
+
+Moderation (D-66), Groups we host (D-70) and People with full access (D-55)
+each had a row of its own in Settings, among rows about the person's own
+account. How many people use the app could only be
+found by asking the database by hand.
+
+**Asked for (2027-01-02, the owner): "improve the admin side of the app …
+maybe it has different sections … a little dashboard of trackers that are
+basically like internal trackers that are basically showing and tracking usage
+of the app over time, so I can check it within the app … number of active users
+over a given period, whether it's like day, week, month … chart visualizations
+of those that are styled in the same way our trackers are … the number of
+unique logs or entries that are being made, top users, that sort of thing".**
+
+**Built: one Admin row in Settings, opening a page with a row for each part and,
+for an admin, Usage: a tile for each thing counted, drawn as the board draws a
+tracker, each opening a page drawn as a tracker's page is.**
+
+- **They look like trackers and aren't any.** No record is written in
+  anyone's repo and nothing is kept on the device: the server counts, and only
+  an admin is answered.
+- **Opening the app is counted apart from logging.** On 2 January 2027 more
+  than half of the people who opened the app that day had logged nothing in
+  public, so "who logged" alone would have said half of how many people use it.
+  The server keeps the first and the last day each account opened the app, and a
+  number for each day, week and month. That is all: which days someone opened it
+  can't be read back.
+- **Everything else is counted from the index**, which already has it, back to
+  27 December 2026, when its records began under these names.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Eight tiles**: Active people (who opened the app), People logging, Logs
+   (made by hand), Automatic logs (a connected app, Apple Health or a file;
+   never past history brought in), New people, New trackers, Interactions
+   (follows, likes, replies) and Challenges (made or joined).
+2. **Day, Week or Month**, one switch for every tile, Week to start. A tile says
+   this one and the one before ("112 last week"), with 7 days, 8 weeks or 6
+   months of bars. Its page goes back 4 weeks, 3 months or a year.
+3. **Weeks start on Monday, and days at midnight Eastern time** (the owner's word,
+   2027-01-02). `USAGE_TIME_ZONE` on the backend moves that to another zone.
+4. **Most logs**: who logged the most by hand in the period, five and then up to
+   twenty, each opening their profile. It never says who only opened the app.
+5. **Nothing from a private space is in it**: the server never sees any. The page
+   says so once.
+6. **A period from before something was counted isn't a zero.** Opens are counted
+   from the day `sql/040` was applied (1 January 2027, Eastern time), and a chart says "Not counted then" before
+   it.
+7. **For admins, not moderators** (D-55's list, not D-66's). A moderator who isn't
+   an admin sees Admin with Moderation and Groups we host alone.
+8. **Everyone here is counted**, the brand account and whoever runs the app too.
+9. **Web only** (iOS spec 00, I-174). The iOS app's opens are counted.
+
+## D-72 · Which Bluesky app things open in
+
+**The owner, 2027-01-02:** "Can we add the Aturi waypoints package and it's set
+up for offering the user the ability to, when you tap to share something to Blue
+Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a
+pre-built list of client options that we curate, as well as a setting that would
+allow someone to choose their default."
+
+**Before.** A profile's Open on Bluesky and the View of a post just made went to
+bsky.app, whichever app the person reads Bluesky in, and the composer posted
+from here or not at all.
+
+**Built.** A list of seven Bluesky apps, in an order we keep
+(`src/constants/bskyApps.js`): Bluesky, Anisota, Blacksky, Deer, Mu, Northsky
+and Witchsky. The addresses and the marks are Aturi's (`@aturi.to/waypoints`).
+Settings has a row, Bluesky app, which is Ask each time until an app is picked.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Which apps.** Each opens a profile and a post, and starts a post with your
+   words in it, by the package's own account of them. Left out: Impro drops the
+   words, Red Dwarf and Lea can't start a post. Bluesky is first and the
+   rest go by name.
+2. **With an app picked, no list shows.** Everything goes straight there, and the
+   control says so ("Open in Anisota"). Settings brings the list back (Ask each
+   time). With none picked the control says what it always did, and the list
+   opens.
+3. **The list can set the default too:** Always use the one I pick, off each time.
+4. **Posting stays here first.** Share to Bluesky and Post still open this app's
+   composer, which posts to your account at once with the card, the people
+   mentioned and what you wrote. Open in another app is beside Copy link there,
+   and takes the words and the link; that app draws its own card. A picked
+   default doesn't skip the composer, since a post made here is one press and one
+   made there is a trip.
+5. **Not in a tracker's first post as you log.** That sheet asks whether this app
+   may post by itself, and a trip elsewhere is no answer to it. Posts made as you
+   log are made here, always.
+6. **Copying.** Each app in the list has a button that copies its own link to the
+   profile or the post. Copy link everywhere else is this app's own
+   address, as before.
+7. **Signed out** the list opens each time, with nothing to remember.
+8. **Where the pick is kept.** With the account (`bskyApp`), so every device has
+   it: in the private space where the account can keep settings there (D-50), else
+   in the public preferences. An app later taken off the list reads as Ask each
+   time, and the record keeps what was picked.
+9. **`@aturi.to/waypoints-react` isn't used.** It brings its own sheet and another
+   icon set; the list is drawn from this app's own pieces.
+10. **The privacy policy says it:** an app you take a post to gets its words.
+    `POLICY_DATE` was already moving to the 4th; nobody is asked to agree again.
+11. **Web only** (iOS spec 00, I-175).
+
+Not checked: whether each of the seven sites is up and takes these addresses
+today. The container this was built in can't reach most of them. Spec §10.84 has
+what else it leaves open.
 
 ## D-73 · Inviting friends: what an invite is to, and what it earns
 

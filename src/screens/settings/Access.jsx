@@ -1,6 +1,6 @@
 // People with full access (/settings/access; D-55): who has everything a
-// supporter has without paying, kept by the app's admins. Its row is drawn in
-// Settings for an admin alone, and the server answers nobody else: an address
+// supporter has without paying, kept by the app's admins. Its row is drawn on
+// Admin (D-71) for an admin alone, and the server answers nobody else: an address
 // typed by hand says so.
 //
 // A row opens that person's sheet: what they have (Full access or Admin) and
@@ -38,7 +38,7 @@ import {
   sortPeople,
 } from '../../utils/fullAccess.js'
 import { isTouchDevice } from '../../utils/device.js'
-import { blockedAccountWords } from '../../utils/youSettings.js'
+import { ADMIN_ONLY, blockedAccountWords } from '../../utils/youSettings.js'
 import PeoplePicker from '../groups/PeoplePicker.jsx'
 import s from './Settings.module.css'
 
@@ -189,7 +189,7 @@ function AddSheet({ open, onClose, exclude, onAdd }) {
 }
 
 export default function Access() {
-  const back = useYouBack('settings')
+  const back = useYouBack('admin')
   const titleId = useId()
   const listId = useId()
   const { session } = useAuth()
@@ -255,8 +255,8 @@ export default function Access() {
   let body
   if (status === 'denied') {
     body = (
-      <Empty title="This page is for the app’s admins" icon={<Icons.lock size={22} />} live>
-        Your account isn’t one of them.
+      <Empty title={ADMIN_ONLY.title} icon={<Icons.lock size={22} />} live>
+        {ADMIN_ONLY.body}
       </Empty>
     )
   } else if (status === 'failed') {

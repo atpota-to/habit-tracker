@@ -35,6 +35,7 @@ const SupportSheet = lazy(() => loadChunk(() => import('../screens/settings/Supp
 const InviteSheet = lazy(() => loadChunk(() => import('../screens/invite/InviteSheet.jsx')))
 const ReferralSheet = lazy(() => loadChunk(() => import('../screens/settings/ReferralSheet.jsx')))
 const SupporterSheet = lazy(() => loadChunk(() => import('../screens/you/SupporterSheet.jsx')))
+const AppSheet = lazy(() => loadChunk(() => import('../screens/bluesky/AppSheet.jsx')))
 const WhoCanSeeSheet = lazy(() => loadChunk(() => import('../screens/shared/WhoCanSeeSheet.jsx')))
 const Palette = lazy(() => loadChunk(() => import('../screens/palette/Palette.jsx')))
 const ShortcutsSheet = lazy(() => loadChunk(() => import('../screens/palette/ShortcutsSheet.jsx')))
@@ -116,6 +117,11 @@ const KINDS = {
   supporter: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <SupporterSheet open={open} name={payload?.name ?? ''} own={!!payload?.own} onClose={onClose} />
+    </Suspense>
+  ),
+  bskyApps: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <AppSheet open={open} target={payload?.target ?? null} onOpened={payload?.onOpened} onClose={onClose} />
     </Suspense>
   ),
   library: ({ open, payload, onClose }) => (

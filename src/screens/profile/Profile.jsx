@@ -76,9 +76,11 @@ import {
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
+import { openOnBluesky } from '../../app/bluesky.js'
 import { FRIENDS_PATH, NEW_CHALLENGE_PATH, YOU_PATH, go, isMe, profilePath, useBack, usePublicBack, youPath } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
+import { useBskyApp } from '../../hooks/useBskyApp.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -103,6 +105,7 @@ import { loadRelationship } from '../../services/feedService.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { wornBadge } from '../../utils/youSettings.js'
 import { levelWords } from '../../utils/levelText.js'
+import { openWords, openWordsInside } from '../../utils/bskyApps.js'
 import { stillOnBluesky } from '../../utils/bskyGraph.js'
 import { notHere, notHereWords } from '../../utils/friendsBluesky.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem } from '../../utils/friendsFeed.js'
@@ -353,8 +356,11 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
   const followersKnown = live && p.countsKnown.followers && !(isFollowing(did) && p.followerCount === 0)
   const followers = countWords(p.followerCount, followersKnown, 'followers')
   const following = countWords(p.followingCount, live && p.countsKnown.following, 'following')
-  const bluesky = { label: 'Open on Bluesky', icon: <Icons.globe size={18} />, onSelect: () => window.open(`https://bsky.app/profile/${encodeURIComponent(handle || did)}`, '_blank', 'noopener') }
-  // Signed out, Report, Block and Invite need an account: Open on Bluesky is all that's left.
+  // In the app picked in Settings, else the list of them (D-72). Signed out
+  // it is always the list, and all that's left: Report, Block and Invite need
+  // an account.
+  const bskyApp = useBskyApp()
+  const bluesky = { label: openWords(bskyApp), icon: <Icons.globe size={18} />, onSelect: () => openOnBluesky({ kind: 'profile', did, handle }) }
   const report = signedOut ? null : reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)
   // A moderator's (D-66): keep them off feeds, stop showing them, or undo it.
   const staff = useModerator()
@@ -384,8 +390,8 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
       ]
   // The button's name says every choice behind it.
   const menuLabel = signedOut
-    ? `More for ${personWords(person)}: open on Bluesky`
-    : `More for ${personWords(person)}: ${orWords([report && 'report', iBlocked ? 'unblock' : 'block', !hidden && 'invite to a challenge', staffItems.length && 'moderate', 'open on Bluesky'].filter(Boolean))}`
+    ? `More for ${personWords(person)}: ${openWordsInside(bskyApp)}`
+    : `More for ${personWords(person)}: ${orWords([report && 'report', iBlocked ? 'unblock' : 'block', !hidden && 'invite to a challenge', staffItems.length && 'moderate', openWordsInside(bskyApp)].filter(Boolean))}`
   const share = () => shareLink({ url: profileLink({ did, handle }), title: displayName || (handle ? `@${handle}` : 'A profile') }, 'Profile link')
   const naming = p.waiting.profile && !displayName && !handle
   return (

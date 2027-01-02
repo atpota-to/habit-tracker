@@ -19,6 +19,8 @@ public struct PreferencesValue: LexiconRecord {
     public var units: UnitSystem? { get { read("units") } set { write("units", newValue) } }
     /// How clock times read (web D-64).
     public var timeFormat: TimeFormat? { get { read("timeFormat") } set { write("timeFormat", newValue) } }
+    /// The Bluesky app things open in, by its id, or "ask" (web D-72).
+    public var bskyApp: String? { get { read("bskyApp") } set { write("bskyApp", newValue) } }
     public var scheme: PaletteScheme? { get { read("scheme") } set { write("scheme", newValue) } }
     public var uiStyle: UIStyle? { get { read("uiStyle") } set { write("uiStyle", newValue) } }
     public var quickLog: QuickLogLayout? { get { read("quickLog") } set { write("quickLog", newValue) } }
@@ -75,6 +77,7 @@ public struct PrivateSettingsValue: LexiconRecord {
     public var theme: ThemePreference? { get { read("theme") } set { write("theme", newValue) } }
     public var timeFormat: TimeFormat? { get { read("timeFormat") } set { write("timeFormat", newValue) } }
     public var haptics: Bool? { get { read("haptics") } set { write("haptics", newValue) } }
+    public var bskyApp: String? { get { read("bskyApp") } set { write("bskyApp", newValue) } }
     public var defaultVisibility: TrackerVisibility? { get { read("defaultVisibility") } set { write("defaultVisibility", newValue) } }
     public var defaultEngagement: Engagement? { get { read("defaultEngagement") } set { write("defaultEngagement", newValue) } }
     public var autoShareEnabled: Bool? { get { read("autoShareEnabled") } set { write("autoShareEnabled", newValue) } }

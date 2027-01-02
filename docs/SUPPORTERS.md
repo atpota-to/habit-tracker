@@ -108,7 +108,7 @@ Everything a supporter has, for two kinds of people who don't pay (`sql/037`):
 
 | | Who | Where it is | How it starts and ends |
 |---|---|---|---|
-| `grant` | people on a list admins keep | a row each in `trackerapp_supporter_entitlements` (`provider = 'grant'`, `external_id` the DID, `tier` `admin` or `member`) | Settings → **People with full access**, or the statement below |
+| `grant` | people on a list admins keep | a row each in `trackerapp_supporter_entitlements` (`provider = 'grant'`, `external_id` the DID, `tier` `admin` or `member`) | Settings → Admin → **People with full access**, or the statement below |
 | `anisota` | every current member of Anisota | nothing of ours: the private view `trackerapp_anisota_members` reads `public.membership_tiers`, which Anisota's server keeps in the same Supabase project | by itself, with the membership there |
 
 **The first admin** is made by hand, in the Supabase SQL editor:
@@ -196,7 +196,7 @@ Three friends give three months of everything a supporter has, ten give a year
   asker's own.
 - **The words** are `src/utils/invites.js` (pure; `scripts/check-invites.mjs`);
   the SQL, run for real over PGlite, is `backend/scripts/check-invites.mjs`.
-- **After any re-run** of 028, 031, 032, 034 or 038, run `sql/041` again: it makes
+- **After any re-run** of 028, 031, 032, 034, 038 or 040, run `sql/041` again: it makes
   two of their functions with its table in them.
 
 ## How it fits together

@@ -56,7 +56,7 @@ export function useFullAccess() {
       // Who stops being an admin here may no longer see the list, though the
       // answer to that last change still has it.
       if (n === live.current && (r.ok || r.error === 'NOT_ADMIN')) take(r.ok && who === did && role !== 'admin' ? { ok: false, error: 'NOT_ADMIN' } : r)
-      // Your own: Settings' row and your support go by the status, read again.
+      // Your own: Admin's rows and your support go by the status, read again.
       if (r.ok && who === did) readSupportStatus(oauthClient, { force: true })
       return r.ok ? '' : r.error
     },

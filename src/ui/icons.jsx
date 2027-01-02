@@ -250,6 +250,13 @@ export const Icons = {
     </>,
     { sw: 2.1 },
   ),
+  copy: makeIcon(
+    'copy',
+    <>
+      <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />
+      <path d="M15.5 5.5A1.5 1.5 0 0 0 14 4H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5" />
+    </>,
+  ),
   globe: makeIcon(
     'globe',
     <>

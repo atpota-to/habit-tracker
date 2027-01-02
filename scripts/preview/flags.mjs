@@ -127,6 +127,68 @@ export function accessAnswer(route, { http, postData, access, me, people, state 
   return say({ success: true, people: [...list].map(([did, role]) => ({ did, role })), anisota: access === 'alone' ? 0 : 12 })
 }
 
+/**
+ * --usage <mode>: how much the app is used (D-71), and what /api/admin/usage
+ * answers an admin. Made-up figures, the same for the same --now.
+ *   year    a year of it, opens counted for the last three weeks
+ *   new     its first week: opens counted since yesterday
+ *   off     the database hasn't sql/040
+ *   denied  not an admin
+ *   fail    the figures aren't answered
+ */
+export const USAGE_MODES = ['year', 'new', 'off', 'denied', 'fail']
+const two = (n) => String(n).padStart(2, '0')
+const keyOfDay = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+export function usageAnswer(route, { usage, me, people = {}, now = new Date() }) {
+  if (route !== '/api/admin/usage' || !usage) return null
+  const say = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  if (usage === 'denied') return say({ success: false, error: 'NOT_ADMIN' }, 403)
+  if (usage === 'off') return say({ success: false, error: 'NOT_SET_UP' }, 503)
+  if (usage === 'fail') return say({ success: false, error: 'UNAVAILABLE' }, 503)
+  const back = (days) => keyOfDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days))
+  const first = back(usage === 'new' ? 6 : 330)
+  const counted = back(usage === 'new' ? 1 : 20)
+  // A bucket's figures: bigger the longer it is and the later, uneven from one to the next, and today's only part way.
+  const row = (start, end, size, i, part) => {
+    if (keyOfDay(end) < first) return null
+    const age = Math.max(0, Math.round((now - start) / 86400000))
+    const grown = usage === 'new' ? 0.5 : Math.max(0.12, 1 - age / 380)
+    const n = (base, step) => Math.round(base * grown * part * (0.78 + (((i * step) % 9) / 20)))
+    const people = Math.round(62 * grown * size.people * (0.9 + ((i * 5) % 7) / 34))
+    return {
+      d: keyOfDay(start),
+      opened: keyOfDay(end) < counted ? null : people,
+      logging: Math.round(people * 0.58),
+      logs: n(148 * size.sum, 4),
+      auto: n(39 * size.sum, 7),
+      people: n(2.4 * size.sum, 2),
+      trackers: n(6 * size.sum, 5),
+      social: n(21 * size.sum, 4),
+      challenges: Math.max(0, n(1.6 * size.sum, 7) - (size.sum === 1 && i % 3 ? 1 : 0)),
+    }
+  }
+  const day = Array.from({ length: 56 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+    return row(d, d, { people: 1, sum: 1 }, i + 1, i ? 1 : 0.6)
+  })
+  const monday = now.getDate() - ((now.getDay() + 6) % 7)
+  const week = Array.from({ length: 27 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), monday - 7 * i)
+    return row(d, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6), { people: 1.9, sum: 6.6 }, i + 1, i ? 1 : 0.7)
+  })
+  const month = Array.from({ length: 24 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    return row(d, new Date(now.getFullYear(), now.getMonth() - i + 1, 0), { people: 3.1, sum: 28 }, i + 1, i ? 1 : 0.5)
+  })
+  const who = [people.mira, me, people.jonas, people.priya, people.sam, people.rowan, 'did:plc:previewnobodyknowsthis'].filter(Boolean)
+  const top = (most) => who.map((did, i) => ({ did, logs: Math.max(1, Math.round(most / (i + 1) ** 0.7)), trackers: Math.max(1, 9 - i) }))
+  const rows = (list) => list.filter(Boolean).reverse()
+  return say({
+    success: true,
+    usage: { timeZone: 'America/New_York', today: keyOfDay(now), first, counted, totals: usage === 'new' ? { people: 36, trackers: 118, logs: 164 } : { people: 412, trackers: 2086, logs: 31240 }, day: rows(day), week: rows(week), month: rows(month), top: { day: top(9), week: top(41), month: top(168) } },
+  })
+}
+
 // What goes on billing them in each (docs/design/account-deletion.md §9.2).
 const BILLING_OF = {
   supporter: [{ provider: 'stripe', renews: true, until: null }],
@@ -530,7 +592,7 @@ export function signedOutRefusal(route, { http = 'GET', xrpc = '' } = {}) {
   if (route === '/oauth/proxy' || route === '/oauth/upload-blob') {
     return { response: unauthorized({ success: false, error: 'Missing or invalid authorization header' }), what: `${route}${xrpc ? ` (${xrpc})` : ''}` }
   }
-  if (route === '/moderation/report' || route === '/moderation/review' || route === '/spaces/read' || route === '/api/stripe/status' || route === '/api/admin/access' || route === '/api/admin/groups' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
+  if (route === '/moderation/report' || route === '/moderation/review' || route === '/spaces/read' || route === '/api/stripe/status' || route === '/api/admin/access' || route === '/api/admin/groups' || route === '/api/admin/usage' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
     return { response: unauthorized({ success: false, authenticated: false, error: 'Missing authorization' }), what: `${verb} ${route}` }
   }
   if (route.startsWith('/api/stripe/')) return { response: unauthorized({ error: 'Missing session token' }), what: `${verb} ${route}` }
@@ -691,7 +753,7 @@ export function parseLimits(spec) {
  * never overwrite each other: -accounts, -social, -appview-<mode>, -pds-<mode>[-<who>],
  * -unread, -referral, -referrals-<n>, -stripe-<mode>,
  * -limits-<trackers>-<boards> (`no` for no limit), -prices-<set>, -access-<mode>,
- * -hosted-groups-<mode>,
+ * -hosted-groups-<mode>, -usage-<mode>,
  * -moderator, -moderated-<marks>,
  * -terms-<mode>, -feedback[-<mode>] and -news[-<mode>] (bare for `open`), -email-<mode>, -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
@@ -722,6 +784,7 @@ export function flagSuffix(sc = {}) {
     sc.prices && `prices-${sc.prices}`,
     sc.access && `access-${sc.access}`,
     sc.hostedGroups && `hosted-groups-${sc.hostedGroups}`,
+    sc.usage && `usage-${sc.usage}`,
     sc.terms && `terms-${sc.terms}`,
     sc.feedback && (sc.feedback === 'open' ? 'feedback' : `feedback-${sc.feedback}`),
     sc.news && (sc.news === 'open' ? 'news' : `news-${sc.news}`),

@@ -203,6 +203,9 @@ async function seed(db, did, other, tag) {
   await insert(db, 'trackerapp_away_accounts', { did, said: 'silent' });
   // sql/034: the terms they accepted, and how they can be reached.
   await insert(db, 'trackerapp_terms_acceptances', { did, version: 1, policy_date: 'December 31, 2026', client: 'web' });
+  // sql/040: the days they first and last opened the app, and the count they are in.
+  await insert(db, 'trackerapp_account_seen', { did, first_day: '2026-12-28', last_day: '2027-01-02' });
+  await q(db, "INSERT INTO trackerapp.trackerapp_usage_opened AS o (unit, start, people) VALUES ('day', '2027-01-02', 1) ON CONFLICT (unit, start) DO UPDATE SET people = o.people + 1");
   await insert(db, 'trackerapp_account_emails', { did, email: `${tag}@example.com`, email_confirmed: true, news_opt_in: tag === 'ann', notify_opt_in: tag === 'ann' });
   // sql/038: what they did as a moderator, about the other: a record hidden,
   // a limit they lifted again, reports dismissed, and (Ben alone: an account

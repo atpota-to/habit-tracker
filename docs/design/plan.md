@@ -200,6 +200,12 @@ to P44.3). **The count needs the owner**, on the droplet and the backend
 no figures. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
 open is spec §10.82.
 
+**Phase 46** (2027-01-02) is D-72: what opens on Bluesky opens in the Bluesky app
+you pick, from a list we keep, or asks each time. Built on the web (P46.1,
+P46.2), its lexicon field published by the push to `main`. **The owner's to look
+at:** the seven apps on the list, each opened once for real (P46.3). Not in the
+iOS app (P46.4, iOS spec 00, I-175). What it leaves open is spec §10.84.
+
 **Phase 47** (2027-01-02) is D-73: inviting friends. An invite is to the app, a
 challenge or a group, with a card of its own; Invite friends is on Friends, You
 and the sidebar; whoever was invited is told by whom and asked first; and
@@ -2040,6 +2046,50 @@ No artboard. No lexicon, SQL or consumer change, and nothing kept anywhere.
   change over time, a group nobody has used in a while, the page in Search and
   commands (with P40.5's).
 
+## Phase 45 · Admin, and how much the app is used (D-71)
+
+No artboard (spec §6 "Admin", §10.83). No lexicon and no consumer change.
+
+- [x] **P45.1** The counting. `sql/040_usage.sql`: `trackerapp_account_seen` (an
+  account's first and last day) and `trackerapp_usage_opened` (a number for each
+  day, week and month), both private; `trackerapp_seen`, which counts an open once
+  a day; `trackerapp_usage`, every figure the page shows in one answer; and the two
+  deletion functions again. `backend/lib/usage.js`: the open is counted beside
+  `/oauth/session`'s other reads, never in a launch's way. `GET /api/admin/usage`,
+  an admin's alone. `backend/scripts/check-usage.mjs` runs the SQL for real.
+- [x] **P45.2** The page. Settings' Moderation, Groups we host and People with full
+  access rows are one, Admin, and their pages go back to it (`nav.js#YOU_PARENTS`);
+  `screens/settings/Admin.jsx` and `Usage.jsx` over `utils/usage.js` (every word
+  and figure), `services/usageService.js` and `hooks/useUsage.js`. A measure's
+  chart is a tracker's Trends section, with its model. `scripts/check-usage.mjs`,
+  the harness's `--usage <mode>`.
+- [x] **P45.3** The privacy policy says what is kept for it and how long
+  (`POLICY_DATE` January 4, 2027; `TERMS_VERSION` as it was).
+- [x] **P45.4** `sql/040` applied and the days set to Eastern time, at the owner's
+  word (2027-01-02, `docs/SETUP.md`'s status). Left: the owner's look at the page
+  signed in.
+- [ ] **P45.5** To ask for: by kind of tracker, by app, who came back, who joined;
+  the iOS app (iOS spec 00's I-174).
+
+## Phase 46 · Which Bluesky app things open in (D-72)
+
+No artboard (spec §6 "Which Bluesky app", §10.84). One lexicon field; no SQL,
+consumer or backend change.
+
+- [x] **P46.1** The list and the opener: `constants/bskyApps.js` (ours to curate),
+  `utils/bskyApps.js` (the pick and every word), `utils/bskyLinks.js` and
+  `screens/bluesky/marks.js` (the only files that load `@aturi.to/waypoints`),
+  `screens/bluesky/AppSheet.jsx`, `app/bluesky.js#openOnBluesky`; a profile's
+  More, View on a post, and the composer's Open in another app;
+  `scripts/check-bsky-apps.mjs`.
+- [x] **P46.2** The setting: `bskyApp` on the preferences and the private settings,
+  `trackerStore.setBskyApp`, the Bluesky app row; the privacy policy's line; the
+  iOS model reads and keeps the field.
+- [ ] **P46.3** The owner's: open a profile, a post and a draft in each of the
+  seven, and say which stay on the list and in which order.
+- [ ] **P46.4** iOS: the list, the setting and the three places (iOS spec 00,
+  I-175).
+
 ## Phase 47 · Inviting friends (D-73)
 
 No artboard. No lexicon or consumer change: who invited whom is the
@@ -2079,6 +2129,8 @@ session should know.
 | Date | PR | Items | Notes |
 |---|---|---|---|
 | 2027-01-02 | claude/laughing-wozniak-w6tlqr | P47.1 to P47.4: inviting friends (D-73; SQL, the server and the web) | **The owner: "figure out a way to make the invite … loop more successful and front and center, and make it so that you can unlock paid supporter status by inviting a certain number of friends", then "3 months for 3 friends, or a year if they can get to 10 … only counts as a friend … if the person uses the app … let's make it easier to find, and … there's like different invites".** **Found first**: in the index, no referral record at all, from anyone: one link, hard to come by, whose card didn't say who was asking, and a question asked late. **Built**: an invite is an address of its own, to the app, a challenge or a group, each with its card (`/invite/…`); one sheet makes every one; Invite friends is on Friends, You, the sidebar, challenges, groups and a good streak's summary; whoever was invited is told by whom, and asked first in first run. Three friends who use the app give three months as a supporter, ten a year, counted and given by the server with nobody claiming anything. **Waits for the owner** (P47.5): `sql/041` isn't applied, and until it is no screen mentions earning. **Two faults found on the way**, mended: a handle that leads nowhere was printed as whoever invited you, for anyone who typed one; and one failed lookup threw a pending invite away, where now only an address nobody has does. **iOS**: only how someone who earned their support is spoken to (C-336); it would have said they support the app on the web. |
+| 2027-01-02 | #282, claude/adoring-johnson-mpw7jm | P46.1, P46.2: which Bluesky app things open in (D-72; web) | **The owner: "Can we add the Aturi waypoints package … when you tap to share something to Blue Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a pre-built list of client options that we curate, as well as a setting that would allow someone to choose their default."** Built: a list of seven apps (`constants/bskyApps.js`, ours to change), opened from a profile's More, View on a post just made, and a new Open in another app in the composer; each row copies that app's link; Always use the one I pick, and a Bluesky app row in Settings, kept with the account. **Worth knowing**: with an app picked no list shows; posting still happens in this app's own composer; the address is made before the press, or a browser blocks the window; the package's addresses and marks are 60 kB in chunks of their own, and `/app.js` holds neither. **Checked**: `check-bsky-apps` (new), the other checks over what it touched, the build, and the whole path in the harness (the list, the tick, the setting, and the address each press opened, for a profile, a post and a draft), in both themes and sizes with axe and a Tab walk. The iOS model reads and keeps the field (I-175). **Not checked**: the seven apps themselves, most of which this container can't reach (P46.3 is the owner's), and a phone with one of them installed. |
+| 2027-01-02 | #279, claude/practical-cray-wkf4zl | P45.1 to P45.3: Admin, and how much the app is used (D-71; web and server) | **The owner: "improve the admin side of the app … different sections … a little dashboard of trackers that are basically like internal trackers … usage of the app over time … number of active users … day, week, month … top users".** Built: one Admin row in Settings, its page with a row for each part, and Usage for an admin: eight tiles drawn as the board draws a tracker, each with a page drawn as a tracker's. **Worth knowing**: more than half of the people who opened the app on 2 January had logged nothing in public, so opens are counted apart (a first and a last day for each account and a number for each period, never which days). The figures are the server's, in its own time zone, and distinct people are never added up on the client. A new row for whoever looks after the app goes on Admin, and `check-you` fails on a second one in Settings. Numbered D-71, P45, §10.83 and I-174, since #276 and #278 had the ones before; #276 was merged first and its row moved onto Admin here. `sql/040` applied the same day, at the owner's word, its days in Eastern time. Open: the page seen signed in. |
 | 2027-01-02 | #280, claude/festive-thompson-n19uch | P19.6: link cards for feedback and the plain public pages (D-44; web) | **The owner: "some of our pages or routes in the app are missing their own OG image. Like we now have the feedback board … and its routes probably need it as well, like dynamic to reflect the content."** Asked from outside first (`curl` as Slackbot): `/feedback`, each piece of feedback, the legal pages and Create an account all answered with the app's default. Built: the board's card is its top four with votes, kind and status; a piece of feedback's is what it says, by whom, with its status and votes; the other four have their heading and a line. **The same rules as the page**: only the owner's and the named moderators' repos say what is pinned, hidden or decided; hidden gets the app's card byte for byte; a failed read is never "no feedback". **Left with the app's card**: the sign-in, Groups with no group named, and the leaderboard, which names people and is for someone signed in. **Checked** with `check-link-previews` (seven new cases over the harness's board), every card drawn and looked at, long titles and handles too, and `vercel.json` put through Vercel's own route compiler. **Not checked**: a deployment, Microcosm's answers from Vercel's edge, and a real piece of feedback (the board has none). |
 | 2027-01-02 | #278, claude/zealous-einstein-t2cpk8 | P43.1, P43.2: trackers that count records naming you (D-69; web) | **The owner: "in addition to being able to … make a tracker that is linked to a specific lexicon, we could probably also do this for backlinks using microcosm or constellation … the ability to track how many new followers that they get and have a goal for new followers on Blue Sky".** **Built** (D-69, spec §10.81): a connection may say where in other people's records you are named (`linkPath`), and counts those from Constellation; New followers (a goal for the year, 100) and Mentions as ideas; From other people and See what else names you in From another app; the privacy policy, its date moved on. **Two things the index taught**: a follow's own date can be wrong (one of four real ones said January for December), so a day comes from the record's key; and a page can be short with more to come, so a read goes by the cursor. **Checked**: `check-links` (85, new), `check-sync` whole (193, four new cases), and every check script over what it touched; the catalogue's counts in five of them moved by the two ideas. Seen in the harness in both themes and sizes, axe and the Tab walk clean, and the whole flow with its writes. **Not done**: the app's code has not asked the real index (this container can't reach it; its answers for a real account were read another way), and nobody has used it signed in (P43.4). The iOS app leaves such a tracker alone (C-334, I-172), its core tested on Linux and its two screens only parsed. Numbered after #277, which took D-68 the same day. |
 | 2027-01-02 | #276, claude/upbeat-wozniak-91rxtn | P44.1 to P44.3: Groups we host (D-70; the group host, the server and the web) | **The owner: "I need to have some sort of way to monitor atmosphere groups that are created and hosted on our host … within the admin side of the app for the brand account and any moderators or admins maybe … how many people are in the groups, while still respecting their privacy, obviously."** Built as a page in Settings for a moderator or an admin: each group on our host, how many people are in it, when it came and whether it is running; People in them, each counted once. **Never who**: the host counts for itself with one query and only its answer leaves the droplet, so there is no key of ours that opens a group, and a group that keeps its profile to its members is listed by its address. Which groups there are was public already (`listRepos`). **Found while building**: `census.sql` gave its list of groups as a string in a newer sqlite than Ubuntu 24.04's; it is right in both now, and the check runs it in Node's own. **Checked**: `check-group-census` (new, 25: the query over the release's own tables, the gate, the backend over fakes, the words, the policy), every other web check, the backend's `npm run check` (without the SQL ones that need PGlite; no SQL changed), `npm run build`; the page's eight states in the harness, the list in both sizes and themes with axe and a Tab walk; `--all` on a phone; the gate's route through a real Caddy with this Caddyfile; the two public questions asked of the real host, which named its one group. **Not checked**: the count over the real host's file; `setup.sh` and the timer, for want of systemd; the page signed in. The iOS core's tests on the policy date passed on Linux. Written as D-68 and P42; #277 (Updates) took those, so it was merged over and every check run again. **Next**: P44.4, the owner's, with P23.2: the droplet has neither the gate nor the count yet. |

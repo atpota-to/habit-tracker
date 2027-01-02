@@ -42,6 +42,11 @@
             "type": "boolean",
             "description": "As app.ethogram.preferences#haptics."
           },
+          "bskyApp": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "As app.ethogram.preferences#bskyApp."
+          },
           "defaultVisibility": {
             "type": "string",
             "enum": [

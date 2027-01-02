@@ -2305,6 +2305,11 @@ stands on its default until you answer. These matter most:
   invites to the app, a challenge or a group, and months as a supporter for
   bringing friends. Default: the app keeps its `?ref=` links and its question,
   and only says rightly how someone earned their support (C-336).
+- **I-174 Admin, and how much the app is used** (web plan P45, web D-71,
+  2027-01-02): the web's Settings has one Admin row in place of Moderation and
+  People with full access, and its page shows an admin how much the app is used. This
+  app keeps its Moderation row and shows no figures; its opens are counted, by the
+  session check it already makes.
 - **I-171 The news about the app** (web plan P42, web D-68, 2027-01-02): the
   web has a page of updates at `/updates` and a row for each in Notifications.
   This app has neither; its default is to wait until the web's has been used,
@@ -3989,7 +3994,7 @@ What the research could not confirm without Xcode, and what the build found:
     themselves. Both are the server's, so the app's limits and badge follow with no change.
   - Carried (C-322): the Support sheet says how someone who doesn't pay came by it, where it would have said "You
     support the app on the web"; what ended is said by name (`SupportReading.via`, `LimitsWords.ended`), held to the web
-    by `limits.json`, whose exporter has five more readings. `Terms.policyDate` is January 3, 2027, as the web's.
+    by `limits.json`, whose exporter has five more readings. `Terms.policyDate` is January 3, 2027, as the web's (January 4 since D-71).
   - Not carried (I-156): the admin's page.
   - Checked: TrackerKit's suite on Linux. No file of the app's own changed, so nothing was left to parse; the sheet has
     not been seen on a Mac with either source.
@@ -4316,6 +4321,12 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The exporters
     wrote the presets, their fields, the marks and the terms.
   - The next free numbers: C-335 and I-174.
+- 2027-01-02 (Linux cloud session, no Xcode), the Bluesky app things open in on the web (web D-72, web plan P46).
+  - Not carried (I-175, new): the app still opens bsky.app. The model reads and keeps the account's pick, `bskyApp`, on
+    the preferences and the private settings, and nothing acts on it; 00's front matter says what the specs quote that changed.
+  - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
+  - No file of the app target changed.
+  - The next free numbers: C-335 and I-176.
 - 2027-01-02 (Linux cloud session, no Xcode), the web's inviting friends (web plan P47, web D-73, web spec §10.85).
   - Not carried (I-176, new) but for one thing: whoever earned what supporters have by bringing friends was told "You support
     the app on the web. You can change it there." `SupportReading.Via.invites` has the web's words for it (C-336, new).

@@ -424,6 +424,8 @@ await group('nav · tabForPath', () => {
     ['/settings/blocked', 'you'],
     ['/settings/moderation', 'you'],
     ['/settings/groups', 'you'],
+    [nav.ADMIN_PATH, 'you'],
+    [nav.usagePath('logs', 'day'), 'you'],
     ['/settings/spaces', 'you'],
     ['/settings/invites', 'you'],
     [nav.DELETE_ACCOUNT_PATH, 'you'],
@@ -448,7 +450,8 @@ await group('nav · tabForPath', () => {
 // 2027-01-01: Home's bell opened Notifications in You, and Back went there).
 await group('nav · placeOf, openerOf, fromHere', () => {
   const at = (pathname, state, key = 'k1') => ({ pathname, key, state: state || null })
-  ok(eq(Object.keys(nav.YOU_PARENTS), ['home', 'you', 'settings']), 'the pages a page under You can name')
+  ok(eq(Object.keys(nav.YOU_PARENTS), ['home', 'you', 'settings', 'admin']), 'the pages a page under You can name')
+  ok(eq(nav.YOU_PARENTS.admin, { href: '/settings/admin', label: 'Admin' }) && nav.placeOf(at('/settings/access', { from: 'admin' }), ME) === 'you', 'Admin is one, for its own pages (D-71)')
   ok(eq(nav.YOU_PARENTS.home, { href: '/', label: 'Home' }), 'Home is one of them')
   ok(nav.openerOf(at('/notifications', { from: 'home' })) === 'home', 'the link said Home, and the app pushed the page')
   ok(nav.openerOf(at('/notifications', { from: 'home' }, 'default')) === null, 'a visit’s first page was opened by nothing')
@@ -549,6 +552,7 @@ await group('pageTransition · which way a route change moves', async () => {
     ['/profile', '/settings', 'PUSH', 'forward'],
     ['/settings', '/settings/blocked', 'PUSH', 'forward'],
     ['/settings', '/settings/moderation', 'PUSH', 'forward'],
+    ['/settings/admin', '/settings/admin/usage/logs', 'PUSH', 'forward'],
     ['/friends', mira, 'PUSH', 'forward'],
     ['/settings', nav.DELETE_ACCOUNT_PATH, 'PUSH', 'forward'],
     ['/profile/did:plc:mira', '/profile/did:plc:mira/followers', 'PUSH', 'forward'],
