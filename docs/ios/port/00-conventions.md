@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163 and I-166; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166 and I-169; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -39,7 +39,7 @@ how a tile is drawn there, I-160 that of the consistency pass's Low
 findings, I-161 that of the web's feedback board, I-162 that of the web's
 sheet of what a friend logged, I-163 that of the web's 12-hour times and
 I-166 that of the web's You as your profile (all twenty-three
-2027-01-01).
+2027-01-01), I-169 that of a group's members on the web (2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -938,6 +938,13 @@ someone on Bluesky who isn't here (Greta Lindqvist, `socialFixture.mjs`'s
 the app's sample account: `fixture-people.json` lists her,
 `fixture-no-follows.json` is new, and `fixture-default.json` and
 `preview-worlds-london.json` name the variant.
+
+**A group's members (2027-01-02; web plan P7.19, web spec §10.77).** Not
+carried (I-169). On the web a group's page, of either kind, shows its first
+five members and `See all`, which opens a page of its own, `Members`, with a
+search by name, handle or role; whoever runs the group is first there and on
+the group's page. 13 describes the app's pages, which list everyone. No record,
+rule or word the two share changed.
 
 **You is your profile (2027-01-01; web D-63, web plan P37.1, web spec
 §10.73).** Not carried (I-166). The web's You is no longer D16: it is
@@ -4200,6 +4207,9 @@ day" at the end.
 **Raised by the web's You as your profile (2027-01-01): I-166**, under "You is
 your profile" at the end.
 
+**Raised by a group's members on the web (2027-01-02): I-169**, under "A
+group's members" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5736,6 +5746,19 @@ your profile" at the end.
   owner asked of the web. Touches 13 §5, §13.2, §13.3, 22. I-162 to I-165
   were left to the web's branches open that day.
 
+**A group's members** (web spec §10.77, 2027-01-02)
+
+- **I-169 A long list of members.** In a group of 168 the web's page put
+  everyone over its rules and Run the group; it now shows five, whoever runs
+  the group first, and See all opens the whole list with a search. The app's
+  two pages (`AtGroupParts.swift`, `GroupPageView.swift`) list everyone, so
+  they have the same fault. Options: (a) left so; (b) the port: five rows, See
+  all, and a `Members` screen with the system's search field over the same
+  rows, its rules from the web's `utils/groupMembers.js`. **Default: (a)**,
+  until it can be built and seen on a Mac; (b) is what the owner asked of the
+  web. Touches 13. I-167 and I-168 were left to the web's branches open that
+  day.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5747,6 +5770,13 @@ your profile" at the end.
 ---
 
 ## Review notes
+
+**A group's members (2027-01-02; web plan P7.19).** The front matter says what
+the web changed and that none of it is carried. §8: I-169 new. No Swift
+changed, and no spec: 13 describes what the app does. The three exporters were
+run with Node 22 and wrote nothing. The next free numbers are 325 for a ruling
+and 170 for an owner question (164, 165, 167 and 168 are the open branches' to
+take).
 
 **Times of day, 12-hour or 24-hour (2027-01-01; web D-64, plan P38.1).** The
 front matter says what the web changed and that none of it is carried. §8:

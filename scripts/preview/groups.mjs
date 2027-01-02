@@ -15,6 +15,9 @@
 //   Tuesday Track Club (track.groups.test)  asks people in; no tie to you and
 //     no declaration, so nothing lists it: open it by its handle.
 //
+// --group-members <n> adds made-up people until Saturday Long Run has n
+// members (addCrowd), for its page and the page of everyone in it.
+//
 // --group-session starts you signed in as Saturday Long Run; without it,
 // Sign in as the group "round-trips" at once (the fake host approves).
 
@@ -55,6 +58,39 @@ const ATGRP = {
 }
 const TRACKER_SPACE = `${NS}.group`
 const space = (did, type, skey = 'self') => `at:space/${did}/${type}/${skey}`
+
+const FIRST = ['Ada', 'Bea', 'Caspar', 'Dilys', 'Edo', 'Farah', 'Gil', 'Hana', 'Ivo', 'José', 'Kit', 'Lena', 'Milo', 'Noor', 'Otis', 'Priya', 'Quinn', 'Rosa', 'Soren', 'Tomasz', 'Uma', 'Vera', 'Wren', 'Xavi', 'Yara', 'Zoë']
+const LAST = ['Abara', 'Brandt', 'Castell', 'Dufour', 'Eriksen', 'Fontana', 'Gunnar', 'Haddad', 'Ikeda', 'Jansen', 'Kowalski']
+/** The nth made-up person. Every ninth has no name, only a handle. */
+function someone(i) {
+  const name = `${FIRST[i % FIRST.length]} ${LAST[i % LAST.length]}`
+  const handle = `${name.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase()}${i >= FIRST.length * LAST.length ? i : ''}.tracker.test`
+  return { did: `did:plc:previewcrowd${String(i).padStart(4, '0')}`, handle, displayName: i % 9 === 8 ? '' : name }
+}
+
+/**
+ * --group-members <n>: people added until Saturday Long Run, and the private
+ * Morning run crew, have `n` members each. Returns them, for their profiles.
+ * In Long Run one of them is an admin too and two are pace setters, joined
+ * late, so who runs it is never who joined first.
+ */
+export function addCrowd(sf, n, now) {
+  const people = Array.from({ length: Math.max(0, n - 3) }, (_, i) => someone(i))
+  const members = space(LONGRUN.did, ATGRP.members)
+  const bySpace = sf.repos[members]
+  const byGroup = bySpace?.[LONGRUN.did]
+  const roles = { 20: ['member', 'admin'], 30: ['member', 'pacer'], 31: ['member', 'pacer'] }
+  if (byGroup) {
+    people.forEach((p, i) => {
+      const createdAt = new Date(at(now, 57 - (i % 56), 7 + (i % 12))).toISOString()
+      byGroup[ATGRP.membership].push({ rkey: p.did, cid: `bafyreipreviewcrowd${i}`, collection: ATGRP.membership, value: { $type: ATGRP.membership, roles: roles[i] || ['member'], createdAt } })
+      bySpace[p.did] = { [ATGRP.confirmation]: [{ rkey: 'self', cid: `bafyreipreviewcrowdself${i}`, collection: ATGRP.confirmation, value: { $type: ATGRP.confirmation, createdAt } }] }
+    })
+  }
+  const crew = sf.members[sf.groupUri]
+  for (const p of people) if (crew && crew.length < n) crew.push({ did: p.did, read: true, write: true })
+  return people
+}
 
 /** Put the groups into a --spaces fixture (its `repos` and `spaces`), as they'd stand. */
 export function addGroupFixture(sf, now) {

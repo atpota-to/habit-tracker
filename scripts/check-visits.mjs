@@ -86,6 +86,7 @@ await group('utils/visits.js · an address is counted as the kind of page, never
     ['/trackers/board?board=3lf2abcxyz22', '/trackers/board'],
     ['/trackers/insights?scope=private&period=week&at=2027-01-01', '/trackers/insights'],
     ['/friends/groups?group=' + encodeURIComponent(`at:space/${DID}/app.ethogram.group/3lf2abcxyz22`), '/friends/groups'],
+    ['/friends/groups/members?group=longrun.sample.org', '/friends/groups/members'],
     [`/profile/${HANDLE}`, '/profile/[actor]'],
     [`/profile/${DID}/followers`, '/profile/[actor]/[tab]'],
     ['/profile/edit', '/profile/edit'],
