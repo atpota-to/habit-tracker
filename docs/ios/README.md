@@ -4289,4 +4289,7 @@ What the research could not confirm without Xcode, and what the build found:
     one answers; a launch then refused, or offline, reads the queue once it is signed in and online (`ModeratorQueueLoader`).
   - The package, over `main` at `8ae8cde5`: 6,406 tests in 531 suites, all passing but the four `TypedNumberTests`
     checks that fail on Linux only. The exporters wrote nothing (145 files).
+  - Over the merge with the moderators' controls: 6,481 tests in 537 suites, the same four alone failing. One of the feed's tests
+    (`FriendsFeedModelTests.oneOfYoursOverAPageThatDidntCome`) failed now and then, on `main` too by its reading: it pressed
+    Show older while the model was asking for that page again by itself. It waits for that now.
   - The next free numbers: C-334 and I-170.
