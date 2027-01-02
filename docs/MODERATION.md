@@ -554,4 +554,4 @@ older migration that `sql/038`'s header names, run `038` again. `020`,
 `038` is in their `DROP` is refused while `trackerapp_challenge_standings`
 stands on the board, so nothing changes until that view is dropped, the
 older file run, and `038` run again (`scripts/check-challenge-board.mjs`
-does exactly that).
+does exactly that). After `038`, run `sql/041` again.

@@ -2602,7 +2602,8 @@ once Make was pressed. `create()` answers `.fix(.name | .address)`, focus going
 to it (an address that is taken, or an address or a name that isn't allowed
 here, comes back to its own field, with everything typed still there:
 `HandleTaken` and `InvalidHandle` to the address, `NameNotAllowed` to the name;
-web D-48), `.open(did:)` after the toast `{name} is
+web D-48; a start the server refuses, `NoGroupRoom`, comes back to the form with
+the server's own words, web D-73), `.open(did:)` after the toast `{name} is
 made.`, on to the group's page, or `.stay`. A second press while one is out does
 nothing. There is no half-made page: a try after a lost answer finds the address
 taken. Leaving asks by the group's own name (`leaveTitle`).

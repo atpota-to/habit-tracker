@@ -8,7 +8,8 @@
 // over a made-up host two people run a group on: one of them read a record,
 // the other changed it, and the first saves. And the members a group's page
 // shows, the people waiting to join it, and a search over all of either
-// (src/utils/groupMembers.js).
+// (src/utils/groupMembers.js). And who may start a group, as New group says it
+// (src/utils/groupRoom.js, D-73).
 //
 //   node scripts/check-atgroups.mjs
 
@@ -16,6 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as A from '../src/utils/atgroups.js'
 import * as M from '../src/utils/groupMembers.js'
+import { cleanRoom, roomView, supporterGroups } from '../src/utils/groupRoom.js'
 import { ATGRP } from '../src/constants/groups.js'
 
 let passed = 0
@@ -52,6 +54,31 @@ await check('a group’s spaces are at:space/<group>/org.atgrp.{meta,members}/se
   eq(A.inboxOf(ME), `at:space/${ME}/org.atgrp.inbox/self`)
   eq(A.metaSpaceOf('crew.groups.test'), null, 'a handle is no space authority')
   eq(A.groupDidOfSpace(`${MEMBERS}/${ME}/${ATGRP.confirmation}/self`), G)
+})
+
+const room = (over) => cleanRoom({ may: false, reason: 'days', days: 4, daysNeeded: 7, groups: 0, most: 1, supporter: false, supporterMost: 5, ...over })
+
+await check('who may start a group: the form, or what stands in the way and what would help', () => {
+  eq(roomView(room({ may: true })), null, 'they may: the form')
+  for (const nothing of [undefined, null, 'x', {}, { may: 'yes' }]) eq([cleanRoom(nothing), roomView(cleanRoom(nothing))], [null, null], 'no answer is never a no')
+  eq(roomView(room()), {
+    line: 'You can start a group once you’ve logged on 7 different days.',
+    notes: ['Supporters don’t wait, and can have 5 groups at a time.'],
+    progress: { value: 4, max: 7, words: '4 of 7 days' },
+    support: true,
+  })
+  eq(roomView(room(), { hasPrivate: true }).notes[0], 'Logs in a private space don’t count toward it.', 'only to who has one')
+  const unpaid = roomView(room({ supporterMost: null }))
+  eq([unpaid.notes, unpaid.support], [[], false], 'support that can’t be had isn’t offered')
+  eq(roomView(room({ days: 0, daysNeeded: 1 })).line, 'You can start a group once you’ve logged on a day.')
+  eq(roomView(room({ days: 0, daysNeeded: 1 })).progress.words, '0 of 1 day')
+  eq(roomView(room({ reason: 'full', groups: 1 })), { line: 'You’ve started a group, and one is the most you can have at a time. Deleting it makes room.', notes: ['Supporters can have 5.'], progress: null, support: true })
+  eq(roomView(room({ reason: 'full', groups: 5, most: 5, supporter: true })), { line: 'You’ve started 5 groups, and 5 is the most you can have at a time. Deleting one makes room.', notes: [], progress: null, support: false })
+  eq(roomView(room({ reason: 'full', groups: 3 })).line, 'You’ve started 3 groups, and one is the most you can have at a time. Deleting one makes room.', 'support that ended')
+  eq(roomView(room({ reason: 'full', most: 0 })).line, 'Starting a group here is for supporters.')
+  eq(roomView(room({ reason: 'stopped' })), { line: 'You can’t start a group here.', notes: [], progress: null, support: false })
+  eq(roomView(room({ reason: 'something new' })).line, 'You can’t start a group here.', 'a reason from a newer server')
+  eq([supporterGroups({ free: 1, supporters: 5 }), supporterGroups({ free: 5, supporters: 5 }), supporterGroups(null), supporterGroups({})], [5, null, null, null], 'the Support sheet’s figure')
 })
 
 await check('naming a group: a DID or a handle, @ and a pasted group link tidied', () => {
@@ -349,6 +376,10 @@ await check('words: a group’s row, the join policy, the address New group asks
   eq(A.groupErrorWords({ code: 'HandleTaken' }), 'That address is taken. Try another.')
   eq(A.groupErrorWords({ code: 'InvalidHandle' }), 'That address can’t be used here. Try another.')
   eq(A.groupErrorWords({ code: 'NameNotAllowed' }), 'That name can’t be used here. Try another.')
+  // Who may start one is the server's rule, so its words say where they stand (D-73).
+  eq(A.groupErrorWords({ code: 'NoGroupRoom', message: 'So far that’s 4.' }), 'So far that’s 4.')
+  eq(A.groupErrorWords({ code: 'NoGroupRoom' }, 'Couldn’t.'), 'You can’t start a group here.')
+  eq(A.groupErrorWords({ code: 'GROUP_ROOM_READ_FAILED', message: 'Supabase unavailable' }), 'Couldn’t check whether you can start a group. Try again in a minute.')
   eq(A.groupErrorWords({ code: 'RateLimitExceeded' }), 'That’s too many for now. Try again later.')
   eq(A.groupErrorWords({ code: 'Whatever' }, 'Couldn’t.'), 'Couldn’t.')
 })
@@ -1248,6 +1279,32 @@ else {
 
     const again = await launch(w)
     eq([w.read('members'), five_.map((g) => A.memberCount(again.of(g)))], [[], five_.map(() => 41)], 'the next launch says the last count, and asks nobody')
+  })
+
+  await check('whether you may start a group is asked when New group opens, and again when the server says no', async () => {
+    kept.clear()
+    const w = world({})
+    let may = true
+    let asked = 0
+    w.client.groupRoom = async () => {
+      asked++
+      if (may === null) throw Object.assign(new Error('no'), { status: 503 })
+      return { may, ...(may ? {} : { reason: 'full', days: 7, daysNeeded: 7, groups: 1, most: 1, supporter: false, supporterMost: 5 }) }
+    }
+    const d = await launch(w)
+    eq([asked, d.S.getGroupState().room], [0, undefined], 'not at a launch')
+    await d.S.loadRoom()
+    eq(d.S.getGroupState().room, { may: true })
+    may = false
+    w.client.groupRpc = async () => {
+      throw Object.assign(new Error('You’ve started a group here.'), { code: 'NoGroupRoom', status: 403 })
+    }
+    eq(await d.S.startGroup({ address: 'crew', domain: 'groups.test', name: 'Crew' }), { error: 'You’ve started a group here.', code: 'NoGroupRoom' })
+    await settle(w)
+    eq([asked, roomView(d.S.getGroupState().room).line.slice(0, 20)], [2, 'You’ve started a gro'], 'so the page says so in place of the form')
+    may = null
+    await d.S.loadRoom()
+    eq(d.S.getGroupState().room, null, 'no answer is not a no')
   })
 
   await check('a launch that opens on Groups, or on a group’s page, asks for nothing twice; opened later, or after a read that failed, it asks', async () => {

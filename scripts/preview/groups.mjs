@@ -328,7 +328,17 @@ export function groupStates(now) {
  * The fake group host's state and its /groups/* answers. `spaces` is the
  * --spaces store (makeSpaceRepo); writes as a group land there.
  */
-export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), waiting = null }) {
+/** --group-room's modes: what the real rule (backend/lib/group-room.js) would answer, by hand. */
+export function roomOf(mode) {
+  const base = { may: false, days: 7, daysNeeded: 7, groups: 0, most: 1, supporter: false, supporterMost: 5 }
+  if (mode === 'full') return { ...base, reason: 'full', groups: 1 }
+  if (mode === 'supporter-full') return { ...base, reason: 'full', groups: 5, most: 5, supporter: true }
+  if (mode === 'stopped') return { ...base, reason: 'stopped' }
+  if (/^[0-6]$/.test(mode)) return { ...base, reason: 'days', days: Number(mode) }
+  return { ...base, may: true, reason: null }
+}
+
+export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), waiting = null, room = null }) {
   const states = groupStates(now)
   if (waiting) {
     const long = states.find((g) => g.did === LONGRUN.did)
@@ -417,6 +427,8 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), 
     if (method === 'org.atgrp.internal.createGroup') {
       const input = b.input || {}
       const handle = String(input.handle || '')
+      if (room === 'fail') return err(503, 'Supabase unavailable', 'GROUP_ROOM_READ_FAILED')
+      if (!roomOf(room).may) return err(403, 'You can’t start a group here.', 'NoGroupRoom')
       if (byHandle[handle]) return err(400, 'Handle taken', 'HandleTaken')
       const did = `did:plc:preview7group7made${++made}`
       const g = (groups[did] = { did, handle, name: input.displayName, policy: input.joinPolicy || 'approval', signedIn: false, requests: [] })
@@ -515,6 +527,8 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), 
       switch (action) {
         case 'host':
           return ok(GROUP_HOST)
+        case 'room':
+          return room === 'fail' ? err(503, 'Supabase unavailable', 'GROUP_ROOM_READ_FAILED') : ok(roomOf(room))
         case 'resolve': {
           const g = find(query.get('group'))
           return g ? ok({ did: g.did, handle: g.handle, host: GROUP_HOST.url, hostDid: GROUP_HOST.did }) : err(404, 'That group could not be found', 'GroupNotFound')
