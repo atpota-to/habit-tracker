@@ -580,15 +580,16 @@ artboard.
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement, and the
-  goal's progress for a total that runs longer than a week (D-58). D5, DD3.
+  goal's progress for a total that runs longer than a week (D-58), or a slot for
+  each time a yes or no is to be done this week, month or year (D-74). D5, DD3.
   Its owner may pick another picture for it ("Trackers, board" in §6).
   `badge` is a small ink disc over its top right corner (§10.65).
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
   artboards drew none), and its meta gives way before the name wraps. A name
   of two lines is set 17px apart, so it reads as one name (§10.60). A yes or
-  no's streak reads "5 day streak" (week or month by its goal), not DD3's
-  "days running".
+  no's streak reads "5 day streak", not DD3's "days running"; one to do so many
+  times a week or a month reads "1 of 4 this month" (§10.86).
   Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
@@ -4975,7 +4976,8 @@ accessibility, product and privacy, a first-time user) led to:
       figure first, and "0 day streak" with none. It goes by the goal's
       cadence (`boardTiles.js#streakPeriod`): a weekly goal's tile said
       "days" over a count of weeks, and its row said "day" for a monthly
-      one. New tracker's preview and the app's own link card say it too. A
+      one (a yes or no's weekly or monthly goal says its count since,
+      §10.86). New tracker's preview and the app's own link card say it too. A
       challenge's figure keeps "2 days in a row".
     - **A name's two lines are 17px apart**, from 20 (15px type). The head's
       padding gives back what one line loses, so a tile whose name fits on
@@ -5760,6 +5762,30 @@ accessibility, product and privacy, a first-time user) led to:
       the server's words when a start is refused.
     - Seen in the preview harness, never with a real account or on the real
       host. Preview: `"/friends/groups/new-group?kind=own" --group-room 4`.
+86. **So many times a month** (D-74, the owner, 2027-01-02, with three phone
+    shots). No artboard: D5's and DD3's yes or no are kept every day. For a yes or
+    no with a goal of so many times a week, a month or a year
+    (`utils/timesGoal.js`, every rule and word):
+    - **The tile**: "0" "of 4 this month" over a slot for each time, soft until
+      it is done and the label's mark after, drawn with DayBoxes' `todo` and
+      `done`. One row to ten, two to twenty, a ProgressBar past that. Under the
+      figure, "3-month streak" once there is a whole period behind this one.
+      Once a period: "Done" or "Not yet" "this week", the word small enough to
+      keep its unit beside it on a phone's half tile.
+    - **The page's head**: "This month", "0" "of 4 times", the slots on the solid
+      (as faint as a bar's track there), and "4 to go, 14 days left." or "Done for
+      this month. 3-month streak." No week's Days done and missed.
+    - **Rows**: "0 of 4 this month" in the list, on Home and on the check-in's
+      card, where it is before the card's day; "0 of 4 in Oct" in Home's table of
+      the week, whose last column is 118px.
+    - **The slots are decoration** (`aria-hidden`): the words beside them say
+      both figures.
+    - What it leaves open: a count or an amount with a streak by the week or
+      month still says its streak, and a counter's ring reads a weekly amount as
+      today's; a journal, a form and a clock likewise. Your profile's tiles and
+      link cards still say the week's days to others. Whether a slot should say
+      which day filled it. Not in the iOS app (iOS spec 00, I-177). Preview:
+      `--variant times`, `"detail:Out without my phone"`, `"detail:Long walk"`.
 88. **A plus in the middle of the tab bar** (D-76; the owner, 2027-01-02, from
     drawings of it: "on the web it should sit inside in the middle, and then
     on the iPhone I think it should be in the middle as well. And yeah,

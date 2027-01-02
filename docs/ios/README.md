@@ -244,7 +244,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 335 rulings (§7, C-1 to C-335). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-177.
+   free number, C-336, and a new question I-178.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2319,6 +2319,10 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
+- **I-177 So many times a month** (web plan P48, web D-74, 2027-01-02): a yes or no
+  to do 4 times a month says "0 of 4 this month" on the web, over a slot for each time.
+  This app says "0 month streak" over the week's days, as both did; the web's is to
+  be carried here once it can be built and seen on a Mac.
 - **I-174 Admin, and how much the app is used** (web plan P45, web D-71,
   2027-01-02): the web's Settings has one Admin row in place of Moderation and
   People with full access, and its page shows an admin how much the app is used. This
@@ -4355,6 +4359,10 @@ What the research could not confirm without Xcode, and what the build found:
     merged in, the package was 6,482 tests in 537 suites, all passing but the four `TypedNumberTests` checks that fail on
     Linux only. The exporters wrote `fixture-catalogues.json` (`sql/041`).
   - The next free numbers: C-335 and I-177.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's yes or nos to do so many times a month (web D-74, web plan P48).
+  - Not carried (I-177, new); 00's front matter says what the specs quote that changed. No Swift changed and nothing was
+    compiled. The exporters wrote nothing, and the harness's `times` variant is left out of the sample accounts.
+  - The next free numbers: C-335 and I-178.
 - 2027-01-02 (Linux cloud session, no Xcode), the plus in the tab bar (web D-76, its P50.1 and P50.2; C-335, 11 §2.20).
   - **What it is**: a disc between Trackers and Friends that opens one sheet, your trackers as tiles and then New tracker,
     New challenge, New group and Invite friends. A count goes up by its step and a yes or no is done by the press itself, with
@@ -4370,6 +4378,6 @@ What the research could not confirm without Xcode, and what the build found:
     `HomeUITests`, `PhoneSideUITests` and the new `AddSheetUITests`.
   - **To look at first on a Mac**: the disc's size and place in the system's bar. It is a picture, since the system draws a
     tab's symbol at its own size, and nobody has seen it there.
-  - The package: 6,499 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+  - The package: 6,500 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing more on a second run (148 files).
-  - The next free numbers: C-336 and I-177.
+  - The next free numbers: C-336 and I-178.
