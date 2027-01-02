@@ -41,6 +41,8 @@ src/
                         commands, Keyboard shortcuts, New area and New board
                         (D-49), each in an error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
+    bluesky.js          openOnBluesky: a profile, a post or a draft in the
+                        Bluesky app picked, else the list of them (D-72)
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
     BootScreen.jsx      the boot screen and a route's loading fallback: a
@@ -714,6 +716,15 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     failure (rule 9), and only for what the person asked to count or to see:
     nothing asks it at a launch with no such tracker. A new question to it goes
     into the privacy policy first.
+29. **What opens on Bluesky opens through `app/bluesky.js#openOnBluesky`**
+    (D-72), never a `bsky.app` address written in a screen: it goes to the app
+    the account picked, or opens the list. A control that calls it reads
+    `hooks/useBskyApp.js` for its words, which also loads what makes the
+    address, since a browser opens a window only inside the press. The list is
+    `constants/bskyApps.js` alone, and `@aturi.to/waypoints` is imported only
+    by `utils/bskyLinks.js` and `screens/bluesky/marks.js`, both behind
+    `loadChunk`: together they are 60 kB nothing else needs.
+    `check-bsky-apps` holds all three.
 
 ## Theme
 
@@ -876,7 +887,9 @@ Search and commands (`openPalette`, `screens/palette/Palette.jsx`), its
 Keyboard shortcuts (`openShortcuts`, `ShortcutsSheet.jsx`), New area and New
 board opened from anywhere (`openNewArea`, `openNewBoard`: the sheets
 Trackers and the board draw themselves, D-49), the feedback form
-(`openFeedbackForm({ uri })`, `screens/feedback/FeedbackSheet.jsx`, D-61)
+(`openFeedbackForm({ uri })`, `screens/feedback/FeedbackSheet.jsx`, D-61),
+the Bluesky apps (`openBskyApps(target)`, or with no target the setting,
+`screens/bluesky/AppSheet.jsx`, D-72)
 and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it

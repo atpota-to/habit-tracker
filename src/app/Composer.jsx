@@ -14,6 +14,12 @@
 //   the link card   what Bluesky will draw: the card image (best effort,
 //                   only once it has loaded), the host, the title, the words
 //   Copy link       the share link, with a toast naming what was copied
+//   Open in another app   the words and the link taken to another Bluesky app
+//                   to post from there (D-72): the one picked in Settings
+//                   ("Open in Anisota"), else the list of them. It closes
+//                   here once it has gone. Not in a first auto-share's
+//                   preview, where only Post says yes to the later ones; it
+//                   waits for a connection and for something to take
 //   Post            postService.sendComposedPost (network, never the
 //                   outbox). When it can't go (offline, signed out, in a
 //                   space, empty, too long) it stays focusable with
@@ -40,6 +46,7 @@
 // overlay is busy (overlays.js#setOverlayBusy), so a pending app update waits.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button, Chip, FieldLabel, Icons, PrivacyNote, ResponsiveSheet, TextArea } from '../ui'
+import { useBskyApp } from '../hooks/useBskyApp.js'
 import { useBskyCompose } from '../hooks/useBskyCompose.js'
 import { saveShareConfig, trackerByUri, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
@@ -56,14 +63,20 @@ import {
   offProfileName,
   overWords,
 } from '../utils/shareCompose.js'
+import { takeWords } from '../utils/bskyApps.js'
+import { openOnBluesky } from './bluesky.js'
 import { getOverlays, setOverlayBusy } from './overlays.js'
 import s from './Composer.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
+/** View, once it is posted: in the app picked, else the list of them (D-72). */
+const viewPost = ({ uri, handle }) => openOnBluesky({ kind: 'post', uri, handle })
 
 export default function Composer({ open, payload, onClose }) {
   const p = payload || {}
-  const c = useBskyCompose(payload)
+  const c = useBskyCompose(payload, { onView: viewPost })
+  // The Bluesky app picked in Settings (D-72), which View and the way to another app go to.
+  const bskyApp = useBskyApp()
   const { trackers } = useTrackers()
   // The tracker the post is about: an auto-share's, or a preview's `subject`.
   const aboutUri = p.trackerUri || p.subject || null
@@ -153,6 +166,18 @@ export default function Composer({ open, payload, onClose }) {
     const panel = postRef.current?.closest('[role="dialog"]')
     if (!panel?.contains(document.activeElement)) postRef.current?.focus()
   }
+
+  // To another app (D-72): its words are over there now, so this one closes.
+  const take = () =>
+    openOnBluesky(
+      { kind: 'compose', text: c.taken },
+      {
+        onOpened: () => {
+          settled.current = true
+          onClose?.()
+        },
+      },
+    )
 
   // A removed chip takes its focused button with it: focus the next chip's,
   // else the one before, else the message.
@@ -250,11 +275,18 @@ export default function Composer({ open, payload, onClose }) {
 
         {external && <LinkCard external={external} host={c.linkHost} image={p.ogImageUrl} />}
 
-        {p.link && (
-          <div>
-            <Button variant="secondary" size="sm" onClick={c.copyLink}>
-              Copy link
-            </Button>
+        {(p.link || !firstRun) && (
+          <div className={s.tools}>
+            {p.link && (
+              <Button variant="secondary" size="sm" onClick={c.copyLink}>
+                Copy link
+              </Button>
+            )}
+            {!firstRun && (
+              <Button variant="secondary" size="sm" onClick={take} disabled={!c.taken || !c.online || c.posting}>
+                {takeWords(bskyApp)}
+              </Button>
+            )}
           </div>
         )}
 

@@ -200,11 +200,18 @@ to P44.3). **The count needs the owner**, on the droplet and the backend
 no figures. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
 open is spec §10.82.
 
+**Phase 46** (2027-01-02) is D-72: what opens on Bluesky opens in the Bluesky app
+you pick, from a list we keep, or asks each time. Built on the web (P46.1,
+P46.2), its lexicon field published by the push to `main`. **The owner's to look
+at:** the seven apps on the list, each opened once for real (P46.3). Not in the
+iOS app (P46.4, iOS spec 00, I-175). What it leaves open is spec §10.84.
+
 **Phase 48** (2027-01-02) is D-74: a new tracker's emoji and colour follow its
 name as it is typed, until either is picked by hand, and the emoji sheet takes
 one press. Built on the web (P48.1 to P48.3); no lexicon or server change. In the
 iOS app only first run's typed ideas have it (P48.4, iOS spec 00, I-177). What it
-leaves open is spec §10.86.
+leaves open is spec §10.86. Phase 47, D-73, §10.85 and I-176 were left to two
+branches open that day (#284 and #285).
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -2063,6 +2070,25 @@ No artboard (spec §6 "Admin", §10.83). No lexicon and no consumer change.
 - [ ] **P45.5** To ask for: by kind of tracker, by app, who came back, who joined;
   the iOS app (iOS spec 00's I-174).
 
+## Phase 46 · Which Bluesky app things open in (D-72)
+
+No artboard (spec §6 "Which Bluesky app", §10.84). One lexicon field; no SQL,
+consumer or backend change.
+
+- [x] **P46.1** The list and the opener: `constants/bskyApps.js` (ours to curate),
+  `utils/bskyApps.js` (the pick and every word), `utils/bskyLinks.js` and
+  `screens/bluesky/marks.js` (the only files that load `@aturi.to/waypoints`),
+  `screens/bluesky/AppSheet.jsx`, `app/bluesky.js#openOnBluesky`; a profile's
+  More, View on a post, and the composer's Open in another app;
+  `scripts/check-bsky-apps.mjs`.
+- [x] **P46.2** The setting: `bskyApp` on the preferences and the private settings,
+  `trackerStore.setBskyApp`, the Bluesky app row; the privacy policy's line; the
+  iOS model reads and keeps the field.
+- [ ] **P46.3** The owner's: open a profile, a post and a draft in each of the
+  seven, and say which stay on the list and in which order.
+- [ ] **P46.4** iOS: the list, the setting and the three places (iOS spec 00,
+  I-175).
+
 ## Phase 48 · The emoji and colour follow the name (D-74)
 
 No artboard (spec §6 "Emoji and colour", §10.86). No lexicon or server change: what
@@ -2091,6 +2117,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #282, claude/adoring-johnson-mpw7jm | P46.1, P46.2: which Bluesky app things open in (D-72; web) | **The owner: "Can we add the Aturi waypoints package … when you tap to share something to Blue Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a pre-built list of client options that we curate, as well as a setting that would allow someone to choose their default."** Built: a list of seven apps (`constants/bskyApps.js`, ours to change), opened from a profile's More, View on a post just made, and a new Open in another app in the composer; each row copies that app's link; Always use the one I pick, and a Bluesky app row in Settings, kept with the account. **Worth knowing**: with an app picked no list shows; posting still happens in this app's own composer; the address is made before the press, or a browser blocks the window; the package's addresses and marks are 60 kB in chunks of their own, and `/app.js` holds neither. **Checked**: `check-bsky-apps` (new), the other checks over what it touched, the build, and the whole path in the harness (the list, the tick, the setting, and the address each press opened, for a profile, a post and a draft), in both themes and sizes with axe and a Tab walk. The iOS model reads and keeps the field (I-175). **Not checked**: the seven apps themselves, most of which this container can't reach (P46.3 is the owner's), and a phone with one of them installed. |
 | 2027-01-02 | #279, claude/practical-cray-wkf4zl | P45.1 to P45.3: Admin, and how much the app is used (D-71; web and server) | **The owner: "improve the admin side of the app … different sections … a little dashboard of trackers that are basically like internal trackers … usage of the app over time … number of active users … day, week, month … top users".** Built: one Admin row in Settings, its page with a row for each part, and Usage for an admin: eight tiles drawn as the board draws a tracker, each with a page drawn as a tracker's. **Worth knowing**: more than half of the people who opened the app on 2 January had logged nothing in public, so opens are counted apart (a first and a last day for each account and a number for each period, never which days). The figures are the server's, in its own time zone, and distinct people are never added up on the client. A new row for whoever looks after the app goes on Admin, and `check-you` fails on a second one in Settings. Numbered D-71, P45, §10.83 and I-174, since #276 and #278 had the ones before; #276 was merged first and its row moved onto Admin here. `sql/040` applied the same day, at the owner's word, its days in Eastern time. Open: the page seen signed in. |
 | 2027-01-02 | #281, claude/modest-hypatia-mzz1g7 | P48.1 to P48.3: a new tracker's emoji and colour follow its name (D-74; web, and the iOS core for first run) | **The owner: "I'd like the picking emoji flow to be a lot simpler or smarter, as well as like the color … when someone is typing in a tracker name, it maybe like auto picks an emoji for them based on the keywords … picks a color that complements the emoji automatically … subtly animated … But then they can customize the emoji and the color if they wanted to."** Built as asked. **The words are our own**: the emoji set's keywords, which the sheet searches, gave 26 of the catalogue's 159 ideas the emoji chosen for them by hand, and the new list gives 141. **What went**: "Pick an emoji" holding Details, the sheet's Cancel and Use, and `emojiForWords`. First run's typed ideas get a colour too; every one of them was grey. **Checked**: `check-tracker-mark` (new) and every other check script, the design checks, the lexicon lint, a build; the harness in both themes and sizes, with the crossfade shot mid-way, axe, a Tab walk, the sheet by keyboard, a pick by hand kept over a new name, Books, a suggestion from another app, a tracker's settings left alone by a rename, and the record it writes. iOS: the core built and its 6,489 tests run on Linux, where the usual four `TypedNumberTests` checks fail; `SetupStepView` parsed only. **Not seen**: a phone, Apple's emoji (the colours were worked out from Google's), a screen reader. |
 | 2027-01-02 | #280, claude/festive-thompson-n19uch | P19.6: link cards for feedback and the plain public pages (D-44; web) | **The owner: "some of our pages or routes in the app are missing their own OG image. Like we now have the feedback board … and its routes probably need it as well, like dynamic to reflect the content."** Asked from outside first (`curl` as Slackbot): `/feedback`, each piece of feedback, the legal pages and Create an account all answered with the app's default. Built: the board's card is its top four with votes, kind and status; a piece of feedback's is what it says, by whom, with its status and votes; the other four have their heading and a line. **The same rules as the page**: only the owner's and the named moderators' repos say what is pinned, hidden or decided; hidden gets the app's card byte for byte; a failed read is never "no feedback". **Left with the app's card**: the sign-in, Groups with no group named, and the leaderboard, which names people and is for someone signed in. **Checked** with `check-link-previews` (seven new cases over the harness's board), every card drawn and looked at, long titles and handles too, and `vercel.json` put through Vercel's own route compiler. **Not checked**: a deployment, Microcosm's answers from Vercel's edge, and a real piece of feedback (the board has none). |

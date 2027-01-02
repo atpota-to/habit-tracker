@@ -1,26 +1,12 @@
 // The Bluesky composer's rules (plan P6.14, data-map §6.15): what blocks Post
 // and why, the budget's words, the one privacy sentence, the first-run line,
-// what Copy link says it copied, and the address of a post on bsky.app.
+// and what Copy link says it copied. Where a post opens is utils/bskyApps.js's.
 //
 // PURE: no React, no store, no network. hooks/useBskyCompose.js holds the
 // draft; app/Composer.jsx draws it; scripts/check-sharing.mjs pins these.
 
 import { POST_MAX_GRAPHEMES, postBudget } from './richtext.js'
 import { isSpaceUri } from './spaceUri.js'
-
-const BSKY_POST = 'app.bsky.feed.post'
-
-/**
- * Where a post you just made opens on Bluesky:
- * `https://bsky.app/profile/<handle or did>/post/<rkey>`. Null when `uri` is
- * not a post's at-uri.
- */
-export function bskyPostUrl(uri, handle) {
-  const m = /^at:\/\/([^/]+)\/([^/]+)\/([^/?#]+)$/.exec(String(uri || ''))
-  if (!m || m[2] !== BSKY_POST) return null
-  const who = String(handle || '').replace(/^@/, '').trim() || m[1]
-  return `https://bsky.app/profile/${encodeURIComponent(who)}/post/${encodeURIComponent(m[3])}`
-}
 
 /** Is there anything in this payload to post (words, a link card, someone to mention)? */
 export function isComposable(payload) {

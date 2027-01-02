@@ -32,6 +32,7 @@ import { fromStored, numberFault, numberFaultWords, toStored } from '../utils/sc
 import { formatNum } from '../utils/format.js'
 import { DIMENSIONS, SYSTEMS, isDimension, setUnitsViewer, systemFromPreference } from '../utils/units.js'
 import { TIME_FORMATS, setTimeFormatViewer } from '../utils/timeOfDay.js'
+import { isBskyAppChoice } from '../utils/bskyApps.js'
 import { cleanMeasure } from '../utils/measureRecord.js'
 import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
@@ -3959,6 +3960,13 @@ export function setUnits(system) {
 export function setTimeFormat(format) {
   if (!TIME_FORMATS.includes(format)) return Promise.resolve()
   return savePreferences({ timeFormat: format })
+}
+// The Bluesky app that profiles and posts open in (D-72; synced, in the private
+// settings where they can be kept), or 'ask' for the list each time. Absent,
+// the list.
+export function setBskyApp(app) {
+  if (!isBskyAppChoice(app)) return Promise.resolve()
+  return savePreferences({ bskyApp: app })
 }
 // Open the composer with a sample accountability post for this tracker (so the
 // user can see/tweak/publish it now). Doesn't touch the auto-post cadence or

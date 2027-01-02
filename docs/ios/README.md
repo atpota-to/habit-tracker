@@ -4323,6 +4323,12 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The exporters
     wrote the presets, their fields, the marks and the terms.
   - The next free numbers: C-335 and I-174.
+- 2027-01-02 (Linux cloud session, no Xcode), the Bluesky app things open in on the web (web D-72, web plan P46).
+  - Not carried (I-175, new): the app still opens bsky.app. The model reads and keeps the account's pick, `bskyApp`, on
+    the preferences and the private settings, and nothing acts on it; 00's front matter says what the specs quote that changed.
+  - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
+  - No file of the app target changed.
+  - The next free numbers: C-335 and I-176.
 - 2027-01-02 (Linux cloud session, no Xcode), a tracker's emoji and colour from its name (web plan P48, web D-74, web
   spec §10.86):
   - On the web a new tracker takes both from its name as it is typed. Carried here in the core alone, for first run's
