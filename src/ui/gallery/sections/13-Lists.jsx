@@ -104,6 +104,7 @@ function SoFar() {
         as="div"
         variant="card"
         title="3 people checked in today"
+        subtitle="Mira Okafor, Jonas Berg and Sam Lee"
         leading={<AvatarStack names={['Mira Okafor', 'Jonas Berg', 'Sam Lee']} />}
         href="#friends"
       />

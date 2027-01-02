@@ -6340,3 +6340,26 @@ accessibility, product and privacy, a first-time user) led to:
     Seen in the preview harness, both kinds, sizes and themes. Preview:
     `/friends/groups/new-group --groups` and with `--spaces` alone,
     `/friends/groups --groups`.
+100. **Names and pictures where they were missing** (the owner, 2027-01-02, twice on
+    the feedback board: "Avatars and usernames aren't appearing", "in some areas like
+    replies, on the home page where it shows who else has checked in, etc"; "when
+    opening someone else's tracker page it doesn't show their name and avatar"). They
+    were read and not drawn:
+    - **Home's phone strip** (D1) has each one's picture, and under "3 people checked
+      in today" who they are, on one line: as many as it has faces, then how many more
+      ("Mira Okafor, Jonas Berg, Sam Lee and 2 more"). It is a 64px row for it, where
+      the artboard's is 56.
+    - **Replies and a challenge's notes** have the picture at their head, yours with
+      your own. Your reply goes by the name your page has.
+    - **Standings** (D13) have a picture each; yours still says You. A circle's name
+      someone who joined without a name by their profile's, where they read "A member".
+    - **Someone else's tracker** has its owner's picture (32px) and "Mira Okafor’s
+      tracker" over its name, signed in as signed out, and Whose it is says the name,
+      the handle under it, where it said "See their profile".
+    - **Who to invite**, in New challenge, shows the pictures Search does.
+    What it leaves open:
+    - **The name and picture are Bluesky's**, as on a feed card: someone who changed
+      either here only is seen with them on their profile alone.
+    - **Web only** (iOS spec 00, I-189). Written without a browser at hand: not yet
+      looked at in the preview harness. Preview: `--social --pictures / /friends
+      detail:Mira/Run`.

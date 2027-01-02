@@ -7,7 +7,7 @@
 // (`beginChallengeReads`); names come from Bluesky.
 //
 //   const { rows, of, place, configured, loading, measure, answered, failed, retry } = useChallengeStandings(challenge, { enabled, blocks, myDid })
-//   rows: [{ did, handle, name, current }]   current is a real number (km, weeks, entries);
+//   rows: [{ did, handle, name, avatar, current }]   current is a real number (km, weeks, entries);
 //         a record number, so a measured challenge's is in its base unit
 //         (metres), converted only where it prints (utils/groups.js#fmtFor)
 //   of: how many the board ranks, which a long one reads only the top of;
@@ -86,7 +86,7 @@ export function useChallengeStandings(challenge, { enabled = true, blocks = null
         const rows = res.rows.map((r) => {
           const p = profiles.get(r.participant_did) || {}
           const handle = p.handle || r.participant_handle || ''
-          return { did: r.participant_did, handle, name: p.displayName || handle || 'Someone', current: boardFigure(r, v) }
+          return { did: r.participant_did, handle, name: p.displayName || handle || 'Someone', avatar: p.avatar || '', current: boardFigure(r, v) }
         })
         setState({ rows, of: res.of, place: res.place, loading: false, answered: true, failed: false })
       } catch {

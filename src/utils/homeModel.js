@@ -1147,6 +1147,17 @@ export function friendsCountText(n) {
   return `${plural(n, 'person', 'people')} checked in today`
 }
 
+/**
+ * Who they are, under that: "Mira Okafor", "Mira Okafor and Jonas Berg", at
+ * most `most` of them and how many more, those the strip's faces show first
+ * ("Mira Okafor, Jonas Berg, Sam Lee and 2 more").
+ */
+export function friendsNames(people, most = 3) {
+  const names = (people || []).map((p) => p?.name).filter(Boolean)
+  const more = names.length - most
+  return listWords(more > 0 ? [...names.slice(0, most), `${more} more`] : names)
+}
+
 /* ==========================================================================
    The challenge you're in (the rail)
    ========================================================================== */

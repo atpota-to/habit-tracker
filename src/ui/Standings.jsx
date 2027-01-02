@@ -5,14 +5,16 @@ import s from './Standings.module.css'
 
 /**
  * Standings: a challenge's ranking (spec 5, D13; compact in the DD1 rail).
- * Rank, a neutral avatar, the name, a bar on the challenge's tint (yours in
+ * Rank, a face, the name, a bar on the challenge's tint (yours in
  * the solid) and the value. Your row sits on the tint with
  * aria-current="true". Copy around it names ranks, not people
  * ("4.4 km to 2nd").
  *
  * Props
- *   rows      [{ id, rank, name, initials?, value: "47.6", fraction: 0..1,
- *             you?: true, href?, note? }]; `note` is a short line under
+ *   rows      [{ id, rank, name, initials?, avatarSrc?, value: "47.6",
+ *             fraction: 0..1, you?: true, href?, note? }]; `avatarSrc` is
+ *             their picture (never yours, which says You); `note` is a
+ *             short line under
  *             the value ("3.1 km ahead": where the row stands against a
  *             pace, D-51); fraction is the bar's length (the
  *             leader is 1), null for no bar (a figure that couldn't be
@@ -64,7 +66,7 @@ export default function Standings({
               (r.you ? (
                 <Avatar initials={youLabel} size={32} tone="ink" className={s.youAvatar} />
               ) : (
-                <Avatar name={r.name} initials={r.initials} size={32} />
+                <Avatar name={r.name} initials={r.initials} src={r.avatarSrc} size={32} />
               ))}
             <span className={s.who}>
               <span className={s.name}>{nameEl}</span>

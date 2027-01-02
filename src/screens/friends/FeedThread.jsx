@@ -6,9 +6,9 @@
 //
 // hooks/useThread owns the reads and the gate: the AppView's replies with
 // blocked accounts left out, your own replies held for the session until
-// they're indexed, and whether you may reply at all. Names come from
-// Bluesky (useProfiles); a reply from someone it doesn't know reads as
-// their handle. A supporter's reply carries the supporter badge after the
+// they're indexed, and whether you may reply at all. Names and pictures come
+// from Bluesky (useProfiles), yours from your own profile (useMyFace); a reply
+// from someone it doesn't know reads as their handle. A supporter's reply carries the supporter badge after the
 // name (one batched read per thread, hooks/useSupporters).
 //
 // `onState` hears what the thread knows that its card shows too (whether you
@@ -35,6 +35,7 @@ import { FeedReplies, Icons, Loading, Menu, Skeleton } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useThread } from '../../hooks/useThread.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
+import { useMyFace } from '../../hooks/useMyFace.js'
 import { useSupporterSet } from '../../hooks/useSupporters.js'
 import { markAppViewLive, useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
@@ -52,8 +53,9 @@ export function replyRows(comments, profiles, me) {
   const byDid = new Map((profiles || []).map((p) => [p.did, p]))
   return (comments || []).map((c, i) => {
     const p = byDid.get(c.did)
-    const name = c.did && me?.did === c.did ? me.name || 'You' : p?.displayName || (p?.handle || c.handle ? `@${p?.handle || c.handle}` : 'Someone')
-    return { id: c.uri || `${c.did || 'me'}-${c.createdAt || i}`, did: c.did || null, name, text: c.text }
+    const mine = !!c.did && me?.did === c.did
+    const name = mine ? me.name || 'You' : p?.displayName || (p?.handle || c.handle ? `@${p?.handle || c.handle}` : 'Someone')
+    return { id: c.uri || `${c.did || 'me'}-${c.createdAt || i}`, did: c.did || null, name, avatarSrc: (mine ? me.avatarSrc : p?.avatar) || undefined, text: c.text }
   })
 }
 
@@ -103,7 +105,7 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
   const profiles = useProfiles(dids)
   // The supporter badge beside a reply's name: one batched read for the thread.
   const supporters = useSupporterSet(dids)
-  const me = { did: session?.did, name: session?.displayName || (session?.handle ? `@${session.handle}` : 'You') }
+  const me = useMyFace()
   const byDid = new Map((profiles || []).map((p) => [p.did, p]))
   const rows = replyRows(thread.comments, profiles, me).map((r, i) => {
     const out = r.did && supporters.has(r.did) ? { ...r, badge: <SupporterBadge size="xs" name={r.name} own={!!me.did && r.did === me.did} /> } : r

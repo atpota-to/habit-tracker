@@ -25,7 +25,9 @@ import { spaceOf, useTrackers } from '../state/trackerStore.js'
 import { spaceKind } from '../utils/groupKind.js'
 import { spaceOfUri } from '../utils/spaceUri.js'
 import { dayOf, phaseOf, rankRows } from '../utils/groups.js'
+import { personName } from '../utils/groupMembers.js'
 import { useAuth } from './useAuth.js'
+import { useProfiles } from './useProfiles.js'
 import { useSpaceLeaderboard } from './useSpaceLeaderboard.js'
 import { groupChallengesOf, isGroupReadInflight, loadGroupChallenges, useGroupCacheVersion } from './useGroupsChallenges.js'
 
@@ -107,7 +109,8 @@ export function useGroupRows(now = new Date()) {
  * challenge's rule (utils/groups.js#rankRows), with your row marked.
  *
  *   const { ranked, rows, loading, partial, error } = useGroupBoard(challenge, myDid)
- *   ranked: [{ id, did, name, trackerUri, current, progress, status, days, you, rank }]
+ *   ranked: [{ id, did, name, avatar, trackerUri, current, progress, status, days, you, rank }]
+ *   (name: the one they joined with, else Bluesky's, as the picture is)
  *   (days: the member's days for the challenge's lines, utils/challengeLines.js)
  *   (trackerUri: the tracker each member counts with, in the space)
  *
@@ -115,12 +118,15 @@ export function useGroupRows(now = new Date()) {
  */
 export function useGroupBoard(challenge, myDid, active = true) {
   const board = useSpaceLeaderboard(active && challenge && spaceOf(challenge) ? challenge : null)
+  const people = useProfiles((board.rows || []).map((r) => r.did))
   const ranked = useMemo(() => {
     if (!challenge) return []
+    const byDid = new Map(people.map((p) => [p.did, p]))
     const rows = (board.rows || []).map((r) => ({
       id: r.did,
       did: r.did,
-      name: r.displayName,
+      name: r.displayName || personName(byDid.get(r.did), null),
+      avatar: byDid.get(r.did)?.avatar || '',
       trackerUri: r.trackerUri || null,
       current: r.status?.current ?? null,
       progress: r.status?.progress ?? null,
@@ -129,7 +135,7 @@ export function useGroupBoard(challenge, myDid, active = true) {
       you: !!myDid && r.did === myDid,
     }))
     return rankRows(rows, challenge.value)
-  }, [board.rows, challenge, myDid])
+  }, [board.rows, people, challenge, myDid])
   return { ...board, ranked }
 }
 
