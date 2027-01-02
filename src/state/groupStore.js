@@ -68,6 +68,7 @@ import {
   metaSpaceOf,
   membersSpaceOf,
 } from '../utils/atgroups.js'
+import { cleanRoom } from '../utils/groupRoom.js'
 import { ATGRP, TRACKER_SPACE_TYPE } from '../constants/groups.js'
 
 const CACHE_PREFIX = 'tracker-groups-'
@@ -117,6 +118,9 @@ const blank = () => ({
   handles: {}, // a handle typed or followed -> its DID
   asked: {}, // did -> when you asked to join, from this device
   host: undefined, // { url, host, domains } | null, once read
+  // Whether you may start a group there (utils/groupRoom.js#cleanRoom): null
+  // where the server didn't say, undefined until New group has asked
+  room: undefined,
   // What happened that the person should hear about, newest first, kept on
   // this device: [{ type: 'group_admitted', group, at }]. Notifications
   // reads these beside the invites and waiting requests.
@@ -773,6 +777,17 @@ export async function loadHost() {
   return state.host
 }
 
+/** Whether you may start a group there now (D-73): asked each time New group opens, since a day or a deleted group changes it. */
+export async function loadRoom() {
+  const at = bound()
+  if (!at) return
+  let room = null
+  try {
+    room = cleanRoom(await at.client.groupRoom())
+  } catch {}
+  if (holds(at)) set({ room })
+}
+
 /**
  * Start a group on the app's host, with you as founder and admin, and confirm
  * your place in it. Resolves its DID, or { error } with the host's reason.
@@ -788,6 +803,8 @@ export async function startGroup({ address, domain, name, description, joinPolic
     writeCache()
     return { did: out.did }
   } catch (e) {
+    // Another group of theirs took the place meanwhile, in the console or on another device.
+    if (e?.code === 'NoGroupRoom') loadRoom()
     return { error: groupErrorWords(e, 'Couldn’t start the group.'), code: e?.code || null }
   }
 }

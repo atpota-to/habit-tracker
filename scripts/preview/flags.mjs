@@ -875,7 +875,7 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     shoot.mjs's: the request is held)
  * `state` is per browser context ({ blobs: 0 }).
  */
-export function bffExtra(route, { http, xrpc = '', postData, query = null, stripe, limits = null, prices = null, invites = null, friends = [], access = null, now = new Date(), failWrites = null, report = null, state }) {
+export function bffExtra(route, { http, xrpc = '', postData, query = null, stripe, groups = false, limits = null, prices = null, invites = null, friends = [], access = null, now = new Date(), failWrites = null, report = null, state }) {
   const failed = failedWrite(route, { http, xrpc, postData, failWrites })
   if (failed) return failed
   const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
@@ -890,6 +890,7 @@ export function bffExtra(route, { http, xrpc = '', postData, query = null, strip
       admin: !!access && access !== 'denied',
       ...(limits ? { limits } : {}),
       // JSON leaves an undefined `prices` out: the answer of a backend from before them.
+      groups: groups ? { free: 1, supporters: 5 } : null,
       prices: pricesOf(stripe, prices),
       invites: invitesOf(invites, { stripe, friends, now }),
       billing: billingOf(stripe),

@@ -143,6 +143,7 @@
       "ended_at",
       "entry_date",
       "fields",
+      "first_seen_at",
       "handle",
       "id",
       "indexed_at",
@@ -173,6 +174,7 @@
       "ended_at",
       "entry_date",
       "fields",
+      "first_seen_at",
       "handle",
       "id",
       "indexed_at",
@@ -244,6 +246,7 @@
       "uri"
     ],
     "trackerapp_group_declarations": ["cid","collection","created_at","did","handle","id","indexed_at","type","uri"],
+    "trackerapp_group_starts": ["did","group_did","started_at"],
     "trackerapp_invited_friends": ["counted_at","friend_did","id","referrer_did"],
     "trackerapp_levels": [
       "active_days",

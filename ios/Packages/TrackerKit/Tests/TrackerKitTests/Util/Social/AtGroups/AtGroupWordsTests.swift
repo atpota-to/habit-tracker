@@ -65,6 +65,15 @@ import Testing
         #expect(AtGroups.errorWords(code: code, fallback: "Couldn’t.") == words)
     }
 
+    /// Who may start a group (D-73): the server's words, which say how far along they are.
+    @Test func noRoom() {
+        let words = "You can start a group here once you’ve logged on 7 different days in Ethogram. So far that’s 4."
+        #expect(AtGroups.errorWords(XRPCError(status: 403, code: "NoGroupRoom", message: words)) == words)
+        #expect(AtGroups.errorWords(XRPCError(status: 403, code: "NoGroupRoom", message: "")) == "You can’t start a group here.")
+        #expect(AtGroups.errorWords(XRPCError(status: 503, code: "GROUP_ROOM_READ_FAILED", message: "Supabase unavailable"))
+            == "Couldn’t check whether you can start a group. Try again in a minute.")
+    }
+
     @Test func noCode() {
         #expect(AtGroups.errorWords(code: nil) == "That didn’t work.")
         #expect(AtGroups.errorWords(URLError(.notConnectedToInternet)) == "That didn’t work.")

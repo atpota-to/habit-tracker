@@ -215,6 +215,8 @@ async function seed(db, did, other, tag) {
   await did036('limit', { lifted_at: '2026-02-01T00:00:00Z', lifted_by: did });
   await did036('dismiss', { note: 'nothing in it', reports: { other: 2 } });
   if (tag === 'ben') await did036('stop', { note: 'spam' });
+  // sql/041: a group they started on our group host.
+  await insert(db, 'trackerapp_group_starts', { group_did: `did:plc:groupof${tag}`, did });
 }
 
 async function seeded() {
@@ -222,6 +224,9 @@ async function seeded() {
   await run028(db);
   await seed(db, ANN, BEN, 'ann');
   await seed(db, BEN, ANN, 'ben');
+  // A group is an account too: who started each of them, were they one.
+  await insert(db, 'trackerapp_group_starts', { group_did: ANN, did: BEN });
+  await insert(db, 'trackerapp_group_starts', { group_did: BEN, did: ANN });
   await db.query(`SELECT trackerapp.trackerapp_refresh_leaderboard()`);
   return db;
 }
@@ -670,7 +675,8 @@ await group('sql/033: the feeds hold public check-ins of trackers that are publi
   await turn(`'public'`);
   ok(await seen('anon') === 'r1 x1', 'and back: what was public returns, what was not stays out');
   const cols = async (t) => (await q(db, `SELECT column_name AS c FROM information_schema.columns WHERE table_schema = 'trackerapp' AND table_name = $1`, [t])).map((r) => r.c).sort().join(' ');
-  ok(await cols('trackerapp_feed_entries') === await cols('trackerapp_entry_records'), 'every column of the entries: a migration that adds one makes the view again');
+  // But first_seen_at (sql/041), which no feed reads.
+  ok(await cols('trackerapp_feed_entries') === (await cols('trackerapp_entry_records')).replace('first_seen_at ', ''), 'every column of the entries: a migration that adds one makes the view again');
   await db.exec(readFileSync(join(SQL, '033_feed_view.sql'), 'utf8'));
   ok(await seen('anon') === 'r1 x1', 'run again: the same');
   await db.close();

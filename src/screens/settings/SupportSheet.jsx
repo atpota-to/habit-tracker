@@ -22,8 +22,10 @@ import { useAvatarUrl } from '../../hooks/useAvatarUrl.js'
 import { useInvites } from '../../hooks/useInvites.js'
 import { supportSheetChoice } from '../../hooks/useSupportInfo.js'
 import { useSupportPitch } from '../../hooks/useSupportPitch.js'
+import { useGroupStore } from '../../state/groupStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { useTrackers } from '../../state/trackerStore.js'
+import { supporterGroups } from '../../utils/groupRoom.js'
 import { earnedWords, supportInviteWords } from '../../utils/invites.js'
 import { withoutSupportWords } from '../../utils/limits.js'
 import { effectiveProfile } from '../../utils/profile.js'
@@ -59,9 +61,9 @@ function BadgePreview() {
 }
 
 /** The pitch: what is free and how much of it you use, then what support adds. */
-function Pitch({ reading, usage, pending }) {
+function Pitch({ reading, usage, pending, groups }) {
   const line = usageWords(usage, { pending })
-  const points = supportPoints(reading?.limits)
+  const points = supportPoints(reading?.limits, groups)
   return (
     <div className={s.pitch}>
       {line && (
@@ -102,6 +104,9 @@ export default function SupportSheet({ open, onClose }) {
   // than offered checkout again.
   const support = { ...pitch.support, isSupporter: pitch.places.supporter }
   const online = useOnline()
+  // Only where this account can have a group at all (its host keeps spaces).
+  const { status: groupsHere } = useGroupStore()
+  const groups = groupsHere === 'off' || groupsHere === 'idle' ? null : supporterGroups(support.groups)
   const first = useRef(null)
   // The plan whose button was pressed: it is the busy one, the other waits.
   const [going, setGoing] = useState(null)
@@ -206,7 +211,7 @@ export default function SupportSheet({ open, onClose }) {
         ) : (
           <>
             {pending && <p className={s.ended}>{withoutSupportWords(reading, now)}</p>}
-            <Pitch reading={reading} usage={usage} pending={pending} />
+            <Pitch reading={reading} usage={usage} pending={pending} groups={groups} />
             {stripe && patreon && (
               <div className={s.other}>
                 <Button variant="text" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">

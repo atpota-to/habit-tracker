@@ -34,3 +34,39 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Why there is no form (NoGroupRoom.jsx), where the form would be. */
+.room {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: var(--s-1) calc(var(--gutter-title) - var(--gutter)) 0;
+}
+
+.roomLine,
+.roomNote,
+.roomCount {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.roomLine {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+}
+
+.roomDays {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.roomCount,
+.roomNote {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}

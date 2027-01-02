@@ -10,6 +10,7 @@
  *         supporter: { active, tier, source, sources, endedAt } | null,
  *         admin: boolean,
  *         limits: { trackers, boards } | null,
+ *         groups: { free, supporters } | null,
  *         prices: { monthly, yearly } | null,
  *         invites: { steps, days, joined, counted, given, until, waiting, granted, friends } | null,
  *         billing: [{ provider, renews, until }] }
@@ -17,6 +18,8 @@
  * `limits` is what the app allows without supporting it (lib/limits.js), the
  * same for everyone: the app lifts it for a supporter, and for 30 days after
  * `endedAt`, when support that has ended did.
+ * `groups` is how many groups one may have on the app's own group host without
+ * and with support (lib/group-room.js, D-73), null where there is no host.
  * `prices` is what the plans cost at Stripe now (lib/stripe.js#planPrices): the
  * plans that have a price id here, each `{ amount, currency, interval, count,
  * taxIncluded }`, or null for one Stripe didn't answer for or that can't be
@@ -48,6 +51,14 @@ const { getSupporter, isStripeReady, planPrices, SUPPORTER_READ_FAILED } = requi
 const { isAppStoreConfigured } = require('../../lib/appstore');
 const { freeLimits } = require('../../lib/limits');
 const { readInvites } = require('../../lib/invites');
+const { groupRule } = require('../../lib/group-room');
+const config = require('../../lib/config');
+
+function groupOffer() {
+  if (!config.groupHostUrl) return null;
+  const { free, supporters } = groupRule();
+  return { free, supporters };
+}
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -102,6 +113,7 @@ module.exports = async (req, res) => {
       supporter,
       admin: !!(row && row.admin),
       limits: freeLimits(),
+      groups: groupOffer(),
       prices: await pricesRead,
       invites,
       billing: row ? row.billing || [] : [],

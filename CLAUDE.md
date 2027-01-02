@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-77, all
+- `docs/design/decisions.md`: product decisions D-1 to D-77 (D-74 to D-76 in open pull requests), all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's and D-77's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's and D-77's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -196,9 +196,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   source: change a file here and send it, never on the droplet. Its
   `README.md` says where it stands, and the one rule it puts on everything
   else: nothing of ours sets a cookie for `.ethogram.app`. `names.cjs` is what a
-  group there may not be called and `gate.cjs` holds every app to it (D-48;
-  Status, "Atmosphere Groups"); `census.sql` counts the people in each group
-  for Groups we host (D-70).
+  group there may not be called and `gate.cjs` holds every app to it (D-48),
+  asking our backend first who may start one (D-73; Status,
+  "Atmosphere Groups"); `census.sql` counts the people in each group for Groups we host (D-70).
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`, which takes every record of the day; number, time, list and dataset trackers; `log` and `log_row` take
@@ -214,7 +214,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `040`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `041`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -248,10 +248,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   private tables and the one function that answers the admins' Usage page; it
   makes `038`'s `trackerapp_account_dids` and `trackerapp_forget_private` again:
   after any re-run of `028`, `031`, `032`, `034` or `038`, run `040` again;
-  applied 2027-01-02), `041` supporter status earned by inviting friends (D-77: a
-  private table, the `invites` provider, and `040`'s two functions again: after any
-  re-run of `028`, `031`, `032`, `034`, `038` or `040`, run `041` again; **not applied
-  yet**). All objects live in a dedicated **`trackerapp` Postgres schema**
+  applied 2027-01-02), `041` who started which group on our own host and the day each
+  log first reached the index (D-73; `trackerapp_group_room`; it makes `040`'s two
+  functions of Delete account again: after any re-run of `028`, `031`, `032`, `034`,
+  `038` or `040`, run `041` again; applied 2027-01-02, and elsewhere to be applied
+  BEFORE the backend that reads it is deployed), `042` supporter status earned by
+  inviting friends (D-77: a private table, the `invites` provider, and `041`'s two
+  functions again: after any re-run of `028`, `031`, `032`, `034`, `038`, `040` or
+  `041`, run `042` again; **not applied yet**). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -365,7 +369,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `utils/listPresence.js`; also when All stands in for Following, D-65),
   `check-group-names` (what a group may not be called under our domain, the
   gate's calls and limit, the backend's copy, the Caddyfile's and
-  `env.example`'s lists), `check-group-census` (Groups we host, D-70:
+  `env.example`'s lists; and the gate asking who may start one, D-73: every way
+  onto the host, a forged token, a hang-up, several at once, a server that is down), `check-group-census` (Groups we host, D-70:
   `group-host/census.sql` over the tables of the release pinned
   (`scripts/fixtures/group-host/`, to be written again when
   `GROUP_HOST_VERSION` moves), nobody in its answer, the gate's key, the
@@ -589,7 +594,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   fakes, and `check-moderation-sql`, `sql/038` itself in PGlite: the read
   rules table by table, what points at what, the views, the probe, acting
   and undoing, and that everything the app's key can read is accounted for;
-  `check-spaces` and `check-groups`).
+  `check-group-room`, who may start a group on our own host, `sql/041` run for
+  real; `check-spaces` and `check-groups`).
   The sign-in's scopes, the email endpoints and the sending (the digest
   leaving out what moderators took down):
   `node scripts/check-oauth-scopes.mjs`.
@@ -1375,6 +1381,8 @@ Phase 45 is Admin, one page for the app's own side, and how much the app is used
 (P45.1 to P45.3, D-71), on the server and the web: "Admin and Usage", below.
 Phase 46 is which Bluesky app things open in (P46.1, P46.2, D-72), on the web only:
 "Which Bluesky app", below.
+Phase 47 is who may start a group on our own host (P47.1 to P47.3, D-73), on the
+server, in the host's gate and on the web: "Atmosphere Groups", below.
 Phase 51 is inviting friends (P51.1 to P51.4, D-77), on the server and the web:
 "Inviting friends", below; nothing is earned until `sql/042` is applied (P51.5).
 The iOS app is built too: "The iOS app", below.
@@ -3608,6 +3616,21 @@ into `names.cjs#CALLS` and the Caddyfile's list. `check-group-names` holds all o
 it together; given names, it prints what each gets. The gate is not on the
 droplet yet (`docs/SETUP.md`'s status).
 
+**Who may start one on our own host** (D-73; `docs/GROUPS.md`, "Who may start a
+group"): one, after logs of theirs first reached our index on 7 different days (by
+`first_seen_at`, never a record's own date, nor XP, which a script can make up in a
+minute); supporters, Anisota's members and full access included, 5 at a time with no
+wait. `backend/lib/group-room.js` alone decides (`GROUP_DAYS`, `FREE_GROUPS`,
+`SUPPORTER_GROUPS`), over the private `trackerapp_group_starts` and
+`trackerapp_group_room` (`sql/041`); a read that failed starts no group. It is asked
+by the gate (`POST /groups/gate`, a shared `GROUP_GATE_SECRET`) for every app and the
+host's console, before each of `names.cjs`' five `STARTS`, once the host itself has
+said who is calling; by `/groups/rpc`; and by New group as it opens (`GET
+/groups/room`, `loadRoom`, `utils/groupRoom.js`), which shows "4 of 7 days" in place
+of the form (`NoGroupRoom.jsx`). No answer there is never a no. Whatever else can put
+a group on the host goes into `STARTS`. The host's own invite codes stay off: they
+can't count. iOS says the server's words (`NoGroupRoom`; iOS spec 00's I-176).
+
 **Groups we host** (D-70; web only, iOS spec 00's I-173; spec §6, §10.82).
 `/settings/groups`, its row on Admin (D-71), for a moderator (D-66) or an admin
 (D-55) where the host is ours (`capabilities.hostsGroups`): the groups on our
@@ -3653,11 +3676,12 @@ until there are some. `sql/031` teaches account deletion and the daily session
 sweep about groups: after any re-run of `028`, run it again, then `032`, or the sweep takes
 every group session. Moderation (reports to a group, a queue, labels) is left to
 the host's tools; a group's `!takedown` labels are honoured on read. Checks:
-`check-atgroups`, `check-group-names`, and `check-groups` in the backend's `npm
-run check`. Preview:
+`check-atgroups`, `check-group-names`, and `check-groups` and `check-group-room` in the
+backend's `npm run check`. Preview:
 `--groups` (a fake host; brings `--spaces`), `--group-session` (signed in as the
 group), `--group-members <n>` (a long list of people), `--group-requests <n>` (people waiting
-to join), `group:longrun`, `group:walkers`.
+to join), `--group-room <days|full|supporter-full|stopped|fail>` (whether you may start one on the
+app's host), `group:longrun`, `group:walkers`.
 
 **Agent access.** Settings → Agent access (`screens/settings/AgentSheet.jsx`,
 `utils/agentInstructions.js`) copies the instructions an AI agent needs, or
@@ -3738,8 +3762,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/040` is applied and `sql/042` waits for the owner's OK, plan P51.5; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
-038, 039 and 040 on 2027-01-02;
+through `sql/041` is applied and `sql/042` waits for the owner's OK, plan P51.5; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
+038 to 041 on 2027-01-02;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
 admin made, the same day; `sql/038` is applied and `MODERATOR_DIDS` set since

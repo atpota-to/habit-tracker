@@ -1467,7 +1467,11 @@ last read, kept on the device (`lastCount`), as far as it can still be true.
 
 As the person: `joinGroup(did, { message, invite })` →
 `'admitted' | 'pending' | false`, `withdrawRequest`, `confirmGroup`,
-`leaveGroup`, `loadHost()`, `startGroup(draft)` → `{ did } | { error, code }`.
+`leaveGroup`, `loadHost()`, `loadRoom()` → `state.room` (whether you may start
+one on the app's own host, D-73: `BFF GET /groups/room`, asked each time New
+group opens and again when a start is refused `NoGroupRoom`; null where the
+server didn't say, which never means no; worded by `utils/groupRoom.js`),
+`startGroup(draft)` → `{ did } | { error, code }`.
 As the group: `signInAsGroup(did, returnTo)` (leaves the page),
 `signOutOfGroup`, `saveGroupProfile(did, patch, file?)`, `setJoinPolicy`,
 `loadRequests`, `admit`, `deny`, `setRoles(did, member, roles, before)`, `removeFromGroup`,
@@ -1961,7 +1965,7 @@ queues, sends or reads anything of an account.
 heard its session stands; rejects signed out or with the session over),
 `openBillingPortal(oauthClient)` (the same, of the session token alone),
 `fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources, endedAt } | null,
-stripeConfigured: bool | null, limits: { trackers, boards } | null, prices: { monthly?, yearly? } | null }`
+stripeConfigured: bool | null, limits: { trackers, boards } | null, groups: { free, supporters } | null, prices: { monthly?, yearly? } | null }`
 (never throws; `ok: false` with both unknown
 when it couldn't ask; `hooks/useSupportInfo.js`, whose two trips to Stripe go
 on `useAuth().mayLeave()`: §2.1). `prices` (D-47) is what the two plans cost,
@@ -1969,7 +1973,9 @@ read from Stripe by the backend and kept there ten minutes: only the plans
 that have a price id are keys, each `{ amount (minor units), currency,
 interval, count, taxIncluded }`, or null for one Stripe didn't answer for or
 that can't be said in a few words; the whole is null where Stripe can't take
-a payment. A failed read keeps the prices last heard. `supporter` is the union of
+a payment. A failed read keeps the prices last heard. `groups` is how many groups
+one may have on the app's own host without and with support (D-73), null where
+there is no host. `supporter` is the union of
 every provider (`sql/027`, `sql/037`, `docs/SUPPORTERS.md`): `source` the newest that
 counts (`stripe`, `apple` or `patreon`; `anisota` or `grant`, D-55, only where none
 of those does; `invites`, D-77, likewise), `sources` all that count now. The

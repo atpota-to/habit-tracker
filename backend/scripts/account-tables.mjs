@@ -55,6 +55,7 @@ export const ACCOUNT_TABLES = [
   // dismissed goes; what still stands (a hide, a limit, a stop) is kept as a
   // mark with no note. By the account, as a moderator: it stays with no name.
   { table: 'trackerapp_moderation_actions', column: ['actor_did', 'lifted_by'], rule: 'moderation', in: 'trackerapp_forget_private' },
+  server('group_starts', ['did', 'group_did']), // sql/041: which groups the account started on our group host, and who started it when it is one
   signIn('away_accounts', 'did'),
   // sql/040: how many accounts opened the app on a day, in a week, in a month. It names nobody.
   { table: 'trackerapp_usage_opened', column: null, rule: 'keep', in: null },

@@ -213,10 +213,10 @@ else {
   });
 
   await group('a log edited later keeps its day', async () => {
-    await join_('hal', { here: 40 });
-    await join_('edits', { by: 'hal', days: [9, 5, 1], edited: 0 });
-    await join_('allatonce', { by: 'hal', days: [0, 0, 0], edited: 0 });
-    const s = states(await invites('hal'));
+    await join_('zoe', { here: 40 });
+    await join_('edits', { by: 'zoe', days: [9, 5, 1], edited: 0 });
+    await join_('allatonce', { by: 'zoe', days: [0, 0, 0], edited: 0 });
+    const s = states(await invites('zoe'));
     ok(s.edits === 'counted' && s.allatonce === 'started', `three days all corrected today: still three days; three logs today: one (${JSON.stringify(s)})`);
   });
 

@@ -25,6 +25,8 @@ is_version "$version" || die "GROUP_HOST_VERSION in .env isn't a version: '$vers
 check_cpus
 [[ -n $(setting GROUP_HOST_ADMINS) ]] ||
 	echo "-- note: GROUP_HOST_ADMINS is empty, so nobody can read the host's logs or take a group down"
+[[ $(setting GROUP_GATE_ASK_URL) == off || ( -n $(setting GROUP_GATE_ASK_URL) && -n $(setting GROUP_GATE_SECRET) ) ]] ||
+	die 'GROUP_GATE_ASK_URL and GROUP_GATE_SECRET in .env say who may start a group: fill both in'
 census_key=$(setting GROUP_HOST_CENSUS_KEY)
 [[ -z $census_key || ${#census_key} -ge 32 ]] ||
 	die 'GROUP_HOST_CENSUS_KEY in .env is under 32 characters: make one with openssl rand -hex 32'
