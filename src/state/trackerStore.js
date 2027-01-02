@@ -47,6 +47,7 @@ import { getPendingRef, getPendingVia, clearPendingRef } from '../services/refer
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, buildSpaceUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
 import { cleanFieldPrivacy, goalOnBroadcast, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
 import { challengeProgressFor, templateConnection, unpinned } from '../utils/challenge.js'
+import { withoutPublications } from '../utils/publications.js'
 import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
 import { isBrokenMetric } from '../utils/trackerMetrics.js'
 import { importTimes, isRouteShape } from '../utils/route.js'
@@ -2049,6 +2050,20 @@ export async function readOtherApps() {
   if (who !== did || !mayWriteHere(who)) return null
   return { reads }
 }
+/**
+ * The publications a source's records are in, for picking which ones a tracker
+ * counts (D-79): connectionService.js#listPublications, or null when the
+ * account couldn't be read. Nothing is kept.
+ */
+export async function fetchPublications(connection, { picked = [] } = {}) {
+  const who = did
+  const via = agent
+  if (!via || !who || !mayWriteHere(who)) return null
+  const read = await connSvc.listPublications(via, who, connection, { picked }).catch(() => null)
+  return who === did && mayWriteHere(who) ? read : null
+}
+/** The records of the publications a tracker counts, for their names: public ones, asked of whoever's they are. */
+export const fetchPublicationNames = (uris) => connSvc.namePublications(uris)
 // Sample fields from a collection, for the condition builder's field suggestions.
 export function fetchSampleFields(collection) {
   if (!agent || !did || !collection) return Promise.resolve({ sample: null, fields: [] })
@@ -5781,7 +5796,9 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   // A copied connection starts tracking from now — carrying the original's
   // connectedAt would make the copy's first sync import history as live entries.
   if (fields.connection) {
-    fields.connection = { ...fields.connection, connectedAt: nowIso() }
+    // Which publications it counts are its owner's (D-79): someone else's copy
+    // counts every one of theirs.
+    fields.connection = { ...(foreign ? withoutPublications(fields.connection) : fields.connection), connectedAt: nowIso() }
     delete fields.connection.backfilledAt
   }
   // A goal's plan (D-30) starts when the copy does: the copy has none of the

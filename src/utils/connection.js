@@ -216,6 +216,15 @@ export const FILTER_OPS = [
   { op: 'absent', label: 'is empty', needsValue: false },
 ]
 const opNeedsValue = (op) => FILTER_OPS.find((o) => o.op === op)?.needsValue ?? true
+// How many values may stand beside a condition's first (`orEquals`, the lexicons' maxLength).
+const MOST_OR = 100
+
+/**
+ * The values a condition looks for: `equals`, and the ones that stand beside
+ * it (`orEquals`), any of which will do: how a tracker counts two of your
+ * publications and not a third (utils/publications.js).
+ */
+export const valuesOf = (f) => [String(f?.equals ?? ''), ...(Array.isArray(f?.orEquals) ? f.orEquals.map((x) => String(x ?? '')).filter(Boolean) : [])]
 
 // Evaluate a single condition against a record (string comparison, like the
 // value at `path` coerced to text). Arrays test element-wise for eq/contains.
@@ -224,18 +233,11 @@ function testFilter(rec, f) {
   const op = f.op || 'eq'
   if (op === 'exists') return v != null && v !== ''
   if (op === 'absent') return v == null || v === '' || (Array.isArray(v) && v.length === 0)
-  const target = String(f.equals ?? '')
-  if (op === 'contains') {
-    if (Array.isArray(v)) return v.some((x) => String(x ?? '').includes(target))
-    return String(v ?? '').includes(target)
-  }
-  if (op === 'neq') {
-    if (Array.isArray(v)) return !v.some((x) => String(x ?? '') === target)
-    return String(v ?? '') !== target
-  }
-  // eq
-  if (Array.isArray(v)) return v.some((x) => String(x ?? '') === target)
-  return String(v ?? '') === target
+  const wanted = valuesOf(f)
+  const held = (Array.isArray(v) ? v : [v]).map((x) => String(x ?? ''))
+  if (op === 'contains') return held.some((x) => wanted.some((w) => x.includes(w)))
+  const is = held.some((x) => wanted.includes(x))
+  return op === 'neq' ? !is : is
 }
 
 // Every AND-ed condition must pass for a record to count.
@@ -373,7 +375,11 @@ export function cleanConnection(draft) {
     const needsValue = opNeedsValue(op)
     if (needsValue && (f.equals === '' || f.equals == null)) continue // incomplete condition
     const cond = { path, op }
-    if (needsValue) cond.equals = String(f.equals)
+    if (needsValue) {
+      cond.equals = String(f.equals)
+      const more = [...new Set(valuesOf(f).slice(1))].filter((x) => x !== cond.equals).slice(0, MOST_OR)
+      if (more.length) cond.orEquals = more
+    }
     filters.push(cond)
   }
   if (filters.length) out.filters = filters

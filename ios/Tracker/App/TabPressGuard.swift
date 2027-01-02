@@ -7,6 +7,9 @@
 // press goes to the router, which puts the question, and the bar stays where
 // it is; every other press is SwiftUI's own.
 //
+// The plus in the middle is answered here too (web D-76): it opens its sheet and
+// is never the tab you are in, so the bar doesn't move for it.
+//
 // The same guard puts the bar away on an iPad before a frame is drawn with it:
 // `toolbarVisibility` is heard only once the page is up, and until then the
 // system's bar was over the page, which stood lower for it.
@@ -23,7 +26,7 @@ extension View {
     }
 }
 
-/// The bar of the four places, as UIKit has it.
+/// The bar of the four places and the plus, as UIKit has it.
 @MainActor @Observable final class PlacesBar {
     @ObservationIgnored fileprivate weak var tabs: UITabBarController?
     /// It has appeared.
@@ -82,7 +85,7 @@ private final class TabFinder: UIViewController {
     }
 }
 
-/// SwiftUI's own delegate, but for the presses a page asks about.
+/// SwiftUI's own delegate, but for the plus and the presses a page asks about.
 private final class TabPresses: NSObject, UITabBarControllerDelegate {
     private let router: AppRouter
     /// Read by Objective-C's questions of what this answers, which NSObject
@@ -95,10 +98,16 @@ private final class TabPresses: NSObject, UITabBarControllerDelegate {
     }
 
     func tabBarController(_ tabs: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
-        let at = tabs.tabs.firstIndex { $0 === tab }
-        if let at, at < Place.allCases.count, case let place = Place.allCases[at], router.asks(beforeSelecting: place) {
-            router.select(place)
-            return false
+        if let at = tabs.tabs.firstIndex(where: { $0 === tab }), BarItem.all.indices.contains(at) {
+            switch BarItem.all[at] {
+            case .add:
+                router.openAddSheet()
+                return false
+            case .place(let place) where router.asks(beforeSelecting: place):
+                router.select(place)
+                return false
+            case .place: break
+            }
         }
         return inner?.tabBarController?(tabs, shouldSelectTab: tab) ?? true
     }

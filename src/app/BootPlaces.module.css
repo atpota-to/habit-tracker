@@ -149,35 +149,25 @@
   }
 }
 
-/* The greeting shrinks on a narrow phone as Home's does (beside a 73px Log
-   and the 44px bell). */
+/* The greeting shrinks on a narrow phone as Home's does (beside the 44px
+   bell). */
 @media (max-width: 999.98px) {
   .greet-morning :global(h1) {
-    font-size: clamp(26px, calc((100vw - 184px) / 6.2), var(--fs-title));
+    font-size: clamp(26px, calc((100vw - 103px) / 6.2), var(--fs-title));
   }
 
   .greet-afternoon :global(h1) {
-    font-size: clamp(26px, calc((100vw - 184px) / 6.8), var(--fs-title));
+    font-size: clamp(26px, calc((100vw - 103px) / 6.8), var(--fs-title));
   }
 
   .greet-evening :global(h1) {
-    font-size: clamp(26px, calc((100vw - 184px) / 6), var(--fs-title));
+    font-size: clamp(26px, calc((100vw - 103px) / 6), var(--fs-title));
   }
 }
 
-@media (min-width: 346px) and (max-width: 999.98px) {
-  .greet-morning :global(h1) {
-    white-space: nowrap;
-  }
-}
-
-@media (min-width: 360px) and (max-width: 999.98px) {
-  .greet-afternoon :global(h1) {
-    white-space: nowrap;
-  }
-}
-
-@media (min-width: 340px) and (max-width: 999.98px) {
+@media (min-width: 280px) and (max-width: 999.98px) {
+  .greet-morning :global(h1),
+  .greet-afternoon :global(h1),
   .greet-evening :global(h1) {
     white-space: nowrap;
   }

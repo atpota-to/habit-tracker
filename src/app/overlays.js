@@ -8,7 +8,8 @@
 //   const { open, held } = useOverlays()
 //
 // Kinds: 'compose' (the Bluesky composer, app/Composer.jsx), 'log' (the log
-// sheet), 'report' (openReport), 'import' (a workout's Import from a file,
+// sheet), 'add' (the sheet behind the tab bar's plus, openAddSheet, D-76),
+// 'report' (openReport), 'import' (a workout's Import from a file,
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
 // openAccounts, P9.1) and 'library' (a book, a film or a coffee kept in Bookhive,
 // Popfeed or Arabica, openLibrarySheet, D-31, D-82), 'support' (Support the app,
@@ -88,6 +89,15 @@ export function openOverlay(kind, payload = null) {
  */
 export function openLogSheet(trackerUri = null, { date = null } = {}) {
   return openOverlay('log', { trackerUri, date })
+}
+
+/**
+ * The tab bar's plus (D-76): a press on a tracker logs it, and under them what
+ * can be started. One at a time, so a second press while it opens returns the
+ * one on its way. Drawn by screens/add/AddSheet.jsx.
+ */
+export function openAddSheet() {
+  return findOverlay('add') || openOverlay('add')
 }
 
 /**
@@ -234,7 +244,7 @@ export function askWhoCanSee(record, { name, starts, action }) {
  * switch as you): signed out (a public page, D-22) OverlayHost closes one at
  * once.
  */
-export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'moderate', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard', 'feedback', 'invite', 'referral'])
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'add', 'report', 'moderate', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard', 'feedback', 'invite', 'referral'])
 
 /**
  * The newest open overlay of `kind` whose payload `same(payload)` accepts

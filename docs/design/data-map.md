@@ -1143,6 +1143,8 @@ refused with a toast (§2.23).
 | `previewConnection(connection, scale)` → `{ records /* a count */, entries, capped } \| null` (null only with no agent or no collection); **throws** when the source read fails, so catch it | NET |
 | `fetchRepoCollections()` → NSID[] (`describeRepo`; `null` when the read failed, never throws) | NET |
 | `fetchOtherLinks()` → `[{ collection, linkPath, records, people }]` (what else names the account, D-69; `null` when the index couldn't say, never throws). Only on a press | NET |
+| `fetchPublications(connection, { picked })` → `{ own, seen, named, capped }` (what Which publications lists, D-79; `null` when the account couldn't be read, never throws). Only once picking has begun | NET |
+| `fetchPublicationNames(uris)` → `{ [uri]: value \| null }` (the records of the publications a tracker counts, for the settings' Only in; never throws) | NET |
 | `fetchSampleFields(collection)` → `{ sample, fields: [{ path, preview }], count }` (`{ sample: null, fields: [] }` with no `count` on failure) | NET |
 
 Build the config with `utils/connection.js#cleanConnection(draft)` (a blank
@@ -1187,6 +1189,19 @@ once (`stopsAtADay`). A page can be short, or empty, with more to come: go by
 the cursor. Mentions are filed under two places and read as one. Nothing at all
 listed, over days already counted, is a failed read (`trackerStore.js#readFor`).
 `sourceMark` for one is the total and the first page of each place.
+
+**Which publications** (D-79). `utils/publications.js` (pure) knows which sources'
+records name a publication (`PUBLICATION_SOURCES`: the path, and the collection the
+account's own are in) and keeps a pick as an ordinary condition on that path, its
+first value in `equals` and the others in `orEquals`, any of which will do
+(`connection.js#valuesOf`). `fetchPublications(connection, { picked })` → `{ own,
+seen, named, capped }` \| null on a failure reads the account's publications and the
+whole source, and the records of the others its articles name, at most 20, each from
+its own host within five seconds (`connectionService.js#listPublications`);
+`publicationChoices` makes the list. `hooks/usePublications.js` asks once picking has
+begun, never before; `usePublicationNames` reads the names for the settings' row.
+`withoutPublications` is what `copyTracker` (someone else's) and
+`templateFromTracker` (a tracker with an address) keep.
 
 Order on save with import:
 `connectTracker` first, then `backfillWithFeedback`, so the import uses the new
@@ -2095,6 +2110,8 @@ it changed since: §2.13), `listRepoCollections`, `previewConnection`, `fetchSam
 `listLinkedRecords(did, connection, { maxPages, since, now })` is the same for
 records that name the account (§2.13), `readSource(agent, did, connection, opts)`
 whichever the connection counts, and `listOtherLinks(did)` what else names it.
+`listPublications(agent, did, connection, { picked })` and `namePublications(uris)`
+read what Which publications lists (§2.13).
 `readOtherApps` (§2.13) reads with `maxPages` 1 to 3, so a suggestion costs
 at most 300 records a collection.
 
@@ -2369,6 +2386,7 @@ what a record can say before anything reads it (`utils/foreign.js`).
 | `utils/reached.js` | `reachedOf(tracker)`, `canWriteReached(tracker, trackers)`, `reachedChanges(before, after, trackers, entriesByTracker, now)` → `[{ uri, reached }]` | what a tracker reached, written down as it happens on its own record (`reached`, D-46): a goal that builds over time, its checkpoints, a finished project. `before` and `after` are `completions.js#completionSnapshot`s; `check-reached` |
 | `utils/challenge.js` | `rankDescriptor`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft` (no caller), `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers` | §2.14 |
 | `utils/connection.js` | `hasConnection`, `getByPath`, `recordLocalDate`, `localDateOf`, `FILTER_OPS`, `matchesFilters`, `flattenPaths`, `deriveEntries`, `cleanConnection`, `summarizeEntries`, `summarizePreview`, `looksLikeNsid`, `previewWindowStart` | the form's rules are `utils/connectionForm.js` (P6.9): `KNOWN_SOURCES` (from `connection.js`, with `knownSource`, `usualDateField`, `countsRecords`, `unitFor`), `sourceOf`, `sourceChoices`, `typedError` and `hiddenWhy` (never this app's own or one-per-account records), `namePlaceholderFor`, `metricOptions`, `metricTitle`, `fieldChoices`, `dateChoices`, `editableConnection`, `chooseSource`, `chooseMetric`, the condition editors, `connectionBlocker`, `readyConnection`, `followUnit`, `withSource`, `withMetric`, `previewFacts`, `previewWords`, `last7Label`, and for a tracker's settings `connectOffer` (nothing logged yet, not a rating), `sourceLocked` (once it has counted), `definitionChanged`, `recountWords`, `checkinStopWords`, `summaryRows` (`scripts/check-connection.mjs`) |
+| `utils/publications.js` | `PUBLICATION_SOURCES`, `publicationSource`, `pickedPublications`, `otherConditions`, `withoutPublications`, `publicationChoices`, `isPicked`, `withPublication`, `choiceLine`, `publicationsValue`, `PUBLICATION_COPY` | which publications an articles tracker counts, and its words (D-79, §2.13); the draft's edit is `connectionForm.js#pickPublications`; `check-connection` |
 | `utils/linkSources.js` | `LINK_SOURCES`, `isLinked`, `sourceKey`, `sourceFromKey`, `knownLink`, `pathsOf`, `linkRecord`, `stopsAtADay`, `otherLinks`, `isHiddenLink` | records that name you (D-69, §2.13); its only import `tid.js`; `check-links` |
 | `utils/spaceUri.js` | `buildSpaceUri`, `buildSpaceRecordUri`, `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri`, `shortSpaceLabel`, `sameRepo` | parse space URIs only with this |
 | `utils/tid.js` | `generateTid`, `generateRkey`, `deterministicEntryRkey` (async), `deterministicRkey` (async) | `crypto.subtle`: HTTPS or localhost only. Over a LAN IP on http, number logging breaks, and so do follow, like, block and joining a challenge (their rkeys come from `deterministicRkey`) |
@@ -2476,6 +2494,7 @@ through a hook of the same area.
 | First run, the landing | `firstRun.js`, `firstRunIdeas.js`, `appSuggestions.js` (what the account's other apps suggest, D-45; `scripts/check-app-suggestions.mjs`), `firstRunProfile.js`, `onboarding.js` (`needsOnboarding`, `looksFirstRun`), `landingModel.js`, `landingSample.js`, `landingPlay.js` |
 | Every screen's emoji and colour | `trackerGlyph.js` (§1.4, `scripts/check-glyphs.mjs`) |
 | Search and commands, and the keys (P24, D-49) | `palette.js` (`paletteItems`, `paletteHome`, `searchPalette`, `scoreItem`, `tokensOf`, `paletteGroups`, `flatten`, `moveIndex`, `isPeopleQuery`, `peopleQuery`, `peopleOffer`, `peopleGroup`, `onlyTheOffer`, `statusWords`, `emptyWords`, `PALETTE_WORDS`, `GROUP_LABELS`) and `shortcuts.js` (`shortcutGroups`, `GO_KEYS`, `goKeysFor`, `TRACKER_KEYS`, `paletteKeys`, `isApplePlatform`, `keysSpoken`, `SEQUENCE_MS`, `SHORTCUT_WORDS`, `PALETTE_NAME`, `PALETTE_BUTTON`); `scripts/check-palette.mjs`. Neither is imported by the shell but for `shortcuts.js`'s few words and keys (rule 20) |
+| The sheet behind the plus (P50, D-76) | `addSheet.js` (`addTiles`, `shownTiles`, `logsAtOnce`, `opensSheet`, `loggedWords`, `undoFor`, `startItems`, `ADD_WORDS`) over `oneTap.js` (what the press does) and `homeModel.js#inCheckinOrder` (the order); `scripts/check-add-sheet.mjs` |
 
 ### 4.6 Units: the figures adapter (P8.1, D-24, D-25)
 
@@ -3594,6 +3613,7 @@ viewer makes too, with no viewer DID.
 | Log today, yesterday or a picked day, by substrate | §2.2 "Past day" column; `app/overlays.js#openLogSheet(trackerUri?, { date? })` opens `screens/log/LogSheet.jsx`, whose body is picked by substrate (`LogBodies.jsx`, `JournalBody.jsx`; `trackerPageLog.js#logKindOf`): number a day editor, time a session, list the composer, dataset the form, game a finished match | OFF |
 | Day already logged: "saving rewrites it" | `editDay` vs `logNumber({ date })`; date ≤ today | OFF |
 | Pick a tracker first (the sheet's picker, with its own "didn't load" card) | `trackerPageLog.js#loggableTrackers`: not archived, not connected, not projects (`refusalFor` says why for the rest, `pickerItselfWords` when they are all there is) | |
+| From the tab bar's plus, on a phone (P50, D-76): a count goes up by its step, a yes or no is done, each with Undo; anything else opens its own sheet, clock or page; More is the log sheet's picker; Invite friends is `openInvite()` (D-78) | `openAddSheet()` → `screens/add/AddSheet.jsx`: `useTrackers`, `useCheckinConfig`, `useClock`, `useSpaces`; `screens/add/logNow.js`: `stepCounter`, `tapToggle`, and for Undo `stepCounter` by the step back, `editDay`, or `clearDay(…, { own: true })` where the day held nothing | OFF |
 | Time session entry: day, start, end (past midnight = start day), category, note | `addTimeEntry`, `editTimeEntry`; `utils/timeEntry.js` (`parseMin` accepts `7:30`, `730`, `7h30`; `sessionTimes`, `canSaveSession`); edit with untouched times saves category and note only | OFF |
 | List composer: title, body, a word or None, up to 4 photos with alt text | `hooks/useImageDrafts.js`, `uploadEntryImages` (NET) then `addListEntry` or `editListEntry`; `utils/journal.js#composerBlocker` says why it can't save | NET for photos |
 | Dataset form: one control per field type, note, photos, repeat from a row | `addRow`, `editRow`; `dataset.js#draftToFields`, `ratingOptions`, `missingRequired`; native select past 12 choices (`SELECT_AT`) | OFF |
@@ -3810,7 +3830,7 @@ before.
 | A card that leaves closes up and one that arrives among the cards shown, or comes back, opens; never the first draw, an older page or a card re-keyed over the same entries | `ui/Presence` and `usePresence` (`ready: feed.settled`, a card's parts its entries' URIs) over `utils/listPresence.js#presentRows`, `settleRow`; `screens/friends/useOlder.js` skips a row still closing | |
 | Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` beside the first; the page asks for the thread's likes and replies beside it too (`hooks/useHeadStart.js`, `beginEngagement`), drawn only under the card | PDS, AV |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is Ethogram?"). The tab: "<h1> · Ethogram" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
-| Invite: your invite link in the share sheet, else copied | `friends/share.js#shareInvite` (`inviteLink`, `shareLink`), a not-here profile's Invite them too | |
+| Invite: the Invite sheet (D-78) | `app/overlays.js#openInvite`; the link is `friends/share.js#inviteLink`, shared by `shareLink`, a not-here profile's Invite them too | |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
 | "You follow them on Bluesky" (DD5, D-56): the rail card, a phone's row, their sheet, Follow all, and the line in a Following feed with nobody in it, or over the All that stands in for it; nobody left to offer while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` (`BlueskyCard`, `BlueskyRow`, `BlueskyNone`), `friends/followAll.js` → `setBskyGraph` | PDS, AV, OFF |
 | Groups and challenges strip, and the featured challenge ("214 people in, including Jonas") | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`); `friends/GroupsStrip.jsx` on `useChallengeBoard` | OFF, AV |
@@ -4701,6 +4721,7 @@ the app, the fixture and the check.
 
 The check scripts now: `scripts/check-checkin.mjs`, `check-checkin-flow.mjs`,
 `check-checkin-setup.mjs`, `check-home.mjs`, `check-trackers.mjs`,
+`check-add-sheet.mjs`,
 `check-tracker-form.mjs`, `check-tracker-models.mjs`, `check-timeprojgame.mjs`,
 `check-journalboard.mjs`, `check-connection.mjs`, `check-friends.mjs`,
 `check-groups.mjs`, `check-spaces.mjs`, `check-sync.mjs` (the store and its

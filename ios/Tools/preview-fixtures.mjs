@@ -47,7 +47,7 @@ const PARTS_OF_A_RECORD = [`${NS}.entryPart`, `${NS}.folderPart`]
 const DAY = 864e5
 
 // What only the web has, and why below.
-const WEB_ONLY = ['followers', 'times', 'coffee', 'coffee-new']
+const WEB_ONLY = ['followers', 'times', 'publications', 'coffee', 'coffee-new']
 
 /**
  * Every variant fixture.mjs has, one file each, and the pairs the web's screens are shot with.
@@ -55,6 +55,7 @@ const WEB_ONLY = ['followers', 'times', 'coffee', 'coffee-new']
  * draws with it (Home with none to log day by day) isn't carried (00's I-152).
  * `followers` is too: only the web counts the records that name you (00's I-172),
  * `times`: only the web draws a goal of so many times a month by the time (00's I-177),
+ * `publications`: it is for the web's picker, which the app hasn't got (00's I-182),
  * and the two of Coffee: only the web keeps brews in Arabica (00's I-184).
  */
 export function previewVariants(F) {

@@ -1725,7 +1725,7 @@ differently for it. `--no-preload` shoots the route error on purpose;
 node scripts/preview/shoot.mjs --offline / /friends --social
 node scripts/preview/shoot.mjs --offline --social /friends --click Like --tag queued   # "Offline · 1 change to sync"
 node scripts/preview/shoot.mjs --offline /trackers --click "New tracker" --size desktop --tag new   # New tracker, offline
-node scripts/preview/shoot.mjs --offline /trackers --click New --tag new                            # the same on a phone ("+ New")
+node scripts/preview/shoot.mjs --offline /trackers --click "Log or start something" --click "New tracker" --tag new   # the same on a phone, from the plus
 node scripts/preview/shoot.mjs --offline --no-preload /trackers --click "New tracker" --size desktop --tag new-nopreload   # the route error
 ```
 
@@ -1805,7 +1805,7 @@ them wait (busy, or a row's shape).
 ```
 node scripts/preview/shoot.mjs --first-load fail / /trackers /profile /achievements --size both --theme both
 node scripts/preview/shoot.mjs --first-load fail / --click "Try again" --tag retry   # the recovery: the account loads
-node scripts/preview/shoot.mjs --first-load fail / --click Log --tag log            # the log sheet's picker
+node scripts/preview/shoot.mjs --first-load fail / --size desktop --click "Log something" --tag log   # the log sheet's picker
 node scripts/preview/shoot.mjs --first-load hold / /profile --size both              # the boot screen, held
 node scripts/preview/shoot.mjs --first-load fail --no-cold "/trackers/board?board=gone" \
   /profile/did:plc:preview7harness7fixturez/app.ethogram.number/gone        # a link the snapshot lacks: didn't load, not gone
@@ -1943,7 +1943,7 @@ it finds there, an older run's too.
 ```
 node scripts/preview/shoot.mjs / detail:Run /friends --size both --theme both --axe --aria --focus-walk 80 --out /tmp/a11y
 node scripts/preview/shoot.mjs --logged-out person:Mira --size both --theme both --axe --aria --focus-walk 80 --out /tmp/a11y
-node scripts/preview/shoot.mjs / --click Log --tag log --theme both --aria --focus-walk 40   # a sheet: its trap, the inert page behind
+node scripts/preview/shoot.mjs / --click "Log or start something" --tag plus --theme both --aria --focus-walk 40   # a sheet: its trap, the inert page behind
 node scripts/preview/shoot.mjs --all --axe notes --focus-walk 80 notes --out /tmp/a11y-all   # the whole pass, findings as notes (exit 0)
 node scripts/preview/a11y-report.mjs /tmp/a11y                                                # -> /tmp/a11y/a11y-report.md
 ```
@@ -2074,7 +2074,7 @@ once, `app/viewTransitions.js`).
 
 ```sh
 node scripts/preview/shoot.mjs /trackers --preload --motion 150,450,900 --motion-rate 0.25 --goto detail:Run --click Back   # a push, then Back
-node scripts/preview/shoot.mjs /trackers --preload --motion 400,800,1300 --motion-rate 0.25 --click New --click "sel:label:has-text('A count')" --click Next   # into a flow, a step
+node scripts/preview/shoot.mjs /trackers --preload --motion 400,800,1300 --motion-rate 0.25 --click "Log or start something" --click "New tracker" --click "sel:label:has-text('A count')" --click Next   # into a flow, a step
 node scripts/preview/shoot.mjs / --variant first-run --preload --motion 250,600 --motion-rate 0.25 --click Water --click Next   # a step kept in state
 ```
 
@@ -2173,6 +2173,7 @@ states the artboards draw; comma-separate to combine.
 | `connected` | records from other apps in the repo (Bluesky posts, some with a link card, likes and follows; teal.fm plays in `fm.teal.feed.play`, the collection it writes now, shaped as real ones: their artists a list (`artists.artistName`), dated by `playedTime`, no `createdAt`; the Bluesky profile, which the picker hides; and `xyz.statusphere.status`, an app it can't name), plus **Posts**, a number tracker counting the posts since it was connected 12 days ago, with the entries the sync writes, and **Links shared**, a count with nothing logged yet (its settings can connect it). Reach them with `--variant connected detail:Posts` and `detail:"Links shared"` | P6.9 |
 | `other-apps` | other apps' records in the repo with no tracker counting them (D-45), as those apps write them: a month of teal.fm plays in `fm.teal.feed.play` (the current format: `artists[]`, `playedTime`, no `createdAt`), six Bookhive books (four finished this year), eight Popfeed logs (films and TV episodes), six Semble cards (links and a note), and one standard.site document from long ago, which suggests nothing. Listed newest first, as a host lists them | first run's From your other apps (`--variant first-run,other-apps /`), New tracker's rows (`--variant other-apps "/trackers/new/details?kind=auto"`), and a suggested tracker's first 30 days (`--writes`) |
 | `followers` | plus **New followers** (D-69), a tracker that counts the records naming Alex: Bluesky follows from the run's fake index (`links.mjs`), connected 40 days ago with the 30 days before brought in, a goal of 100 by New Year's Eve counted from the start: 67 and on pace. Its entries are what the count writes, so the sync after load changes nothing. `detail:New followers`, `"settings:New followers"`, `--links error` | P43.2 |
+| `publications` | plus **Articles published** (D-79), a tracker that counts standard.site's articles in one of Alex's publications, Field notes, since it was connected 40 days ago, with the entries the count writes. The repo has 18 articles in Field notes, Slow kitchen, The allotment (Jonas's: its name is in his repo, so it needs `--social`, and is "Unnamed publication" without) and zine.example.org (a web address with no record, written two ways), and a third publication of Alex's, Long runs, with none. `"detail:Articles published"`, `"settings:Articles published/connection"`, `--pds hold` and `--pds error` | P53.1 |
 | `no-trackers` | onboarded (`onboardedAt` set, so first run doesn't open) with nothing to track: no trackers, entries, folders, boards, challenges, joins, occurrences or clock. Deleting a tracker takes it out of every check-in, so the check-ins record stays with Morning, Evening and Mood each naming none (the check-in route reads "Nothing to ask in this check-in", Check-ins "No trackers"), and this device keeps its times. Follows, blocks, the profile and the singletons stay; with `connected`, so do the other apps' records | P6.18: Home's "Nothing to track yet", the log sheet's empty picker, Trackers' "No trackers yet" list and board |
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `only:<names>` | the account keeps only the trackers named, joined by `+` (`only:Books`, `only:Posts+Kitchen reno`), with their entries. Everything else that hangs off a tracker goes, as under `no-trackers` (folders, boards, challenges, joins, occurrences, the clock), and each check-in keeps only the ones left, so one that asked only the others is there and asks nothing. The name is the tracker's, as another variant may add it (`library,only:Books`, `connected,only:Posts`); one the account doesn't have is refused, with the names it has | Home with trackers and none to log day by day (spec §10.57): Your trackers over "Nothing to log each day yet" |
@@ -2237,9 +2238,11 @@ node scripts/preview/shoot.mjs --variant first-run,other-apps / --click "Songs p
 node scripts/preview/shoot.mjs "/trackers/new/details?kind=auto" --click "Bluesky followers"   # a tracker that counts who follows you (D-69)
 node scripts/preview/shoot.mjs "/trackers/new/details?kind=auto" --click "See what else names you" --tag others
 node scripts/preview/shoot.mjs --variant followers "detail:New followers" --size both --theme both
+node scripts/preview/shoot.mjs --social --variant publications "settings:Articles published/connection" --click "Change it" --click "Slow kitchen" --size both --theme both   # which publications count (D-79)
 node scripts/preview/shoot.mjs --variant other-apps "/trackers/new/details?kind=auto" --click "Show 2 more" --click "Links saved"   # New tracker's rows, one pressed
 node scripts/preview/shoot.mjs --variant no-trackers / /trackers /trackers/board /check-in/evening --size both --theme both
-node scripts/preview/shoot.mjs --variant no-trackers / --click Log --tag log          # the log sheet's empty picker
+node scripts/preview/shoot.mjs --variant no-trackers / --size desktop --click "Log something" --tag log   # the log sheet's empty picker
+node scripts/preview/shoot.mjs --variant no-trackers / --click "Log or start something" --tag plus   # the plus with nothing to log
 node scripts/preview/shoot.mjs --variant all-archived / /trackers --size both --theme both
 node scripts/preview/shoot.mjs --variant library,only:Books / --size both --theme both               # one tracker, Books: Your trackers, Nothing to log each day yet
 node scripts/preview/shoot.mjs --variant "connected,only:Posts+Kitchen reno" / --size both --theme both   # one that counts itself and a project

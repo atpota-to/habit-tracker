@@ -530,10 +530,11 @@ private struct ConditionCard: View {
                     selection: edited.op)
             }
             if condition.op.needsValue {
+                let more = ConnectionForm.moreValuesWords(condition)
                 ConceptField(
                     label: ConnectionWords.conditionValue,
                     text: Binding { edited.wrappedValue.equals ?? "" } set: { edited.wrappedValue.equals = $0 },
-                    prompt: ConnectionWords.conditionValueExample, error: errors.value, kind: .url)
+                    prompt: ConnectionWords.conditionValueExample, hint: more.isEmpty ? nil : more, error: errors.value, kind: .url)
             }
         } actions: {
             Button("Remove") {
