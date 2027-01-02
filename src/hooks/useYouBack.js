@@ -45,6 +45,8 @@ export const FromHomeLink = linkFrom('home', 'FromHomeLink')
 export const FromYouLink = linkFrom('you', 'FromYouLink')
 /** The same, from the Settings page. */
 export const FromSettingsLink = linkFrom('settings', 'FromSettingsLink')
+/** The same, from Admin (D-71). */
+export const FromAdminLink = linkFrom('admin', 'FromAdminLink')
 
 /** The words of a way back that can't name where it goes. */
 export const BACK_WORD = 'Back'
@@ -69,7 +71,7 @@ export function backParent(location, fallback = 'settings') {
 /**
  * PageHeader's `back` for a page under You: `{ label, href, linkAs, onClick,
  * plain? }`. `fallback` is the parent named when the page wasn't opened from
- * one ('settings' or 'you').
+ * one ('settings', 'you' or 'admin').
  */
 export function useYouBack(fallback = 'settings') {
   const location = useLocation()

@@ -734,6 +734,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
+| Admin | not drawn (§10.83) | `/settings/admin` | For a moderator or an admin alone (D-71): a row for each part each may open, and for an admin how much the app is used |
+| One measure of it | not drawn (§10.83) | `/settings/admin/usage/:measure` | For an admin alone: its figure and its chart, by day, week or month |
 | People with full access | not drawn (§10.62) | `/settings/access` | For an admin alone (D-55): who has everything a supporter has without paying, and adding, changing and removing them |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Groups we host | not drawn (§10.82) | `/settings/groups` | For a moderator or an admin (D-70): the groups on our own group host and how many people are in each, never who |
@@ -747,6 +749,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Sign in | not drawn | `/sign-in` (keep) | Welcome back, the handle, Is this you? (below); returns to the address it was opened at; at `/sign-in`, to the page that sent it there (`/` with none) |
 | Create an account | not drawn | `/create-account` (keep) | |
 | Share to Bluesky | not drawn | sheet over the current route | The composer (`app/Composer.jsx`) |
+| Open in, Write it in, Bluesky app | not drawn (§10.84) | sheet over the current route | `screens/bluesky/AppSheet.jsx` (D-72): the Bluesky apps a profile, a post or a post still to be written can go to, and the setting that picks one |
 | Report | not drawn | sheet over the current route | `screens/moderation/ReportSheet.jsx` |
 | Keep off feeds, Stop showing | not drawn (§10.78) | sheet over the current route | `screens/moderation/ModerateSheet.jsx`: a moderator's confirm (D-66) |
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
@@ -2376,7 +2379,7 @@ Just you).
 - **Settings** is every settings row under headings: When you’re asked,
   Sharing, Appearance and keys, Your account, Support, About. Every row is
   one line: its title and its value, nothing under them (§10.49). The rows
-  beyond D16's are §10.15, Post to Bluesky as you log, Vibrate on a tap (on a
+  beyond D16's are §10.15, Post to Bluesky as you log, Bluesky app (D-72), Vibrate on a tap (on a
   touch device that can), Bluesky follows and blocks (§10.38), Agent access,
   Replay first run, that the app is in beta (§7) and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
@@ -2418,7 +2421,8 @@ Just you).
   check-in that day can earn less, and one that earned nothing has no line. No
   other log says what it earned.
 - **The composer.** The budget reads "275 left" ("167 left, mentions
-  included"); mentions are removable; then the link card, Copy link and
+  included"); mentions are removable; then the link card, Copy link with Open
+  in another app beside it (Which Bluesky app, below), and
   Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first
   auto-share opens it as a preview, and only posting it is consent: Not now,
   Esc, the scrim and the close button skip that one post. A later one that
@@ -2426,6 +2430,28 @@ Just you).
   refuses toasts "Couldn’t share Run to Bluesky." Every shared link
   is public, a permalink or your profile, never the Board, and a post about a
   tracker off your profile says it is public on Bluesky anyway.
+- **Which Bluesky app** (D-72, §10.84; not drawn; every word is
+  `utils/bskyApps.js`'s). What opens on Bluesky opens in the app picked in
+  Settings, or asks.
+  - **With none picked** ("Ask each time", until one is), a profile's More says
+    Open on Bluesky, the composer Open in another app, and each, with View on a
+    post just made, opens the list: a sheet titled Open in, with whose profile it
+    is ("@mira.test") or "The post you just made" under it, or Write it in ("Your
+    words go too, and you post it there."). A row is an app, its mark on a tile
+    and its name, a link that opens in a new tab and closes the sheet. At its
+    right, for a profile or a post, a button that copies that app's link ("Deer
+    link copied"), and the sheet stays. Under the rows, signed in, a checkbox:
+    Always use the one I pick, "You can change it in Settings."
+  - **With one picked** the same controls name it ("Open in Anisota") and go
+    there at once; no list shows.
+  - **The setting** is a row in Settings' Sharing, after Post to Bluesky as you
+    log: "Bluesky app · Ask each time". Its sheet is Ask each time and the apps
+    with their marks, and a choice applies at once.
+  - **From the composer** the words go along, then the people mentioned, then
+    the link unless the words have it; the composer closes, since they are over
+    there now. Offline, with nothing written, and in the preview of a tracker's
+    first post as you log, it isn't offered.
+  - **Signed out** the list always opens, with no checkbox.
 - **Report and block.** The report sheet's privacy sentence sits in its
   head, which never scrolls. A lapsed sign-in turns Send into Sign in and
   keeps the draft. Beside every Block: "You won't see each other's check-ins,
@@ -2452,8 +2478,8 @@ Just you).
     A press the server says was done already (another moderator, another
     tab) toasts what stands with no Undo; a limit asked for where a stop
     stands says "Mira Okafor is already not shown to anyone."
-  - **The Moderation page**, from a Moderation row in Settings' Your account
-    (after Blocked accounts; its value "4 reports" or "No reports"). A
+  - **The Moderation page**, from a Moderation row on
+    Admin (D-71; its value "4 reports" or "No reports"). A
     segmented control: **Reports** (with how many wait, the row's own
     figure: "Reports 4"), **Hidden**, **Log**.
     Reports lists the open ones grouped by what they are about, newest
@@ -2485,6 +2511,32 @@ Just you).
     it out.
   - **The person isn't told**: no notification, and nothing on their own
     pages, which read their own records from their own host.
+- **Admin** (D-71, §10.83; every word is `utils/usage.js`'s). One row in
+  Settings, after Updates, for a moderator or an admin and nobody else, its value
+  the reports waiting where they are a moderator. It opens a page in the 680px
+  column: first a row for each part this account may open (Moderation with its
+  reports, Groups we host, People with full access), then, for an admin:
+  - **Usage**, with Day | Week | Month beside the heading (a full row under it
+    on a phone; `?by=` on the address). A board of eight tiles, two across on a
+    phone and four on desktop, each a board tile as a tracker's is: its emoji and
+    name, this period's figure, the one before under it ("1,110 last week"), its
+    bars. The colours are the six labels, and no two alike touch. The whole tile
+    opens the measure's page.
+  - **Most logs this week**: five people, "9 trackers" under the name and "41
+    logs" at the end, each opening their profile; Show n more.
+  - Two quiet lines: everything there is so far ("In all, 412 people · 2,086
+    trackers · 31,240 logs"), and what isn't counted with whose midnight a day
+    starts at.
+  - **A measure's page** is a tracker's page: the head in its colour with what it
+    counts, this period's figure and the one before, then Trends, whose range is
+    Day, Week or Month. Three figures (the total since counting began or over the
+    range, the average of the periods that are over, the highest); people are
+    never added up, since the same person is in two days of one week. Back says
+    Admin.
+  - A period from before something was counted has no bar and says "Not counted
+    then", never 0. While it loads, blocks the tiles' size; a read that failed
+    says so with Try again; a server whose database is behind says what it needs;
+    anyone else is told the page is for the app's admins.
 - **Invites.** Share your link (Copy your link where there is no share
   sheet) and Post the invite on Bluesky. The count comes from the AppView,
   never a made-up figure; the ladder shows only rewards that exist (D-23).
@@ -2790,8 +2842,8 @@ Just you).
     row reads "Anisota member" or "Full access" where it says "Supporter"; the
     sheet behind their own badge doesn't say they support the app. Anyone else
     who presses that badge reads what every supporter's says.
-  - **People with full access** (D-55; `/settings/access`), a row in Settings
-    under Support the app for an admin and nobody else, never on You. The list:
+  - **People with full access** (D-55; `/settings/access`), a row on Admin
+    (D-71) for an admin and nobody else. The list:
     a row a person, admins first and then by name, with "Admin" the only value a
     row carries, since the page says the rest. Under it Add people (the primary)
     and how many Anisota members have it too. A press on a person opens their
@@ -2802,8 +2854,8 @@ Just you).
     name, and they aren't told. A list that didn't load says so with Try again;
     someone who isn't an admin, or has just taken themselves off, is told so and
     shown none of it.
-- **Groups we host** (D-70, §10.82; `/settings/groups`), a row in Settings'
-  Your account after Moderation, for a moderator or an admin and nobody else,
+- **Groups we host** (D-70, §10.82; `/settings/groups`), a row on Admin
+  (D-71) after Moderation, for a moderator or an admin and nobody else,
   and only where the groups started in this app are on a host we run.
   - **The figures**, drawn as Insights draws its three: Groups, People in them
     ("Each counted once") and New in the last 30 days.
@@ -5602,3 +5654,41 @@ accessibility, product and privacy, a first-time user) led to:
     - **Not in Search and commands**, like Moderation (plan P40.5).
     - **Web only** (iOS spec 00, I-173). Preview: `--hosted-groups list`, and
       `crowd`, `stale`, `unset`, `nocount`, `none`, `denied`, `fail`.
+83. **Admin and Usage** (§6; D-71, the owner, 2027-01-02). No artboard: the
+    board's tiles and a tracker's page, over the app's own figures. Every numbered
+    detail of D-71 is a default the owner hasn't reviewed. What it leaves open:
+    - **Opens are counted from 1 January 2027**, when `sql/040` went in. Until there are two
+      periods, Active people says since when it has been counted in place of the
+      one before.
+    - **An iPhone that Apple Health wakes** may ask the server about its session
+      without anyone opening the app, and counts as an open that day.
+    - **What a person deletes leaves the count.** Logs, trackers and new people are
+      counted from what is there now, so a past week's figure can fall.
+    - **No breakdown yet**: by kind of tracker, by app (web or iPhone), how many
+      came back after their first week, who joined. Each is a tile or a list to
+      ask for (plan P45.5).
+    - **Not seen with real figures**: in the preview harness alone, and the SQL in
+      PGlite.
+    - **Not in the iOS app** (iOS spec 00, I-174), which keeps Moderation and Full
+      access as two rows of Settings.
+84. **Which Bluesky app** (§6; D-72, the owner, 2027-01-02). No artboard: the
+    list is `ui/`'s rows, and the setting works as Theme does. What it leaves
+    open:
+    - **None of the seven was opened for real.** Their addresses come from
+      Aturi's catalogue, and the container this was built in can reach few of
+      them. An app that has closed or moved is taken off in
+      `constants/bskyApps.js`, or mended by raising the package.
+    - **An installed app** opens instead of the browser only where the phone
+      hands it the address, as it does for any link.
+    - **A picked app whose addresses didn't load** (offline at the time, say)
+      opens the list instead, since a browser lets a press open a window only at
+      once.
+    - **A long post** isn't cut to what another app allows: it says so itself.
+    - **The list is only Bluesky's apps.** The catalogue also knows places for a
+      record of any kind (a repo browser, Aturi itself), which nothing offers.
+    - **Words that are about Bluesky itself** keep its name: Post to Bluesky, the
+      people search, Your Bluesky follows.
+    - **Web only** (iOS spec 00, I-175). Preview: `person:Mira --social --click
+      "More for" --click "Open on Bluesky"`; `/settings --click "Bluesky app"`;
+      `/settings/invites --click "Post the invite on Bluesky" --click "Open in
+      another app"`.
