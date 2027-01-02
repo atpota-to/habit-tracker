@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-81 (there is no D-75; D-79 and D-80 are in open pull requests), all
+- `docs/design/decisions.md`: product decisions D-1 to D-81 (there is no D-75; D-80 is in an open pull request), all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's and D-81's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's and D-81's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -367,7 +367,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   a record's day from its key, what is left out and never offered, a short page, a
   read that stops, its words in the form, on a page and in a challenge),
   `check-connection` (also the proof that a source hasn't
-  changed, and a mark of the counting code that holds `COUNTED_AS`), `check-glyphs` (a
+  changed, a mark of the counting code that holds `COUNTED_AS`, a condition with more
+  than one value, and which publications count, D-79, `utils/publications.js`), `check-glyphs` (a
   tracker's emoji and colour: its own emoji, the stand-in's
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`), `check-tracker-mark` (a new
@@ -665,7 +666,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
   your other apps; `/trackers/new/details?kind=auto`), `followers` (New followers, counted from
-  the fake index every run has, D-69; `"detail:New followers"`), `streaks` (with
+  the fake index every run has, D-69; `"detail:New followers"`), `publications` (Articles
+  published over five publications, one of them picked and one in Jonas's account, whose
+  name needs `--social`; `"settings:Articles published/connection"`, D-79), `streaks` (with
   `--social`: Move three days a week, under way, and Three weeks of
   stretching, ended; Sam's Ten days a month to join; with `--spaces`, Morning
   run crew's two; D-67), …; `first-run` with
@@ -1411,6 +1414,8 @@ Phase 51 is a new tracker's emoji and colour following its name (P51.1 to P51.3,
 D-77), on the web, and in the iOS app for first run alone: "Emoji and any colour", below.
 Phase 52 is inviting friends (P52.1 to P52.4, D-78), on the server and the web:
 "Inviting friends", below; `sql/042` is applied since 2027-01-02, and nobody has come by an invite yet.
+Phase 53 is which publications an articles tracker counts (P53.1 to P53.3, D-79), on
+the web, the iOS app counting by it with no picker: "Which publications", below.
 Phase 55 is community challenges (P55.1, P55.2, D-81), on the web only: "Community
 challenges", below; the owner has still to start the first one (P55.3).
 The iOS app is built too: "The iOS app", below.
@@ -1732,6 +1737,23 @@ be counted so: they name a post, not you. Nothing asks the index at a launch wit
 such tracker; the privacy policy says when it is asked. Not seen with a signed-in
 account over the real index. Preview: `--variant followers` (`"detail:New
 followers"`), `--links error|none`.
+
+**Which publications** (P53, D-79; no artboard, spec §6, §10.91; picked on the web
+only, iOS spec 00's C-339 and I-182). A tracker of your articles counts every
+publication or only the ones picked, one or several, where an article names its own:
+standard.site's (`site`) and Leaflet's (`publication`). In the record the pick is an
+ordinary condition, `{ path: 'site', op: 'eq', equals, orEquals }`; **`orEquals`** on
+`#connectionFilter` (number, challenge; at most 100) is the other values, any of which
+will do, read only through `connection.js#valuesOf` (architecture rule 31), so the
+counting knows nothing of publications. `utils/publications.js` holds the rules and
+words (pure; `check-connection`): one row for a publication its articles name both by
+its record and by its web address, and `withoutPublications`, which Track this too and a
+challenge's template go through (Duplicate keeps the pick). `hooks/usePublications.js`
+reads the list once picking has begun; someone else's publication that you write in is
+named from their host, five seconds at most, which the privacy policy says. Changing it
+counts the days since `connectedAt` again, older ones only by Bring in past history. UI:
+Which publications in `settings/ConnectionFields.jsx`, and a connected tracker's Only in
+row. Not seen over a real account. Preview: `--variant publications`.
 
 **Suggested from your other apps** (P20.1 to P20.4, D-45; in the iOS app too, iOS
 spec 00's C-314; no artboard, spec §6 "From your other apps", §10.45). First run's

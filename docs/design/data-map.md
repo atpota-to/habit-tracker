@@ -1143,6 +1143,8 @@ refused with a toast (§2.23).
 | `previewConnection(connection, scale)` → `{ records /* a count */, entries, capped } \| null` (null only with no agent or no collection); **throws** when the source read fails, so catch it | NET |
 | `fetchRepoCollections()` → NSID[] (`describeRepo`; `null` when the read failed, never throws) | NET |
 | `fetchOtherLinks()` → `[{ collection, linkPath, records, people }]` (what else names the account, D-69; `null` when the index couldn't say, never throws). Only on a press | NET |
+| `fetchPublications(connection, { picked })` → `{ own, seen, named, capped }` (what Which publications lists, D-79; `null` when the account couldn't be read, never throws). Only once picking has begun | NET |
+| `fetchPublicationNames(uris)` → `{ [uri]: value \| null }` (the records of the publications a tracker counts, for the settings' Only in; never throws) | NET |
 | `fetchSampleFields(collection)` → `{ sample, fields: [{ path, preview }], count }` (`{ sample: null, fields: [] }` with no `count` on failure) | NET |
 
 Build the config with `utils/connection.js#cleanConnection(draft)` (a blank
@@ -1187,6 +1189,19 @@ once (`stopsAtADay`). A page can be short, or empty, with more to come: go by
 the cursor. Mentions are filed under two places and read as one. Nothing at all
 listed, over days already counted, is a failed read (`trackerStore.js#readFor`).
 `sourceMark` for one is the total and the first page of each place.
+
+**Which publications** (D-79). `utils/publications.js` (pure) knows which sources'
+records name a publication (`PUBLICATION_SOURCES`: the path, and the collection the
+account's own are in) and keeps a pick as an ordinary condition on that path, its
+first value in `equals` and the others in `orEquals`, any of which will do
+(`connection.js#valuesOf`). `fetchPublications(connection, { picked })` → `{ own,
+seen, named, capped }` \| null on a failure reads the account's publications and the
+whole source, and the records of the others its articles name, at most 20, each from
+its own host within five seconds (`connectionService.js#listPublications`);
+`publicationChoices` makes the list. `hooks/usePublications.js` asks once picking has
+begun, never before; `usePublicationNames` reads the names for the settings' row.
+`withoutPublications` is what `copyTracker` (someone else's) and
+`templateFromTracker` (a tracker with an address) keep.
 
 Order on save with import:
 `connectTracker` first, then `backfillWithFeedback`, so the import uses the new
@@ -2110,6 +2125,8 @@ it changed since: §2.13), `listRepoCollections`, `previewConnection`, `fetchSam
 `listLinkedRecords(did, connection, { maxPages, since, now })` is the same for
 records that name the account (§2.13), `readSource(agent, did, connection, opts)`
 whichever the connection counts, and `listOtherLinks(did)` what else names it.
+`listPublications(agent, did, connection, { picked })` and `namePublications(uris)`
+read what Which publications lists (§2.13).
 `readOtherApps` (§2.13) reads with `maxPages` 1 to 3, so a suggestion costs
 at most 300 records a collection.
 
@@ -2384,6 +2401,7 @@ what a record can say before anything reads it (`utils/foreign.js`).
 | `utils/reached.js` | `reachedOf(tracker)`, `canWriteReached(tracker, trackers)`, `reachedChanges(before, after, trackers, entriesByTracker, now)` → `[{ uri, reached }]` | what a tracker reached, written down as it happens on its own record (`reached`, D-46): a goal that builds over time, its checkpoints, a finished project. `before` and `after` are `completions.js#completionSnapshot`s; `check-reached` |
 | `utils/challenge.js` | `rankDescriptor`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft` (no caller), `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers` | §2.14 |
 | `utils/connection.js` | `hasConnection`, `getByPath`, `recordLocalDate`, `localDateOf`, `FILTER_OPS`, `matchesFilters`, `flattenPaths`, `deriveEntries`, `cleanConnection`, `summarizeEntries`, `summarizePreview`, `looksLikeNsid`, `previewWindowStart` | the form's rules are `utils/connectionForm.js` (P6.9): `KNOWN_SOURCES` (from `connection.js`, with `knownSource`, `usualDateField`, `countsRecords`, `unitFor`), `sourceOf`, `sourceChoices`, `typedError` and `hiddenWhy` (never this app's own or one-per-account records), `namePlaceholderFor`, `metricOptions`, `metricTitle`, `fieldChoices`, `dateChoices`, `editableConnection`, `chooseSource`, `chooseMetric`, the condition editors, `connectionBlocker`, `readyConnection`, `followUnit`, `withSource`, `withMetric`, `previewFacts`, `previewWords`, `last7Label`, and for a tracker's settings `connectOffer` (nothing logged yet, not a rating), `sourceLocked` (once it has counted), `definitionChanged`, `recountWords`, `checkinStopWords`, `summaryRows` (`scripts/check-connection.mjs`) |
+| `utils/publications.js` | `PUBLICATION_SOURCES`, `publicationSource`, `pickedPublications`, `otherConditions`, `withoutPublications`, `publicationChoices`, `isPicked`, `withPublication`, `choiceLine`, `publicationsValue`, `PUBLICATION_COPY` | which publications an articles tracker counts, and its words (D-79, §2.13); the draft's edit is `connectionForm.js#pickPublications`; `check-connection` |
 | `utils/linkSources.js` | `LINK_SOURCES`, `isLinked`, `sourceKey`, `sourceFromKey`, `knownLink`, `pathsOf`, `linkRecord`, `stopsAtADay`, `otherLinks`, `isHiddenLink` | records that name you (D-69, §2.13); its only import `tid.js`; `check-links` |
 | `utils/spaceUri.js` | `buildSpaceUri`, `buildSpaceRecordUri`, `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri`, `shortSpaceLabel`, `sameRepo` | parse space URIs only with this |
 | `utils/tid.js` | `generateTid`, `generateRkey`, `deterministicEntryRkey` (async), `deterministicRkey` (async) | `crypto.subtle`: HTTPS or localhost only. Over a LAN IP on http, number logging breaks, and so do follow, like, block and joining a challenge (their rkeys come from `deterministicRkey`) |

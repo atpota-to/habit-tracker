@@ -65,6 +65,18 @@
   overflow-wrap: anywhere;
 }
 
+/* The publications to pick, in their choice's card: the card's fill is the
+   list's own on a phone, so there the list takes the page's. */
+.publications > div {
+  background: var(--surface);
+}
+
+@media (min-width: 1000px) {
+  .publications > div {
+    background: var(--sunken);
+  }
+}
+
 /* The conditions inside the disclosure. */
 .refine {
   display: flex;

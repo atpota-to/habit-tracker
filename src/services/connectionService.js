@@ -14,6 +14,8 @@ import { NS } from './trackerService.js'
 import { deriveEntries, flattenPaths, reachedDay, recordLocalDate } from '../utils/connection.js'
 import { eachCursor, rowsOf } from '../utils/eachCursor.js'
 import { isLinked, linkRecord, otherLinks, pathsOf } from '../utils/linkSources.js'
+import { isRecordAddress, publicationSource } from '../utils/publications.js'
+import { getRecordFromPds } from '../utils/didResolver.js'
 import { deterministicRkey } from '../utils/tid.js'
 import { linksAt, linksTo } from './linkIndex.js'
 import { ownReads } from './ownRepo.js'
@@ -120,6 +122,57 @@ export async function sourceMark(agent, did, connection) {
   } catch {
     return null
   }
+}
+
+// As many publications that aren't the account's own are asked for, each of its own host.
+const MOST_NAMED = 20
+// How long one of them may take: a name is worth no longer a wait for the rest.
+const NAMED_WITHIN = 5000
+
+/**
+ * The records of publications, by address, for their names: `{ [uri]: value }`,
+ * null for one that is gone or whose host didn't answer in time. Read with no sign-in,
+ * whoever's they are: an article may be in someone else's publication.
+ */
+export async function namePublications(uris) {
+  const list = [...new Set(uris)].filter(isRecordAddress).slice(0, MOST_NAMED)
+  const values = await Promise.all(
+    list.map(async (uri) => {
+      const [did, collection, rkey] = uri.slice('at://'.length).split('/')
+      let timer
+      const late = new Promise((done) => {
+        timer = setTimeout(() => done(null), NAMED_WITHIN)
+      })
+      const read = getRecordFromPds(did, collection, rkey).then(
+        (r) => r.value,
+        () => null,
+      )
+      return Promise.race([read, late]).finally(() => clearTimeout(timer))
+    }),
+  )
+  return Object.fromEntries(list.map((uri, i) => [uri, values[i]]))
+}
+
+/**
+ * What the publications to pick from are made of (D-79,
+ * utils/publications.js#publicationChoices): `own`, the account's
+ * publications; `seen`, how many of the source's records name each value;
+ * `named`, the records of the ones it names that aren't the account's, the
+ * most named first, and of any `picked` before; `capped`, not every record was
+ * read. Throws when the account couldn't be read.
+ */
+export async function listPublications(agent, did, connection, { picked = [] } = {}) {
+  const source = publicationSource(connection)
+  const [mine, written] = await Promise.all([listForeignRecords(agent, did, source.records), listForeignRecords(agent, did, connection.collection)])
+  const own = mine.records.map((value, i) => ({ uri: mine.listed[i].split(' ')[0], value }))
+  const seen = {}
+  for (const r of written.records) {
+    const value = r?.[source.path]
+    if (typeof value === 'string' && value) seen[value] = (seen[value] || 0) + 1
+  }
+  const held = new Set(own.map((p) => p.uri))
+  const others = [...picked, ...Object.keys(seen).sort((a, b) => seen[b] - seen[a])].filter((v) => !held.has(v))
+  return { own, seen, named: await namePublications(others), capped: written.capped }
 }
 
 // NSIDs of the collections present in the user's repo (for the connection picker).

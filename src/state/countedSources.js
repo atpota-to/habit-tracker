@@ -36,7 +36,7 @@ import { todayLocalDate } from '../services/trackerService.js'
 // them (utils/connection.js, services/connectionService.js#listForeignRecords) or
 // what the store then writes (trackerStore.js#toWrite). Every source is then
 // counted again. `check-connection` holds a mark of that code.
-export const COUNTED_AS = 1
+export const COUNTED_AS = 2
 
 const PAGES_WORTH_ASKING = 3
 const READ_AGAIN_MS = 24 * 60 * 60 * 1000

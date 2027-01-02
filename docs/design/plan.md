@@ -211,6 +211,13 @@ P46.2), its lexicon field published by the push to `main`. **The owner's to look
 at:** the seven apps on the list, each opened once for real (P46.3). Not in the
 iOS app (P46.4, iOS spec 00, I-175). What it leaves open is spec §10.84.
 
+**Phase 53** (2027-01-02) is D-79: a tracker of your articles counts every
+publication, or only the ones you pick. Built on the web (P53.1, P53.2), its
+lexicon field published by the push to `main`. The iOS app counts by the pick
+(P53.3, its core tested on Linux); picking there isn't built (P53.5, iOS spec 00,
+I-182). **The owner's to look at** with their own publications (P53.4). What it
+leaves open is spec §10.91.
+
 **Phase 47** (2027-01-02) is D-73: who may start a group on our own host. One,
 after logging on seven different days; five at a time for supporters, with no
 wait. Built on the server, in the host's gate and on the web (P47.1 to P47.3).
@@ -246,8 +253,7 @@ public challenge the app's own account makes is one. Built on the web (P55.1,
 P55.2), with nothing new in the lexicons, the SQL, the consumer or the server.
 The owner has still to start the first one (P55.3, `docs/COMMUNITY.md`). Not in
 the iOS app (P55.4, iOS spec 00, I-183). What it leaves open is spec §10.93.
-D-79, D-80, Phases 53 and 54, §10.91, §10.92, I-181 and I-182 were left to two
-branches open that day (#289, #290).
+D-80, Phase 54, §10.92 and I-181 were left to a branch open that day (#289).
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -2236,6 +2242,28 @@ No artboard. No lexicon or consumer change: who invited whom is the
   they count; an invite to a tracker ("track this with me"); a leaderboard of
   who brought whom (`loadReferralLeaderboard` has no screen).
 
+## Phase 53 · Which publications count (D-79)
+
+No artboard (spec §6 "Which publications", §10.91). One lexicon field
+(`orEquals`); no SQL, consumer or backend change.
+
+- [x] **P53.1** The count: a condition with more than one value
+  (`connection.js#valuesOf`, `cleanConnection`), which sources can be split and
+  the pick as a condition (`utils/publications.js`, new, pure), its place in the
+  form's model (`connectionForm.js#pickPublications`), copies and challenges that
+  leave it behind; `COUNTED_AS` is 2. `check-connection`, and two cases in
+  `check-sync`.
+- [x] **P53.2** The screens: Which publications in From another app
+  (`ConnectionFields.jsx`, `hooks/usePublications.js`), Only in on a connected
+  tracker's settings; the privacy policy's line; the harness's `--variant
+  publications`.
+- [x] **P53.3** The iOS app's core counts by it and says it (iOS spec 00, C-339).
+- [ ] **P53.4** The owner's: pick one of your own publications on Articles
+  published, save, and Bring in past history again for the days before.
+- [ ] **P53.5** iOS: the picker (iOS spec 00, I-182).
+- [ ] **P53.6** To ask for: several values for any condition; the publication named
+  on the tracker's page; a tracker for each publication in one press.
+
 ## Phase 55 · Community challenges (D-81)
 
 No artboard. No lexicon, SQL, consumer or backend change: a community challenge
@@ -2267,6 +2295,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #290, claude/quirky-davinci-p7hmf5 | P53.1 to P53.3: which publications an articles tracker counts (D-79; web, and the iOS core) | **The owner: "I have a couple of different publications and I want my tracker to only count blog posts that are for a specific publication. Or we could have it also optionally allow people to have it be across multiple publications."** Built: Every publication, or Only the ones I pick, in New tracker and on a tracker that already counts; the settings then say "Only in" with the names. **Worth knowing**: in the record it is a condition (`site is …`) whose other values are in a new `orEquals`, so the counting knows nothing of publications; an article can name its publication by its record or by its web address, and the two are one row; someone else's publication is named from their host, five seconds at most; a copy for someone else drops the pick. **Checked**: `check-connection` (349), two new cases in `check-sync` and the whole of it, the other scripts over what it touched, both apps' suites on Linux; the form in the harness in both themes and sizes with axe and a Tab walk, offline, loading, failed, nothing picked, and what a save writes. **Not checked**: a real account (P53.4); the iOS screens, which changed by one line, only parsed. |
 | 2027-01-02 | #291, claude/epic-euler-laqdfm | P55.1, P55.2: community challenges (D-81; web) | **The owner: "a special kind of challenge that is … app-wide that the entire community could participate in and join if they want … specific challenges that we curate and host, and any of our users can join them … maybe there's like a community section or something."** Built on what was there: a community challenge is a public one in the app's own account, so joining, the board, notes, who won and Do it again came with it, and nobody else's can pass for one. **New**: the page at `/community`, a section on Groups and challenges, a place on Friends, a line in everyone's Notifications, a button to start one for whoever has the app's account on the device. **Found while building**: what a challenge is about could be edited but was never shown anywhere, nor asked for as one is made; now both, for every challenge. **Checked**: `check-community` (90 assertions) and the other checks, every route shot, the page in each of its states read in both themes and sizes with axe and a Tab walk. **Not checked**: a real host, a real board; there is no community challenge yet (P55.3). iOS unchanged but for the policy's date (I-183). |
 | 2027-01-02 | #283, claude/practical-brahmagupta-lg45wf | P50.1, P50.2: a plus in the middle of the tab bar (D-76; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,502 tests, all but the four that fail there only); the app was only parsed, never built or seen (P50.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. |
 | 2027-01-02 | #288, claude/intelligent-meitner-f6u25w | P22.18 | **A smaller first file** (the third round's last part, in so far as it goes in; each part merged as its review passes). The part was an app of its own for a visitor's first page, built, then attacked by a second and a third reader, and it did what it should: about a second sooner on slow 4G. It is not in: every public screen would have had a second place to keep in step, and a name missing there stopped the whole build, twice in one day. What it was built on is in, and serves everyone: 45 KB less to fetch and read before the app starts. Moved as they were, each function held against `main`'s own text; the first stylesheet is the same bytes. `POLICY_DATE` and `TERMS_VERSION` are written once, in `constants/legalFacts.js`. |
