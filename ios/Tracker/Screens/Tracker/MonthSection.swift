@@ -1,5 +1,5 @@
 // A tracker's month (docs/ios/port/12-screens-trackers.md §7.3.1, artboards D6
-// and DD3; `src/screens/tracker/TrackerBody.jsx#MonthSection`): the days logged,
+// and DD3; `src/screens/tracker/MonthSection.jsx`): the days logged,
 // and the months before it by the arrows, a swipe, or VoiceOver's adjustable
 // gesture.
 

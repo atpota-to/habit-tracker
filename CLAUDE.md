@@ -1034,8 +1034,10 @@ boards, and photos on private entries. Moving one there deletes the public recor
 what was public before was public.
 
 **The legal pages** (`/privacy`, `/terms`, `/contact`) say all of this to
-people. Their words are in `src/constants/legal.js` (with `POLICY_DATE`, the
-effective date), drawn by `src/screens/legal/LegalPage.jsx`, public signed out
+people. Their words are in `src/constants/legal.js`, and `POLICY_DATE` (the
+effective date), `TERMS_VERSION` and the three addresses in
+`constants/legalFacts.js`, which is what the shell reads, so the words stay out of
+the app's first file (`check-terms`); they are drawn by `src/screens/legal/LegalPage.jsx`, public signed out
 (`nav.js#publicPageOf: 'legal'`), linked from the landing's foot and Settings'
 About section, and named in the OAuth client metadata as `policy_uri` and
 `tos_uri` (`backend/lib/config.js#legalUris`). A change to what the app or the
@@ -2401,7 +2403,7 @@ metric tiles) the range's figures, the range switch, the chart and the picked
 bar in words, with Keep on a board (`KeepOnBoard.jsx`: the trend as a chart
 on one of your boards, the one step that writes; never for a tracker in a
 space); the month shaded by how much each day held
-(`TrackerBody.jsx#MonthSection`; a yes or no and the inspector keep the
+(`MonthSection.jsx`; a yes or no and the inspector keep the
 ticked month); By day of the week. Someone else's tracker and the signed-out
 page have the same three (`RemoteTracker.jsx`, which reads the entries of
 any tracker with days to chart). Insights (`screens/trackers/Insights.jsx`,
@@ -2712,11 +2714,12 @@ the host's own page: no permission lets an app do that. Records in other apps
 The app does it, with the person watching, and never begins or goes on by
 itself: closed half way, it asks at the next launch. The order is fixed, since
 the server's tokens are the only way to write to the account:
-`services/accountDeletionService.js` sends the records
+`services/accountDeletionRunner.js`, loaded with the pages that draw it, sends the records
 (`utils/accountDeletion.js#DELETION_STEPS`' order, 200 at a time), then the
 spaces (a group they made goes for everyone in it, and is named first), then
 `POST /account/delete` (`backend/api/account/delete.js`: tokens revoked, Stripe
-cancelled, `trackerapp_delete_account`), then `eraseAccountOnDevice`. It says
+cancelled, `trackerapp_delete_account`), then `eraseAccountOnDevice`
+(`accountDeletionService.js`, always in the first file). It says
 "Your data is deleted" only when nothing is left, and names what is. Meanwhile
 the gate holds the app (`app/gate.js`' `deleting` and `deleted`,
 `DeletingAccount.jsx`), on a flag kept on the device (`state/deletionStore.js`).
