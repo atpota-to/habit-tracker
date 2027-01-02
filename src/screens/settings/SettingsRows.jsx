@@ -41,8 +41,8 @@
 //   You were invited · Mira Okafor  while a ?ref= invite is unanswered: the
 //                                 same prompt as first run (ReferralSheet)
 //   Invite friends                the invites page (/settings/invites)
-//   People with full access       (for the app's admins alone,
-//                                 D-55: its page, Access.jsx)
+//   Admin · 3 reports             (for the app's moderators and admins
+//                                 alone, D-69: its page, Admin.jsx)
 //   Privacy policy, Terms of use, Contact   (the legal pages)
 //   Sign out                      (asks first when it would lose something;
 //                                 "Signed in as" beside it)
@@ -55,7 +55,7 @@
 // that can vibrate, and that the app is a beta and its version at the foot.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { ACCESS_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, INVITES_PATH, MODERATION_PATH, SPACES_PATH } from '../../app/nav.js'
+import { ADMIN_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { APP_STAGE_LINE } from '../../constants/app.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -69,7 +69,7 @@ import { useSupportPlaces } from '../../hooks/useSupportPitch.js'
 import { useEmailChoices } from '../../hooks/useEmailChoices.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useModerator } from '../../hooks/useModerator.js'
-import { MOD_ROW, reportsCount } from '../../utils/moderator.js'
+import { reportsWord } from '../../utils/moderator.js'
 import { openAccounts, openShortcuts, openSupport } from '../../app/overlays.js'
 import { accountsRowValue } from '../../utils/accounts.js'
 import {
@@ -101,6 +101,7 @@ import { spacesRowValue } from '../../utils/spacesView.js'
 import { useSpaces } from '../../state/spaceStore.js'
 import { checkForUpdates, getVersionInfo } from '../../utils/versionService.js'
 import {
+  ADMIN_ROW,
   ENGAGEMENT_SHEET_WORDS,
   STREAK_HONESTY_FULL,
   YOUR_DATA_WORDS,
@@ -135,7 +136,6 @@ import {
   visibilityWord,
 } from '../../utils/youSettings.js'
 import { GRAPH_ROW, graphSettings, graphWord } from '../../utils/bskyGraph.js'
-import { ACCESS_ROW } from '../../utils/fullAccess.js'
 import { supportRowWord } from '../../utils/supportPitch.js'
 import AgentSheet from './AgentSheet.jsx'
 import BskyGraphSheet from './BskyGraphSheet.jsx'
@@ -214,10 +214,6 @@ function useRows({ open, theme, referrerName, email }) {
     email?.email ? { id: 'emailNotify', group: 'account', title: 'Email notifications', value: onOffWord(email.notifications), ...opens('emailNotify') } : null,
     // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || graph.blocks.length ? blockedWord(graph.blocks.length) : '', href: '/settings/blocked' },
-    // For a moderator alone (D-66): the reports waiting, once read.
-    staff.moderator
-      ? { id: 'moderation', group: 'account', title: MOD_ROW, value: staff.state?.loadedAt ? (staff.state.reports.length ? reportsCount(staff.state.reports.length) : 'No reports') : '', href: MODERATION_PATH }
-      : null,
     graphOffered ? { id: 'bskyGraph', group: 'account', title: GRAPH_ROW, value: when(graphWord(bsky)), ...opens('bskyGraph') } : null,
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
     { id: 'agent', group: 'account', title: 'Agent access', ...opens('agent') },
@@ -238,8 +234,9 @@ function useRows({ open, theme, referrerName, email }) {
     { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
     // The feedback board (D-61): bugs, suggestions and questions, and what became of them.
     { id: 'feedback', group: 'support', title: 'Feedback', href: FEEDBACK_PATH },
-    // For the app's admins alone (D-55): the status says so, and the server asks again.
-    supportPlaces.admin ? { id: 'access', group: 'support', title: ACCESS_ROW, href: ACCESS_PATH } : null,
+    // For a moderator (D-66) or an admin (D-55) alone, once each: the reports waiting, where they
+    // are a moderator. The page draws what each may open, and the server asks again (D-69).
+    staff.moderator || supportPlaces.admin ? { id: 'admin', group: 'support', title: ADMIN_ROW, value: reportsWord(staff.state), href: ADMIN_PATH } : null,
     { id: 'replay', group: 'about', title: 'Replay first run', onClick: () => openOnboarding() },
     // The legal pages (constants/legal.js), also public and linked from the landing.
     { id: 'privacy', group: 'about', title: 'Privacy policy', href: PRIVACY_PATH },

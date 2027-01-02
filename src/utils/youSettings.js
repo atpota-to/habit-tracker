@@ -700,3 +700,10 @@ export function updateCheckWords(found) {
 export function engagementTargets(trackers = [], inSpace = () => false) {
   return (trackers || []).filter((t) => t && !inSpace(t))
 }
+
+/* ---- Admin (D-69): the app's own side, for its moderators and admins ---- */
+
+/** The row in Settings and the page's title. */
+export const ADMIN_ROW = 'Admin'
+/** What anyone else who types one of its addresses is told. */
+export const ADMIN_ONLY = Object.freeze({ title: 'This page is for the app’s admins', body: 'Your account isn’t one of them.' })

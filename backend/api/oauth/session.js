@@ -14,6 +14,7 @@ const { acceptedVersion } = require('../../lib/account-terms');
 const { emailHeld } = require('../../lib/account-email');
 const { getSupabaseClient } = require('../../lib/supabase');
 const { isModerator } = require('../../lib/moderators');
+const { noteSeen } = require('../../lib/usage');
 
 const PUBLIC_APPVIEW_URL = (process.env.PUBLIC_APPVIEW_URL || 'https://public.api.bsky.app').replace(/\/+$/, '');
 
@@ -137,6 +138,11 @@ module.exports = async (req, res) => {
     const unknown = () => ({ known: false });
     const readingTerms = db ? acceptedVersion(db, userDid).catch(unknown) : unknown();
     const readingEmail = db && config.emailEnabled ? emailHeld(userDid).catch(unknown) : unknown();
+    // That this account opened the app today (D-69, lib/usage.js): counted
+    // once a day, beside the rest. It takes its own failure, and it is waited
+    // for (a second and a half at most, while the sign-in is restored) because
+    // a function that has answered may be stopped where it stands.
+    const counting = db ? noteSeen(userDid).catch(() => {}) : null;
 
     // Try to restore the OAuth session with retry.
     // Concurrent requests cause refresh token rotation races — a retry after
@@ -172,7 +178,7 @@ module.exports = async (req, res) => {
       console.warn(`⚠️ [Session] No OAuth session available for ${userDid} - returning basic session info`);
     }
 
-    const [profile, accepted, kept] = await Promise.all([readingProfile, readingTerms, readingEmail]);
+    const [profile, accepted, kept] = await Promise.all([readingProfile, readingTerms, readingEmail, counting]);
 
     console.log(`✅ [Session] Session valid for: ${userDid}`);
 

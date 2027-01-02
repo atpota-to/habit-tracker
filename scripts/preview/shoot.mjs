@@ -95,8 +95,10 @@ import {
   BSKY_BIO,
   REPORT_MODES,
   ACCESS_MODES,
+  USAGE_MODES,
   STRIPE_MODES,
   accessAnswer,
+  usageAnswer,
   PRICE_MODES,
   TERMS_MODES,
   EMAIL_MODES,
@@ -224,7 +226,7 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   /  /check-ins  /check-ins/evening  /check-in/evening  /check-in/morning/done
   /trackers  /trackers/board  /trackers/new  /friends  /friends/groups
   /profile  /profile/edit  /settings  /settings/blocked  /settings/spaces  /settings/invites
-  /settings/access  /settings/moderation  /settings/delete-account  /notifications
+  /settings/admin  /settings/admin/usage/<measure>  /settings/access  /settings/moderation  /settings/delete-account  /notifications
   /achievements  /leaderboard  /profile/<did>[/<tab>]  /profile/<did>/<nsid>/<rkey>[/history|/log|/edit[/<section>]]
   Fixture shortcuts (the rkeys are generated, so these look the path up):
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
@@ -437,6 +439,8 @@ Flags
   --access <mode>      this account keeps the list of people with full access (D-55; brings --stripe
                        granted unless it is given): list | alone (the only admin) | denied | fail.
                        With --social the people have faces and names: /settings/access
+  --usage <mode>       how much the app is used, for an admin (D-69; brings --access list): year |
+                       new (its first week) | off (no sql/040 yet) | denied | fail. /settings/admin
   --feedback [mode]    the feedback board (D-61) over fake hosts: its records in the owner's, the
                        moderators' and the people's repos, the link index and the record cache
                        (feedback.mjs). Modes: open (the bare flag: a board with nine pieces of
@@ -599,6 +603,7 @@ function parseArgs(argv) {
     prices: null,
     report: null,
     access: null,
+    usage: null,
     moderator: false, // --moderator: the account is a moderator (D-66)
     moderated: null, // --moderated: the marks as given, parsed when the fixture is built
     terms: null,
@@ -758,6 +763,9 @@ function parseArgs(argv) {
     } else if (a === '--access') {
       o.access = val()
       if (!ACCESS_MODES.includes(o.access)) throw new Error(`--access must be ${ACCESS_MODES.join(' | ')}`)
+    } else if (a === '--usage') {
+      o.usage = val()
+      if (!USAGE_MODES.includes(o.usage)) throw new Error(`--usage must be ${USAGE_MODES.join(' | ')}`)
     } else if (a === '--moderator') {
       o.moderator = true
       o.social = true // the index is where it is enforced
@@ -1271,6 +1279,9 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   // --access: the list of people with full access (flags.mjs).
   const kept = extra?.access ? accessAnswer(route, { http: method.http, postData, access: extra.access, me: fixture.did, people: extra.people, state: extra.state }) : null
   if (kept) return kept
+  // --usage: how much the app is used (flags.mjs).
+  const used = extra?.usage ? usageAnswer(route, { usage: extra.usage, me: fixture.did, people: extra.people, now: extra.now }) : null
+  if (used) return used
   // --terms, --email: the terms' acceptance and the account's address (flags.mjs).
   const contact = extra ? contactAnswer(route, { http: method.http, postData, terms: extra.terms, email: extra.email, state: extra.state }) : null
   if (contact) return contact
@@ -1857,6 +1868,9 @@ function allJobs(fixture, spaceFixture, social, feedback) {
     job('/settings/moderation', 'moderation'),
     job('/settings/delete-account', 'delete-account'),
     job('/settings/access', 'access'),
+    // For anyone who is neither a moderator nor an admin they say so; --usage has the figures.
+    job('/settings/admin', 'admin'),
+    job('/settings/admin/usage/logs', 'usage'),
     job('/notifications', 'notifications'),
     job('/achievements', 'achievements'),
     job('/leaderboard', 'leaderboard'),
@@ -2009,6 +2023,7 @@ async function main() {
     nameNew(targetFixture.snapshot.trackers, 'tracker')
     nameNew(targetFixture.snapshot.challenges, 'challenge')
   }
+  if (opts.usage && !opts.access) opts.access = opts.usage === 'denied' ? 'denied' : 'list' // who reads it keeps the list too
   if (opts.access && !opts.stripe) opts.stripe = 'granted' // whoever keeps the list is on it
   if (opts.limits && !opts.stripe) opts.stripe = 'configured' // limits come only where they can be lifted
   if (opts.prices && !opts.stripe) opts.stripe = 'configured' // and prices only where a payment can be taken
@@ -2022,7 +2037,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, feedback: opts.feedback, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, timeFormat: opts.timeFormat, terms: opts.terms, email: opts.email, moderator: opts.moderator, moderated: opts.moderated }
+  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, usage: opts.usage, feedback: opts.feedback, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, timeFormat: opts.timeFormat, terms: opts.terms, email: opts.email, moderator: opts.moderator, moderated: opts.moderated }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -2465,7 +2480,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, moderation, feedback: feedbackMode, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, usage: opts.usage, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, moderation, feedback: feedbackMode, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
