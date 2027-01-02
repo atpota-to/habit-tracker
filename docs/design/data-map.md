@@ -2025,6 +2025,19 @@ the order, the only admin and every word. Which of the two someone who doesn't p
 has is `utils/supportPitch.js#supportVia`, kept in the limits' reading as `via` so
 the words survive a launch with no answer.
 
+`services/hostedGroupsService.js` (BFF; D-70): `fetchHostedGroups(oauthClient)` →
+`{ ok: true, counts: 'ready' | 'unset' | 'failed', at, people, groups: [{ did, address,
+since, members, state, named }] }` or `{ ok: false, error }` (`NOT_STAFF`, `NO_HOST`,
+`SIGNED_OUT`, `NETWORK`, …), over `GET /api/admin/groups`. A figure that wasn't counted is
+null, never 0. `hooks/useHostedGroups.js` → `{ status: 'wait' | 'ready' | 'denied' |
+'elsewhere' | 'failed', view, reload }` for `screens/settings/HostedGroups.jsx`: in memory
+only, `mayWrite` asked before and after, a failed read over a shown list leaving it. The
+names and pictures come apart, for the rows drawn and only of groups that let anyone read
+them (`state/groupStore.js#loadProfiles`, as this person). `utils/hostedGroups.js` (pure;
+`check-group-census`) has the order, the figures and every word, and `hostedRowShown`, which
+asks the session's `capabilities.hostsGroups` (`useAuth().hostsGroups`) with moderator or
+admin.
+
 ### 3.12 `services/connectionService.js`
 
 Called through the store (§2.13); don't call it from a screen. Exports
@@ -3216,7 +3229,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/profile/edit` | Edit profile | Shell |
 | `/profile/:actor`, `/profile/:actor/:tab` | someone's profile (`:actor` is a DID or a handle; tabs in `utils/friendsProfile.js#PROFILE_TABS`, with `followers` and `following`) | Shell |
 | `/profile/:actor/:nsid/:rkey/*` and `/space/:authority/:type/:skey/:did/:nsid/:rkey/*` | `app/RecordRoute.jsx` by `app/nav.js#recordTarget`: a tracker's page (`/history` its history, `/log` the page with the log sheet open, `/edit[/:section]` its settings), a challenge, an entry (the activity page), a folder (its area's page, `screens/area/Area.jsx`, D-27; someone else's opens their profile, and a folder with a suffix or in the `/space/…` form is not found), else not found; someone else's tracker read-only through `getRecordFromPds` | Shell |
-| `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/access`, `/settings/delete-account` | Settings and its pages | Shell |
+| `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/access`, `/settings/groups`, `/settings/delete-account` | Settings and its pages | Shell |
 | `/notifications`, `/achievements`, `/leaderboard` | the pages under You (shown in Home while Home's page opened them: `nav.js#placeOf`, spec §10.51) | Shell |
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
 | `/feedback`, `/feedback/:did/:rkey` (D-61) | Feedback, FeedbackItem | Shell; in the place it was opened from (`tabForPath` → You), signed out the sign-in |

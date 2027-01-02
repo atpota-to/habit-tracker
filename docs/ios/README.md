@@ -226,7 +226,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 334 rulings (§7, C-1 to C-334). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-335, and a new question I-173.
+   free number, C-335, and a new question I-174.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4309,5 +4309,6 @@ What the research could not confirm without Xcode, and what the build found:
     `followers` variant out of its sample accounts. `Terms.policyDate` is January 4, 2027.
   - The app target's part, parsed and not compiled: `Screens/Tracker/TrackerPageViewModel.swift` and
     `Screens/TrackerSettings/ConnectionSection.swift`.
-  - The package: @@TESTS@@
-  - The next free numbers: C-335 and I-173.
+  - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The exporters
+    wrote the presets, their fields, the marks and the terms.
+  - The next free numbers: C-335 and I-174.

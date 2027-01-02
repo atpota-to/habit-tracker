@@ -47,6 +47,11 @@ if out=$(wait_healthy 90); then
 	sed -i "s/^GROUP_HOST_VERSION=.*/GROUP_HOST_VERSION=$new/" .env
 	say "up: $out"
 	check_gate
+	# The count reads the host's own tables, which a release may have changed. It stops nothing
+	# else, and the app goes on showing the last one.
+	if [[ -n $(setting GROUP_HOST_CENSUS_KEY) ]]; then
+		./census.sh || echo "-- the groups can't be counted on $new: census.sql needs a look (README.md, \"Counting the groups\")"
+	fi
 	exit 0
 fi
 

@@ -79,6 +79,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-68 | Updates: the news about the app, written in it, in standard.site's records | `/updates`, Notifications, Settings, the landing's foot, the backend's scopes, link previews, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-69 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -142,6 +143,12 @@ D-68 (Updates) is the owner's of 2027-01-02, in one message that named the
 pieces (written in the app, from their account or the brand's, in everyone's
 notifications, a page of its own, standard.site); how each works is a default
 chosen while building, none yet reviewed.
+D-69 (trackers that count records naming you) is the owner's of 2027-01-02: new
+Bluesky followers, with a goal, out of Microcosm's index. The rest is a default
+chosen while building, none yet reviewed.
+D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
+they want to see and that it not go too far; its numbered details are defaults
+chosen while building.
 
 ---
 
@@ -3142,3 +3149,60 @@ to come, how many it holds against Bluesky's own count (the same, 1,284), and
 the four keys above. The app's own code ran over a fake index that answers in
 the same way, in the check scripts and the harness. It has not asked the real
 one from a signed-in account.
+
+## D-70 · Groups we host: how many people, never who
+
+**The owner, 2027-01-02:** "I think I need to have some sort of way to monitor
+atmosphere groups that are created and hosted on our host … somewhere within
+the admin side of the app for the brand account and any moderators or admins
+maybe … the groups that we have, how many people are in the groups, while
+still respecting their privacy, obviously. We don't want to go too far on
+that side of things."
+
+**What was already public, and what wasn't.** Any atproto host tells anyone
+which accounts it holds, so which groups are on ours, and their addresses, were
+never private. How many people are in one is: a group's member list is read by
+its members alone. We hold that list, as the host, so showing it would have
+been easy, and is what "too far" means here.
+
+**Options weighed.** (a) Our server reads each group's member list as the host,
+counts it, and shows the figure. It would have to hold a key that opens every
+group's private data. (b) A moderator joins every group. (c) The host counts
+for itself and hands over figures alone.
+
+**Built: (c).** A script on the droplet counts the people in each group every 15
+minutes with one query, and nothing but its answer leaves the machine. Settings
+has a row, Groups we host, for a moderator or an admin: the groups, how many
+people are in each, and how many people that is in all.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Who sees it.** Moderators (`MODERATOR_DIDS`, D-66) and admins (People with
+   full access, D-55), either list being enough. The server checks at every
+   call. Not members with full access who aren't admins.
+2. **What it says of a group:** its address, the day it came to our host, how many
+   people are in it, and whether it is running, switched off by its admins, taken
+   down by us or still being moved here.
+3. **Its name and picture only where the group lets anyone see them.** The app
+   asks the group for those as the person looking, so one that keeps its
+   profile to its members is listed by its address alone, to us as to anyone.
+4. **What it never says:** who is in a group, who started or runs it, who asked
+   to join, what is written or tracked there, or when it was last used. The
+   last is nobody's name, but it is about what people do there; say if a quiet
+   group should show as quiet.
+5. **A small group's figure is shown as it is.** "1 member" is its starter
+   alone, and says nothing that its address being there doesn't.
+6. **Everyone is counted once** in "People in them", so it is less than the
+   rows add up to.
+7. **It changes nothing.** No take down, no message to a group's admins.
+   Taking one down stays a command on the droplet (`group-host/README.md`,
+   "Running it").
+8. **Nothing is kept:** not on the device, and not by our server, which asks the
+   host each time. So there is no history, and no chart of growth.
+9. **The privacy policy says it**, under Groups we host, with `POLICY_DATE` moved
+   on. Nobody is asked to agree again (`TERMS_VERSION` stands).
+10. **Not in the iOS app** (iOS spec 00, I-173).
+
+Until the count is turned on, on the droplet and the backend
+(`group-host/README.md`, "Counting the groups"), the page lists the groups with no
+figures and says so. Spec §10.82 has what it leaves open.
