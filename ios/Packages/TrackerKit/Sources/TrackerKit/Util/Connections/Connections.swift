@@ -240,13 +240,15 @@ public enum Connections {
         return present(connection["linkPath"]) != nil
     }
 
-    /// The links we can name (`LINK_SOURCES`), by collection: each is the one
-    /// place that collection names a person.
-    private static let linkSources: [KnownSource] = [
-        KnownSource(collection: "app.bsky.graph.follow", name: "Bluesky followers", one: "follower", many: "followers",
-                    about: "Each person who follows you", dateField: "createdAt"),
-        KnownSource(collection: "app.bsky.feed.post", name: "Bluesky mentions", one: "mention", many: "mentions",
-                    about: "Each post that mentions you", dateField: "createdAt"),
+    /// The links we can name (`LINK_SOURCES`), each with the places it is
+    /// written at: a mention's facet is filed apart where it has no type.
+    private static let linkSources: [(source: KnownSource, paths: [String])] = [
+        (KnownSource(collection: "app.bsky.graph.follow", name: "Bluesky followers", one: "follower", many: "followers",
+                     about: "Each person who follows you", dateField: "createdAt"), [".subject"]),
+        (KnownSource(collection: "app.bsky.feed.post", name: "Bluesky mentions", one: "mention", many: "mentions",
+                     about: "Each post that mentions you", dateField: "createdAt"),
+         [".facets[app.bsky.richtext.facet].features[app.bsky.richtext.facet#mention].did",
+          ".facets[].features[app.bsky.richtext.facet#mention].did"]),
     ]
 
     /// `knownSource(connection)`: the same for a whole connection, which may
@@ -254,14 +256,8 @@ public enum Connections {
     public static func knownSource(of connection: JSONObject?) -> KnownSource? {
         let collection = text(connection?["collection"])
         guard isLinked(connection) else { return knownSource(collection) }
-        return linkSources.first { JSText.utf8Equal($0.collection, JSText.trim(collection)) && isNamed(connection, $0) }
-    }
-
-    /// A follow names whom it follows at `.subject`; a post, whom it mentions
-    /// in a facet.
-    private static func isNamed(_ connection: JSONObject?, _ source: KnownSource) -> Bool {
         let path = text(connection?["linkPath"])
-        return source.many == "followers" ? path == ".subject" : path.hasPrefix(".facets[") && path.hasSuffix("#mention].did")
+        return linkSources.first { $0.source.collection == JSText.trim(collection) && $0.paths.contains(path) }?.source
     }
 
     /// `usualDateField(collection)`: the field a source's records are dated by
