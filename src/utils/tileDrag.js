@@ -1,4 +1,4 @@
-// Where a tile being dragged would go (pure; D-79; spec §3.5, §10.91). The
+// Where a tile being dragged would go (pure; D-80; spec §3.5, §10.92). The
 // hook that moves it is hooks/useTileDrag.js.
 //
 // A board's tiles differ in width and height and its grid fills its holes, so

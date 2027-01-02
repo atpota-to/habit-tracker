@@ -87,7 +87,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-76 | A plus in the middle of the tab bar: log or start something from anywhere | the phone's tab bar in both apps, a new sheet, Home's and Trackers' headers | **decided** by the owner 2027-01-02, from drawings; built on the web and written for the iOS app; the numbered details are defaults |
 | D-77 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-78 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
-| D-79 | Trackers are dragged into your own order on the board | Trackers' board and list, an area, a check-in, the six tracker lexicons | asked for by the owner 2027-01-02; built on the web; the numbered details are defaults |
+| D-80 | Trackers are dragged into your own order on the board | Trackers' board and list, an area, a check-in, the six tracker lexicons | asked for by the owner 2027-01-02; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -3639,7 +3639,7 @@ and the links all work, and nothing about earning is said. `docs/SUPPORTERS.md`,
 inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.90
 what it leaves open.
 
-## D-79 · Trackers are dragged into your own order on the board
+## D-80 · Trackers are dragged into your own order on the board
 
 The board drew an area's trackers in the area's order, a check-in's in the order
 it asks, and the ones in neither by which was edited last. The first two could be
@@ -3682,4 +3682,4 @@ it is dragged to another place among the tiles of its group.
 9. **Only the web** (iOS spec 00, I-181), and not on a custom board, whose Arrange
    has arrows.
 
-Spec §10.91 has what it leaves open.
+Spec §10.92 has what it leaves open.

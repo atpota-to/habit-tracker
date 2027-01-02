@@ -2348,7 +2348,7 @@ stands on its default until you answer. These matter most:
   emoji sheet takes one press. Here only first run's typed ideas do; New
   tracker still asks for an emoji. Left so until it can be built and seen on a
   Mac.
-- **I-181 Trackers dragged into your own order** (web plan P53, web D-79,
+- **I-181 Trackers dragged into your own order** (web plan P54, web D-80,
   2027-01-02): on the web's board a tile can be dragged to another place in its
   group. An order made there for an area or a check-in shows here too; one made for
   the trackers in neither doesn't yet, and nothing here is dragged.
@@ -4409,8 +4409,8 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,502 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing more on a second run (148 files).
   - The next free numbers: C-336 and I-181.
-- 2027-01-02 (Linux cloud session, no Xcode), the web's trackers dragged into your own order (web D-79, web plan P53, web
-  spec §10.91):
+- 2027-01-02 (Linux cloud session, no Xcode), the web's trackers dragged into your own order (web D-80, web plan P54, web
+  spec §10.92):
   - Not carried (I-181, new): nothing is dragged here. An order made on the web for an area or a check-in shows, since both
     were always read; one made for the trackers in neither doesn't yet.
   - The model reads and keeps the new `position` on all six trackers (`TrackerValue.position`, `Kinds.allowedKeys`), and a

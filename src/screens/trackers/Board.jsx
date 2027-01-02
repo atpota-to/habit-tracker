@@ -8,7 +8,7 @@
 // Board Select (`?board=<rkey>`): New board, Rename, Delete, and on a board
 // its charts as tiles with Add a chart and Arrange (screens/boards/).
 //
-// Edit (D-58, D-79; spec §10.65, §10.91) turns the board's tiles into buttons,
+// Edit (D-58, D-80; spec §10.65, §10.92) turns the board's tiles into buttons,
 // each opening the pictures its tracker can be drawn as (TileSheet.jsx), and
 // lets each be dragged to another place in its own group
 // (hooks/useTileDrag.js, moveTile.js); Done, or Esc, turns them back. It is the

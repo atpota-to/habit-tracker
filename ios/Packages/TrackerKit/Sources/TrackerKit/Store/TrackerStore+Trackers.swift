@@ -88,7 +88,7 @@ public extension TrackerStore {
     ///   with routes off. Duplicate keeps your own.
     /// - So is how they have its tile drawn on their board (D-58).
     /// - Where it was put on the board is the original's alone, your own too
-    ///   (web D-79): a copy is a new tracker.
+    ///   (web D-80): a copy is a new tracker.
     ///
     /// - Parameters:
     ///   - record: the original's own record.

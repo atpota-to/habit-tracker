@@ -5805,7 +5805,7 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   if (foreign && 'routes' in fields) delete fields.routes
   // So is how its tile is drawn on their board (D-58).
   if (foreign) delete fields.tile
-  // A copy is a new tracker: it goes where new ones do, whoever's it was (D-79).
+  // A copy is a new tracker: it goes where new ones do, whoever's it was (D-80).
   delete fields.position
   // Nor is a copy linked to Apple Health until its owner links it (docs/ios/port/25).
   delete fields.health
@@ -5885,7 +5885,7 @@ export async function setTileView(uri, view) {
   await enqueuePut(svc.TRACKER_COLLECTIONS[substrateOf(cur)], cur.rkey, record, spaceOf(cur))
 }
 /**
- * The order the owner put some of their trackers in (D-79), after `moved` was
+ * The order the owner put some of their trackers in (D-80), after `moved` was
  * taken to its place among them: `uris` is the whole run as it is drawn, the
  * trackers in no area or no check-in. utils/trackerOrder.js says which of them
  * need a new `position`, and those go to the host in one batch. An edit of
@@ -6064,7 +6064,7 @@ function editableOrder(folder) {
   if (state.loadedAt == null) return joinedOrder(folder, folderPartOf(folder))
   return areaMembersOf(folder).order
 }
-/** The order an edit of an area starts from, for a screen that moves one of its members (D-79). */
+/** The order an edit of an area starts from, for a screen that moves one of its members (D-80). */
 export function areaOrderOf(folder) {
   return editableOrder(currentFolder(folder?.uri) || folder)
 }

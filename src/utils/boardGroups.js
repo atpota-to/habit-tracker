@@ -23,7 +23,7 @@
 //
 // Each group draws its trackers in an order of its owner's: an area's its
 // members', a check-in's the one it asks in, and those in neither the one
-// they were put in on the board (trackerOrder.js, D-79).
+// they were put in on the board (trackerOrder.js, D-80).
 //
 // A tracker asked by several check-ins is drawn once, under the first one
 // that still asks today (then the finished ones, then the paused ones).
@@ -72,7 +72,7 @@ export function groupQuery(group) {
   return g === DEFAULT_GROUP ? '' : `group=${g}`
 }
 
-// The live ones in their owner's order (D-79), which the trackers in no area or
+// The live ones in their owner's order (D-80), which the trackers in no area or
 // no check-in are drawn in: the others follow their area's or their check-in's.
 const live = (trackers) => byPosition((trackers || []).filter((t) => t?.uri && !t.value?.archivedAt))
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`

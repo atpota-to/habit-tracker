@@ -356,7 +356,7 @@ accessibility tree).
                      dx and dy px in about half a second, then let go: a finger's (real
                      touch events) with --size phone, a mouse's elsewhere. On the board,
                      --click Edit --drag "li:has-text('Run')=0,260" takes a tile to another
-                     place (D-79). With ,hold it isn't let go of, so the shot has it in the
+                     place (D-80). With ,hold it isn't let go of, so the shot has it in the
                      air. Takes --motion frames; not with --all
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot

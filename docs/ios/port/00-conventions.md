@@ -1022,8 +1022,8 @@ holds Next for one (11 to 13 still describe the app's, which does:
 sheet has no Cancel and "Use 🎸", while `pickers.js#useEmojiWords` stays for the
 app's. `check-tracker-mark.mjs` asserts the web's.
 
-**Trackers dragged into your own order (2027-01-02; web plan P53, web D-79, web
-spec §10.91).** Not carried (I-181). On the web's board Edit lets a tile be dragged
+**Trackers dragged into your own order (2027-01-02; web plan P54, web D-80, web
+spec §10.92).** Not carried (I-181). On the web's board Edit lets a tile be dragged
 to another place in its group, or moved by two buttons in its sheet, whose title is
 "How Books is displayed" now. What the specs quote that changed: (1) an area's move
 is a write of its members and a check-in's of the order it asks in, as they always
@@ -6095,7 +6095,7 @@ group's members" at the end.
   through StoreKit; whether App Review reads it as an incentive to share the app
   (3.2.2) is to be looked at before (b) ships. Touches 11, 12, 13 and 24.
 
-**Trackers dragged into your own order** (web D-79, web spec §10.91, 2027-01-02)
+**Trackers dragged into your own order** (web D-80, web spec §10.92, 2027-01-02)
 
 - **I-181 Your own order, and dragging.** On the web since 2027-01-02 (the owner:
   "I'd like to be able to drag trackers to reorder on there also"). An order made
@@ -6119,8 +6119,8 @@ group's members" at the end.
 
 ## Review notes
 
-**Trackers dragged into your own order (2027-01-02; web D-79, plan P53.1 and
-P53.2).** The front matter says what the web changed. §8: I-181 new. The model reads
+**Trackers dragged into your own order (2027-01-02; web D-80, plan P54.1 and
+P54.2).** The front matter says what the web changed. §8: I-181 new. The model reads
 and keeps `position` (01 §2.3, §4.5 and §4.6), which `LexiconFixtureTests`,
 `LensRoundTripTests` and `KindsTests` ask for, and `copyTracker` leaves it out of
 every copy (02 §2.15). The exporter was run and wrote nothing. The next free numbers

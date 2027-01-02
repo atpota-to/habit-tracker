@@ -231,11 +231,11 @@ iOS app only first run's typed ideas have it (P51.4, iOS spec 00, I-179). What i
 leaves open is spec §10.89. D-75, Phase 49, §10.87 and I-178 are
 unused.
 
-**Phase 53** (2027-01-02) is D-79: with Edit on, the board's tiles are dragged into
+**Phase 54** (2027-01-02) is D-80: with Edit on, the board's tiles are dragged into
 your own order, each in its own group, and the sheet's words say displayed. Built
-on the web (P53.1, P53.2), its lexicon field published by the push to `main`. Not in
-the iOS app (P53.3, iOS spec 00, I-181), and not tried on a real phone (P53.4). What
-it leaves open is spec §10.91.
+on the web (P54.1, P54.2), its lexicon field published by the push to `main`. Not in
+the iOS app (P54.3, iOS spec 00, I-181), and not tried on a real phone (P54.4). What
+it leaves open is spec §10.92.
 
 **Phase 52** (2027-01-02) is D-78: inviting friends. An invite is to the app, a
 challenge or a group, with a card of its own; Invite friends is on Friends, You
@@ -2232,20 +2232,20 @@ No artboard. No lexicon or consumer change: who invited whom is the
   they count; an invite to a tracker ("track this with me"); a leaderboard of
   who brought whom (`loadReferralLeaderboard` has no screen).
 
-## Phase 53 · Trackers dragged into your own order (D-79)
+## Phase 54 · Trackers dragged into your own order (D-80)
 
-No artboard (spec §10.91). One lexicon field, `position`, on the six trackers;
+No artboard (spec §10.92). One lexicon field, `position`, on the six trackers;
 nothing on the server.
 
-- [x] **P53.1** The order. `utils/trackerOrder.js` (pure: what a move writes),
+- [x] **P54.1** The order. `utils/trackerOrder.js` (pure: what a move writes),
   `trackerStore.js#arrangeTrackers` for the trackers in no group, and
   `screens/trackers/moveTile.js`, which writes a move where its group keeps its
   order; the board and the list draw it (`boardGroups.js`).
-- [x] **P53.2** The drag. `hooks/useTileDrag.js` over `utils/tileDrag.js` (pure:
+- [x] **P54.2** The drag. `hooks/useTileDrag.js` over `utils/tileDrag.js` (pure:
   where a tile would land), Move earlier and Move later in the tile's sheet, the
   words "displayed", and the harness's `--drag`. `scripts/check-tile-order.mjs`.
-- [ ] **P53.3** iOS: reading `position`, and the drag (iOS spec 00, I-181).
-- [ ] **P53.4** Owner: try it on your phone.
+- [ ] **P54.3** iOS: reading `position`, and the drag (iOS spec 00, I-181).
+- [ ] **P54.4** Owner: try it on your phone.
 
 ## Session log
 
@@ -2254,7 +2254,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-02 | #289, claude/wonderful-knuth-7mzqwv | P53.1, P53.2: trackers dragged into your own order on the board, and "displayed" (D-79; web) | **The owner, with a phone shot of the sheet "How Books is drawn"**: "This should read “displayed” instead of drawn", and "I'd like to be able to drag trackers to reorder on there also". With Edit on, a tile is held and dragged to another place in its group, and its sheet has Move earlier and Move later; the sheet, its tiles' names and the line over the board say displayed. **Worth knowing**: a move is written where that group keeps its order, so by check-in it changes the order that check-in asks in, and the line says so; the trackers in no area or check-in had no order of their own (the last edited came first) and get a `position` on their record, one lexicon field published by the push to `main`; a tile isn't dragged from one area to another (D-79.1). **Found on the way**: a tile held against the right edge of a 320px screen made the page 2px wider, so a held tile keeps inside its grid. **Checked**: `check-tile-order` (new), `check-tracker-models` with a move in each kind of group, every check over what it touched, and the places it works out against Chromium's own grid (728 of 728); dragged in Chromium with a mouse and with touch events through the harness's new `--drag`: both themes, phone, desktop and 320px, offline, over the Esc key, a swipe, two in a row, an area with a private part, and against a production build; axe and the focus walk clean. **Not seen**: a real phone, Safari, a screen reader, a real account. Not in the iOS app (I-181), whose model keeps the field |
+| 2027-01-02 | #289, claude/wonderful-knuth-7mzqwv | P54.1, P54.2: trackers dragged into your own order on the board, and "displayed" (D-80; web) | **The owner, with a phone shot of the sheet "How Books is drawn"**: "This should read “displayed” instead of drawn", and "I'd like to be able to drag trackers to reorder on there also". With Edit on, a tile is held and dragged to another place in its group, and its sheet has Move earlier and Move later; the sheet, its tiles' names and the line over the board say displayed. **Worth knowing**: a move is written where that group keeps its order, so by check-in it changes the order that check-in asks in, and the line says so; the trackers in no area or check-in had no order of their own (the last edited came first) and get a `position` on their record, one lexicon field published by the push to `main`; a tile isn't dragged from one area to another (D-80.1). **Found on the way**: a tile held against the right edge of a 320px screen made the page 2px wider, so a held tile keeps inside its grid. **Checked**: `check-tile-order` (new), `check-tracker-models` with a move in each kind of group, every check over what it touched, and the places it works out against Chromium's own grid (728 of 728); dragged in Chromium with a mouse and with touch events through the harness's new `--drag`: both themes, phone, desktop and 320px, offline, over the Esc key, a swipe, two in a row, an area with a private part, and against a production build; axe and the focus walk clean. **Not seen**: a real phone, Safari, a screen reader, a real account. Not in the iOS app (I-181), whose model keeps the field |
 | 2027-01-02 | #283, claude/practical-brahmagupta-lg45wf | P50.1, P50.2: a plus in the middle of the tab bar (D-76; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,502 tests, all but the four that fail there only); the app was only parsed, never built or seen (P50.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. |
 | 2027-01-02 | #288, claude/intelligent-meitner-f6u25w | P22.18 | **A smaller first file** (the third round's last part, in so far as it goes in; each part merged as its review passes). The part was an app of its own for a visitor's first page, built, then attacked by a second and a third reader, and it did what it should: about a second sooner on slow 4G. It is not in: every public screen would have had a second place to keep in step, and a name missing there stopped the whole build, twice in one day. What it was built on is in, and serves everyone: 45 KB less to fetch and read before the app starts. Moved as they were, each function held against `main`'s own text; the first stylesheet is the same bytes. `POLICY_DATE` and `TERMS_VERSION` are written once, in `constants/legalFacts.js`. |
 | 2027-01-02 | #287, claude/dreamy-davinci-slpzl8 (after #284) | P47.4, P23.2; P44.4 but its last look | **The owner: "do all 4 of those things for me to get this live and working."** `sql/041` applied, the secret set, #284 merged, both deployments checked from outside, and the gate put on the droplet by the owner from a block to paste, since no session can reach it. **Worth knowing**: the first paste stopped at `setup.sh`'s question to our server, because the secret on the droplet wasn't the server's; a second block compared the secret with the first 12 characters of the right one's SHA-256 before doing anything, which tells a bad paste at once and gives nothing away. A refused call to `/groups/gate` leaves no line in Vercel's logs; the gate's own log says why (`docker compose logs --tail 5 gate`). **Not seen**: a group started, or refused, with a real account (P47.6), and Groups we host signed in. Docs only |

@@ -113,7 +113,7 @@
           },
           "position": {
             "type": "integer",
-            "description": "where the owner put this tracker among their own on their board when it is in no area, or in no check-in (decision D-79): lower is earlier, and one without it comes before those with it. An area keeps its trackers' order in its members, and a check-in in the order it asks. Display only: it changes no figure. Never carried by a copy or a challenge's template."
+            "description": "where the owner put this tracker among their own on their board when it is in no area, or in no check-in (decision D-80): lower is earlier, and one without it comes before those with it. An area keeps its trackers' order in its members, and a check-in in the order it asks. Display only: it changes no figure. Never carried by a copy or a challenge's template."
           },
           "reached": {
             "type": "array",

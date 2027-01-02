@@ -201,7 +201,7 @@ src/
                         list), Board.jsx, Insights.jsx (D-51);
                         TileSheet.jsx (how one tile is displayed, D-58,
                         and its place); moveTile.js (a tile to another
-                        place in its group, D-79)
+                        place in its group, D-80)
     challenge/          also HowItsGoing.jsx: a challenge's lines against
                         the pace, and a group's week together (D-51)
     shared/             pieces several areas draw: MissingRecord, LoadNotice,
@@ -753,7 +753,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `app/overlays.js#openInvite`, so no second sheet or share button makes one.
     Who sent an invite is somebody's typing until their account is found: print
     a name only from `useInviter` (a visitor) or `useReferralInvite` (signed in).
-31. **A tile is moved where its group keeps its order** (D-79):
+32. **A tile is moved where its group keeps its order** (D-80):
     `screens/trackers/moveTile.js` writes an area's members, the order a
     check-in asks in, or, for the trackers in neither, `position` on the
     trackers themselves. Nothing else writes `position`, and it is read only

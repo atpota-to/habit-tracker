@@ -1,5 +1,5 @@
-// The order an owner puts their own trackers in (pure; D-79; spec §6
-// "Trackers, board", §10.91).
+// The order an owner puts their own trackers in (pure; D-80; spec §6
+// "Trackers, board", §10.92).
 //
 // An area keeps its trackers in its members' order, and a check-in in the
 // order it asks them. The trackers in neither had none of their own, only the

@@ -9,7 +9,7 @@
 //
 // While the board is being edited (`onEdit`, D-58) the whole tile is one
 // button that opens its sheet, under a pencil, and its own action is put
-// away: a press must never log. Its grid can then drag it (D-79).
+// away: a press must never log. Its grid can then drag it (D-80).
 import { Link } from 'react-router-dom'
 import { Icons, Tile } from '../../ui'
 import { stepCounter } from '../../state/trackerStore.js'

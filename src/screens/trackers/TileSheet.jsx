@@ -6,7 +6,7 @@
 // Picking the first clears the pick, so the tile follows the tracker again
 // when its goal changes.
 //
-// Under them, its place among its group's tiles (D-79), a press earlier or
+// Under them, its place among its group's tiles (D-80), a press earlier or
 // later at a time: what a drag on the board does, for whoever can't drag
 // (WCAG 2.5.7). Not there for a tile alone in its group.
 import { useId } from 'react'

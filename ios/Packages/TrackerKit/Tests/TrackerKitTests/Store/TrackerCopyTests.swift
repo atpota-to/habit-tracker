@@ -150,7 +150,7 @@ import Testing
     /// How its owner has its tile drawn is theirs (D-58): a duplicate keeps it,
     /// a copy of someone else's doesn't. How precise it is names the unit it is
     /// for, so it stays (D-54). Where it was put on the board goes either way
-    /// (web D-79).
+    /// (web D-80).
     @Test func howItsTileIsDrawn() async throws {
         await world.signInThenOffline()
         let films: JSONObject = ["name": "Films", "inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3,

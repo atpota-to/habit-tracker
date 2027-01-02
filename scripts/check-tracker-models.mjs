@@ -2847,7 +2847,7 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
         await store.setTileView('at://did:plc:wkme/app.ethogram.number/none', 'year')
         ok(ops.size === 1, 'a tracker that is gone')
 
-        // ---- where its owner put it on the board (D-79): a number on the record, not an edit, in no copy
+        // ---- where its owner put it on the board (D-80): a number on the record, not an edit, in no copy
         const at = (t) => S().trackers.find((x) => x.uri === t.uri).value
         const [pa, pb, pc] = [await store.createTracker('number', { name: 'A', inputMethod: 'counter' }), await store.createTracker('time', { name: 'B', inputMethod: 'clock' }), await store.createTracker('list', { name: 'C', inputMethod: 'note' })]
         const edited = [pa, pb, pc].map((t) => at(t).updatedAt)

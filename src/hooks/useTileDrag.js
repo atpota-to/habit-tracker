@@ -1,5 +1,5 @@
 // useTileDrag({ ids, enabled, onDrop }) → a ref for a board's grid whose tiles
-// can be dragged into another order while `enabled` (D-79; spec §3.5, §10.91).
+// can be dragged into another order while `enabled` (D-80; spec §3.5, §10.92).
 //
 // A mouse lifts a tile once it has moved a few px with the button down; a
 // finger or a pen has to hold for a moment first, so a swipe over the tiles

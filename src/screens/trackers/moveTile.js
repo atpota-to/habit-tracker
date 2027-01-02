@@ -1,5 +1,5 @@
 // moveTile(group, from, to): one of a group's tiles to another place in it
-// (D-79), by a drag on the board or the two buttons in a tile's sheet. Each
+// (D-80), by a drag on the board or the two buttons in a tile's sheet. Each
 // kind of group keeps its own order, and the move is written there: an area's
 // in its members (and its private part), a check-in's in the order it asks, and
 // the trackers in neither on the trackers themselves. Members a group holds but

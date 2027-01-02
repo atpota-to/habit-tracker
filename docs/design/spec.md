@@ -719,7 +719,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is displayed (D-58, not drawn: §10.65), or hold one and drag it to another place in its group (D-79: §10.91) |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is displayed (D-58, not drawn: §10.65), or hold one and drag it to another place in its group (D-80: §10.92) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -875,7 +875,7 @@ Just you).
   its own words, "Evening moved up, 1 of 3."), the page scrolls to keep the
   row clear of its foot and of a running clock's strip, and the row slides to its place while the one it
   passes fades in (220ms; neither under reduced motion). The board's tiles are
-  dragged (D-79, §10.91), with the same two moves in a tile's sheet; nothing else
+  dragged (D-80, §10.92), with the same two moves in a tile's sheet; nothing else
   is. Four keep their
   arrows on the row: an area's Edit and a board's Arrange, whose rows are
   names; a tracker's metrics, whose fields open under the row; and the
@@ -5190,7 +5190,7 @@ accessibility, product and privacy, a first-time user) led to:
       follows.
     - **Edit** ("Edit tiles" from 1000px) is a bare text button at the end
       of the board's tools. While it is on, the tools give way to "Press a
-      tile to change how it’s displayed. Hold and drag to move it." (§10.91) and
+      tile to change how it’s displayed. Hold and drag to move it." (§10.92) and
       Done; every tile wears a pencil on
       its corner and is one button, "Films. Change how it’s displayed", and its
       own action is put away, so a press never logs. Done or `Esc` ends it.
@@ -5213,7 +5213,7 @@ accessibility, product and privacy, a first-time user) led to:
       charts are changed in their own sheet, and a tracker's settings show
       the pick in the preview without offering it.
     - **Nothing for a tile's size.** Edit picks a picture, and a place
-      (§10.91).
+      (§10.92).
     - **At 320px a half tile's twelve letters nearly touch.**
     - **Not in the iOS app** (iOS spec 00, I-159).
 66. **The consistency pass’s Low findings** (2027-01-01; the 22 Low findings
@@ -5957,7 +5957,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **Web only** (iOS spec 00, I-180). Preview: `--invites 1/2`, `--referral
       mira:challenge`.
 
-91. **Trackers dragged into your own order** (D-79; the owner, 2027-01-02, with a
+92. **Trackers dragged into your own order** (D-80; the owner, 2027-01-02, with a
     phone shot of §10.65's sheet). Not drawn. With Edit on, on Trackers' board:
     - **Lifting.** A mouse lifts a tile once it has gone 6px with the button
       down; a finger or a pen holds it for 200ms first. Before that a swipe
@@ -5981,7 +5981,7 @@ accessibility, product and privacy, a first-time user) led to:
       its first sentence alone.
     - Under reduced motion the held tile isn't enlarged and nothing slides.
     What it leaves open:
-    - **Not from one group to another** (D-79.1).
+    - **Not from one group to another** (D-80.1).
     - **A tracker in two areas** has a place in each, and moving one leaves the
       other.
     - **A custom board** keeps Arrange's arrows, and the list, an area's Edit and

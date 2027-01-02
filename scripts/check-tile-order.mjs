@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * check-tile-order — trackers put in another order on the board (D-79; spec
- * §6 "Trackers, board", §10.91).
+ * check-tile-order — trackers put in another order on the board (D-80; spec
+ * §6 "Trackers, board", §10.92).
  *
  *   src/utils/trackerOrder.js   where each tracker's `position` puts it, and
  *                               what a move has to write

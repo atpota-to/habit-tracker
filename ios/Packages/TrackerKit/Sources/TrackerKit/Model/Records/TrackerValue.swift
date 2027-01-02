@@ -32,7 +32,7 @@ public struct TrackerValue: LexiconObject {
     public var reached: [ReachedMark]? { get { read("reached") } set { write("reached", newValue) } }
     /// How its owner has its tile drawn on their board (web D-58).
     public var tile: TilePicture? { get { read("tile") } set { write("tile", newValue) } }
-    /// Where its owner put it among their trackers in no area or no check-in (web D-79).
+    /// Where its owner put it among their trackers in no area or no check-in (web D-80).
     public var position: Int? { get { read("position") } set { write("position", newValue) } }
     public var source: TrackerSource? { get { read("source") } set { write("source", newValue) } }
     public var share: ShareConfig? { get { read("share") } set { write("share", newValue) } }
