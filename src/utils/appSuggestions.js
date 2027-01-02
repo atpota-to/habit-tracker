@@ -37,7 +37,8 @@
 //
 // No React, no store: scripts/check-app-suggestions.mjs covers it.
 
-import { connectionDefinition, matchesFilters, recordLocalDate } from './connection.js'
+import { connectionDefinition, matchesFilters, recordLocalDate, valuesOf } from './connection.js'
+import { withoutPublications } from './publications.js'
 import { editableConnection } from './connectionForm.js'
 import { LIBRARIES, libraryConnection } from './library.js'
 import { dayKey, plusDays } from './dates.js'
@@ -258,7 +259,7 @@ function familyOf(idea) {
   return entry ? entry.sources : []
 }
 
-const conditions = (conn) => JSON.stringify((conn?.filters || []).map((f) => [f.path, f.op || 'eq', String(f.equals ?? '')]).sort())
+const conditions = (conn) => JSON.stringify((conn?.filters || []).map((f) => [f.path, f.op || 'eq', ...valuesOf(f)]).sort())
 
 /**
  * The live tracker that already counts what a suggestion would: connected to
@@ -351,10 +352,10 @@ export function draftWithSuggestion(draft, s, before = null) {
   return out
 }
 
-/** Whether a draft's connection is still what a suggestion filled in. */
+/** Whether a draft's connection is still what a suggestion filled in, whichever publications were picked since (D-79). */
 export function draftMatchesSuggestion(draft, s) {
   if (!isSuggestion(s) || !draft?.connection?.collection) return false
-  return connectionDefinition(draft.connection) === connectionDefinition(s.preset.connection)
+  return connectionDefinition(withoutPublications(draft.connection)) === connectionDefinition(s.preset.connection)
 }
 
 /** A label two ideas share ("Songs played" is also a Music lover preset), so only one is offered. */

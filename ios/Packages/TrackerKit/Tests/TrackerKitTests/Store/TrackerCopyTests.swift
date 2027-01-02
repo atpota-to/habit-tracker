@@ -91,6 +91,21 @@ import Testing
         #expect(copy.value["source"] == .object(source) && copy.value["visibility"] == "public" && world.sent(copy) == copy.value)
     }
 
+    /// Which publications a tracker counts are its owner's (C-339): someone
+    /// else's copy counts every one of theirs, Duplicate keeps yours.
+    @Test func whichPublicationsACopyCounts() async throws {
+        await world.signInThenOffline()
+        let pick: JSONValue = ["path": "site", "op": "eq", "equals": "at://did:plc:mira/site.standard.publication/a", "orEquals": ["https://mira.example"]]
+        let other: JSONValue = ["path": "title", "op": "exists"]
+        let record: JSONObject = ["name": "Articles", "inputMethod": "value",
+                                  "connection": ["collection": "site.standard.document", "metric": "count", "filters": [pick, other]]]
+        let theirs = TrackerSource(raw: ["uri": "at://did:plc:mira/app.ethogram.number/a", "did": "did:plc:mira"])
+        let too = try #require(store.copyTracker(.number, record: record, source: theirs, visibility: .public))
+        #expect(too.value["connection"]?.objectValue?["filters"] == [other])
+        let duplicate = try #require(store.copyTracker(.number, record: record, source: nil))
+        #expect(duplicate.value["connection"]?.objectValue?["filters"] == [pick, other])
+    }
+
     // MARK: Books and Films (P10, D-31)
 
     @Test(arguments: ["books", "films"], [false, true])

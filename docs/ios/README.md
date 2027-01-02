@@ -242,9 +242,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 336 rulings (§7, C-1 to C-338, 336 and 337 free). §4 says where
+   concurrency rules (§6) and 337 rulings (§7, C-1 to C-339, 336 and 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-182.
+   free number, C-336, and a new question I-183.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4409,6 +4409,16 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,502 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing more on a second run (148 files).
   - The next free numbers: C-336 and I-181.
+- 2027-01-02 (Linux cloud session, no Xcode), the publications a tracker of your articles counts (web plan P53, web D-79, web spec §10.91).
+  - The count is carried (C-339, new): a condition may have more values than one (`orEquals`), which the core reads, keeps
+    and counts by, so the two apps write the same days. A tracker's settings say "Only in · 2 publications"; Track this
+    too leaves the pick behind. New: `Util/Connections/Publications.swift`, `PublicationsTests`.
+  - Picking them is not (I-182, new).
+  - The app target's part, parsed and not compiled: `Screens/TrackerSettings/ConnectionFields.swift`, which says a
+    condition's other values under its field.
+  - The package, before #283 came in: 6,498 tests in 539 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+    exporters wrote nothing.
+  - The next free numbers: C-336 (338 and 339 are taken) and I-181 (182 is).
 - 2027-01-02 (Linux cloud session, no Xcode), the web's trackers dragged into your own order (web D-80, web plan P54, web
   spec §10.92):
   - Not carried (I-181, new): nothing is dragged here. An order made on the web for an area or a check-in shows, since both
@@ -4418,4 +4428,4 @@ What the research could not confirm without Xcode, and what the build found:
     without it `LexiconFixtureTests` and `LensRoundTripTests` fail, as they did here at first.
   - The package: 6,502 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing. No file of the app target changed.
-  - The next free numbers: C-336 and I-182.
+  - The next free numbers: C-336 (338 and 339 are taken) and I-183.

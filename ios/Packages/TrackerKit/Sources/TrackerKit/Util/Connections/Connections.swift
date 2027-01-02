@@ -410,21 +410,30 @@ public enum Connections {
         return filters.allSatisfy { jsTruthy($0) && passes(rec, $0.objectValue ?? [:]) }
     }
 
+    /// `valuesOf(f)`: what a condition compares with, `equals` and then the
+    /// values beside it (`orEquals`), any of which will do. An empty one beside
+    /// it is nothing to compare with.
+    static func values(of f: JSONObject) -> [String] {
+        let more = (f["orEquals"]?.arrayValue ?? []).compactMap { present($0).map(jsString) }.filter { !$0.isEmpty }
+        return [present(f["equals"]).map(jsString) ?? ""] + more
+    }
+
     /// One condition, on text: the value at `path` as `String(x)`, a list
-    /// element by element for eq, neq and contains. An unknown operator reads
-    /// as eq.
+    /// element by element for eq, neq and contains, against each of its
+    /// values: one of them for eq and contains, none of them for neq. An
+    /// unknown operator reads as eq.
     private static func passes(_ rec: JSONValue?, _ f: JSONObject) -> Bool {
         let value = getByPath(rec, text(f["path"]))
         let op = ConnectionFilterOp(rawValue: text(f["op"])) ?? .eq
         let empty = present(value) == nil || value == .string("")
         if op == .exists { return !empty }
         if op == .absent { return empty || value == .array([]) }
-        let target = present(f["equals"]).map(jsString) ?? ""
+        let targets = values(of: f)
         let texts = (value?.arrayValue ?? [value ?? .null]).map { present($0).map(jsString) ?? "" }
         switch op {
-        case .contains: return texts.contains { includes($0, target) }
-        case .neq: return !texts.contains { JSText.utf8Equal($0, target) }
-        default: return texts.contains { JSText.utf8Equal($0, target) }
+        case .contains: return texts.contains { text in targets.contains { includes(text, $0) } }
+        case .neq: return !texts.contains { text in targets.contains { JSText.utf8Equal(text, $0) } }
+        default: return texts.contains { text in targets.contains { JSText.utf8Equal(text, $0) } }
         }
     }
 
@@ -580,8 +589,16 @@ public enum Connections {
         let op = opText(f)
         guard opNeedsValue(op) else { return ["path": .string(path), "op": .string(op)] }
         guard let equals = present(f["equals"]), equals != .string("") else { return nil }
-        return ["path": .string(path), "op": .string(op), "equals": .string(jsString(equals))]
+        var out: JSONObject = ["path": .string(path), "op": .string(op), "equals": .string(jsString(equals))]
+        // The others once each, as many as the lexicon takes.
+        var seen: Set<CodeUnits> = [CodeUnits(jsString(equals))]
+        let more = values(of: f).dropFirst().filter { seen.insert(CodeUnits($0)).inserted }.prefix(mostOr)
+        if !more.isEmpty { out["orEquals"] = .array(more.map(JSONValue.string)) }
+        return .object(out)
     }
+
+    /// `MOST_OR`: the values a condition may have beside its first.
+    private static let mostOr = 100
 
     /// `looksLikeNsid(s)`: at least three dot-separated segments, each a
     /// letter then letters, digits or hyphens (ASCII, either case), once

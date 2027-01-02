@@ -625,6 +625,15 @@
           "type": "string",
           "maxLength": 256,
           "description": "comparison value for eq/neq/contains (ignored for exists/absent)"
+        },
+        "orEquals": {
+          "type": "array",
+          "maxLength": 100,
+          "description": "More values that stand beside `equals`, any of which will do: eq/contains pass on any of them, neq only when it is none of them (ignored for exists/absent). E.g. path site of site.standard.document, equals one publication's at:// URI and orEquals the others counted with it. A reader that doesn't know this field tests `equals` alone.",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          }
         }
       }
     }

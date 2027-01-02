@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-181; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-182; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -48,8 +48,8 @@ its Admin page, I-175 that of which Bluesky app things open in there,
 I-176 that of who may start a group on our own host, I-177 that of
 its yes or nos to do so many times a month, I-179 that of its emoji and
 colour following a tracker's name, I-180 that of its inviting friends and
-I-181 that of its trackers dragged into another order (all thirteen
-2027-01-02).
+I-181 that of its trackers dragged into another order and I-182 that of
+picking which publications count (all fourteen 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1021,6 +1021,21 @@ holds Next for one (11 to 13 still describe the app's, which does:
 `trackerForm.js#createBlocker` and its `EMOJI_BLOCKER` stand); (4) the web's emoji
 sheet has no Cancel and "Use 🎸", while `pickers.js#useEmojiWords` stays for the
 app's. `check-tracker-mark.mjs` asserts the web's.
+
+**Which publications an articles tracker counts (2027-01-02; web plan P53, web
+D-79, web spec §10.91).** The count is carried (C-339) and the picker isn't
+(I-182). On the web a tracker over standard.site's or Leaflet's articles can count
+only the publications picked, one or several. What the specs quote that changed:
+(1) one optional field is new, `orEquals`, on `#connectionFilter` (01 §2.2), and
+with it `connection.js`'s `testFilter` and `cleanConnection` (05 §2.21); (2)
+`connectionForm.js` (05 §2.22): `summaryRows` has a row `Only in` after Counts,
+`conditionWords` joins the values with "or", `previewWords` says "None are in the
+publications you picked." where that is why, and `readyConnection`'s blocker has
+`Pick a publication`; (3) `copyTracker` (someone else's) and
+`templateFromTracker` (here only the first, I-158) leave the pick behind; (4) the privacy policy's line about
+your other apps' records says whose host is asked for a publication's name,
+`POLICY_DATE` as it was. `utils/publications.js` and `hooks/usePublications.js`
+are new. `scripts/check-connection.mjs` asserts it.
 
 **Trackers dragged into your own order (2027-01-02; web plan P54, web D-80, web
 spec §10.92).** Not carried (I-181). On the web's board Edit lets a tile be dragged
@@ -4250,6 +4265,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-334 | The web counts records in other people's repos that name the tracker's owner, new Bluesky followers (web D-69): a connection with a `linkPath`, which the app doesn't count (I-172). New followers and New follows name the same collection, so an app that read the collection alone would write the accounts you follow over the people who follow you, in the account, and the web would write them back | **Such a tracker is left alone** (`Connections.isLinked`): no sync, no Bring in past history, no preview, no Change it; its days show as they are, and its settings say where it counts ("It catches up when you open Ethogram in a browser, not here."). It can be disconnected, renamed, given a goal, duplicated. `linkPath` is read and kept, its source and unit are worded as on the web (`sourceName(connection:)`, `knownSource(of:)`, `unitFor`), and the two ideas that make one aren't in the app's catalogue (`presetsHere()` in the exporter). A `linkPath` of any shape counts as one. Owners 01, 02, 05. (`LinkedConnectionTests`) | two apps never write the same day two ways |
 | C-335 | The web's tab bar has a plus in its middle (D-76; 11 §2.3, §2.20): a button in a bar the web draws itself. The system's bar holds tabs, and draws a tab's symbol at the size of the others' whatever size it is asked for | **The plus is a tab that is never selected.** The bar holds `BarItem`, the four places with `.add` between the second and the third; `TabPressGuard` answers a press on it before the bar moves, opens the sheet and says no, and the selection's own setter does the same where the guard isn't asked. Its disc is `plus.circle.fill` drawn once at 36 pt into a template picture, which the bar colours as it colours the symbols, with no word; VoiceOver reads `Log or start something`. While the app loads it is there and does nothing. The web draws it quiet then, and this app can't say that of one tab without the system's disabled look, which wasn't tried. What else differs from the web's sheet: a tracker Apple Health fills in is no tile, as one another app fills in isn't (C-8); Invite friends opens the system's share sheet over it, since a `ShareLink` needs its button; the tiles are two to a row and the starts one at the accessibility text sizes. iPad keeps its sidebar, New tracker in it and Home's `Log something`. Owner 11. (`AddSheetTests`, `AddSheetStoreTests`, `WindowSizeTests`, `AddSheetUITests`) | the system's bar, with the one thing it has no word for |
 | C-338 | Someone who earned what supporters have by bringing friends (web D-78, 2027-01-02): the status answers `source` and `sources` with `invites`, which the app read as support on the web ("You support the app on the web. You can change it there.") | As C-322 has the other two that don't pay: `SupportReading.Via.invites`, the sheet's description the web's `thanksWords` (`You’re a supporter because you brought friends here. Thank you.`) with no reading and no action, Settings' row `Supporter`, and once it has ended `The time you earned as a supporter has ended.` (`limits.json`). Where more than one of the three counts, an Anisota membership is named first, then full access given, then this. The web's sheet also says until when (`utils/invites.js#earnedWords`), which comes with the rest (I-180). |
+| C-339 | On the web a tracker of your articles can count only the publications you pick (web D-79): a condition with more values than one, `orEquals`. An app that read `equals` alone would count the first publication only, write those days into the account, and the web would write them back | **The app counts by every value** (`Connections.values(of:)`, `passes`), keeps `orEquals` through every edit (`cleanFilter`, a `ConditionRow`'s), and says the pick in a tracker's settings as how many, "Only in · 2 publications" (`Publications.words`), with no read of their names. Change it shows the pick as the condition it is, its other values under the field ("Or …"). Track this too leaves it behind (`Publications.without`) and Duplicate keeps it; a challenge's template carries no connection here (I-158). No picker (I-182). Owners 01, 02, 05, 12. (`PublicationsTests`, `TrackerCopyTests`) | two apps never write the same day two ways |
 
 ---
 
@@ -6107,6 +6123,17 @@ group's members" at the end.
   (a)** until a session takes it up; then (c), and (b) first if there is no Mac.
   Touches 05, 12.
 
+**Which publications count** (web D-79, web spec §10.91, 2027-01-02)
+
+- **I-182 Picking which publications count.** On the web since 2027-01-02 (the
+  owner: "I want my tracker to only count blog posts that are for a specific
+  publication … also optionally allow people to have it be across multiple
+  publications"). The app counts by the pick and says it (C-339). Options: (a) left
+  so, a pick made and changed on the web; (b) the web's: two choices and the list of
+  publications in From another app and New tracker, with `publicationChoices` ported
+  and held by a fixture, and the two reads it makes. **Default: (a)**, until the
+  web's has been used with a real account. Touches 03, 05, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -6124,8 +6151,14 @@ P54.2).** The front matter says what the web changed. §8: I-181 new. The model 
 and keeps `position` (01 §2.3, §4.5 and §4.6), which `LexiconFixtureTests`,
 `LensRoundTripTests` and `KindsTests` ask for, and `copyTracker` leaves it out of
 every copy (02 §2.15). The exporter was run and wrote nothing. The next free numbers
-are 336 for a ruling and 182 for an owner question (164, 165, 168 and 178 are
-free).
+are 336 for a ruling (338 and 339 are taken) and 183 for an owner question (164,
+165, 168 and 178 are free).
+
+**Which publications an articles tracker counts (2027-01-02; web D-79, plan P53.1 to
+P53.3).** §7: C-339 new; §8: I-182 new; 01 §2.2, 05 §2.21. The front matter says what
+the web changed. Both were taken clear of
+the open pull requests: the next free numbers are still 336 for a ruling (338 and
+339 are taken) and 181 for an owner question (182 is taken).
 
 **The plus in the tab bar (2027-01-02; web D-76, plan P50.1 and P50.2).** Built
 in both apps together, this one on Linux. §7: C-335 new. §8: nothing new. 11
@@ -6461,11 +6494,12 @@ there, the app only parsed. `main` took C-311 to C-324 and I-147 to I-166
 meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
 and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), then C-334 (records that name you),
-so it is C-335 (C-338, Inviting friends, was taken clear of the open pull requests); and the next owner's question I-171, in since too (Updates), I-172
+so it is C-335 (C-338, Inviting friends, and C-339, which publications count, were taken clear of the open pull requests); and the next owner's question I-171, in since too (Updates), I-172
 (records that name you), I-173 (Groups we host), I-174 (the web's Admin page), I-175
 (which Bluesky app things open in there), I-176 (who may start a group), I-177
 (so many times a month), I-179 (the emoji and colour follow the name), I-180
-(Inviting friends) and I-181 (trackers dragged into your own order), so it is I-182.
+(Inviting friends), I-181 (trackers dragged into your own order) and I-182 (picking
+which publications count), so it is I-183.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

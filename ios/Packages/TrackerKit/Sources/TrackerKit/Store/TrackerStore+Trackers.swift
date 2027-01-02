@@ -86,7 +86,8 @@ public extension TrackerStore {
     ///   original.
     /// - Someone else's routes setting is theirs (D-28): Track this too starts
     ///   with routes off. Duplicate keeps your own.
-    /// - So is how they have its tile drawn on their board (D-58).
+    /// - So is how they have its tile drawn on their board (D-58), and which
+    ///   of their publications it counts (C-339).
     /// - Where it was put on the board is the original's alone, your own too
     ///   (web D-80): a copy is a new tracker.
     ///
@@ -111,6 +112,7 @@ public extension TrackerStore {
         }
         if let steps = fields["milestones"]?.arrayValue { fields["milestones"] = .array(steps.map(Self.unfinished)) }
         if var connection = fields["connection"]?.objectValue {
+            if isForeign { connection = Publications.without(connection) }
             connection["connectedAt"] = .string(nowIso)
             connection["backfilledAt"] = nil
             fields["connection"] = .object(connection)
