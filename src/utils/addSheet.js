@@ -9,8 +9,8 @@
 //   loggedWords(tile, ...)   "Added 1 to Water, 6 glasses today", "Stretch done"
 //   undoFor(tile, ...)       what Undo writes
 //   startItems({ groups, own })
-//                            New tracker, New challenge, New group or circle,
-//                            Invite friends, Send feedback
+//                            Tracker, Challenge, Group or Circle, Invite,
+//                            Feedback: a word to draw and the whole name
 //
 // A press does what the tracker's own button does in a row (utils/oneTap.js),
 // so the same tracker never does one thing on Home and another here: a count
@@ -22,7 +22,7 @@
 import { substrateOf } from '../constants/kinds.js'
 import { dayKey } from './dates.js'
 import { formatNum } from './format.js'
-import { newGroupLabel } from './groupKind.js'
+import { newGroupLabel, newGroupWord } from './groupKind.js'
 import { inCheckinOrder } from './homeModel.js'
 import { yearlyLibraryOf } from './library.js'
 import { oneTapFor, sheetWord } from './oneTap.js'
@@ -155,15 +155,19 @@ export function undoFor(tile, { before = null, now = null } = {}) {
 /**
  * What can be started from the sheet. A circle only where this account's host
  * can hold one (`groups`), a group beside it where one can be started (`own`),
- * as Groups and Search and commands offer them. Send feedback is last, so
- * where the five of them are odd it is the one across the whole row.
+ * as Groups and Search and commands offer them. A tracker is first and drawn
+ * across the whole row; the rest share the one under it.
+ *
+ *   word    what the button shows, one word under "Start something"
+ *   label   its whole name, as it is called everywhere else; it always holds
+ *           the word (WCAG 2.5.3)
  */
 export function startItems({ groups = false, own = false } = {}) {
   return [
-    { id: 'tracker', label: 'New tracker', icon: 'plus' },
-    { id: 'challenge', label: 'New challenge', icon: 'flag' },
-    groups && { id: 'group', label: newGroupLabel(own), icon: 'people' },
-    { id: 'invite', label: 'Invite friends', icon: 'invite' },
-    { id: 'feedback', label: 'Send feedback', icon: 'bubble' },
+    { id: 'tracker', word: 'Tracker', label: 'New tracker', icon: 'plus' },
+    { id: 'challenge', word: 'Challenge', label: 'New challenge', icon: 'flag' },
+    groups && { id: 'group', word: newGroupWord(own), label: newGroupLabel(own), icon: 'people' },
+    { id: 'invite', word: 'Invite', label: 'Invite friends', icon: 'invite' },
+    { id: 'feedback', word: 'Feedback', label: 'Send feedback', icon: 'bubble' },
   ].filter(Boolean)
 }

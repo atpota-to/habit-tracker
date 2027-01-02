@@ -1,5 +1,5 @@
 /* The sheet behind the tab bar's plus (D-76, spec §10.88): four tiles to a
-   row, then what can be started, two to a row. */
+   row, then what can be started: a tracker across the row, the rest under it. */
 .grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -105,32 +105,43 @@
 
 .starts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--rest), minmax(0, 1fr));
   gap: var(--s-2);
   margin-top: var(--s-3);
   padding-bottom: var(--s-2);
 }
 
-/* Five of them (four where this account's host can hold no group): an odd one
-   out, the last, takes the row. */
-.starts > :last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
+/* A word under its mark, like the tiles over it. */
 .start {
   width: 100%;
+  height: 100%;
   min-height: 60px;
-  padding: var(--s-2) var(--s-4);
+  padding: var(--s-2) 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--s-3);
+  justify-content: center;
+  gap: var(--s-1);
   border-radius: var(--r-field);
   background: var(--fill);
   color: var(--ink);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* A tracker first, across the row: the one most people come to start. */
+.starts > :first-child {
+  grid-column: 1 / -1;
+}
+
+.starts > :first-child .start {
+  flex-direction: row;
+  gap: var(--s-2);
   font-size: var(--fs-row-sm);
   line-height: var(--lh-row-sm);
-  font-weight: var(--fw-bold);
-  text-align: left;
 }
 
 .start > svg {

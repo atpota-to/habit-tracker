@@ -197,7 +197,10 @@ await group('Undo · what it writes', () => {
 })
 
 await group('what can be started', () => {
-  eq(A.startItems({ groups: true, own: true }).map((i) => i.label), ['New tracker', 'New challenge', 'New group or circle', 'Invite friends', 'Send feedback'], 'all five')
+  eq(A.startItems({ groups: true, own: true }).map((i) => i.label), ['New tracker', 'New challenge', 'New group or circle', 'Invite friends', 'Send feedback'], 'all five, by their whole names')
+  eq(A.startItems({ groups: true, own: true }).map((i) => i.word), ['Tracker', 'Challenge', 'Group', 'Invite', 'Feedback'], 'a word each on the buttons, a tracker first')
+  eq(A.startItems({ groups: true })[2].word, 'Circle', 'and Circle where no group can be started')
+  for (const own of [true, false]) for (const i of A.startItems({ groups: true, own })) ok(i.label.toLowerCase().includes(i.word.toLowerCase()), `“${i.label}” holds “${i.word}” (WCAG 2.5.3)`)
   eq(A.startItems({ groups: true })[2].label, 'New circle', 'a circle alone where no group can be started (D-84)')
   eq(A.startItems().map((i) => i.id), ['tracker', 'challenge', 'invite', 'feedback'], 'no group where the host can’t hold one')
   const sheet = read('src/screens/add/AddSheet.jsx')

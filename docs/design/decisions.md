@@ -3541,7 +3541,9 @@ away."
    tracker, and another day, so a phone still reaches both.
 6. **New tracker, New challenge, New group, Invite friends, Send feedback.** New
    group only where the account's host can hold one. Invite friends is D-78's
-   sheet, Send feedback D-61's form (added the same day, spec §10.101).
+   sheet, Send feedback D-61's form (added the same day, spec §10.101). Drawn a word
+   each, Tracker across the first row and the rest sharing the second, by the
+   owner's ask later that day.
 7. **Undo takes back its own press** and nothing logged since, and a day with
    nothing before it is left empty again.
 8. **With nothing to log by hand** the sheet is titled Start something and has

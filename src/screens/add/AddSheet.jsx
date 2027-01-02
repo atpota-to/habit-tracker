@@ -94,15 +94,16 @@ export default function AddSheet({ open, onClose }) {
     onClose()
     fn()
   }
+  const starts = startItems({ groups: !!supported, own })
   const start = (
-    <ul role="list" className={s.starts} aria-label={ADD_WORDS.start}>
-      {startItems({ groups: !!supported, own }).map(({ id, label, icon }) => {
+    <ul role="list" className={s.starts} style={{ '--rest': starts.length - 1 }} aria-label={ADD_WORDS.start}>
+      {starts.map(({ id, word, label, icon }) => {
         const Icon = Icons[icon]
         return (
           <li key={id}>
-            <button type="button" className={s.start} aria-haspopup={SHEETS.has(id) ? 'dialog' : undefined} onClick={then(go[id])}>
+            <button type="button" className={s.start} aria-label={label} aria-haspopup={SHEETS.has(id) ? 'dialog' : undefined} onClick={then(go[id])}>
               <Icon size={20} />
-              {label}
+              {word}
             </button>
           </li>
         )

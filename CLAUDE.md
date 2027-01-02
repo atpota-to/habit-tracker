@@ -1524,7 +1524,8 @@ bar, between Trackers and Friends, sits an action and not a place (`ui/shell/Tab
 (`app/overlays.js#openAddSheet`, `screens/add/AddSheet.jsx`): your trackers as tiles,
 then New tracker, New challenge, New group or circle (only where spaces work; New circle
 where no group can be started), Invite friends and Send feedback (the feedback board's
-form; web only, iOS spec 00's I-191).
+form; web only, iOS spec 00's I-191), a word each (`startItems`' `word`; its `label` is
+the whole name, for screen readers), Tracker across the first row.
 `utils/addSheet.js` (pure; `check-add-sheet`) says which trackers, in what order
 (`homeModel.js#inCheckinOrder`; done for today last), what a press does, its corner mark
 and every word. A press does what the tracker's row button does (`oneTap.js`), so a

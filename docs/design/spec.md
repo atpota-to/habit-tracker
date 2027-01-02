@@ -2936,11 +2936,13 @@ Just you).
     done for today goes last, except a count or a clock. It holds while the
     sheet is up. Seven tiles, then **More** (three dots on `--fill`, named
     "More trackers, or another day"), which opens the log sheet on its list.
-  - **Start something** is a section under them: New tracker, New challenge,
-    New group or circle (New circle where no group can be started; only where
-    spaces work for the account), Invite friends and Send feedback, two
-    to a row, 60px high on `--fill`, an odd one out across the whole row.
-    Invite friends opens the Invite sheet (D-78), Send feedback the feedback
+  - **Start something** is a section under them, a word to a button: **Tracker**
+    across the whole row, its plus beside it, then one row of Challenge, Group
+    (Circle where no group can be started; only where spaces work for the
+    account), Invite and Feedback, each at 13px under its mark. All are 60px high
+    on `--fill`. A screen reader hears the whole name ("New tracker", "New group or
+    circle", "Invite friends", "Send feedback").
+    Invite opens the Invite sheet (D-78), Feedback the feedback
     board's form (D-61, §10.101). With no tracker to log, it is the sheet's title and all it has.
   - **Closing comes first**: what a press opens comes over the page, never
     over this sheet.
@@ -6380,9 +6382,15 @@ accessibility, product and privacy, a first-time user) led to:
 101. **Feedback behind the plus** (the owner, 2027-01-02, on the feedback board: "add
     feedback submission to action button", "surface feedback board so more people will
     use it"). The board was two presses into Settings, or a search. Now:
-    - **Send feedback is the last thing the plus can start**, and opens the form over
-      the page. With a group or a circle on offer it is the fifth, so it has the whole
-      row; without, it is the fourth of four.
+    - **Feedback is the last thing the plus can start**, and opens the form over the
+      page.
+    - **What can be started is two rows, a word each** (the owner, the same day, of five
+      buttons with Send feedback the widest: "too many start something buttons", "too
+      much text inside those buttons", and the one that is bigger "should definitely be
+      new tracker"). Tracker has the first row to itself; Challenge, Group, Invite and
+      Feedback share the second. "Start something" over them says the "New". It is as
+      tall as the four were before Feedback came. At 320px each of the four is 66px wide
+      and "Challenge", the longest, about 59px.
     - **The form leads to the board.** "See what others sent" is the first thing in it,
       so the plus brings people to the board and someone may find their bug there and
       vote for it. One entry and not two: the sheet is for starting things, and a second
@@ -6393,7 +6401,6 @@ accessibility, product and privacy, a first-time user) led to:
     What it leaves open:
     - **No new way in from 1000px**, where there is no plus: Settings' row and Search and
       commands, as before.
-    - **The plus is longer by one** and, with no trackers, its sheet too.
     - **Web only** (iOS spec 00, I-191): the app has no feedback board.
     - Written without a browser at hand: not yet looked at in the preview harness.
       Preview: `/ --size phone --feedback --click "Log or start something" --click "Send

@@ -6306,9 +6306,12 @@ group's members" at the end.
 - **I-191 Feedback behind the plus.** On the web since 2027-01-02 (the owner, on the
   feedback board): Send feedback is the last of what the plus can start, and its form
   leads to the board. The app has no feedback board (I-161), so its sheet keeps its four,
-  and `export-trackerkit-data.mjs` leaves the entry out of `add-sheet.json`. Options: (a)
+  and `export-trackerkit-data.mjs` leaves the entry out of `add-sheet.json`. The web's
+  buttons are a word each too (`startItems`' `word`), Tracker across the first row and the
+  rest in one under it; the app's keep the whole names, two to a row. Options: (a)
   left out; (b) with I-161, whichever way that goes: the entry opens the same thing as the
-  `Feedback` row. **Default: (b)**, so nothing until I-161 is carried. Touches 11, 12.
+  `Feedback` row. **Default: (b)**, so no entry until I-161 is carried; the words and the
+  two rows at the next session that touches the app on a Mac. Touches 11, 12.
 
 **Numbers that name no question**
 
