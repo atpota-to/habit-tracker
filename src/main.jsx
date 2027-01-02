@@ -12,7 +12,9 @@
 //      boot screen and reloads before the old one is drawn).
 //   4. What a closed page left of a deletion on this device, before anything
 //      is drawn from it (services/accountDeletionService.js#finishClearing).
-//      It needs no network, and there is nearly always nothing.
+//      It needs no network, and there is nearly always nothing. And this
+//      build's stylesheet, where the page came with another build's
+//      (utils/chunkFiles.js#pageStyles): nearly always the page has it.
 //   5. The data router over app/routes.jsx, under StrictMode, with page
 //      transitions (app/viewTransitions.js).
 //   6. Counting the visit (D-52, app/visits.js): at the app's own address
@@ -25,6 +27,7 @@ import { initTheme } from './app/theme.js'
 import { initMobileAutofocusGuard } from './utils/mobileAutofocus.js'
 import { init as initUpdates } from './utils/versionService.js'
 import { startUpdateGate } from './utils/updateGate.js'
+import { pageStyles } from './utils/chunkFiles.js'
 import { clearingDids } from './state/deletionStore.js'
 import { finishClearing } from './services/accountDeletionService.js'
 import { getOAuthClient, hadSession } from './hooks/useAuth.js'
@@ -66,7 +69,8 @@ const draw = () =>
       <RouterProvider router={router} future={{ v7_startTransition: true }} />
     </React.StrictMode>,
   )
-if (clearingDids().length) finishClearing(getOAuthClient()).catch(() => {}).then(draw)
+const first = [clearingDids().length ? finishClearing(getOAuthClient()).catch(() => {}) : null, pageStyles()].filter(Boolean)
+if (first.length) Promise.all(first).then(draw)
 else draw()
 
 countVisits(routes)

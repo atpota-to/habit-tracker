@@ -33,7 +33,9 @@
 //                     many, and how they go
 //   chunkFiles.js     the words the build's loader of a lazy chunk fails with
 //                     when a stylesheet doesn't come, and its event, are the
-//                     ones utils/chunkFiles.js reads
+//                     ones utils/chunkFiles.js reads; and the entry names the
+//                     stylesheet its page links, which it puts in a page that
+//                     came from another build
 //   versionService.js getVersionInfo reads the commit and the time out of the
 //                     page that build wrote
 //   skip-build.sh     through vercel.json's ignoreCommand as Vercel runs it,
@@ -249,13 +251,25 @@ await group('a build', () => {
 // leave a failed stylesheet unmended, and nothing else would say so.
 await group('a lazy chunk’s stylesheet that fails', async () => {
   const entry = readFileSync(path.join(one.dir, 'app.js'), 'utf8')
-  const words = /new Error\(`(Unable to preload CSS for )\$\{(\w+)\}`\)/.exec(entry)
+  // chunkFiles.js says the same words itself, so the loader's are the ones in a link's error event.
+  const words = /addEventListener\("error",\(\)=>[\w$]+\(new Error\(`(Unable to preload CSS for )\$\{([\w$]+)\}`\)/.exec(entry)
   ok(!!words, 'the loader rejects with "Unable to preload CSS for <file>"')
   const { styleOf } = await import(pathToFileURL(path.join(ROOT, 'src/utils/chunkFiles.js')).href)
   ok(!!words && styleOf(new Error(`${words[1]}/assets/Board-B4Me8J_9.css`)) === '/assets/Board-B4Me8J_9.css', 'which chunkFiles.js reads the file out of')
-  ok(!!words && new RegExp(`\\b\\w+\\.href=${words[2]}\\b`).test(entry), 'the file named as its link’s href has it')
+  ok(!!words && new RegExp(`[\\w$]\\.href=${words[2].replaceAll('$', '\\$')}[,;]`).test(entry), 'the file named as its link’s href has it')
   ok(entry.includes('"vite:preloadError"'), 'and says so in the event chunkFiles.js listens for')
   ok(/function\((\w+)\)\{return"\/"\+\1\}/.test(entry), 'a file is asked for from the root, as its name there begins')
+})
+
+// The page's stylesheet, by what links it.
+const styles = (b) => [...b.page.matchAll(/<link rel="stylesheet"[^>]* href="\/([^"]+)"/g)].map((m) => m[1]).join()
+const entryNames = (b) => [...new Set(readFileSync(path.join(b.dir, 'app.js'), 'utf8').match(/assets\/index-[\w-]{8}\.css/g) || [])].join()
+
+// The page and the entry can come from two builds, so the entry says which
+// stylesheet is its own (vite.config.js#ownStyles).
+await group('the entry and its stylesheet', () => {
+  ok(/^assets\/index-[\w-]{8}\.css$/.test(styles(one)) && entryNames(one) === styles(one), `the entry names the one its page links: ${entryNames(one)}, ${styles(one)}`)
+  ok(!/%OWN_STYLES%|__OWN_STYLES__/.test(readFileSync(path.join(one.dir, 'app.js'), 'utf8')), 'in place of every mark for it')
 })
 
 await group('a visitor’s screen, asked for by the page', () => {
@@ -330,8 +344,8 @@ await group('an edit to one screen', () => {
   ok(!unseen(one, three).length && !unseen(one, two).length, `and the worker is told of each: ${unseen(one, three)}`)
 })
 
-// The page's own stylesheet edited. Nothing but the page may name it: see
-// namesHold in vite.config.js.
+// The page's own stylesheet edited. Nothing but the page and the entry may name
+// it: see namesHold and ownStyles in vite.config.js.
 const sheet = {
   name: 'check-build-sheet',
   enforce: 'pre',
@@ -340,10 +354,10 @@ const sheet = {
 const four = await make('four', { commit: '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', plugins: [sheet] })
 
 await group('an edit to the page’s stylesheet', () => {
-  const styles = (b) => [...b.page.matchAll(/<link rel="stylesheet"[^>]* href="\/([^"]+)"/g)].map((m) => m[1]).join()
   const diff = fetched(one, four)
   ok(/^assets\/index-[\w-]{8}\.css$/.test(styles(four)) && styles(one) !== styles(four), `is another stylesheet: ${styles(one)}, ${styles(four)}`)
-  ok(diff.join() === [styles(four), 'index.html'].join(), `and two files to fetch, it and the page: ${diff.slice(0, 5)}`)
+  ok(diff.join() === ['app.js', styles(four), 'index.html'].join(), `and three files to fetch, it, the page and the entry: ${diff.slice(0, 5)}`)
+  ok(entryNames(four) === styles(four), `which names it: ${entryNames(four)}`)
   ok(!unseen(one, four).length, `and the worker is told of each: ${unseen(one, four)}`)
   const naming = [...four.files.keys()].filter((f) => /^assets\/.*\.js$/.test(f) && readFileSync(path.join(four.dir, f), 'utf8').includes(path.basename(styles(four))))
   ok(!naming.length, `no chunk names it: ${naming}`)
