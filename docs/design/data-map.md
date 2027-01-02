@@ -1470,12 +1470,17 @@ many rows as Find a group draws (`FOUND_SHOWN`). Hooks:
 `hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref, { held })`, `useFindGroups`,
 `useGroupAvatar`, `useTrackerSpaceGroup`). `useAtGroup` reads the group again
 as its page opens, but not on Back to one read whole in the last two minutes,
-nor with `held` (the members page), which reads only what isn't held: a read
-asks every member's host. Members, in both kinds of group:
+nor with `held` (the pages of its members and of who is waiting), which reads
+only what isn't held: a read asks every member's host. Members, in both kinds of group:
 `utils/groupMembers.js` (pure: the order, the five a group's page shows, a
 row's words, the search), `screens/groups/members.jsx` (the rows, their menu and
 its two sheets) and `GroupMembers.jsx` (the whole list, over `useAtGroup` or
-`useGroup(uri, now, { challenges: false })`). Screens: Groups'
+`useGroup(uri, now, { challenges: false })`). People waiting to join:
+`groupMembers.js` again (`requestRow`, `fewRequests`, the three its page
+shows), `requests.jsx` (`useRequests` over `loadRequests`, the rows, `admit`
+and `deny`) and `GroupRequests.jsx` (the whole list; only with the group's
+session and `abilities.admit`). Both lists are drawn in `PeoplePage.jsx`.
+Screens: Groups'
 `AtGroupsSection.jsx` (with Find a group), `AtGroupPage.jsx` and
 `GroupAdminSheets.jsx`, New group's `NewAtGroupForm.jsx`, Notifications;
 NewChallenge offers a group's tracker space; `useGroupRows` leaves those
@@ -3151,6 +3156,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/friends` | Friends | Shell |
 | `/friends/groups` | Groups and challenges (a group's page is `?group=`) | Shell |
 | `/friends/groups/members?group=` | Everyone in a group (`nav.js#groupMembersPath`) | Shell |
+| `/friends/groups/requests?group=` | Everyone waiting to join an Atmosphere Group (`nav.js#groupRequestsPath`) | Shell |
 | `/friends/groups/new`, `/friends/groups/new-group` | New challenge, New group | FocusLayout |
 | `/challenge/:did/:rkey` | a challenge | Shell |
 | `/activity/:did/:rkey` | one logged entry with its thread | Shell |

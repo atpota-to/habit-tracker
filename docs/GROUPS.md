@@ -380,7 +380,9 @@ and in again asks afresh.
   `NewAtGroupForm.jsx`, and `GroupAdminSheets.jsx` (roles, rules, who can
   see and find it, who takes part, invites waiting, delete), with
   `GroupMembers.jsx` (everyone in a group of either kind, searched; a group's
-  page shows five: `utils/groupMembers.js`, `members.jsx`) and New group
+  page shows five: `utils/groupMembers.js`, `members.jsx`),
+  `GroupRequests.jsx` (everyone waiting to join, for whoever lets people in;
+  its page shows three: `requests.jsx`) and New group
   (`NewGroup.jsx`) asking which kind and Start something together offering a
   group's tracker space. Notifications draws the group rows
   (`screens/notifications/Notifications.jsx`).
@@ -388,7 +390,8 @@ and in again asks afresh.
   more that only declared themselves, and Tuesday Track Club, which asks people
   in and is opened by its handle, `track.groups.test`:
   `scripts/preview/groups.mjs`), `--group-session`, `--group-members <n>` (a
-  long list of people in Long Run), and the shortcuts
+  long list of people in Long Run), `--group-requests <n>` (n people waiting
+  to join it, signed in as the group), and the shortcuts
   `group:longrun` and `group:walkers`.
   With `--social` too, the fake AppView indexes the declarations, so Find a
   group shows Lido Early Swimmers (Members Only Rowing keeps its profile to

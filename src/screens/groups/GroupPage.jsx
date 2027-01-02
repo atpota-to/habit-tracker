@@ -72,7 +72,7 @@ import { GROUP_NAME_MAX, addedWords, boardLine, deleteGroupWords, groupPlace, tr
 import { MEMBERS_SHOWN, personName } from '../../utils/groupMembers.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
-import { MemberRows, MembersLoading, WHO_NEEDS_NET, useMemberRows, usePrivateMembers } from './members.jsx'
+import { MemberRows, PeopleLoading, WHO_NEEDS_NET, useMemberRows, usePrivateMembers } from './members.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Groups.module.css'
@@ -233,7 +233,7 @@ function MembersBlock({ group, name, owner, authority, myDid, online, loaded, on
   let body
   if (!group.memberList) {
     body = !loaded ? (
-      <MembersLoading />
+      <PeopleLoading />
     ) : owner ? (
       <ReadFailed onRetry={onRetry} offline="The members need a connection." className={s.line}>
         Couldn’t load the members.
@@ -242,7 +242,7 @@ function MembersBlock({ group, name, owner, authority, myDid, online, loaded, on
       <p className={s.line}>Only the group’s owner can see who’s in it.</p>
     )
   } else {
-    body = named ? <MemberRows rows={rows} menuFor={members.menuFor} describedBy={offline ? netId : undefined} label="Members" /> : <MembersLoading count={shown.length} />
+    body = named ? <MemberRows rows={rows} menuFor={members.menuFor} describedBy={offline ? netId : undefined} label="Members" /> : <PeopleLoading count={shown.length} />
   }
   const inner = (
     <>

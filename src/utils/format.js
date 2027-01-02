@@ -88,6 +88,9 @@ export function formatNum(n) {
   return numberFormat(once ? 'en-US' : viewerLocale(), 0, 3, true).format(Number(n))
 }
 
+/** "See all 7": the way to a whole list from a few of it, where nothing else on the screen says how many. */
+export const seeAllLabel = (n) => `See all ${formatNum(n)}`
+
 let once = false
 /**
  * Runs `write`, whose text is written once for other people (a post, a card):

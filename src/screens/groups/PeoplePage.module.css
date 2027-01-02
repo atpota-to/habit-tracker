@@ -1,7 +1,8 @@
 /*
- * Everyone in a group (GroupMembers.jsx): the search, how many it lists, and
- * the rows, which are the group's page's own. The two lines between them are
- * statuses kept in the page, so that what they come to say is announced.
+ * Everyone in a group, or waiting to join it (PeoplePage.jsx): the search, how
+ * many it lists, and the rows, which are the group's page's own. The two lines
+ * between them are statuses kept in the page, so that what they come to say is
+ * announced.
  */
 
 .count,

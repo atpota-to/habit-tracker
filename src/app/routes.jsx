@@ -54,6 +54,7 @@ export const SHELL_ROUTES = [
   { path: 'friends', element: page(S.Friends) },
   { path: 'friends/groups', element: page(S.Groups) },
   { path: 'friends/groups/members', element: page(S.GroupMembers) },
+  { path: 'friends/groups/requests', element: page(S.GroupRequests) },
   // The two short addresses: a handle in one resolves before the screen reads.
   { path: 'challenge/:did/:rkey', element: <ShortRecordRoute kind="challenge" /> },
   { path: 'activity/:did/:rkey', element: <ShortRecordRoute kind="activity" /> },
