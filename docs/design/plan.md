@@ -214,6 +214,11 @@ droplet** (P47.4; `docs/SETUP.md`'s status), which holds other apps to it. In
 the iOS app only the refusal's words (P47.5, iOS spec 00, I-176). What it leaves
 open is spec §10.85.
 
+**Phase 48** (2027-01-02) is D-74: a yes or no to do so many times a week, a month
+or a year shows where that period stands, "0 of 4 this month" over a slot for each
+time, in place of a streak of whole months. Built on the web (P48.1); not in the iOS
+app (P48.2, iOS spec 00, I-177). What it leaves open is spec §10.86.
+
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
 rather than this week's seven bars. Built on the web (P32.1, P32.2), its
@@ -2113,6 +2118,19 @@ consumer change.
 - [ ] **P47.6** See it with a real account: a start refused in the app and in the
   host's console, and one made.
 
+## Phase 48 · So many times a month (D-74)
+
+No artboard (spec §10.86). Nothing stored and nothing server side.
+
+- [x] **P48.1** The web: `utils/timesGoal.js` (where the period stands, and every
+  word), asked by the tile (`boardTiles.js`, its Progress in `tileViews.js`), the
+  page's head (`trackerPage.js#heroModel`, `ui/SolidHero`'s `slots`), the rows, Home
+  and the check-in's card; `check-tile-views`; the harness's `--variant times`.
+- [ ] **P48.2** iOS: the same on the board, the page, the rows and the widgets (iOS
+  spec 00, I-177).
+- [ ] **P48.3** To ask for: a count or an amount to keep so many weeks or months, and
+  what others see of such a tracker on a profile and a link card.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -2120,6 +2138,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #286, claude/serene-davinci-2j9lfp | P48.1: a yes or no to do so many times a month shows this month (D-74; web) | **The owner, with three phone shots of a yes or no at "0 months" with the goal 4 times a month**: "the default visualization of the tracker, should be better like reflect the current state of it." Its tile said "0 month streak" over the week's days. Now it says "0 of 4 this month" over four empty slots that fill, and its page, row, Home and the check-in's card say the same count (`utils/timesGoal.js`). **Worth knowing**: the streak is said only once a whole period is behind this one; once a period reads Done or Not yet; the week's days are still a pick in Edit on the board; a daily goal is untouched, and so are counts, amounts, journals, forms and clocks (P48.3). **Checked**: `check-tile-views` (five groups new) and the other checks over what it touched, every route shot with `--variant times`, the board, page, Home, inspector, tile sheet, settings preview and check-in card read in the harness. **Not checked**: a real account. iOS unchanged (I-177). |
 | 2027-01-02 | #284, claude/dreamy-davinci-slpzl8 | P47.1 to P47.3: who may start a group on our own host (D-73) | **The owner: free people should have to earn a group on our host, and supporters have up to five; "we just need to make sure that, yeah, someone can't easily generate groups arbitrarily on the host."** Built as days and not XP: a made-up year of logs reaches any level in a minute, and its logs all first reach the index on one day. **Found**: group-host's invite codes can't count, so its gate asks our server instead; a group can get onto the host five ways, not one; and the host checks a token before it reads what came with it, so it can say who is calling before anyone is asked about. **Checked**: `check-group-room` (new, 324, `sql/041` run for real), `check-group-names` with the gate between a host and a server in memory (42), every other web and backend check, the SQL ones with PGlite, `npm run build`; the gate's settings in a real `docker compose config`; New group's states shot in both themes and sizes with axe; asked of the live host: a forged token is refused before its body is read, and `getRepoStatus` names an account that isn't there. At the owner's word, `sql/041` was then applied and read back, and `GROUP_GATE_SECRET` set on the backend, before the merge. **Not done**: the gate isn't on the droplet, so it has never stood before the real host, and no real account has met the rule. |
 | 2027-01-02 | #282, claude/adoring-johnson-mpw7jm | P46.1, P46.2: which Bluesky app things open in (D-72; web) | **The owner: "Can we add the Aturi waypoints package … when you tap to share something to Blue Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a pre-built list of client options that we curate, as well as a setting that would allow someone to choose their default."** Built: a list of seven apps (`constants/bskyApps.js`, ours to change), opened from a profile's More, View on a post just made, and a new Open in another app in the composer; each row copies that app's link; Always use the one I pick, and a Bluesky app row in Settings, kept with the account. **Worth knowing**: with an app picked no list shows; posting still happens in this app's own composer; the address is made before the press, or a browser blocks the window; the package's addresses and marks are 60 kB in chunks of their own, and `/app.js` holds neither. **Checked**: `check-bsky-apps` (new), the other checks over what it touched, the build, and the whole path in the harness (the list, the tick, the setting, and the address each press opened, for a profile, a post and a draft), in both themes and sizes with axe and a Tab walk. The iOS model reads and keeps the field (I-175). **Not checked**: the seven apps themselves, most of which this container can't reach (P46.3 is the owner's), and a phone with one of them installed. |
 | 2027-01-02 | #279, claude/practical-cray-wkf4zl | P45.1 to P45.3: Admin, and how much the app is used (D-71; web and server) | **The owner: "improve the admin side of the app … different sections … a little dashboard of trackers that are basically like internal trackers … usage of the app over time … number of active users … day, week, month … top users".** Built: one Admin row in Settings, its page with a row for each part, and Usage for an admin: eight tiles drawn as the board draws a tracker, each with a page drawn as a tracker's. **Worth knowing**: more than half of the people who opened the app on 2 January had logged nothing in public, so opens are counted apart (a first and a last day for each account and a number for each period, never which days). The figures are the server's, in its own time zone, and distinct people are never added up on the client. A new row for whoever looks after the app goes on Admin, and `check-you` fails on a second one in Settings. Numbered D-71, P45, §10.83 and I-174, since #276 and #278 had the ones before; #276 was merged first and its row moved onto Admin here. `sql/040` applied the same day, at the owner's word, its days in Eastern time. Open: the page seen signed in. |

@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-176; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-177; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -44,9 +44,10 @@ that of a group's members on the web, I-170 that of the web's
 challenges won by the longest streak, I-171 that of the web's Updates,
 I-172 that of the web's trackers that count records naming you,
 I-173 that of its page of the groups on our own host, I-174 that of
-its Admin page, I-175 that of which Bluesky app things open in there
-and I-176 that of who may start a group on our own host
-(all nine 2027-01-02).
+its Admin page, I-175 that of which Bluesky app things open in there,
+I-176 that of who may start a group on our own host and I-177 that of
+its yes or nos to do so many times a month
+(all ten 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -974,6 +975,20 @@ after Post to Bluesky as you log; (5) one optional field is new, `bskyApp`, on
 keeps it (01 §2.7) and nothing acts on it; (6) the privacy policy's Bluesky posts
 line says what an app you take a post to gets, `POLICY_DATE` as it was. No
 exporter reads any of it. `scripts/check-bsky-apps.mjs` asserts it.
+
+**So many times a month (2027-01-02; web plan P48, web D-74, web spec §10.86).**
+Not carried (I-177). For a yes or no whose streak goal is by the week, the month or
+the year (with no `rate`), the web says where the period stands and not its streak of
+whole periods. What the specs quote that changed, all over the new
+`utils/timesGoal.js`: (1) `boardTiles.js#tileModel` is `kind: 'times'` (a slot for
+each time) or `'progress'` past twenty, "1" "of 4 this month", and `rowFigure` the
+same in one line, where both said "0 month streak"; (2) `trackerPage.js#heroModel` is
+"This month", "1" "of 4 times", with `slots` and "3 to go, 14 days left.", and
+`weekStats` has no Days done and missed for one; (3) `homeModel.js`'s row and its
+table of the week ("1 of 4 in Oct"), and `checkinFlow.js#cardMeta`, say the count;
+(4) `dates.js` exports `monthShort`. The exporters were run and wrote nothing:
+none of their fixtures holds these words, and the harness's `times` variant is left
+out of the app's sample accounts (`ios/Tools/preview-fixtures.mjs`).
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -5997,6 +6012,17 @@ group's members" at the end.
   sheet from the status's `groups`. **Default: (a)**, until it can be seen on a
   Mac. Touches 03, 13 §6.7, 24.
 
+**So many times a month** (web D-74, web spec §10.86, 2027-01-02)
+
+- **I-177 A yes or no to do so many times a week, a month or a year.** On the web
+  since 2027-01-02 (the owner, of a tile at "0 month streak" with the goal 4 times a
+  month: it "should be better like reflect the current state of it") its tile, page,
+  rows and check-in card say "0 of 4 this month" over a slot for each time. The app
+  says the streak of whole periods, over the week's days. Options: (a) left so; (b) the
+  web's, with `timesGoal.js` ported and held by a fixture, in the widgets too.
+  **Default: (a)** until it can be built and seen on a Mac, then (b): the two apps
+  say different figures of the same tracker until then. Touches 04, 05, 11, 21.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -6008,6 +6034,11 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**So many times a month (2027-01-02; web D-74, plan P48.1).** The front matter says
+what the web changed and that none of it is carried. §8: I-177 new. The exporters
+were run and wrote nothing. No Swift changed. The next free numbers are 335 for a
+ruling and 178 for an owner question (164, 165 and 168 are free).
 
 **Who may start a group (2027-01-02; web D-73, plan P47.1 to P47.4).** §8: I-176
 new; nothing of the web's screen is carried. One Swift file changed:
@@ -6315,7 +6346,7 @@ and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), so it is C-334, and the next
 owner's question I-171, in since too (Updates), I-173 (Groups we host; I-172 is
 #278's) and I-174 (the web's Admin page) and I-175 (which
-Bluesky app things open in there) and I-176 (who may start a group), so it is I-177.
+Bluesky app things open in there), I-176 (who may start a group) and I-177 (so many times a month), so it is I-178.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

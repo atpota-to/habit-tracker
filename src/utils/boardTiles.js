@@ -12,6 +12,9 @@
 // a ring for a daily count, day boxes for a yes/no streak, a line for a
 // rating, the last session for a workout, the last note for a list, a trend
 // for a measurement, steps for a project, time this week for a time tracker.
+// A yes/no to do so many times a week, a month or a year has a slot for each
+// time (D-74, timesGoal.js): no one day is asked of it, and its streak is 0
+// until a whole period is kept.
 // Where that would be the week's days and the goal adds up over longer than a
 // week (24 films by December, 100 km this month), this week's seven days say
 // little about it, so the tile draws the goal's progress instead (D-58).
@@ -61,6 +64,7 @@ import { routeOf } from './fieldPrivacy.js'
 import { routeDayWords } from './dates.js'
 import { libraryOf, libraryRowWords, libraryTile } from './library.js'
 import { isReadOnly } from './limits.js'
+import { timesFigure, timesGoalOf, timesReading, timesSlots, timesStreak, timesWords } from './timesGoal.js'
 
 // Kept here for its callers; it lives beside workoutWeek (trackerPage.js), so
 // Home reads it without this module in the first chunk.
@@ -105,6 +109,7 @@ function dayWord(key, now) {
   return days < 7 ? weekdayName(key) : shortDate(key)
 }
 const capWord = (w) => (w ? w[0].toUpperCase() + w.slice(1) : w)
+const lowerFirst = (w) => (w ? w[0].toLowerCase() + w.slice(1) : w)
 
 // D5's day letters, and the full names a chart's text alternative reads.
 const LETTER = { Mon: 'M', Tue: 'T', Wed: 'W', Thu: 'T', Fri: 'F', Sat: 'S', Sun: 'S' }
@@ -124,6 +129,7 @@ export function weekAxis(win) {
  *   kind     'bars' (MiniBars) | 'ring' (Ring) | 'boxes' (DayBoxes) | 'line'
  *            (MiniLine) | 'trend' (TrendLine) | 'split' (HBar) | 'session'
  *            (TileSession) | 'quote' (TileQuote) | 'steps' (DayBoxes, todo) |
+ *            'times' (DayBoxes, a slot for each time the goal asks for) |
  *            'progress' (ProgressBar) | 'text' (no chart); and, only where its
  *            owner picked it (tileViews.js), 'heat' (the calendar)
  *   chart    the chart's props (numbers and words only)
@@ -352,7 +358,21 @@ export function baseTile(tracker, entries = [], { now = new Date(), weekOffset =
       return (r || 0) >= 1 ? 'done' : 'missed'
     })
     const kept = days.filter((d) => d === 'done').length
-    if (g?.type === 'streak') {
+    const times = thisWeek ? timesReading(tracker, entries, { now }) : null
+    if (times) {
+      // So many times a week, a month or a year (D-74): this period's count,
+      // over a slot for each time, or over the week's days where they are
+      // asked for (tileViews.js).
+      const streak = timesStreak(times)
+      const said = { ...base, ...timesFigure(times), note: streak, summary: [`${name}, ${lowerFirst(timesWords(times))}`, streak].filter(Boolean).join(', ') }
+      if (drawDays) return { ...said, kind: 'boxes', chart: { days } }
+      const slots = timesSlots(times)
+      return slots ? { ...said, kind: 'times', chart: slots } : { ...said, kind: 'progress', chart: { value: Math.min(times.done, times.of), max: times.of } }
+    }
+    // Last week is that week's own: "2 of 3" of a weekly goal, else the days it was done on.
+    const goal = timesGoalOf(tracker)
+    if (goal?.scope === 'week') return { ...base, kind: 'boxes', value: String(kept), unit: `of ${goal.of}`, chart: { days }, summary: `${name}, ${kept} of ${goal.of} ${scope}` }
+    if (g?.type === 'streak' && !goal) {
       const n = Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
       return {
         ...base,
@@ -792,6 +812,8 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
     return target ? `${fmtReal(n, scale)} of ${withUnit(fmtShort(target, scale), unit)}` : `${withUnit(fmtReal(n, scale), unit)} today`
   }
   if (input === 'toggle') {
+    const times = timesReading(tracker, entries, { now })
+    if (times) return timesWords(times)
     const done = (todayReal || 0) >= 1
     if (g?.type === 'streak') {
       const n = Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0

@@ -50,6 +50,11 @@
   background: var(--miss);
 }
 
+/* As faint as the bar's track on a solid (ProgressBar), so none done reads as none. */
+.root[data-tone='solid'] .box[data-state='todo'] {
+  background: color-mix(in srgb, var(--l-on-solid) 25%, transparent);
+}
+
 .box[data-state='future'] {
   box-shadow: inset 0 0 0 1.5px var(--miss);
   opacity: 0.6;

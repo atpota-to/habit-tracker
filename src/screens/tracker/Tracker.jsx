@@ -291,6 +291,7 @@ function Page({ tracker }) {
           value={h.value ?? undefined}
           unit={h.unit || undefined}
           progress={h.progress || undefined}
+          slots={h.slots}
           note={h.note || undefined}
         />
         <SolidPanel className={s.panel}>
