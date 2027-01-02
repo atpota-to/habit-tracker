@@ -218,6 +218,8 @@ src/
                         TilePicture (a board tile's one picture, wherever a
                         tile is drawn from a model, D-58),
                         OrderList (a list while its order is changed),
+                        SharedTotal (what everyone in a challenge has added
+                        up toward one target, on a card, D-81),
                         rowAction (a tracker's row button, built once for
                         Home and Trackers over utils/oneTap.js), LimitNote
                         (a free limit's sentence with Support the app),
