@@ -2925,9 +2925,11 @@ whole of it):
     where the board's moderators (the owner's list, not `MODERATOR_DIDS`)
     have a Hide of their own.
 
-Built 2027-01-01: the SQL (`sql/038`, run on a test Postgres only, **not
-applied**), the backend, the web and the iOS app (P40.1 to P40.3). Turning it
-on is the owner's (P40.4, `docs/SETUP.md` §9b).
+Built 2027-01-01: the SQL (`sql/038`), the backend, the web and the iOS app
+(P40.1 to P40.3). On since 2027-01-02 (P40.4, `docs/SETUP.md` §9b), with two
+moderators, the brand account and the owner's. The owner, asked whether the
+people with full access (D-55) should be the moderators: "two separate
+lists".
 
 ## D-67 · Won by the longest streak, or by the weeks that count
 

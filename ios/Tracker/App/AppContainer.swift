@@ -92,6 +92,8 @@ import TrackerKit
     private var inboxWatch: DarwinObservation?
     private let connectivity: any ConnectivityProvider
     private var starting: Task<Void, Never>?
+    /// Whether the account is read as it is bound (`start(reading:)`).
+    private var isReading = false
     private var watches: [Task<Void, Never>] = []
     /// The session the stores were last told of.
     private var told: Account?
@@ -156,7 +158,7 @@ import TrackerKit
         loadErrors = LoadErrorCenter()
         theme = ThemeController(kv: parts.kv)
         support = SupportModel(service: services.supporters, connectivity: parts.connectivity,
-                               sessionToken: { tokens.token(for: $0) })
+                               sessionToken: { await services.client.settledToken(as: $0) })
         appStore = AppStoreSupport(model: support, toasts: toasts)
         let store = TrackerStore(services: parts.storeServices ?? LiveStoreServices(
                                      client: services.client, spaces: services.spaces, identity: services.identity,
@@ -352,10 +354,17 @@ import TrackerKit
     /// Checks the session, once, and binds the stores to it from then on
     /// (`useBoot`). The first scene calls it, and a turn in the background,
     /// which may have no scene.
-    func start() async {
+    ///
+    /// - Parameter reading: false where Apple Health started the app, and for
+    ///   a scene that isn't in view: the account is painted as this phone kept
+    ///   it, and read once the app comes into view or something else starts it
+    ///   (02 §3.9).
+    func start(reading: Bool = true) async {
+        if reading { read() }
         if let starting { return await starting.value }
         // While the backend is asked about the session: whoever had one saved
-        // is almost always who is bound.
+        // is almost always who is bound, and with a copy to paint the app may
+        // open on it before the answer (`LaunchAhead`).
         if let did = savedDid(), store.mayWrite(did) { Task { await store.readAhead(did: did) } }
         let task = Task {
             follow()
@@ -364,6 +373,13 @@ import TrackerKit
         }
         starting = task
         await task.value
+    }
+
+    /// The account is read as it is bound from now on, and one that was bound
+    /// without that is read now.
+    private func read() {
+        isReading = true
+        store.readIfUnread()
     }
 
     /// Whose session it is, as far as the stores care.
@@ -451,7 +467,7 @@ import TrackerKit
             glance?.follow()
             return
         }
-        store.initialize(did: did, handle: account.handle)
+        store.initialize(did: did, handle: account.handle, reading: isReading)
         glance?.bound()
         glance?.follow()
         reminderSync.bound(did)
@@ -543,8 +559,10 @@ import TrackerKit
         Task { await BackgroundTasks.scheduleRefresh() }
     }
 
-    /// On screen, or about to be: where it was, if it was ended while it was away.
+    /// On screen, or about to be: where it was, if it was ended while it was
+    /// away, and the account read, if it was started without that.
     func cameIntoView() {
+        read()
         if let places = KeptPlaces.take(from: placesKept) { router.putBack(places) }
     }
 

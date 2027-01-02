@@ -20,7 +20,7 @@ extension AtGroupStore {
     /// time, so that stays as it was last heard.
     private func readAgain(_ at: Account, _ group: String) async throws -> AtGroupRoster {
         let own = try await ownRoster(at, group), held = groups[group]?.roster
-        hold(own.confirmed(asIn: held), of: group)
+        hold(own, of: group)
         keepRead(of: group, at)
         // Someone let in since: nobody has heard yet whether they confirmed.
         if let held, own.members.contains(where: { held.member($0.did) == nil }) { Task { await loadRoster(group) } }
@@ -177,7 +177,10 @@ extension AtGroupStore {
             if let at = $0.roster?.members.firstIndex(where: { JSText.utf8Equal($0.did, member) }) {
                 $0.roster?.members[at].roles = roles
             } else {
-                $0.roster?.members.append(AtGroupMember(did: member, roles: roles, createdAt: now, isConfirmed: false))
+                // While nobody has been asked what they wrote of it, that isn't
+                // known of someone just let in either (`confirmedOf`).
+                let isConfirmed: Bool? = $0.roster?.hasAskedAll == true ? false : nil
+                $0.roster?.members.append(AtGroupMember(did: member, roles: roles, createdAt: now, isConfirmed: isConfirmed))
             }
         }
     }

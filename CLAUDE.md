@@ -229,12 +229,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Status "Moderation": a private table, the read rules of sixteen index tables
   and the feeds' views made again, five new views, the challenge leaderboard
   closed to the app's key, and the schema `trackerapp_private`, which must
-  never be exposed; not applied yet, and to be applied only AFTER the backend
-  and web app that know it are deployed; after a re-run of any older file its
+  never be exposed; applied 2027-01-02, and elsewhere to be applied only AFTER the
+  backend and web app that know it are deployed; after a re-run of any older file its
   header names, run `038` again), `039` the challenge board again, for one
   won by the longest streak or by the weeks that count (D-67; before or after
   `038`, whose view over the board it puts back; after any re-run of `036`, run
-  `039` again; not applied yet). All objects live in a dedicated **`trackerapp` Postgres schema**
+  `039` again; applied 2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -708,7 +708,12 @@ PDS, your own public records straight from the browser with no sign-in
   sent but a sign-out: the client holds its own calls, and whatever sends `sessionToken`
   itself, or reads `capabilities`, `grants` or `pds` once at a launch, awaits
   `oauthClient.settled()` first. A refused session keeps the page with the sign-in toast,
-  and the next launch shows the sign-in (data-map §1.1). A load that isn't the launch's
+  and the next launch shows the sign-in (data-map §1.1). The iOS app opens the same way
+  (`Util/Shell/LaunchAhead.swift`; `docs/ios/port/03-services.md` §2.2, "Opening ahead"): every
+  call there gets its token from `BFFClient.token(for:)`, which waits from the moment the check is
+  asked, whether or not the app is open yet, and whatever sends the token itself asks for
+  `settledToken`. It reads your own public records straight from your host too
+  (`Net/BFF/OwnRepoReader.swift`, 03 §3.5a). A load that isn't the launch's
   asks `/oauth/session`
   beside its reads and applies nothing when the session was refused, so an
   account deleted elsewhere is never read as an empty one.
@@ -1295,10 +1300,10 @@ the web only: Conventions, "Times of day", and the Time format row in Settings.
 Phase 39 is Friends opening on All when Following has nothing new (P39.1, D-65), on
 the web only: Friends and the social graph, below.
 Phase 40 is moderators' controls (P40.1 to P40.3, D-66), on the server, the
-web and the iOS app, and not turned on: "Moderation", below.
+web and the iOS app, on since 2027-01-02: "Moderation", below.
 Phase 41 is challenges won by the longest streak or by the weeks that count,
-who won, and doing one again (P41.1 to P41.3, D-67), on the web only: "Won on
-days", below; `sql/039` is to apply (P41.4).
+who won, and doing one again (P41.1 to P41.4, D-67), on the web only: "Won on
+days", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -3220,9 +3225,9 @@ Hidden, Log; `state/moderationStore.js`, in memory only, asking `mayWrite`).
 Deleting your data deletes what was undone or dismissed but keeps whatever
 still stands (a hide, a limit or a stop) as one mark (`account-tables.mjs`'
 `moderation` rule, the privacy policy's "What moderators do"). iOS has the
-same (`docs/ios/README.md`). **Not on**: `sql/038` isn't applied and no
-moderator is named (`docs/SETUP.md` §9b: deploy first, then the SQL, then
-`MODERATOR_DIDS`). Preview: `--moderator`, `--moderated`; spec §6 "Moderators", §10.78.
+same (`docs/ios/README.md`). On since 2027-01-02, with two moderators
+(`docs/SETUP.md` §9b); who moderates and who has full access (D-55) are two
+lists on purpose. No moderator has used it signed in yet. Preview: `--moderator`, `--moderated`; spec §6 "Moderators", §10.78.
 
 **atproto Spaces (private data)**: support for the permissioned-data
 extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)),
@@ -3414,7 +3419,9 @@ owner can do: the https sign-in callback on a real host, universal links,
 and App Store Connect with its sandbox and TestFlight. Five things are its
 own: Apple Health, synced both ways with trackers behind an opt-in (figures
 stay on the device unless a tracker's are copied into the account, and
-sensitive types never leave it; `port/20`, `25`, `26`); App Intents
+sensitive types never leave it; a change that starts the app in the
+background is done with on the phone alone, and the account is read for it
+only when a tracker is copied there; `port/20`, `25`, `26`); App Intents
 (Shortcuts, Siri, Spotlight, three Control Center controls, five widgets and
 a Live Activity for the running clock; `21`: Today, Next check-in and
 Challenge, and since 2026-12-31 one tracker's own, set up per widget, saying
@@ -3442,7 +3449,9 @@ web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
 `ios/Tools/check-release.mjs`; nothing has been signed or uploaded. What came on
 1 January 2027 (C-311 to C-317: the terms step, the splash, suggestions, first
 run's private space, the Apple Intelligence extras; C-320: Trackers grouped by
-area, D-53; C-323: no heading over "Not in a check-in" alone) was written on Linux: its
+area, D-53; C-323: no heading over "Not in a check-in" alone; C-330 to C-333: opening on the
+saved session, your own records read from your host, who is in a group read where
+it is shown, and a start by Apple Health) was written on Linux: its
 core is tested there, and its screens have never been built. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have
@@ -3469,12 +3478,12 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/037` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01,
-and `sql/039` isn't yet;
+through `sql/039` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01,
+038 and 039 on 2027-01-02;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
-admin made, the same day; `sql/038` and `MODERATOR_DIDS` are the owner's to
-do, `docs/SETUP.md` §9b; `ENABLE_EMAIL` is on in
+admin made, the same day; `sql/038` is applied and `MODERATOR_DIDS` set since
+2027-01-02, `docs/SETUP.md` §9b; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,

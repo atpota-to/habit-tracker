@@ -360,8 +360,11 @@ struct BFFClientTests {
 
     @Test func row14ASuccessClearsOnlyReauth() async throws {
         let rig = await BFFRig.signedIn(missing: true)
-        rig.net.enqueue(.json(["success": true, "data": ["uri": "at://1"]]))
+        rig.net.enqueue(.json(["success": true, "data": ["uri": "at://1"]]), .status(503))
         #expect(try await rig.client.proxyCall(.POST, "a.b.c", body: [:]) == ["uri": "at://1"])
+        // The session is asked about again, for where the host is.
+        while rig.net.requests.count < 3 { await Task.yield() }
+        #expect(rig.net.requests.map(\.path) == ["/oauth/session", "/oauth/proxy", "/oauth/session"])
         #expect(await rig.yields() == [AuthStatus(session: BFFSessionInfo(did: x))])
 
         let expired = await BFFRig.signedIn()
@@ -489,7 +492,7 @@ struct BFFClientTests {
         #expect(!grants.generic && !grants.anyCollection && grants.scope?.split(separator: " ").count == 26)
         let saved = try OrderedJSON.parse(Data(#require(rig.kv.string(forKey: profileKey)).utf8))
         guard case .object(let members) = saved else { Issue.record("not an object"); return }
-        #expect(members.map(\.key) == ["session", "capabilities", "grants"])
+        #expect(members.map(\.key) == ["session", "capabilities", "grants", "issuer", "terms", "email"])
         #expect(saved["grants"]?.json == BFFRig.base)
         for (nsid, may) in [("app.ethogram.entry", true), ("app.bsky.feed.post", true), (fm, false),
                             ("app.ethogram.entryPart", true), ("", nil)] as [(String, Bool?)] {
@@ -669,11 +672,14 @@ struct BFFClientTests {
             "failures": [["did": "did:plc:z", "error": "fetch failed"], ["did": "did:plc:y", "collection": "d.e.f", "error": "HTTP 500"]],
         ]]), .json(["success": true, "data": ["records": []]]))
         let read = try await rig.client.readSpace(space: space, collections: ["a.b.c", "d.e.f"], dids: ["did:plc:y"])
+        // The row that names no record is a failed read of whose it is.
         #expect(read == SpaceReadResult(
             space: space,
             records: [SpaceReadRecord(did: "did:plc:y", collection: "a.b.c", rkey: "1", cid: "bafy", uri: "\(space)/did:plc:y/a.b.c/1",
                                       value: ["n": 1])],
-            members: ["did:plc:x", "did:plc:y"], partial: true, failures: [.init(did: "did:plc:z", error: "fetch failed"), .init(did: "did:plc:y", collection: "d.e.f", error: "HTTP 500")]))
+            members: ["did:plc:x", "did:plc:y"], partial: true,
+            failures: [.init(did: "did:plc:z", error: "fetch failed"), .init(did: "did:plc:y", collection: "d.e.f", error: "HTTP 500"),
+                       .init(did: "did:plc:y", collection: "a.b.c", error: "unreadable")]))
         #expect(rig.net.requests.last?.bodyText == #"{"space":"\#(space)","collections":["a.b.c","d.e.f"],"dids":["did:plc:y"]}"#)
         #expect(try await rig.client.readSpace(space: space, collections: []) == SpaceReadResult())
         // It survives being kept.

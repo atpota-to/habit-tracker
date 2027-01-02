@@ -54,6 +54,9 @@ public struct XRPCError: Error, Sendable, Hashable, CustomStringConvertible {
     }
 
     public static let notAuthenticated = XRPCError(status: nil, code: nil, message: "Not authenticated")
+    /// What a call is refused with, and never sent, once the check a launch
+    /// didn't wait for has said the session is over: as the server would.
+    public static let sessionEnded = XRPCError(status: 401, code: "FRONTEND_SESSION_INVALID", message: "This session has ended")
 
     /// The host said the record isn't there: `RecordNotFound`, or a message
     /// matching `/could not locate record|record not found/i` (older PDS

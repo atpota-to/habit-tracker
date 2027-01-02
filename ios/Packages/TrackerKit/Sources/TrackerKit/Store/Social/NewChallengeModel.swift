@@ -48,7 +48,7 @@ import Observation
         // Which of your Atmosphere Groups can be tracked in is on their rosters.
         watch.follow({ [sync = cx.sync] in sync.online }) { [groups = cx.groups] online in
             guard online else { return }
-            for did in groups.mine where groups.groups[did]?.rosterState == .error { Task { await groups.loadRoster(did) } }
+            for did in groups.mine where groups.groups[did]?.rosterState == .error { Task { await groups.loadOwnRoster(did) } }
         }
         watch.follow({ [picker] in picker.state.chosen }) { [weak self] _ in self?.takePeople() }
     }

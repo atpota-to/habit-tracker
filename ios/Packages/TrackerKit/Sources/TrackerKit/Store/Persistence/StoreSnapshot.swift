@@ -104,6 +104,27 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
         Set((known ?? []).compactMap(SingletonSlice.init(rawValue:)))
     }
 
+    /// Whether the file `other` was read from or written to says all of this.
+    /// Only ever yes where it is sure: the long lists are told by their
+    /// storage, which a load that brought the same records keeps
+    /// (`RecordSlices.sharing`), and the rest by the bytes it would write,
+    /// since to Swift two spellings of one letter are one.
+    func isSaved(as other: StoreSnapshot) -> Bool {
+        func isHeld(_ a: [RepoRecord]?, _ b: [RepoRecord]?) -> Bool {
+            guard let a, let b else { return a == nil && b == nil }
+            return a.count == b.count && a.withUnsafeBufferPointer { a in b.withUnsafeBufferPointer { a.baseAddress == $0.baseAddress } }
+        }
+        func short(_ whole: StoreSnapshot) -> Data? {
+            var rest = whole
+            (rest.entriesByTracker, rest.entryParts, rest.checkinRecords) = (nil, nil, nil)
+            return try? TrackerJSON.encode(.object(rest.json))
+        }
+        guard isHeld(entryParts, other.entryParts), isHeld(checkinRecords, other.checkinRecords),
+              let mine = entriesByTracker, let theirs = other.entriesByTracker, mine.count == theirs.count,
+              mine.allSatisfy({ isHeld($0.value, theirs[$0.key]) }), let rest = short(self) else { return false }
+        return rest == short(other)
+    }
+
     // MARK: JSON
 
     private enum Key: String, CaseIterable {

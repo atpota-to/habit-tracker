@@ -1,6 +1,7 @@
 // The tracker records' small defs (docs/ios/port/01-model.md §2.2, §4.6):
 // `source`, `#share` (with the off-lexicon `trigger`, §2.10), `#reminder`,
-// `#rating`, `#preset`, `#entryConfig`, `#entryOption` and `#routeSettings`.
+// `#rating`, `#preset`, `#entryConfig`, `#entryOption`, `#routeSettings` and
+// `#precision`.
 // Each is a lens over its raw object (00 §3.2): unknown keys and unknown enum
 // strings survive a read-modify-write that doesn't set them, and a read
 // default is a computed getter, never written.
@@ -107,4 +108,16 @@ public struct RouteSettings: LexiconObject {
 
     /// The raw string, so an unknown visibility stays visible.
     public var visibilityRaw: String? { read("visibility") }
+}
+
+/// `#precision` (web D-54): the decimal places a measured figure is read and
+/// typed at, for a reader in the unit it names. The app keeps it and doesn't
+/// act on it yet (00 §8, I-155).
+public struct PrecisionDef: LexiconObject {
+    public var raw: JSONObject
+    public init(raw: JSONObject) { self.raw = raw }
+
+    /// A string, as a pin is (C-113).
+    public var unit: String? { get { read("unit") } set { write("unit", newValue) } }
+    public var places: Int? { get { read("places") } set { write("places", newValue) } }
 }

@@ -5424,7 +5424,8 @@ accessibility, product and privacy, a first-time user) led to:
       step, still to ask for.
     - **Nobody is told** that a challenge ended or who won: the result is
       there when they look.
-    - **The public board needs `sql/039`.** Until it is applied, a public
+    - **No real public board seen.** `sql/039` is applied (2027-01-02), and no
+      public challenge was indexed then. Over an index without it, a public
       challenge won on days says everyone's standings come online soon
       (or, where nobody's tracker is a yes or no, that nobody has logged).
     - **Hosts keep a lexicon for up to a day**, so a strict one may refuse a

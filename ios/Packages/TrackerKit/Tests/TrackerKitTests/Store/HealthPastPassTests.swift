@@ -523,7 +523,8 @@ import Testing
     /// once the range begins after it.
     @Test func narrowedWhileOneIsOwed() async {
         await world.signInThenOffline()
-        let steps = link("steps", "steps", .read, .all)
+        // Copied, so it waits for the account (`HealthWakeTests`).
+        let steps = link("steps", "steps", .read, .all, copiesFrom: Self.today)
         w.health.set("steps", ["2026-08-01": 1, "2026-10-01": 3])
         await pass()
         store.loadedAt = nil

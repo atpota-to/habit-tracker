@@ -209,7 +209,9 @@ public enum AtGroupAdmin {
         public var id: String
         public var title: String
         public var subtitle: String
-        /// "Nobody", "1 person", "3 people": the confirmed who hold it.
+        /// "Nobody", "1 person", "3 people": the confirmed who hold it. "" while
+        /// the members are read, and where the only ones who hold it are on a
+        /// host that didn't answer.
         public var value: String
         public var isEditable: Bool
 
@@ -225,13 +227,15 @@ public enum AtGroupAdmin {
     public static func roleRows(_ roster: AtGroupRoster?, abilities: AtGroupAbilities) -> [RoleRow] {
         (roster?.roles ?? []).map { role in
             RoleRow(id: role.id, title: role.name, subtitle: AtGroups.roleSummary(role.permissions),
-                    value: holders(roster?.members.count { $0.isConfirmed && $0.roles.contains(role.id) } ?? 0),
+                    value: holders(of: role.id, in: roster),
                     isEditable: abilities.canEditRole(role.id))
         }
     }
 
-    private static func holders(_ n: Int) -> String {
-        switch n {
+    private static func holders(of role: String, in roster: AtGroupRoster?) -> String {
+        let all = (roster?.members ?? []).filter { $0.roles.contains(role) }, n = all.count { $0.isConfirmed == true }
+        if roster?.hasAskedAll == false || n == 0 && all.contains(where: { $0.isConfirmed == nil }) { return "" }
+        return switch n {
         case 0: "Nobody"
         case 1: "1 person"
         default: "\(n) people"

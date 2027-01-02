@@ -14,11 +14,11 @@ already, what a page may ask the index (`probeKeys`), the page gate's rule
 (§4), the challenges you joined (§5), the five-minute memory of an index
 from before `sql/038` (§3), and the fake's rules (§8).
 
-**Not on anywhere.** `sql/038` isn't applied and no moderator is named. Until
-both are done the app draws nothing of this: nobody's session says
-`moderator`, the five reads fall back to the older views, and the probe's
-missing function reads as nothing hidden, each asked for again five minutes
-on.
+**On since 2027-01-02** (`docs/SETUP.md` §9b): `sql/038` is applied and two
+moderators are named. Against an index without it the app draws nothing of
+this: nobody's session says `moderator`, the five reads fall back to the
+older views, and the probe's missing function reads as nothing hidden, each
+asked for again five minutes on.
 
 **What was checked.** TrackerKit was built and its tests run on Linux (the
 README's log has the counts). The app's Swift was only parsed (`swiftc
@@ -172,7 +172,8 @@ undoes it (`standing`, `undo`), and the typed forms of the two list filters
   that isn't shown; one it can't say about is NOT in it, so the list keeps
   it.
 - The app reads the queue for a moderator whatever is on screen
-  (`AppEffects`' `ModeratorQueueLoader`), so every menu knows what stands
+  (`AppEffects`' `ModeratorQueueLoader`; after a launch that was refused or
+offline, once the account is signed in and online), so every menu knows what stands
   and Settings' row has its count. Nothing is asked for anyone else.
 
 ## 5. A page that was taken down
