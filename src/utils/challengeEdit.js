@@ -26,7 +26,7 @@
 
 import { fromStored, toStored, typedNumber } from './scale.js'
 import { dayKey } from './dates.js'
-import { ABOUT_MAX, WHOLE_TARGET, asOne, dayIso, dayOf, hasShared, hasTarget, phaseOf, tooShort } from './groups.js'
+import { ABOUT_MAX, DAYS_DONE, WHOLE_TARGET, asOne, dayIso, dayOf, hasShared, hasTarget, phaseOf, tooShort } from './groups.js'
 import { displayToStoredNumber, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay, storedToDisplayNumber } from './figures.js'
 import { goalFigureOpts, goalStoredScale, goalTyped } from './figureHelpers.js'
 import { isMovingField, sportOf } from './workout.js'
@@ -99,8 +99,8 @@ export function targetField(v) {
     const unit = v.substrate === 'dataset' ? (sportOf(tplOf(v))?.plural ?? 'rows') : 'entries'
     return { kind: 'count', value: Math.trunc(raw), unit, step: 1 }
   }
-  // A yes or no adds up in days.
-  if (tplOf(v).inputMethod === 'toggle') return { kind: 'amount', value: raw, unit: 'days', step: 1 }
+  // A yes or no adds up in days done.
+  if (tplOf(v).inputMethod === 'toggle') return { kind: 'amount', value: raw, unit: DAYS_DONE, step: 1 }
   const scale = clamp6(tplOf(v).scale)
   return { kind: 'amount', value: fromStored(raw, scale), unit: String(tplOf(v).unit || '').trim(), step: scale ? 1 / 10 ** Math.min(scale, 2) : 1 }
 }

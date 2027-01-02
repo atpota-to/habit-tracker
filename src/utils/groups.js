@@ -356,8 +356,12 @@ export function challengeFigure(v) {
     return fig
   }
   // The days a yes or no is done, which only a target everyone reaches together adds up (`asOne`).
+  // `alone`, or as a rate, the number by itself: "4.2 days done a day" says day twice over.
   if (daysDone(v) && hasTarget(v)) {
-    fig = (n, x = {}) => plural(at(abs(n), x.places ?? 0), 'day')
+    fig = (n, x = {}) => {
+      const k = at(abs(n), x.places ?? 0)
+      return x.alone || x.places != null ? formatNum(k) : doneWords(k)
+    }
     fig.amount = abs
     return fig
   }
@@ -423,11 +427,15 @@ export function asOne(v) {
 
 const daysDone = (v) => v?.substrate === 'number' && tpl(v).inputMethod === 'toggle'
 
+/** What a yes or no adds up in, for everyone together: "days" alone reads as how long the challenge lasts. */
+export const DAYS_DONE = 'days done'
+const doneWords = (n) => `${plural(n, 'day')} done`
+
 // What everyone adds to is often past a thousand: "10,000 runs", "1,200h".
 const grouped = (words) => words.replace(/^\d{4,}(?=[ h])/, (n) => formatNum(Number(n)))
 
-// That target in words: "10,000 km", "1,000 days" for a yes or no.
-const sharedWords = (v) => grouped(daysDone(v) ? plural(targetNumber(asOne(v)), 'day') : targetWords(asOne(v)))
+// That target in words: "10,000 km", "1,000 days done" for a yes or no.
+const sharedWords = (v) => grouped(daysDone(v) ? doneWords(targetNumber(asOne(v))) : targetWords(asOne(v)))
 
 /**
  * What everyone has added up so far against it, `total` a real record number:
@@ -448,8 +456,27 @@ export function sharedFigure(v, total) {
   const places = shown >= 100 ? 1 : 10
   const n = Math.floor(shown * places + 1e-6) / places
   const strong = formatNum(n)
-  const noun = daysDone(v) ? (n === 1 ? 'day' : 'days') : countsEntries(v) ? challengeFigure(v)(n).replace(/^\S+ /, '') : challengeUnit(v)
+  const noun = daysDone(v) ? (n === 1 ? 'day done' : DAYS_DONE) : countsEntries(v) ? challengeFigure(v)(n).replace(/^\S+ /, '') : challengeUnit(v)
   return { strong, full: noun ? `${strong} ${noun}` : strong, ...at }
+}
+
+/**
+ * What a target in days done asks of people, said under it as it is typed:
+ * "About 4 people doing it every day." for 100 over 30 days. Each of them adds
+ * 1 a day, so it is rounded up, and one that a single person could fill reads
+ * as too small for a crowd. `start` and `end` are day keys, both counted.
+ * '' for anything but days done, a target that isn't a whole number yet, or
+ * dates that couldn't start one.
+ */
+export function doersNote(v, { target, start, end, now = new Date(), locale } = {}) {
+  if (!daysDone(v) || datesProblem(null, { start, end, now })) return ''
+  const n = typedNumber(target, { locale, places: 0 })
+  const days = Math.round((parseDayKey(end) - parseDayKey(start)) / 86400000) + 1
+  if (!Number.isInteger(n) || n < 1 || !(days >= 1)) return ''
+  if (n < days) return 'One person could reach it alone.'
+  if (n === days) return 'One person doing it every day.'
+  const people = Math.ceil(n / days)
+  return `${n % days ? 'About ' : ''}${formatNum(people)} people doing it every day.`
 }
 
 // The most of an amount or a column: "Most km", "Most reps" for a column with no
@@ -1386,8 +1413,9 @@ export function winOptions(m) {
     { id: 'streak', title: 'Longest streak', description: 'The longest run without a miss wins.' },
     { id: 'periods', title: 'Most weeks or months', description: 'The most with enough days done wins.' },
   ]
-  const together = { id: 'together', title: 'Reach a target together', description: 'What everyone logs adds up to one figure.' }
-  if (m.substrate === 'number' && m.inputMethod === 'toggle') return [...onDays, { id: 'most', title: 'Most days', description: 'The most days done wins.' }, together]
+  const yesNo = m.substrate === 'number' && m.inputMethod === 'toggle'
+  const together = { id: 'together', title: 'Reach a target together', description: yesNo ? 'Each person adds 1 for every day they do it.' : 'What everyone logs adds up to one figure.' }
+  if (yesNo) return [...onDays, { id: 'most', title: 'Most days', description: 'The most days done wins.' }, together]
   if (m.substrate === 'number' && m.inputMethod === 'rating') return [{ id: 'average', title: 'Highest average', description: 'The best average wins.' }, ...onDays]
   const most = timeMetric(m)
     ? 'Most time'
@@ -1485,8 +1513,8 @@ export function metricTarget(m) {
     return { unit: figureUnit(...spec), step: figureStep(...spec), decimals: figureDecimals(...spec) }
   }
   const scale = clamp6(m?.scale)
-  // A yes or no adds up in days.
-  if (m?.substrate === 'number' && m.inputMethod === 'toggle') return { unit: 'days', step: 1, decimals: null }
+  // A yes or no adds up in days done, the one target it has (everyone's together).
+  if (m?.substrate === 'number' && m.inputMethod === 'toggle') return { unit: DAYS_DONE, step: 1, decimals: null }
   return { unit: m?.unit || '', step: scale ? 1 / 10 ** Math.min(scale, 2) : 1, decimals: null }
 }
 
@@ -1766,6 +1794,12 @@ export function challengeFields(draft, { trackers = [], myDid = null, locale } =
   const dids = [...new Set((d.invitees || []).map((p) => p?.did).filter(Boolean))]
   if (d.where !== 'group' && dids.length) fields.allowlist = myDid && !dids.includes(myDid) ? [myDid, ...dids] : dids
   return fields
+}
+
+/** What a new one's target asks of people, as it is typed (`doersNote`); '' where it is won another way. */
+export function draftDoers(draft, m, { now = new Date(), locale } = {}) {
+  if (draft?.win !== 'together' || !m) return ''
+  return doersNote({ substrate: m.substrate, template: { inputMethod: m.inputMethod } }, { target: draft.target, start: draft.start, end: draft.end, now, locale })
 }
 
 /** The rule a draft would print ("Most km in October"), for the summary as you set it up. */

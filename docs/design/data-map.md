@@ -1272,7 +1272,10 @@ being `groups.js#sharedFigure`'s (`strong`, `rest`, `full`, `met`, `value`,
 (`loadChallengeTotal`, plus `board.ahead`, what this device has logged that the
 index hasn't heard of), a group's the sum of its board. `screens/shared/SharedTotal.jsx`
 draws it on a card; the page's head has it in `Challenge.jsx`. Its words are
-`challengeView.js#sharedNote`, `sharedSoFar` and `sharedMark`.
+`challengeView.js#sharedNote`, `sharedSoFar` and `sharedMark`. A yes or no's
+total is in `groups.js#DAYS_DONE`, never "days"; `doersNote(v, { target, start,
+end, now, locale })` is how many people a target in them takes, and
+`draftDoers(draft, metric, opts)` the same for one being made.
 
 **Game challenges.** `constants/kinds.js#isChallengeEligible` allows `game`,
 but the challenge lexicon's `substrate` enum, its `#template.inputMethod` enum

@@ -3301,7 +3301,14 @@ Just you).
     km so far") and your part after it. While the index can't say, one line
     says the total shows once it's online, and there is no bar. In New
     challenge it is the fifth way to win, "Reach a target together", with the
-    target asked for under it.
+    target asked for under it. A yes or no adds up in days done: "42 of 100
+    days done", "42 days done so far", "Reach 100 days done together". Its way
+    to win says "Each person adds 1 for every day they do it.", and the hint
+    under its target, there and in the owner's edit, follows the number and the
+    dates: "About 4 people doing it every day.", "One person doing it every
+    day.", "One person could reach it alone.", or nothing until both can be
+    read. A pace and a shortfall give its number alone ("Behind the pace, 4.2 a
+    day gets you there.", "It ended 58 short.").
   - What it leaves open is §10.93.
 - **Updates** (D-68, P42; not drawn; every word is `utils/newsEdit.js`'s
   `NEWS_COPY`). The news about the app: a page of what is new, written in the

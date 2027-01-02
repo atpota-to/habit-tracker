@@ -1046,7 +1046,8 @@ check('together: the rule, and what everyone has added up', () => {
   eq(G.sharedFigure(LOIRE, 0.3 * 3).strong, '0.9', 'no float’s dust')
   // A yes or no in days, entries as entries, a workout in its own words, time as time.
   const days = { ...LOIRE, template: { inputMethod: 'toggle' }, sharedTarget: 1000 }
-  eq([G.whatWords(days), G.sharedFigure(days, 312).full, G.sharedFigure(days, 1).full], ['Reach 1,000 days together', '312 days', '1 day'])
+  eq([G.whatWords(days), G.sharedFigure(days, 312).full, G.sharedFigure(days, 1).full], ['Reach 1,000 days done together', '312 days done', '1 day done'], 'never “days” alone, which reads as how long it lasts')
+  eq(G.sharedFigure(days, 312).rest, 'of 1,000 days done')
   const notes = { ...LOIRE, substrate: 'list', template: { inputMethod: 'note' }, goal: { type: 'reach', basis: 'count' }, sharedTarget: 1500 }
   eq([G.whatWords(notes), G.sharedFigure(notes, 1200).full, G.sharedFigure(notes, 1).full], ['Reach 1,500 entries together', '1,200 entries', '1 entry'])
   const runs = { ...notes, substrate: 'dataset', template: { inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: [] } }
@@ -1089,6 +1090,41 @@ check('together: how it stands, in words', () => {
   eq([V.sharedMark(LOIRE, at(10000), 'active', now), V.sharedMark(LOIRE, at(10), 'ended', now), V.sharedMark(LOIRE, null, 'active', now), V.sharedMark(LOIRE, at(0), 'active', new Date(2026, 9, 9, 12)), V.sharedMark({ ...LOIRE, endDate: undefined }, at(5), 'active', now)], [undefined, undefined, undefined, undefined, undefined], 'nowhere to be once there, once over, unread, on the first day, or with no end')
 })
 
+check('together: days done, in a sentence', () => {
+  const DAYS = { ...LOIRE, template: { inputMethod: 'toggle' }, sharedTarget: 100 }
+  const at = (n) => G.sharedFigure(DAYS, n)
+  const on = (...day) => new Date(...day)
+  eq([V.sharedSoFar(at(42), 'active'), V.sharedSoFar(at(100), 'active'), V.sharedSoFar(at(42), 'ended')], ['42 days done so far', '100 days done, reached together', '42 days done in all'])
+  eq(V.sharedNote(DAYS, at(42), 'active', on(2026, 9, 18, 20)), 'On pace, 126 days done at this rate.')
+  // The number alone where the word would double a day or read as time left.
+  eq(V.sharedNote(DAYS, at(12), 'active', on(2026, 9, 18, 20)), 'Behind the pace, 4.2 a day gets you there.')
+  eq([V.sharedNote(DAYS, at(42), 'active', on(2026, 10, 7, 12)), V.sharedNote(DAYS, at(99), 'active', on(2026, 10, 7, 12))], ['Behind the pace, 58 today gets you there.', 'On pace, 1 today gets you there.'], 'the last day')
+  eq([V.sharedNote(DAYS, at(42), 'ended', now), V.sharedNote(DAYS, at(99), 'ended', now)], ['It ended 58 short.', 'It ended 1 short.'])
+  // Any other total keeps its unit in all of them.
+  eq(V.sharedNote(LOIRE, G.sharedFigure(LOIRE, 9000), 'active', on(2026, 10, 7, 12)), 'Behind the pace, 1,000 km today gets you there.')
+})
+
+check('together: how many people a target in days done takes', () => {
+  const yesno = { ...G.emptyDraft(now), source: 'scratch', kind: 'yesno', win: 'together', name: 'Away from phone', start: '2026-10-18', end: '2026-11-16' }
+  const note = (o = {}, opts = {}) => G.draftDoers({ ...yesno, ...o }, G.metricOf({ ...yesno, ...o }), { now, ...opts })
+  eq(note({ target: '100' }), 'About 4 people doing it every day.', '100 over 30 days')
+  eq([note({ target: '90' }), note({ target: '91' }), note({ target: '31' })], ['3 people doing it every day.', 'About 4 people doing it every day.', 'About 2 people doing it every day.'], 'rounded up, so they get there')
+  eq([note({ target: '30' }), note({ target: '29' }), note({ target: '1' })], ['One person doing it every day.', 'One person could reach it alone.', 'One person could reach it alone.'], 'too small for a crowd')
+  eq(note({ target: '1,000,000' }, { locale: 'en-GB' }), 'About 33,334 people doing it every day.', 'as the viewer types it')
+  eq([note({ target: '100', end: '2026-10-27' }), note({ target: '100', end: '2026-10-18' })], ['10 people doing it every day.', '100 people doing it every day.'], 'it moves with the dates, one day too')
+  eq(note({ target: '100', start: '2026-03-20', end: '2026-04-18' }, { now: new Date(2026, 2, 20, 12) }), 'About 4 people doing it every day.', 'the clocks changing is no day more or less')
+  const none = { 'nothing typed': {}, 'nothing': { target: '0' }, 'below it': { target: '-5' }, 'half a day': { target: '2.5' }, 'no number': { target: 'lots' } }
+  for (const [why, o] of Object.entries(none)) eq(note(o), '', why)
+  for (const o of [{ end: '' }, { start: '' }, { end: '2026-10-17' }, { start: '2026-09-01', end: '2026-10-01' }, { end: '2026-1' }]) eq(note({ target: '100', ...o }), '', `dates that start nothing: ${JSON.stringify(o)}`)
+  eq([note({ target: '100', win: 'most' }), note({ target: '100', kind: 'amount', unit: 'km' }), note({ target: '100', kind: 'notes' }), note({ target: '100', kind: 'time' })], ['', '', '', ''], 'only for days done, together')
+  // The owner's edit says the same of what is typed there.
+  const v = { ...LOIRE, template: { inputMethod: 'toggle' }, sharedTarget: 100 }
+  eq([G.doersNote(v, { target: '100', start: '2026-10-20', end: '2026-11-18', now }), G.doersNote(LOIRE, { target: '100', start: '2026-10-20', end: '2026-11-18', now })], ['About 4 people doing it every day.', ''])
+  const line = (kind) => G.winOptions(G.metricOf({ ...yesno, kind })).find((w) => w.id === 'together').description
+  eq([line('yesno'), line('count'), line('notes')], ['Each person adds 1 for every day they do it.', 'What everyone logs adds up to one figure.', 'What everyone logs adds up to one figure.'])
+  eq(G.metricTarget(G.metricOf(yesno)).unit, 'days done')
+})
+
 check('together: starting one', () => {
   const scratch = (o) => ({ ...G.emptyDraft(now), source: 'scratch', win: 'together', name: 'All of us', ...o })
   const rules = (o) => G.draftProblem(scratch(o), { now, step: 'rules' })
@@ -1098,7 +1134,7 @@ check('together: starting one', () => {
   // Every kind that offers it writes one the page reads as one, whose goal is the race's own.
   const made = {
     km: [{ kind: 'amount', unit: 'km', scale: 1, target: '10000' }, 100000, 'Reach 10,000 km together'],
-    days: [{ kind: 'yesno', target: '1000' }, 1000, 'Reach 1,000 days together'],
+    days: [{ kind: 'yesno', target: '1000' }, 1000, 'Reach 1,000 days done together'],
     time: [{ kind: 'time', target: '100' }, 360000, 'Reach 100h together'],
     notes: [{ kind: 'notes', target: '500' }, 500, 'Reach 500 entries together'],
   }
@@ -1132,7 +1168,7 @@ check('together: the owner’s edit, and doing it again', () => {
   eq(E.editFields(c, { ...draft, target: '0' }, m).problem?.field, 'target')
   const days = { ...c, value: { ...c.value, template: { inputMethod: 'toggle' }, sharedTarget: 1000 } }
   const dm = E.editModel(days, { now, others: 0 })
-  eq([dm.target.value, dm.target.unit, E.editFields(days, { ...draft, target: '1200' }, dm).fields.sharedTarget], [1000, 'days', 1200])
+  eq([dm.target.value, dm.target.unit, E.editFields(days, { ...draft, target: '1200' }, dm).fields.sharedTarget], [1000, 'days done', 1200])
   eq(E.editFields(days, { ...draft, target: '1200.5' }, dm).problem?.field, 'target', 'half a day')
   eq(A.againFields(LOIRE, { name: 'Again', start: '2026-11-08', end: '2026-12-07', myDid: PREVIEW_DID }).sharedTarget, 100000, 'the same target next time')
 })

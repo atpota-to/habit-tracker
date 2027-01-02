@@ -827,7 +827,8 @@ export function paceMark(plan) {
  *
  * @param {{ current, target, startDay, endDay, now, fig, whole?: boolean }} p
  *   `fig(real, { places })` the challenge's figure with its unit (and
- *   `fig.amount`, the number it prints)
+ *   `fig.amount`, the number it prints); `alone` asks for the number by
+ *   itself of the one figure whose words don't fit there, days done
  */
 export function challengePaceWords({ current, target, startDay, endDay, now = new Date(), fig, whole = false, reaches = '' }) {
   const cur = Number(current)
@@ -844,7 +845,7 @@ export function challengePaceWords({ current, target, startDay, endDay, now = ne
   const behind = p.state === 'behind' && (whole ? p.behindBy >= 1 : printsSomething(fig, p.behindBy))
   const there = reaches ? `reaches ${reaches}` : 'gets you there'
   // The last day: what is left today, on pace or not.
-  if (p.daysLeft <= 1 && p.remaining > 0) return `${behind ? 'Behind the pace' : 'On pace'}, ${rateWords(p.remaining, 1, fig)} ${there}.`
+  if (p.daysLeft <= 1 && p.remaining > 0) return `${behind ? 'Behind the pace' : 'On pace'}, ${fig(p.remaining, { alone: true })} today ${there}.`
   // On pace: what the rate comes to only when it gets there (else the two
   // would disagree), and nothing before there is a rate to read.
   if (!behind) return p.projected == null ? '' : p.projected >= tgt ? `On pace, ${fig(p.projected)} at this rate.` : 'On pace.'

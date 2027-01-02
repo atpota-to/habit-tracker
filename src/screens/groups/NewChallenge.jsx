@@ -124,6 +124,7 @@ import {
   countModel,
   datesNote,
   draftCount,
+  draftDoers,
   draftProblem,
   draftRule,
   draftSource,
@@ -396,6 +397,7 @@ function RulesStep({ draft, patch, source, metric, problem, refs, now, hosting }
                     unit={unit || undefined}
                     value={draft.target}
                     onChange={(e) => patch({ target: e.target.value })}
+                    hint={draftDoers(draft, metric, { now, locale: viewerLocale() }) || undefined}
                     error={errorOf('target')}
                   />
                 ) : w.id === 'streak' || w.id === 'periods' ? (
