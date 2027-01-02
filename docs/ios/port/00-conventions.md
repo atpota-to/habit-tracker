@@ -44,7 +44,7 @@ that of a group's members on the web, I-170 that of the web's
 challenges won by the longest streak, I-171 that of the web's Updates,
 I-172 that of the web's trackers that count records naming you,
 I-173 that of its page of the groups on our own host, I-174 that of
-its Admin page, I-175 that of which Bluesky app things open in there
+its Admin page, I-175 that of which Bluesky app things open in there,
 I-176 that of who may start a group on our own host and I-177 that of
 its emoji and colour following a tracker's name (all ten 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
