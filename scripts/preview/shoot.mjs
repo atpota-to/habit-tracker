@@ -356,6 +356,11 @@ Flags
                        --swipe "[data-toast-region] > div=0,90" pushes a toast away; a few
                        px on a control is a finger's press, which shifts as a mouse's
                        doesn't: --swipe "[data-toast-region] button:has-text('Open')=7,6"
+  --drag <css>=<dx>,<dy>   a step: the element held for half a second, carried dx,dy px in
+                       about half a second and let go: a finger's with --size phone, a
+                       mouse's on desktop. --click Edit --drag "li:has-text('Run')=0,260"
+                       moves a tile of the board; --drag "…=0,260,hold" doesn't let go, so
+                       the shot has the tile in the air
   --absent <text>      a step: fail if a button/link/tab/text field/… named exactly <text> shows
                        (~<text>: a name containing it, any case; re:<pattern>: a name matching
                        that regular expression); signed out:
@@ -719,6 +724,12 @@ function parseArgs(argv) {
       if (!m || !m[1].trim()) throw new Error('--swipe needs "<css selector>=<dx>,<dy>": --swipe "[data-toast-region] > div=0,90"')
       o.steps.push({ kind: 'swipe', arg: v, sel: m[1].trim(), dx: Number(m[2]), dy: Number(m[3]) })
     }
+    else if (a === '--drag') {
+      const v = val()
+      const m = /^(.*)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(,hold)?$/.exec(v)
+      if (!m || !m[1].trim()) throw new Error('--drag needs "<css selector>=<dx>,<dy>[,hold]": --drag "li:has-text(\'Run\')=0,260"')
+      o.steps.push({ kind: 'drag', arg: v, sel: m[1].trim(), dx: Number(m[2]), dy: Number(m[3]), hold: !!m[4] })
+    }
     else if (a === '--goto') o.steps.push({ kind: 'goto', arg: val() })
     else if (a === '--upload') {
       // Checked now (a missing file refused before anything starts); a
@@ -911,7 +922,7 @@ function parseArgs(argv) {
     if (away.length) throw new Error(`--all --variant ${o.variant}: ${away.join(', ')} takes away what the route table opens (Run, Autumn kilometres, Body, the check-ins); shoot the routes you want instead`)
     const clash = [
       o.targets.length && 'targets',
-      o.steps.length && '--click/--type/--press/--swipe/--goto/--absent/--upload',
+      o.steps.length && '--click/--type/--press/--swipe/--drag/--goto/--absent/--upload',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
       o.updating && '--updating',
@@ -2820,7 +2831,7 @@ async function main() {
             try {
               // --motion: the frames are shot while the step runs.
               const frames =
-                opts.motion && ['click', 'press', 'goto', 'swipe'].includes(step.kind)
+                opts.motion && ['click', 'press', 'goto', 'swipe', 'drag'].includes(step.kind)
                   ? shootFrames(page, opts.motion, (ms) => join(outDir, `${job.name}-step${n + 1}-${ms}ms-${sizeName}-${themeLabel}.png`))
                   : null
               await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
@@ -3124,7 +3135,7 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
   return out
 }
 
-// Scripted steps (--click / --type / --press / --swipe / --goto / --absent / --upload),
+// Scripted steps (--click / --type / --press / --swipe / --drag / --goto / --absent / --upload),
 // applied to every target in order. A click finds a control by its accessible name first (exact, then
 // substring, across the roles a control can have), then any visible text;
 // `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match;
@@ -3177,6 +3188,38 @@ async function runStep(page, step, log = null) {
     }
     log?.(`--swipe ${step.sel}: ${step.dx},${step.dy} from ${Math.round(x)},${Math.round(y)}`)
     await page.waitForTimeout(350)
+    return
+  } else if (step.kind === 'drag') {
+    // --drag: held, carried and let go, by a finger where the page has touch
+    // and by the mouse elsewhere. `hold` leaves it in the air for the shot.
+    const el = page.locator(step.sel).first()
+    await el.scrollIntoViewIfNeeded()
+    const box = await el.boundingBox()
+    if (!box) throw new Error(`--drag: nothing drawn matches ${step.sel}`)
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    const finger = await page.evaluate(() => navigator.maxTouchPoints > 0)
+    const cdp = finger ? await page.context().newCDPSession(page) : null
+    const touch = (type, px, py) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] })
+    const to = (px, py) => (finger ? touch('touchMove', px, py) : page.mouse.move(px, py))
+    if (finger) await touch('touchStart', x, y)
+    else {
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+    }
+    await page.waitForTimeout(500)
+    for (let i = 1; i <= 24; i++) {
+      await to(x + (step.dx * i) / 24, y + (step.dy * i) / 24)
+      await page.waitForTimeout(16)
+    }
+    await page.waitForTimeout(300)
+    log?.(`--drag ${step.sel}: ${step.dx},${step.dy} from ${Math.round(x)},${Math.round(y)}, a ${finger ? 'finger' : 'mouse'}`)
+    if (step.hold) return
+    if (finger) {
+      await touch('touchEnd')
+      await cdp.detach().catch(() => {})
+    } else await page.mouse.up()
+    await page.waitForTimeout(450)
     return
   } else if (step.kind === 'press') await page.keyboard.press(step.arg)
   else if (step.kind === 'type') await page.keyboard.type(step.arg, { delay: 10 })

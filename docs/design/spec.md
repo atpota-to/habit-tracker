@@ -719,7 +719,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is drawn (D-58, not drawn: §10.65) |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is displayed (D-58, not drawn: §10.65), or hold one and drag it to another place in its group (D-80: §10.92) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -874,7 +874,9 @@ Just you).
   that moved the row, "Demo moved to 2 of 12." is announced (a check-in's in
   its own words, "Evening moved up, 1 of 3."), the page scrolls to keep the
   row clear of its foot and of a running clock's strip, and the row slides to its place while the one it
-  passes fades in (220ms; neither under reduced motion). Four keep their
+  passes fades in (220ms; neither under reduced motion). The board's tiles are
+  dragged (D-80, §10.92), with the same two moves in a tile's sheet; nothing else
+  is. Four keep their
   arrows on the row: an area's Edit and a board's Arrange, whose rows are
   names; a tracker's metrics, whose fields open under the row; and the
   trackers in a check-in, each with its question under it.
@@ -5210,11 +5212,13 @@ accessibility, product and privacy, a first-time user) led to:
       follows.
     - **Edit** ("Edit tiles" from 1000px) is a bare text button at the end
       of the board's tools. While it is on, the tools give way to "Press a
-      tile to change how it’s drawn." and Done; every tile wears a pencil on
-      its corner and is one button, "Films. Change how it’s drawn", and its
+      tile to change how it’s displayed. Hold and drag to move it." (§10.92) and
+      Done; every tile wears a pencil on
+      its corner and is one button, "Films. Change how it’s displayed", and its
       own action is put away, so a press never logs. Done or `Esc` ends it.
       Starting it goes back to This week and closes the inspector.
-    - **The sheet** ("How Films is drawn") is a radio group of tiles, two
+    - **The sheet** ("How Films is displayed"; the owner, 2027-01-02: not
+      "drawn") is a radio group of tiles, two
       across, each the tracker's own tile with its own figures: the one it
       starts with first, marked Default, then Progress, This week, Last 12
       weeks, This year and Just the figure, each only where the tracker can
@@ -5230,8 +5234,8 @@ accessibility, product and privacy, a first-time user) led to:
     - **Only on the board.** The list has no pictures, a custom board's
       charts are changed in their own sheet, and a tracker's settings show
       the pick in the preview without offering it.
-    - **Nothing for a tile's size or place.** Edit picks a picture; the
-      order is the area's or the check-in's.
+    - **Nothing for a tile's size.** Edit picks a picture, and a place
+      (§10.92).
     - **At 320px a half tile's twelve letters nearly touch.**
     - **Not in the iOS app** (iOS spec 00, I-159).
 66. **The consistency pass’s Low findings** (2027-01-01; the 22 Low findings
@@ -5994,3 +5998,38 @@ accessibility, product and privacy, a first-time user) led to:
     - **Picking is web only** (iOS spec 00, I-182). Preview: `--social --variant
       publications "settings:Articles published/connection" --click "Change it"`,
       and `/trackers/new/details?kind=auto --click "Articles published"`.
+92. **Trackers dragged into your own order** (D-80; the owner, 2027-01-02, with a
+    phone shot of §10.65's sheet). Not drawn. With Edit on, on Trackers' board:
+    - **Lifting.** A mouse lifts a tile once it has gone 6px with the button
+      down; a finger or a pen holds it for 200ms first. Before that a swipe
+      scrolls and a press opens the sheet. Held, the tile is over the others with
+      the dialog's shadow, 3% larger, and the phone ticks where it can.
+    - **Moving.** It follows the finger inside its own group's grid, and the
+      others slide to where they will be (`--dur-card`). Where it goes is the
+      place whose tile would be drawn nearest the held one, worked out as the
+      grid itself fills (`utils/tileDrag.js`), so wide and half tiles mix without
+      swapping back and forth. Within 72px of the bars the page scrolls by
+      itself, the faster the nearer.
+    - **Letting go** slides it into its place and writes the order at once,
+      offline too. `Esc`, or the system taking the finger, puts it back and
+      writes nothing. "Run moved to 2 of 7." is announced.
+    - **Without dragging** (WCAG 2.5.7): the tile's sheet ends with its place, "2
+      of 3 in Home", and two round buttons, Move earlier and Move later. Alone in
+      its group, it has neither.
+    - **The line over the board** is "Press a tile to change how it’s displayed.
+      Hold and drag to move it.", and by check-in "… to move it, and its check-in
+      asks in that order." While a search is on, nothing moves and the line has
+      its first sentence alone.
+    - Under reduced motion the held tile isn't enlarged and nothing slides.
+    What it leaves open:
+    - **Not from one group to another** (D-80.1).
+    - **A tracker in two areas** has a place in each, and moving one leaves the
+      other.
+    - **A custom board** keeps Arrange's arrows, and the list, an area's Edit and
+      a check-in's setup theirs.
+    - **Two devices at once**: of two orders made for one area, the later write
+      stands whole; for the trackers in none, each tracker's own.
+    - **Not in the iOS app** (iOS spec 00, I-181), which draws the trackers in no
+      area with the last edited first.
+    - Tried in Chromium with a mouse and with touch events, not on a real phone.
+      Preview: `/trackers/board --click Edit --drag "li:has-text('Run')=0,260"`.

@@ -21,6 +21,10 @@
 //                          that the sheet didn't list (challenges, archived)
 //   moveMember(...)        one tracker a place up or down in a folder
 //
+// Each group draws its trackers in an order of its owner's: an area's its
+// members', a check-in's the one it asks in, and those in neither the one
+// they were put in on the board (trackerOrder.js, D-80).
+//
 // A tracker asked by several check-ins is drawn once, under the first one
 // that still asks today (then the finished ones, then the paused ones).
 // Pure: `now` is an argument and the device settings come in as functions
@@ -33,6 +37,7 @@ import { isSpaceUri } from './spaceUri.js'
 import { isChallengeUri } from './folders.js'
 import { AREA_WORDS, areaMembers, areaPrivateWords, folderPartOf, isAreaFolder } from './areas.js'
 import { weekdayName } from './dates.js'
+import { byPosition } from './trackerOrder.js'
 
 /**
  * How Trackers is grouped until you choose (D-53: by area; it was by
@@ -67,7 +72,9 @@ export function groupQuery(group) {
   return g === DEFAULT_GROUP ? '' : `group=${g}`
 }
 
-const live = (trackers) => (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)
+// The live ones in their owner's order (D-80), which the trackers in no area or
+// no check-in are drawn in: the others follow their area's or their check-in's.
+const live = (trackers) => byPosition((trackers || []).filter((t) => t?.uri && !t.value?.archivedAt))
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const NUMBER_WORD = { 1: 'Once', 2: 'Twice' }
 

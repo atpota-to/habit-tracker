@@ -225,6 +225,25 @@
   outline-offset: 5px;
 }
 
+/* The tile's place among its group's, under its pictures. */
+.place {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin-top: var(--s-4);
+  padding: 0 var(--s-1);
+}
+
+.placeWords {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
 .boardTools[data-edits] {
   margin-right: 0;
 }

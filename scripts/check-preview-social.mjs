@@ -2236,7 +2236,7 @@ await check('--upload (P8.6): parseUpload checks each file before the run (a mis
   const missing = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--upload', 'nope.gpx', '/'], { encoding: 'utf8' })
   ok(missing.status === 1 && missing.stderr.includes('--upload nope.gpx: no such file') && !missing.stdout.includes('Shooting'), `refused before the run: ${missing.stderr.trim()}`)
   const all = shootList('--all', '--upload', 'scripts/preview/fixtures/run-morning.gpx')
-  ok(all.status === 1 && all.stderr.includes('--click/--type/--press/--swipe/--goto/--absent/--upload'), `--all refuses it: ${all.stderr.trim()}`)
+  ok(all.status === 1 && all.stderr.includes('--click/--type/--press/--swipe/--drag/--goto/--absent/--upload'), `--all refuses it: ${all.stderr.trim()}`)
   const res = F.resolveUploads(F.parseUpload('fixture:run-morning.gpx,scripts/preview/fixtures/rides.fit'), new Date(SB.SAMPLE_NOW))
   ok(Buffer.isBuffer(res[0].buffer) && res[0].mimeType === 'application/gpx+xml' && res[1].path, 'a sample built as a buffer, a path kept as a path')
   eq(Buffer.compare(res[0].buffer, readFileSync(fileURLToPath(new URL('./preview/fixtures/run-morning.gpx', import.meta.url)))), 0, 'fixture:<name> at the samples’ moment is the committed file')

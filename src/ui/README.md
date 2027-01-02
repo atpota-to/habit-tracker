@@ -314,7 +314,8 @@ A panel: DD1 "This week", "Friends today", DD5's rail cards, a promo on the tint
 #### Board (`Board.jsx`)
 The tile grid. Artboards: D5 (two columns, 10px), DD3 (auto-fill, 220px or wider, 14px).
 - Props: `{ as = 'ul', label, labelledBy, min = 220, dense = false, className, children }`; give each Tile `as="li"`. The column rule depends on the board's own width (`min(220px, half)`), so a board is never fewer than two across; `span={2}` tiles take two columns.
-  - `dense`: a later tile is drawn in the gap a wide tile would leave (a lone half tile, then a `span={2}` one), so the board has no hole. That tile is then drawn before the wide one it follows in the list, so it is for a board whose order is the app's (Trackers), not one arranged by hand (spec §10.66).
+  - `dense`: a later tile is drawn in the gap a wide tile would leave (a lone half tile, then a `span={2}` one), so the board has no hole. That tile is then drawn before the wide one it follows in the list, so it is for Trackers' board, not a custom one (spec §10.66).
+  - `ref`: the grid's element, for `hooks/useTileDrag.js` (D-80), which marks it `data-movable` while its tiles can be dragged and `data-dragging` while one is, and that tile `data-held` (`up`, then `down` as it lands); `Board.module.css` draws them.
 
 #### Inspector (`Inspector.jsx`)
 The desktop panel for the selected item. Artboard: DD3.

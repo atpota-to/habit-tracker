@@ -244,7 +244,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 337 rulings (§7, C-1 to C-339, 336 and 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-181 (I-182 is taken).
+   free number, C-336, and a new question I-183.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2348,6 +2348,10 @@ stands on its default until you answer. These matter most:
   emoji sheet takes one press. Here only first run's typed ideas do; New
   tracker still asks for an emoji. Left so until it can be built and seen on a
   Mac.
+- **I-181 Trackers dragged into your own order** (web plan P54, web D-80,
+  2027-01-02): on the web's board a tile can be dragged to another place in its
+  group. An order made there for an area or a check-in shows here too; one made for
+  the trackers in neither doesn't yet, and nothing here is dragged.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in
@@ -4415,3 +4419,13 @@ What the research could not confirm without Xcode, and what the build found:
   - The package, before #283 came in: 6,498 tests in 539 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing.
   - The next free numbers: C-336 (338 and 339 are taken) and I-181 (182 is).
+- 2027-01-02 (Linux cloud session, no Xcode), the web's trackers dragged into your own order (web D-80, web plan P54, web
+  spec §10.92):
+  - Not carried (I-181, new): nothing is dragged here. An order made on the web for an area or a check-in shows, since both
+    were always read; one made for the trackers in neither doesn't yet.
+  - The model reads and keeps the new `position` on all six trackers (`TrackerValue.position`, `Kinds.allowedKeys`), and a
+    copy leaves it out (`copyTracker`). A new field of a tracker goes into the tests' table too (`Support/Lexicons.swift`):
+    without it `LexiconFixtureTests` and `LensRoundTripTests` fail, as they did here at first.
+  - The package: 6,510 tests in 541 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+    exporters wrote nothing. No file of the app target changed.
+  - The next free numbers: C-336 (338 and 339 are taken) and I-183.
