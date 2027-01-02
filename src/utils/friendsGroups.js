@@ -9,6 +9,7 @@
 // is the older card figure, kept for its callers. The featured card falls
 // back to a public challenge from the AppView (`featuredFromDiscovery`).
 
+import { challengeKind, spaceKind } from './groupKind.js'
 import { phaseOf, whenWords } from './groups.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
@@ -42,11 +43,13 @@ export const ENDED_KEEP_DAYS = 7
  * upcoming ones starting soonest, then ones that ended in the last week. Each
  * `{ uri, challenge, joined, participation, space, lifecycle, when, kind }`;
  * `lifecycle` and `when` go by the day, as Groups' rows do (groups.js);
- * `kind` is 'Group challenge' in a space, else 'Challenge'. `challenges` are
+ * `kind` is 'Group challenge' or 'Circle challenge' in a space, by `kindOf`
+ * (hooks/useSpaceKind.js), else 'Challenge'; `spaceKind` is that kind, null
+ * for none. `challenges` are
  * records (`{ uri, value }`), deduped by URI; `participations` your
  * `challengeParticipant` records.
  */
-export function challengeEntries({ challenges = [], participations = [], now = new Date() } = {}) {
+export function challengeEntries({ challenges = [], participations = [], now = new Date(), kindOf = spaceKind } = {}) {
   const joinedBy = new Map()
   for (const p of participations || []) if (p?.value?.challenge) joinedBy.set(p.value.challenge, p)
   const seen = new Set()
@@ -69,7 +72,8 @@ export function challengeEntries({ challenges = [], participations = [], now = n
       space,
       lifecycle,
       when: whenWords(v, now),
-      kind: space ? 'Group challenge' : 'Challenge',
+      kind: space ? challengeKind(kindOf(space)) : 'Challenge',
+      spaceKind: space ? kindOf(space) : null,
       name: v.name || 'Challenge',
     })
   }
@@ -136,7 +140,7 @@ export function firstName(profile) {
 export function featuredKicker(entry, locale) {
   if (!entry) return ''
   const v = entry.challenge?.value || {}
-  const kind = entry.space ? 'Group challenge' : v.visibility === 'public' ? 'Public challenge' : 'Challenge'
+  const kind = entry.space ? entry.kind : v.visibility === 'public' ? 'Public challenge' : 'Challenge'
   const start = v.startDate ? new Date(`${String(v.startDate).slice(0, 10)}T12:00:00`) : null
   if (!start || Number.isNaN(start.getTime())) return kind
   const day = start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })

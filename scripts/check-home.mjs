@@ -1263,7 +1263,8 @@ check('the challenge card: its last day runs all day, and its pace names the tar
   const meta = (v, day, opts) => [...new Set(Array.from({ length: 24 }, (_, h) => H.challengeMeta(v, { now: new Date(2026, 11, day, h, 30), ...opts })))]
   eq(meta(last, 17), ['Challenge · Ends today'], 'its last day')
   eq(meta({ ...last, visibility: 'public' }, 16), ['Public challenge · 1 day left'], 'the day before')
-  eq(meta(last, 5, { space: true }), ['Group challenge · 12 days left'], 'in a group')
+  eq(meta(last, 5, { kind: 'group' }), ['Group challenge · 12 days left'], 'in a group')
+  eq(meta(last, 5, { kind: 'circle' }), ['Circle challenge · 12 days left'], 'in a circle')
   eq(H.challengeMeta({ visibility: 'public' }), 'Public challenge', 'no last day')
   // Over the clocks going back (where they do), its days are still days.
   const over = { startDate: dayIso('2026-10-10'), endDate: dayIso('2026-11-20') }

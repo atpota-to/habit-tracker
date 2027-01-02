@@ -906,11 +906,10 @@ public enum Groups {
         return format(c, kind: kind, locale: locale, viewer: viewer)(current)
     }
 
-    /// D13's eyebrow: "Public challenge · 6 people", "Private group · 3 people".
-    /// `atGroup`: in an Atmosphere Group's space, "Group · 3 people", as the
-    /// group's own page says it. The web says "Private group" (C-301).
-    public static func eyebrowFor(space: Bool = false, atGroup: Bool = false, visibility: String?, count: Int? = nil) -> String {
-        let what = atGroup ? "Group" : space ? "Private group" : visibility == "unlisted" ? "Challenge by link" : "Public challenge"
+    /// D13's eyebrow: "Public challenge · 6 people", "Circle · 3 people".
+    /// `kind`: which shared space it is in; nil for none.
+    public static func eyebrowFor(kind: GroupKind? = nil, visibility: String?, count: Int? = nil) -> String {
+        let what = kind.map(\.title) ?? (visibility == "unlisted" ? "Challenge by link" : "Public challenge")
         guard let count, count != 0 else { return what }
         return "\(what) · \(peopleWords(count))"
     }
@@ -986,7 +985,7 @@ public enum Groups {
     }
 
     /// Your groups as choices, each named so no two read the same: its name,
-    /// else "A private group"; where two would read the same, the day each was
+    /// else "A circle"; where two would read the same, the day each was
     /// made ("Crew, made 3 October", from its TID key), else a number.
     ///
     /// `skey` falls back to the URI's last segment only when it is nil: an
@@ -998,7 +997,7 @@ public enum Groups {
         }
         let bases = groups.map { group in
             let name = JSText.trim(group.name ?? "")
-            return name.isEmpty ? "A private group" : name
+            return name.isEmpty ? GroupKind.namelessCircle : name
         }
         let shared = tally(bases)
         let labels = zip(groups, bases).map { group, base in

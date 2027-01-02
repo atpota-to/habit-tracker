@@ -428,7 +428,7 @@ check('a private check-in asks about your private space’s trackers, never a gr
   const of = (rows, uri) => rows.find((r) => r.uri === uri)
   const mine = S.trackerChoices(all, [PULSE], true)
   eq([of(mine, PULSE).blocked, of(mine, PULSE).included, of(mine, PULSE).why], [null, true, ''])
-  eq([of(mine, CREW).blocked, of(mine, CREW).why], ['space', 'In a group’s space, so a check-in can’t ask about it'])
+  eq([of(mine, CREW).blocked, of(mine, CREW).why], ['space', 'In a group or circle, so a check-in can’t ask about it'])
   const open = S.trackerChoices(all, [PULSE], false)
   eq([of(open, PULSE).blocked, of(open, PULSE).included], ['space', false])
   eq([S.toggleIn([], PULSE, true, m, true), S.toggleIn([], PULSE, true, m, false), S.toggleIn([], CREW, true, m, true)], [[PULSE], [], []])

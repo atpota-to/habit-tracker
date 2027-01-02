@@ -192,16 +192,16 @@ import Testing
         #expect(open.pickerHint == "Only the people you invite, and you, count on the board. Leave it empty to let anyone join.")
         s.edit(.where(.group))
         let group = s.who(trackers: Self.trackers)
-        #expect(group.pickerLabel == "Add people" && group.pickerVerb == "Add" && group.pickerHint == "They become members of the group.")
-        #expect(group.privacy == "Only members can open a group.")
+        #expect(group.pickerLabel == "Add people" && group.pickerVerb == "Add" && group.pickerHint == "They become members of the circle.")
+        #expect(group.privacy == "Only members can open it.")
         // Built from a tracker in a space, how that one is set up leaves it.
         var pulse = Self.atWho(Self.pulse)
         #expect(pulse.who(trackers: Self.trackers).privacy == "The challenge, its board and who joined are public, and so is how Resting pulse is set up.")
         #expect(!pulse.who(trackers: Self.trackers).takePartLine.isEmpty)
         pulse.edit(.where(.group))
-        #expect(pulse.who(trackers: Self.trackers).privacy == "Only members can open a group, and they see how Resting pulse is set up.")
+        #expect(pulse.who(trackers: Self.trackers).privacy == "Only members can open it, and they see how Resting pulse is set up.")
         pulse.edit(.group(Self.group))
-        #expect(pulse.who(trackers: Self.trackers).privacy == "Only members can open a group.", "it is that group's already")
+        #expect(pulse.who(trackers: Self.trackers).privacy == "Only members can open it.", "it is that group's already")
         // An Atmosphere Group's members are its own to change.
         #expect(pulse.who(trackers: Self.trackers).everyone == nil)
         #expect(pulse.who(trackers: Self.trackers, inAtGroup: true).everyone == "Everyone in the group can open it and join.")
@@ -276,7 +276,7 @@ import Testing
         var private1 = Self.atWho()
         private1.finished(ChallengeRef(uri: "\(Self.group)/\(Self.me)/app.ethogram.challenge/new", rkey: "new", collection: TrackerCollection.challenge.nsid, space: Self.group, value: [:]))
         #expect(private1.heading == "It is ready")
-        #expect(private1.end == NewChallengeState.End(line: "The group’s members can open it now.", main: "Open the challenge", shares: false))
+        #expect(private1.end == NewChallengeState.End(line: "Its members can open it now.", main: "Open the challenge", shares: false))
     }
 
     // MARK: What one of your trackers is

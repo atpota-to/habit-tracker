@@ -190,13 +190,14 @@ extension HealthWords {
         return switch repo {
         case .publicRepo: "\(line). \(entriesArePublic)"
         case .personalSpace: "\(line), in your private space."
-        case .groupSpace: "\(line), in \(group(groupName)) space."
+        case .groupSpace: "\(line), in \(shared(groupName))."
         }
     }
 
-    private static func group(_ name: String?) -> String {
+    /// A group's space or a circle's, by its name.
+    private static func shared(_ name: String?) -> String {
         let trimmed = JSText.trim(name ?? "")
-        return trimmed.isEmpty ? "the group’s" : "the \(trimmed) group’s"
+        return trimmed.isEmpty ? "a space you share" : "\(trimmed)’s space"
     }
 
     /// Who may ask for a space's data, before `SpaceCopy.notEncrypted`; nil in
@@ -205,7 +206,7 @@ extension HealthWords {
         switch repo {
         case .publicRepo: nil
         case .personalSpace: "Only you can ask for it."
-        case .groupSpace: "Only the group’s members can ask for it."
+        case .groupSpace: "Only its members can ask for it."
         }
     }
 

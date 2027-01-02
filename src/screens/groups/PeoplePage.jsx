@@ -23,6 +23,7 @@ import { useNoTabBar } from '../../app/usePageFoot.js'
 import { FIRST_OF_VISIT, groupPagePath, isPushed, useBack } from '../../app/nav.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { findMembers, nobodyWords } from '../../utils/groupMembers.js'
+import { isSpaceUri } from '../../utils/spaceUri.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import { PeopleLoading } from './members.jsx'
 import s from './Groups.module.css'
@@ -63,7 +64,7 @@ export default function PeoplePage({
 }) {
   const titleId = useId()
   const netId = useId()
-  const back = useBack(groupPagePath(group), name || 'The group')
+  const back = useBack(groupPagePath(group), name || (isSpaceUri(group) ? 'The circle' : 'The group'))
   const tabbar = useNoTabBar()
   const phone = useIsMobile()
   const [query, setQuery] = useState('')

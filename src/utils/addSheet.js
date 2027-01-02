@@ -8,7 +8,9 @@
 //   shownTiles(tiles, more)  the ones there is room for, before More
 //   loggedWords(tile, ...)   "Added 1 to Water, 6 glasses today", "Stretch done"
 //   undoFor(tile, ...)       what Undo writes
-//   startItems({ groups })   New tracker, New challenge, New group, Invite friends
+//   startItems({ groups, own })
+//                            New tracker, New challenge, New group or circle,
+//                            Invite friends
 //
 // A press does what the tracker's own button does in a row (utils/oneTap.js),
 // so the same tracker never does one thing on Home and another here: a count
@@ -20,6 +22,7 @@
 import { substrateOf } from '../constants/kinds.js'
 import { dayKey } from './dates.js'
 import { formatNum } from './format.js'
+import { newGroupLabel } from './groupKind.js'
 import { inCheckinOrder } from './homeModel.js'
 import { yearlyLibraryOf } from './library.js'
 import { oneTapFor, sheetWord } from './oneTap.js'
@@ -150,14 +153,15 @@ export function undoFor(tile, { before = null, now = null } = {}) {
 }
 
 /**
- * What can be started from the sheet. New group only where this account's
- * host can hold one, as Groups and Search and commands offer it.
+ * What can be started from the sheet. A circle only where this account's host
+ * can hold one (`groups`), a group beside it where one can be started (`own`),
+ * as Groups and Search and commands offer them.
  */
-export function startItems({ groups = false } = {}) {
+export function startItems({ groups = false, own = false } = {}) {
   return [
     { id: 'tracker', label: 'New tracker', icon: 'plus' },
     { id: 'challenge', label: 'New challenge', icon: 'flag' },
-    groups && { id: 'group', label: 'New group', icon: 'people' },
+    groups && { id: 'group', label: newGroupLabel(own), icon: 'people' },
     { id: 'invite', label: 'Invite friends', icon: 'invite' },
   ].filter(Boolean)
 }

@@ -1,11 +1,11 @@
 // Groups and challenges (docs/ios/port/13-screens-social-you.md §6.1 to §6.5;
 // `src/screens/groups/Groups.jsx`; D12): the challenges you're in and where you
-// stand in each, your Atmosphere Groups (`AtGroupsSection`), your private groups
+// stand in each, your Atmosphere Groups (`AtGroupsSection`), your circles
 // and what each is doing together, public challenges starting soon, and Start
 // something together. A phone has the last at its foot, in place of the tabs;
 // an iPad in the rail.
 //
-// A private group's page and its parts are in `GroupPageView`.
+// A circle's page and its parts are in `GroupPageView`.
 
 import SwiftUI
 import TrackerKit
@@ -239,7 +239,7 @@ private struct YourChallenges: View {
     }
 }
 
-// MARK: - Private groups
+// MARK: - Circles
 
 private struct PrivateGroups: View {
     let groups: [GroupRow]
@@ -249,12 +249,12 @@ private struct PrivateGroups: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        // A group without a challenge has a short flow of its own.
-        GroupsSection(title: "Private groups", action: SectionAction(label: "New group", target: .perform { router.openNewGroup() })) {
+        // A circle without a challenge has a short flow of its own.
+        GroupsSection(title: "Circles", action: SectionAction(label: "New circle", target: .perform { router.openNewGroup() })) {
             if groups.isEmpty {
                 GroupsLine(GroupPage.noGroups)
             } else if let social {
-                ConceptList(label: "Private groups") {
+                ConceptList(label: "Circles") {
                     ForEach(groups) { PrivateGroupRow(social, group: $0, now: now) }
                 }
             }

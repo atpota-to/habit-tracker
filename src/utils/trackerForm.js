@@ -1254,7 +1254,7 @@ export function areaSpaceKind(space) {
  * its area's private part can't be written.
  */
 export const AREA_CHOICE_NOTES = Object.freeze({
-  group: 'A tracker in a group’s space can’t be in an area.',
+  group: 'A tracker in a group or circle can’t be in an area.',
   personal: 'Your private space isn’t available here, so this tracker can’t join an area.',
 })
 
@@ -1834,7 +1834,7 @@ export const VISIBILITY = {
   },
   space: {
     title: 'A private space',
-    description: "Only you, or a group you pick. It can't be moved out later.",
+    description: "Only you, or a group or circle you pick. It can't be moved out later.",
   },
 }
 

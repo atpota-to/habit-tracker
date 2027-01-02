@@ -17,7 +17,7 @@ import Testing
         #expect(draft.problem == nil && Admin.DetailsDraft(nil) == Admin.DetailsDraft())
         draft.displayName = "  "
         draft.website = "crew.test"
-        #expect(draft.problem == AtGroupProblem(field: "name", message: "Give the group a name."), "the name first")
+        #expect(draft.problem == AtGroupProblem(field: "name", message: "Give the circle a name."), "the name first")
         #expect(draft.websiteProblem == "A web address starting with http:// or https://.")
         draft.displayName = " " + String(repeating: "n", count: 70)
         draft.description = " as typed "

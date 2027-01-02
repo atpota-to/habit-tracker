@@ -3248,7 +3248,7 @@ export function canReference(dest, uri) {
 
 // The one-line reasons a write is refused under the leak rule.
 const LEAK_REFUSED = {
-  folder: 'A tracker in a group’s space can’t be in an area.',
+  folder: 'A tracker in a group or circle can’t be in an area.',
   widget: 'This tracker can’t go on this board.',
   milestone: 'A project can only link to a private tracker kept in the same space.',
   challenge: 'A tracker in a private space can’t count for a challenge outside it.',
@@ -7438,7 +7438,7 @@ function cleanCheckinTrackers(list, space = null) {
 }
 function refuseSpaceTrackers(list, space = null) {
   if (!(Array.isArray(list) ? list : []).some((u) => typeof u === 'string' && !canReference(space, u))) return false
-  pushToast(space ? 'A tracker in a group’s space can’t be in a check-in.' : 'A public check-in can’t ask about a private tracker.', 'error')
+  pushToast(space ? 'A tracker in a group or circle can’t be in a check-in.' : 'A public check-in can’t ask about a private tracker.', 'error')
   return true
 }
 

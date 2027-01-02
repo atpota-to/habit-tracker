@@ -57,7 +57,7 @@ import TrackerKit
     @Test func privateSpacesCountsItsOwnGroups() async throws {
         let c = try await launch("-fixture default -groups")
         try await wait { c.spaces.groups.count == 2 && !c.groups.mine.isEmpty }
-        #expect(model(c).rows(settings, now: c.clock.now()).first { $0.id == .spaces }?.value == "1 group")
+        #expect(model(c).rows(settings, now: c.clock.now()).first { $0.id == .spaces }?.value == "1 circle")
     }
 
     /// A row opens a page, a sheet of its own, or somewhere else in the app.

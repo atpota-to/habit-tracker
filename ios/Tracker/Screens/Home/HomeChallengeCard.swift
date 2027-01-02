@@ -15,6 +15,7 @@ struct HomeChallengeCardView: View {
     let saysNotEncrypted: Bool
     @Environment(\.storeClock) private var clock
     @Environment(TrackerStore.self) private var store
+    @Environment(AtGroupStore.self) private var groups
     @Environment(SyncStatus.self) private var sync
     @Environment(AppRouter.self) private var router
     @AccessibilityFocusState private var focused: Focus?
@@ -27,7 +28,7 @@ struct HomeChallengeCardView: View {
         let challenge = picked.challenge
         let tracker = picked.participation.value["tracker"]?.stringValue.flatMap { store.tracker(byUri: $0) }
         let card = HomeChallengeCard(
-            challenge, tracker: tracker, board: model.board.board, online: sync.online, configured: model.friends.isConfigured,
+            challenge, kind: groups.kind(ofSpace: challenge.spaceURI), tracker: tracker, board: model.board.board, online: sync.online, configured: model.friends.isConfigured,
             live: model.friends.isLive, pendingAt: pendingAt, now: now, cal: clock.cal, locale: clock.locale, viewer: store.unitsViewer)
         ConceptCard {
             VStack(alignment: .leading, spacing: Space.s3) {

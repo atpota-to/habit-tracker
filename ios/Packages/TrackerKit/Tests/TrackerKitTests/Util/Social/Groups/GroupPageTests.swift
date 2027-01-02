@@ -27,9 +27,9 @@ import Testing
     // MARK: The head
 
     @Test func whatItIsCalled() {
-        #expect(G.name("Crew km") == "Crew km" && G.name("", descriptor: "Climbers") == "Climbers" && G.name("", descriptor: "") == "A private group")
-        #expect(G.kicker(members: 4) == "Private group · 4 members" && G.kicker(members: 1) == "Private group · 1 member")
-        #expect(G.kicker(members: nil) == "Private group" && G.kicker(members: 0) == "Private group")
+        #expect(G.name("Crew km") == "Crew km" && G.name("", descriptor: "Climbers") == "Climbers" && G.name("", descriptor: "") == "A circle")
+        #expect(G.kicker(members: 4) == "Circle · 4 members" && G.kicker(members: 1) == "Circle · 1 member")
+        #expect(G.kicker(members: nil) == "Circle" && G.kicker(members: 0) == "Circle")
     }
 
     /// Only its owner names it, and only once their own folder in it could have
@@ -41,8 +41,8 @@ import Testing
     }
 
     @Test func aGroupThatIsntYours() {
-        #expect(G.missingTitle(waiting: true) == "A private group" && G.missingTitle(waiting: false) == "This group isn’t open to you")
-        #expect(G.missing.title == "It isn’t one of your groups" && G.missing.text == "It may have been deleted, or you were taken out of it.")
+        #expect(G.missingTitle(waiting: true) == "A circle" && G.missingTitle(waiting: false) == "This circle isn’t open to you")
+        #expect(G.missing.title == "It isn’t one of your circles" && G.missing.text == "It may have been deleted, or you were taken out of it.")
     }
 
     // MARK: A challenge's standings
@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func tooFewToRank() {
-        #expect(Self.foot([]) == .line("Nobody in the group has joined it yet."))
+        #expect(Self.foot([]) == .line("Nobody has joined it yet."))
         #expect(Self.foot([(B.ME, "", 5)]) == .few("Only you so far. The standings show once someone else joins.", partial: false))
         #expect(Self.foot([("did:plc:mira", "Mira", 5)], partial: true) == .few("One member has joined so far.", partial: true))
         #expect(Self.foot([(B.ME, "", nil), ("did:plc:mira", "Mira", nil)]) == .few("Nobody has logged anything for it yet.", partial: false))
@@ -72,7 +72,7 @@ import Testing
     /// An ended one is read only when asked.
     @Test func anEndedOneWaitsToBeAsked() {
         #expect(Self.foot([(B.ME, "", 5)], Self.over) == .ask && Self.foot([], Self.over, loading: true) == .ask)
-        #expect(Self.foot([], Self.over, asked: true) == .line("Nobody in the group has joined it yet."))
+        #expect(Self.foot([], Self.over, asked: true) == .line("Nobody has joined it yet."))
         #expect(G.askSpoken("Autumn kilometres") == "See how Autumn kilometres ended" && G.standingsLoading("Autumn kilometres") == "Loading the standings for Autumn kilometres")
     }
 
@@ -98,7 +98,7 @@ import Testing
     @Test func removingSomeone() {
         let c = G.Confirm.remove(did: "did:plc:mira", name: "Mira Okafor"), ask = c.ask("Crew km")
         #expect(ask.title == "Remove Mira Okafor from Crew km?" && ask.keep == "Keep them" && ask.go == "Remove" && ask.busy == "Removing")
-        #expect(ask.message == "They can’t open the group any more. What their apps have already synced can’t be recalled.")
+        #expect(ask.message == "They can’t open the circle any more. What their apps have already synced can’t be recalled.")
         #expect(c.done("Crew km") == "Mira Okafor is out of Crew km." && c.offline == "Removing them needs a connection.")
         #expect(G.Confirm.remove(did: "x", name: "").ask("Crew km").title == "Remove them from Crew km?")
     }
@@ -107,7 +107,7 @@ import Testing
         let c = G.Confirm.delete(SpacesView.deleteGroupWords(trackers: [(name: "Run", entries: 12)])), ask = c.ask("Crew km")
         #expect(ask.title == "Delete Crew km?" && ask.go == "Delete it and 1 tracker" && ask.keep == "Keep it" && ask.busy == "Deleting")
         #expect(ask.message.hasPrefix("Your tracker in it, Run, goes too, with its 12 entries."))
-        #expect(c.done("Crew km") == "Crew km is deleted." && c.offline == "Deleting the group needs a connection.")
+        #expect(c.done("Crew km") == "Crew km is deleted." && c.offline == "Deleting the circle needs a connection.")
     }
 
     // MARK: Adding people
@@ -134,7 +134,7 @@ import Testing
         var s = AddMembersState(waiting: [Self.mira, Self.sam])
         _ = s.send(online: true)
         let toast = s.added(["did:plc:sam"], group: "")
-        #expect(toast == "@sam.test is in the group now.")
+        #expect(toast == "@sam.test is in the circle now.")
         s = AddMembersState(waiting: [Self.mira])
         _ = s.send(online: true)
         let none = s.added([], group: "Crew km")
@@ -142,7 +142,7 @@ import Testing
         s.pick([Self.mira])
         s.close()
         #expect(s.people.isEmpty)
-        #expect(AddMembersState.title("") == "Add people to the group" && AddMembersState.title("Crew km") == "Add people to Crew km")
+        #expect(AddMembersState.title("") == "Add people to the circle" && AddMembersState.title("Crew km") == "Add people to Crew km")
     }
 
     // MARK: Naming it
@@ -151,7 +151,7 @@ import Testing
         var s = NameGroupState()
         #expect(s.error == nil)
         let bare = s.save(online: false)
-        #expect(bare == .fix && s.error == "Give the group a name.", "what is missing comes before the connection")
+        #expect(bare == .fix && s.error == "Give the circle a name.", "what is missing comes before the connection")
         s.edit("  Crew km ")
         #expect(s.error == nil)
         let offline = s.save(online: false)
@@ -190,8 +190,8 @@ import Testing
     }
 
     @Test func theStartLine() {
-        #expect(G.startLine(spaces: true) == "A challenge with anyone on Bluesky, or a private group with people you invite.")
+        #expect(G.startLine(spaces: true) == "A challenge with anyone on Bluesky, or in a circle with people you add.")
         #expect(G.startLine(spaces: false) == "A challenge with anyone on Bluesky.")
-        #expect(G.startNote == "Run it with friends, in public or in a private group")
+        #expect(G.startNote == "Run it with friends, in public or in a circle")
     }
 }

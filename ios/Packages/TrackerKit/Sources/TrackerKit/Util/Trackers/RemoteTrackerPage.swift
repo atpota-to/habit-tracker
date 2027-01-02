@@ -87,8 +87,9 @@ public enum RemoteTrackerPage {
     }
 
     /// - Parameters:
-    ///   - inYourGroup: the space it is in is one of your groups.
-    public static func copying(_ t: TrackerRef, yours: [TrackerRef], inYourGroup: Bool, own: OwnRecordsState, signedIn: Bool) -> Copying {
+    ///   - inYourGroup: the space it is in is one of your groups or circles.
+    ///   - kind: which of the two that space is.
+    public static func copying(_ t: TrackerRef, yours: [TrackerRef], inYourGroup: Bool, kind: GroupKind? = nil, own: OwnRecordsState, signedIn: Bool) -> Copying {
         guard signedIn else { return .notOffered }
         if let copy = yours.first(where: { ($0.value["source"]?.objectValue?["uri"]?.stringValue).map { JSText.utf8Equal($0, t.uri) } ?? false }) {
             return .have(copy)
@@ -96,6 +97,6 @@ public enum RemoteTrackerPage {
         // A copy of one in a space stays in it.
         guard t.spaceURI == nil || inYourGroup && spaceAcceptsCollection(SpaceType.group.nsid, t.collection) else { return .notOffered }
         let waits = TrackThisToo.waits(own)
-        return .offer(note: RemoteTrackerWords.copyNote(inSpace: t.spaceURI != nil, waits: waits, own: own), waits: waits, isLoading: own == .wait)
+        return .offer(note: RemoteTrackerWords.copyNote(in: t.spaceURI == nil ? nil : kind ?? .circle, waits: waits, own: own), waits: waits, isLoading: own == .wait)
     }
 }

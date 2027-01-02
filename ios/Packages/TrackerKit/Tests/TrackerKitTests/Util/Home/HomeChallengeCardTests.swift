@@ -107,7 +107,7 @@ struct HomeChallengeCardTests {
         let me = Self.row("me", "x", 47.6, 1, you: true)
         #expect(card { $0.ranked = [me] }.figures == .you("47.6 km"))
         let group = card { ($0.ranked, $0.inSpace) = ([me], true) }
-        #expect(lines(group) == ["1 You 47.6 km *"] && group.meta == "Group challenge · 13 days left" && group.isInSpace)
+        #expect(lines(group) == ["1 You 47.6 km *"] && group.meta == "Circle challenge · 13 days left" && group.isInSpace)
         #expect(group.note == Self.pace)
     }
 

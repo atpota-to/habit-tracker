@@ -181,12 +181,15 @@ import Observation
     /// The group it is in, when it is one of yours.
     public var group: String? { space.flatMap { space in cx.spaces.groups.first { $0.uri == space }?.uri } }
     /// nil until it is read, and for one with none.
+    /// Which shared space it is in; nil for none.
+    public var spaceKind: GroupKind? { cx.groups.kind(ofSpace: space) }
+
     public var groupName: String? { group.map { cx.spaces.groupName($0, cx.groups) }.flatMap { $0.isEmpty ? nil : $0 } }
 
     // MARK: Track this too
 
     public func copying(_ tracker: TrackerRef) -> RemoteTrackerPage.Copying {
-        RemoteTrackerPage.copying(tracker, yours: cx.store.trackers, inYourGroup: group != nil, own: cx.store.ownRecords, signedIn: isSignedIn)
+        RemoteTrackerPage.copying(tracker, yours: cx.store.trackers, inYourGroup: group != nil, kind: spaceKind, own: cx.store.ownRecords, signedIn: isSignedIn)
     }
 
     /// Your copy, and the toast that said it was made.

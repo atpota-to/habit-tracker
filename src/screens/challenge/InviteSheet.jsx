@@ -4,9 +4,9 @@
 //     (utils/shareText.js#challengeInvitePayload, handed to the composer:
 //     openBskyCompose). If you made the challenge and it is invite only, they
 //     join its allowlist too (an open challenge stays open);
-//   - a private group's challenge (you made the group): they become members
-//     of the group's space (spaceStore#addMember). Nothing is posted: a post
-//     would name the group in public.
+//   - a circle's challenge (you made the circle): they become members
+//     of its space (spaceStore#addMember). Nothing is posted: a post
+//     would name the circle in public.
 // A public one has another way in beside it: the Invite sheet, for a link to
 // send anyone (D-78).
 // Both need a connection (offline the people picker says so, and the
@@ -63,7 +63,7 @@ export default function InviteSheet({ open, onClose, challenge, session, mine = 
       if (space) {
         let added = 0
         for (const p of people) if (await addMember(space, p.did)) added++
-        if (added) pushToast(`${added === 1 ? `${people[0].displayName || `@${people[0].handle}`} is` : `${added} people are`} in the group now.`)
+        if (added) pushToast(`${added === 1 ? `${people[0].displayName || `@${people[0].handle}`} is` : `${added} people are`} in the circle now.`)
         onClose?.()
         return
       }
@@ -83,10 +83,10 @@ export default function InviteSheet({ open, onClose, challenge, session, mine = 
     <ResponsiveSheet
       open={open}
       onClose={onClose}
-      title={space ? 'Add people to the group' : `Invite people to ${v.name || 'this challenge'}`}
+      title={space ? 'Add people to the circle' : `Invite people to ${v.name || 'this challenge'}`}
       description={
         space
-          ? 'They can see the group’s challenges and join them.'
+          ? 'They can see the circle’s challenges and join them.'
           : closed
             ? 'Mention them in a post on Bluesky with a link to it. It counts only the people its maker invites, so they can’t count unless its maker adds them.'
             : 'Mention them in a post on Bluesky with a link to the challenge.'
@@ -124,7 +124,7 @@ export default function InviteSheet({ open, onClose, challenge, session, mine = 
         <PeoplePicker value={people} onChange={setPeople} label={space ? 'Who to add' : 'Who to invite'} verb={space ? 'Add' : 'Invite'} inputRef={searchRef} />
         {space ? (
           <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
-            Members can open the group and everything in it.
+            Members can open the circle and everything in it.
           </PrivacyNote>
         ) : (
           <>

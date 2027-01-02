@@ -145,6 +145,7 @@ import { useHeadStart } from '../../hooks/useHeadStart.js'
 import { ownBlockRead, useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { forgetGroupChallenge } from '../../hooks/useGroups.js'
+import { useSpaceKind } from '../../hooks/useSpaceKind.js'
 import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { mainAction } from '../../utils/trackerPage.js'
 import AgainSheet from './AgainSheet.jsx'
@@ -153,6 +154,7 @@ import { challengeStoppedWords, compatibleTrackers, dayTrackers } from '../../ut
 import { paceLine } from '../../utils/challengeView.js'
 import { paceStandings } from '../../utils/challengeLines.js'
 import { canInviteToChallenge } from '../../utils/atgroups.js'
+import { kindWord } from '../../utils/groupKind.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { challengeTarget } from '../../utils/inviteTargets.js'
@@ -254,6 +256,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, onAgain = null
 function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, stopped = '', again = false, counted, now, color, notes = false, live = false, measure = null, desk }) {
   const v = challenge.value || {}
   const space = spaceOf(challenge)
+  const kindOf = useSpaceKind()
   // The viewer's unit for a measured challenge ("km", "mi", D-25), else the
   // template's words; none for time, nor for one won on days, whose rows say theirs.
   const unit = boardFormat(v).unit
@@ -309,7 +312,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
         ? null
         : space
           ? board.error && !upcoming
-            ? failed('Couldn’t load the group’s standings.', 'The group’s standings need a connection.')
+            ? failed(`Couldn’t load the ${kindWord(kindOf(space))}’s standings.`, `The ${kindWord(kindOf(space))}’s standings need a connection.`)
             : null
           : joined && !counted
             ? null
@@ -346,7 +349,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
                 : space
                   ? upcoming
                     ? 'The standings start when the challenge does.'
-                    : 'Nobody in the group has joined yet.'
+                    : 'Nobody has joined yet.'
                   : joined && !counted
                     ? 'It counts only the people it invites, so its board leaves you out.'
                     : upcoming
@@ -368,7 +371,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   }
   const note = space ? (
     <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.privacy}>
-      {notes ? 'Only the group’s members can see these standings and notes.' : 'Only the group’s members can see these standings.'}
+      {`Only the ${kindWord(kindOf(space))}’s members can see these standings${notes ? ' and notes' : ''}.`}
     </PrivacyNote>
   ) : null
   const title = phase === 'ended' && rows.length ? 'Final standings' : 'Standings'
@@ -588,6 +591,7 @@ function Page({ challenge }) {
   const publicBack = usePublicBack(null)
   const v = challenge.value || {}
   const space = spaceOf(challenge)
+  const kindOf = useSpaceKind()
   const participation = (participations || []).find((p) => p.value?.challenge === challenge.uri) || null
   const joined = !!participation
   // No place of yours in the store proves you aren't in it only once the
@@ -917,7 +921,7 @@ function Page({ challenge }) {
           color={color}
           back={signedOut ? publicBack : appBack}
           backActions={backActions}
-          eyebrow={eyebrowFor({ space: !!space, visibility: v.visibility, count: peopleIn })}
+          eyebrow={eyebrowFor({ kind: kindOf(space), visibility: v.visibility, count: peopleIn })}
           eyebrowIcon={space ? <Icons.lock size={14} /> : <Icons.globe size={14} />}
           title={v.name || 'Challenge'}
           titleId={titleId}
@@ -1081,7 +1085,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
     : gone
       ? signedOut
         ? 'It may have been deleted, or the link is wrong.'
-        : 'It may have been deleted, or it is in a group you are not in.'
+        : 'It may have been deleted, or it is in a group or circle you are not in.'
       : online
         ? joined
           ? 'Its host didn’t answer. Try again, or take it off your list if it doesn’t come back.'

@@ -495,7 +495,7 @@ check('XP never counts an area’s private part (space activity earns none)', ()
   const dRows = Y.xpRows(dLeveling.sources)
   eq(dRows.find((r) => r.key === 'folder')?.detail, '2 areas × 8 XP', 'the Areas line counts the areas alone')
   const g = dRows.find((r) => r.key === 'groupFolder')
-  eq(g && { title: g.title, detail: g.detail, xp: g.xp }, { title: 'Groups you named', detail: '1 group named × 8 XP', xp: 8 }, 'the descriptor’s own line')
+  eq(g && { title: g.title, detail: g.detail, xp: g.xp }, { title: 'Circles you named', detail: '1 circle named × 8 XP', xp: 8 }, 'the descriptor’s own line')
   eq(Y.xpRowsTotal(dRows), dLeveling.xp, 'the rows add up')
 })
 

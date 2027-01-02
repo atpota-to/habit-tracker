@@ -12,7 +12,7 @@ struct NewGroupKinds: View {
     let kind: AtGroupKind
 
     var body: some View {
-        ChoiceGroup(legend: AtGroupKind.legend, selection: Binding { kind } set: { model.pick($0) }) {
+        ChoiceGroup(legend: AtGroupKind.legend, hideLegend: true, selection: Binding { kind } set: { model.pick($0) }) {
             ForEach(AtGroupKind.allCases, id: \.self) { ChoiceCard(value: $0, title: $0.title, description: $0.subtitle) }
         }
     }

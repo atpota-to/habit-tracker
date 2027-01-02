@@ -79,7 +79,7 @@ export function MemberRows({ rows, menuFor, describedBy, label, labelledBy }) {
 
 /* ---- what can be done to one of them ---- */
 
-const removeItem = (onSelect, rest) => ({ label: 'Remove from group', icon: <Icons.close size={18} />, onSelect, ...rest })
+const removeItem = (kind, onSelect, rest) => ({ label: `Remove from ${kind}`, icon: <Icons.close size={18} />, onSelect, ...rest })
 // Nothing goes out offline: a press says why instead.
 const online = (offline, fn) => () => (offline ? pushToast(WHO_NEEDS_NET, 'info') : fn())
 
@@ -93,13 +93,13 @@ export function useAtMembers({ groupDid, name, roster, abilities, signedIn, offl
     const mayRoles = abilities.assignRoles
     return [
       ...(mayRoles ? [{ label: 'Change roles', icon: <Icons.edit size={18} />, onSelect: online(offline, () => setRolesFor(row)) }] : []),
-      ...(canRemove(abilities, row.member) ? [removeItem(online(offline, () => setOut(row)), { separated: mayRoles })] : []),
+      ...(canRemove(abilities, row.member) ? [removeItem('group', online(offline, () => setOut(row)), { separated: mayRoles })] : []),
     ]
   }
   const sheets = (
     <>
       {roles && <RolesSheet target={roles} onClose={() => setRolesFor(null)} roster={roster} abilities={abilities} groupDid={groupDid} />}
-      <RemoveSheet target={out} onClose={() => setOut(null)} group={name} offline={offline} remove={(did) => removeFromGroup(groupDid, did)} />
+      <RemoveSheet target={out} onClose={() => setOut(null)} group={name} offline={offline} kind="group" remove={(did) => removeFromGroup(groupDid, did)} />
     </>
   )
   return { list, menuFor, sheets }
@@ -109,12 +109,12 @@ export function useAtMembers({ groupDid, name, roster, abilities, signedIn, offl
 export function usePrivateMembers({ uri, name, memberList, authority, owner, offline }) {
   const list = useMemo(() => privateMembers(memberList, authority), [memberList, authority])
   const [out, setOut] = useState(null)
-  const menuFor = (row) => (owner && !row.you ? [removeItem(online(offline, () => setOut(row)))] : [])
-  const sheets = <RemoveSheet target={out} onClose={() => setOut(null)} group={name} offline={offline} remove={(did) => removeMember(uri, did)} />
+  const menuFor = (row) => (owner && !row.you ? [removeItem('circle', online(offline, () => setOut(row)))] : [])
+  const sheets = <RemoveSheet target={out} onClose={() => setOut(null)} group={name} offline={offline} kind="circle" remove={(did) => removeMember(uri, did)} />
   return { list, menuFor, sheets }
 }
 
-function RemoveSheet({ target, onClose, group, offline, remove }) {
+function RemoveSheet({ target, onClose, kind, group, offline, remove }) {
   const netId = useId()
   const [busy, setBusy] = useState(false)
   // Whom it names while it goes, too.
@@ -139,7 +139,7 @@ function RemoveSheet({ target, onClose, group, offline, remove }) {
       open={!!target}
       onClose={onClose}
       title={`Remove ${who} from ${group}?`}
-      description="They can’t open the group any more. What their apps have already synced can’t be recalled."
+      description={`They can’t open the ${kind} any more. What their apps have already synced can’t be recalled.`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

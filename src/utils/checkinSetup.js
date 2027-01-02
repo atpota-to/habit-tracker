@@ -196,7 +196,7 @@ export const canAsk = (t, apart = false) => isLive(t) && !outOfReach(t, apart) &
 export function checkinsOpenTo(space, checkins) {
   const list = (checkins || []).filter((c) => c && typeof c.id === 'string')
   if (!space) return { list, why: '' }
-  if (space !== 'personal') return { list: [], why: 'In a group’s space, so a check-in can’t ask about it. Log it yourself from Trackers.' }
+  if (space !== 'personal') return { list: [], why: 'In a group or circle, so a check-in can’t ask about it. Log it yourself from Trackers.' }
   const mine = list.filter(isPrivateCheckin)
   return { list: mine, why: mine.length ? '' : 'Only a private check-in can ask about a private tracker, and you have none yet.' }
 }
@@ -576,7 +576,7 @@ export function windowCrossesMidnight(w) {
  */
 export function notAskedWhy(t, apart = false) {
   if (!t) return ''
-  if (outOfReach(t, apart)) return outOfReach(t, true) ? 'In a group’s space, so a check-in can’t ask about it' : 'Private, so only a private check-in can ask about it'
+  if (outOfReach(t, apart)) return outOfReach(t, true) ? 'In a group or circle, so a check-in can’t ask about it' : 'Private, so only a private check-in can ask about it'
   if (hasConnection(t)) return `Logs itself from ${sourceName(t.value?.connection)}, so a check-in doesn’t ask it`
   if (t.value?.archivedAt) return 'Archived, so it isn’t asked'
   if (t.overLimit) return 'Read only, so it isn’t asked'

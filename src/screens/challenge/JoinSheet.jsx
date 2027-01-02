@@ -30,6 +30,7 @@ import { joinChallenge, joinChallengeByClone, spaceOf, toggleCheckinTracker, upd
 import { useAuth } from '../../hooks/useAuth.js'
 import { pushToast } from '../../state/toastStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
+import { useSpaceKind } from '../../hooks/useSpaceKind.js'
 import { cardOf, checkinWords, joinModel, joinSentence, periodRule, pickOn, pickedTracker, ruleLine } from '../../utils/groups.js'
 import { challengeOwner, trackersFullWords } from '../../utils/limits.js'
 import { substrateOf } from '../../constants/kinds.js'
@@ -44,10 +45,11 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
   const config = useCheckinConfig()
   const v = challenge?.value || {}
   const inSpace = !!spaceOf(challenge)
+  const kindOf = useSpaceKind()
   // A copy for your own challenge needs room under the free limit; for someone
   // else's it is outside it (D-43).
   const full = room.trackers === 0 && challengeOwner(challenge?.uri) === session?.did
-  const model = joinModel(challenge, trackers, { spaceOf, checkins: config?.value?.checkins || [] })
+  const model = joinModel(challenge, trackers, { spaceOf, checkins: config?.value?.checkins || [], kind: kindOf(spaceOf(challenge)) })
   const start = current || model.defaultValue
   const [choice, setChoice] = useState(start)
   const [ask, setAsk] = useState(true)

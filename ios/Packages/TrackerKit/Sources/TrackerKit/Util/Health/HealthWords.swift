@@ -307,7 +307,7 @@ public enum HealthWords {
         let day = date(from, thisYear ? .dayMonthLong : .dayMonthLongYear, dates)
         return HealthCardWords(
             title: "Copy my \(plural(p)) into \(named(tracker))",
-            description: isGroup ? "\(each(p, start: true)) from \(day) goes into the group’s space."
+            description: isGroup ? "\(each(p, start: true)) from \(day) goes into the challenge’s private space."
                 : "\(each(p, start: true)) from \(day) becomes public data, like an unlisted link.")
     }
 

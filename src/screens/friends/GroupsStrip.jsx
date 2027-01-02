@@ -26,6 +26,7 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeColor, colorTrackerFor, standingFor } from '../../utils/groups.js'
 import { featuredKicker, featuredLine, membersText } from '../../utils/friendsGroups.js'
+import { kindTitle } from '../../utils/groupKind.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import OwnUnknown from '../groups/OwnUnknown.jsx'
 import s from './Friends.module.css'
@@ -56,7 +57,7 @@ function useFigure(entry) {
 function ChallengeTile({ entry }) {
   const fig = useFigure(entry)
   const color = useColorOf(entry)
-  const kicker = [entry.space ? 'Group' : entry.kind, entry.when].filter(Boolean).join(' · ')
+  const kicker = [entry.space ? kindTitle(entry.spaceKind) : entry.kind, entry.when].filter(Boolean).join(' · ')
   return (
     <li className={s.gcItem}>
       {/* No data-surface here: the card is the link, and its focus ring sits
@@ -84,10 +85,10 @@ function GroupTile({ group }) {
   const members = membersText(group.members)
   return (
     <li className={s.gcItem}>
-      <Link to={groupPagePath(group.uri)} className={s.gcCard} data-tone="neutral">
+      <Link to={groupPagePath(group.key)} className={s.gcCard} data-tone="neutral">
         <span className={cx(s.gcKicker, s.gcKickerLock)}>
-          <Icons.lock size={12} strokeWidth={2.6} />
-          Private group
+          {group.kind === 'group' ? <Icons.people size={12} strokeWidth={2.6} /> : <Icons.lock size={12} strokeWidth={2.6} />}
+          {kindTitle(group.kind)}
         </span>
         <span className={s.gcName}>{group.name}</span>
         {members && <span className={s.gcMembers}>{members}</span>}
@@ -96,12 +97,14 @@ function GroupTile({ group }) {
   )
 }
 
-/** The one space sentence, when a private group or its standings are shown (spec §7, D-8). */
+/** The one space sentence, when a group, a circle or its standings are shown (spec §7, D-8). */
 function SpaceNote({ entries, groups, className }) {
-  if (!groups.length && !entries.some((e) => e.space)) return null
+  const kinds = new Set([...groups.map((g) => g.kind), ...entries.map((e) => e.spaceKind)])
+  const both = kinds.has('group') && kinds.has('circle')
+  if (!kinds.has('group') && !kinds.has('circle')) return null
   return (
     <PrivacyNote kind="space" fold notEncrypted={SPACE_COPY.notEncrypted} className={className}>
-      Private groups and their standings are in a private space.
+      {both ? 'Groups, circles' : kinds.has('group') ? 'Groups' : 'Circles'} and their standings are in a private space.
     </PrivacyNote>
   )
 }
@@ -129,7 +132,7 @@ export function GroupsCarousel({ entries, groups, own = 'known' }) {
         </div>
       ) : empty ? (
         <div className={s.gcEmpty}>
-          <ListRow as="div" variant="card" title="Start a challenge" subtitle="Run it with friends, in public or in a private group" href={NEW_CHALLENGE_PATH} linkAs={Link} />
+          <ListRow as="div" variant="card" title="Start a challenge" subtitle="Run it with friends, in public or in a circle" href={NEW_CHALLENGE_PATH} linkAs={Link} />
         </div>
       ) : (
         <ul ref={rowEdges} role="list" className={s.gcRow}>
@@ -137,7 +140,7 @@ export function GroupsCarousel({ entries, groups, own = 'known' }) {
             <ChallengeTile key={e.uri} entry={e} />
           ))}
           {groups.map((g) => (
-            <GroupTile key={g.uri} group={g} />
+            <GroupTile key={g.key} group={g} />
           ))}
         </ul>
       )}
@@ -152,8 +155,8 @@ function ChallengeRow({ entry }) {
   return (
     <ListRow
       title={entry.name}
-      // DD5's rows: the name and your standing; a group's says it is one.
-      subtitle={entry.space ? 'Group challenge' : undefined}
+      // DD5's rows: the name and your standing; one in a group or a circle says so.
+      subtitle={entry.space ? entry.kind : undefined}
       leading={<RowIcon size={32} color={color} icon={<ChallengeIcon challenge={entry.challenge} tracker={entry.participation ? trackerByUri(entry.participation.value?.tracker) : null} size={18} />} />}
       value={
         fig?.loading ? (
@@ -193,12 +196,12 @@ export function GroupsCard({ entries, groups, own = 'known' }) {
           ))}
           {groups.map((g) => (
             <ListRow
-              key={g.uri}
+              key={g.key}
               title={g.name}
-              subtitle="Private group"
-              leading={<RowIcon size={32} tone="neutral" icon={<Icons.lock size={16} />} />}
+              subtitle={kindTitle(g.kind)}
+              leading={<RowIcon size={32} tone="neutral" icon={g.kind === 'group' ? <Icons.people size={16} /> : <Icons.lock size={16} />} />}
               value={membersText(g.members) || undefined}
-              href={groupPagePath(g.uri)}
+              href={groupPagePath(g.key)}
               linkAs={Link}
               chevron={false}
               className={s.railRow}

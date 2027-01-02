@@ -214,8 +214,8 @@ extension SocialWorld {
         await social.until { strip.entries.count == 3 && strip.groups.contains { $0.members == 2 } }
         #expect(strip.entries.map(\.name) == ["Yours", "October km", "Next"] && strip.entries.map(\.joined) == [false, true, false])
         // Nobody named them yet; only a group you own is asked who is in it.
-        #expect(Set(strip.groups) == [FriendsGroup(uri: crew, mine: true, name: "A private group", members: 2),
-                                      FriendsGroup(uri: theirs, mine: false, name: "A private group", members: nil)])
+        #expect(Set(strip.groups) == [FriendsGroup(uri: crew, mine: true, name: "A circle", members: 2),
+                                      FriendsGroup(uri: theirs, mine: false, name: "A circle", members: nil)])
         await social.settle()
         #expect(social.repo.calls.filter { $0.nsid == listMembers }.map { $0.input["space"] } == [.string(crew)])
         #expect(social.net.asked("com.atproto.repo.getRecord").count == 1)

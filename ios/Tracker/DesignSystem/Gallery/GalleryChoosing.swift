@@ -137,7 +137,7 @@ private struct GalleryWhoCanSeeIt: View {
                     description: "Kept out of the feed and off your profile. Still public data, like an unlisted link.")
                 ChoiceCard(
                     value: "space", title: "A private space",
-                    description: "Only you, or a group you pick. It can’t be moved out later. A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.")
+                    description: "Only you, or a group or circle you pick. It can’t be moved out later. A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.")
             }
         }
     }

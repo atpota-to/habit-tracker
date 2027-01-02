@@ -76,9 +76,9 @@ export function againTracker(challenge, trackers, { spaceOf, last = null } = {})
   return again || fits.find((t) => spaceOf?.(t) || t.value?.visibility === 'public') || null
 }
 
-/** Who it is for, in a line: "Anyone can join.", "It counts you and the 3 people who were invited.", "Everyone in the group can join." */
+/** Who it is for, in a line: "Anyone can join.", "It counts you and the 3 people who were invited.", "Every member can join." */
 export function againWho(v, { space = false, myDid = null } = {}) {
-  if (space) return 'Everyone in the group can join.'
+  if (space) return 'Every member can join.'
   const n = againPeople(v, myDid).length
   if (!n) return 'Anyone can join.'
   return n === 1 ? 'It counts only you and the person who was in the last one.' : `It counts only you and the ${n} people who were in the last one.`

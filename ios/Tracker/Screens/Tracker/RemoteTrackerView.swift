@@ -94,7 +94,7 @@ private struct RemotePage: View {
                         busy: model.isRetryingTiles, onRetry: model.retryTiles)
                     RemoteAbout(model: model, tracker: tracker, now: now)
                     if model.space != nil {
-                        PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md) { Text(verbatim: RemoteTrackerWords.membersOnly) }
+                        PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md) { Text(verbatim: RemoteTrackerWords.membersOnly(model.spaceKind ?? .circle)) }
                             .padding(.horizontal, 6)
                     }
                     TrackItToo(model: model, tracker: tracker, name: name)

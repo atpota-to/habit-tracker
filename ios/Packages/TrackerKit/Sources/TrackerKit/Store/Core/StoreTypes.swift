@@ -111,7 +111,7 @@ public enum LeakRefusal: String, Sendable, Hashable, CaseIterable {
 
     public var message: String {
         switch self {
-        case .folder: "A tracker in a group’s space can’t be in an area."
+        case .folder: "A tracker in a group or circle can’t be in an area."
         case .widget: "Trackers in a private space can’t be added to a dashboard yet."
         case .milestone: "A project can only link to a private tracker kept in the same space."
         case .challenge: "Only a tracker kept in the same place as the challenge can join it."

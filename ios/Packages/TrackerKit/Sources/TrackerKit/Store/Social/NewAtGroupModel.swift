@@ -84,6 +84,10 @@ import Observation
 
     private func domain(of host: AtGroupHost) -> String { NewAtGroupState.domain(of: host.domains) }
 
+    /// A group of its own can be started here, as far as the session says: the
+    /// page's name doesn't wait for the host.
+    public var canOwn: Bool { cx.groups.canStart }
+
     /// There is a choice of kind.
     public var hasKinds: Bool { host != nil }
 

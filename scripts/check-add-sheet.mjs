@@ -197,7 +197,8 @@ await group('Undo · what it writes', () => {
 })
 
 await group('what can be started', () => {
-  eq(A.startItems({ groups: true }).map((i) => i.label), ['New tracker', 'New challenge', 'New group', 'Invite friends'], 'all four')
+  eq(A.startItems({ groups: true, own: true }).map((i) => i.label), ['New tracker', 'New challenge', 'New group or circle', 'Invite friends'], 'all four')
+  eq(A.startItems({ groups: true })[2].label, 'New circle', 'a circle alone where no group can be started (D-84)')
   eq(A.startItems().map((i) => i.id), ['tracker', 'challenge', 'invite'], 'no group where the host can’t hold one')
   for (const f of ['openCreate', 'openNewChallenge', 'openNewGroup', 'openTracker']) ok(typeof nav[f] === 'function', `nav.js has ${f}`)
 })

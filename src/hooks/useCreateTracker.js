@@ -5,11 +5,13 @@ import { useOnline } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
 import { useSettled } from './useSettled.js'
+import { useSpaceName } from './useSpaceKind.js'
 import { useTrackerDraft } from './useTrackerDraft.js'
 import { readyPrivateSpace } from './useTrackerSettings.js'
 import { createBlocker, folderChoices, kindOf, logsItself, privateColumns } from '../utils/trackerForm.js'
 import { libraryOf } from '../utils/library.js'
 import { canJoinArea } from '../utils/areas.js'
+import { NAMELESS_CIRCLE } from '../utils/groupKind.js'
 import { buildSpaceUri } from '../utils/spaceUri.js'
 import { PERSONAL_SKEY, SPACE_TYPES } from '../constants/spaces.js'
 import { useAuth } from './useAuth.js'
@@ -86,6 +88,7 @@ export function useCreateTracker(initial) {
   const config = useCheckinConfig()
   const device = useCheckinDevice()
   const sp = useSpaces()
+  const nameOf = useSpaceName()
   const online = useOnline()
   const { session } = useAuth()
   const [chosenIds, setCheckinIds] = useState([])
@@ -106,9 +109,9 @@ export function useCreateTracker(initial) {
     if (!sp.supported || library) return null
     return [
       { value: '', label: 'Just you' },
-      ...(sp.groups || []).map((g) => ({ value: g.uri, label: sp.labelsBySpace?.[g.uri] || 'A group' })),
+      ...(sp.groups || []).map((g) => ({ value: g.uri, label: nameOf(g.uri) || NAMELESS_CIRCLE })),
     ]
-  }, [sp.supported, sp.groups, sp.labelsBySpace, library])
+  }, [sp.supported, sp.groups, nameOf, library])
   const picked = choice === 'space' && !spaces ? null : choice
   const visibility = picked || (isHealth ? null : defaultVisibility)
   const drawnAs = isHealth ? 'public' : defaultVisibility

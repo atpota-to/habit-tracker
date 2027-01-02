@@ -154,18 +154,18 @@ public struct InvitePeopleState: Sendable, Hashable {
 
     public mutating func done() { busy = false }
 
-    /// "Mira Okafor is in the group now.", from the accounts that went in; `""`
+    /// "Mira Okafor is in the circle now.", from the accounts that went in; `""`
     /// for none.
-    public func addedToast(_ added: [String]) -> String { AddMembersState.toast(added, of: people, group: "the group") }
+    public func addedToast(_ added: [String]) -> String { AddMembersState.toast(added, of: people, group: "the circle") }
 
     // MARK: Words
 
     public func title(_ v: ChallengeValue) -> String {
-        inSpace ? "Add people to the group" : "Invite people to \(Analytics.truthyString(v.raw["name"]) ?? "this challenge")"
+        inSpace ? "Add people to the circle" : "Invite people to \(Analytics.truthyString(v.raw["name"]) ?? "this challenge")"
     }
 
     public var line: String {
-        if inSpace { return "They can see the group’s challenges and join them." }
+        if inSpace { return "They can see the circle’s challenges and join them." }
         let mention = "Mention them in a post on Bluesky with a link to"
         return closed ? "\(mention) it. It counts only the people its maker invites, so they can’t count unless its maker adds them."
             : "\(mention) the challenge."

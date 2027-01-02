@@ -128,8 +128,8 @@ export const SPACE_COPY = {
   publicSub: 'Saved to your public repo. On the firehose, like a Bluesky post.',
   personalLabel: 'Private space',
   personalSub: 'Saved to a permissioned repo on your PDS. Off the firehose.',
-  groupLabel: 'Group space',
-  groupSub: 'Only members of the group can read it.',
+  groupLabel: 'Group or circle',
+  groupSub: 'Only its members can read it.',
   // The one sentence that must appear wherever "private" is offered.
   notEncrypted:
     'A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.',

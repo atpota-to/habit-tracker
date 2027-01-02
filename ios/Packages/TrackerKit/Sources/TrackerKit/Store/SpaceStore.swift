@@ -373,7 +373,7 @@ import Observation
             keep()
             return true
         } catch {
-            if isCurrent(account) { host?.toasts.push("Couldn’t name the group.", .error) }
+            if isCurrent(account) { host?.toasts.push("Couldn’t name the circle.", .error) }
             return false
         }
     }

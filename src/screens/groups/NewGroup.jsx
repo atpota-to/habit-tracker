@@ -1,4 +1,4 @@
-// New group (plan P6.10; data-map §2.20, §6.11; not drawn: built in New
+// New group or circle (D-84: a circle is the code's "private group"; plan P6.10; data-map §2.20, §6.11; not drawn: built in New
 // tracker's and Start something together's language) at
 // /friends/groups/new-group, a flow in FocusLayout. One page: the group's
 // name (required), the people in it (the people picker, Bluesky's
@@ -120,7 +120,7 @@ export default function NewGroup() {
   const done = useRef(false)
   // Which kind (docs/GROUPS.md): a group of its own (an Atmosphere Group on
   // the app's group host), offered where groups work and a host is set, or a
-  // private group on your account (a space with a member list).
+  // circle on your account (a space with a member list).
   const atg = useGroupStore()
   const [kind, setKind] = useState(() => (new URLSearchParams(location.search).get('kind') === 'own' ? 'own' : 'private'))
   const [ownDraft, setOwnDraft] = useState(false)
@@ -220,8 +220,8 @@ export default function NewGroup() {
     <FocusScreen
       name="new-group"
       labelledBy={titleId}
-      title="New group"
-      exit={{ label: exitLabel, ariaLabel: exitLabel === 'Cancel' ? 'Cancel the new group' : 'Close', onClick: exit }}
+      title={canOwn ? 'New group or circle' : 'New circle'}
+      exit={{ label: exitLabel, ariaLabel: exitLabel === 'Cancel' ? canOwn ? 'Cancel the new group or circle' : 'Cancel the new circle' : 'Close', onClick: exit }}
       bodyClassName={c.body}
     >
       {children}
@@ -288,7 +288,7 @@ export default function NewGroup() {
         <div className={c.form}>
           <div className={c.content}>
             <h1 id={titleId} className={c.title}>
-              Make a private group
+              Make a circle
             </h1>
             <Loading label="Checking whether private spaces work on this account">
               <SkeletonText lines={3} />
@@ -303,7 +303,7 @@ export default function NewGroup() {
   if (gate.state === 'off' && gate.reason == null) {
     const status = online && noAnswer ? 'Still no answer. Try again in a moment.' : ''
     return statePage({
-      title: 'Couldn’t check whether groups work here',
+      title: 'Couldn’t check whether circles work here',
       lede: gate.after ? `${gate.line} ${gate.after}` : gate.line,
       status,
       actions: (
@@ -317,8 +317,8 @@ export default function NewGroup() {
   // Spaces don't work here: say so, and where the reason is.
   if (gate.state === 'off') {
     return statePage({
-      title: 'Groups aren’t available here',
-      lede: 'A group is a private space, and private spaces don’t work on this account yet.',
+      title: 'Circles aren’t available here',
+      lede: 'A circle is a private space, and private spaces don’t work on this account yet.',
       actions: (
         <Button full href={SPACES_PATH} linkAs={Link} replace>
           See why
@@ -329,7 +329,7 @@ export default function NewGroup() {
 
   const why = newGroupWhy(draft, { online, supported: !!sp.supported, tried, outcome })
   const kindPicker = canOwn ? (
-    <ChoiceGroup legend="What kind of group" value={kind} onChange={setKind}>
+    <ChoiceGroup legend={GROUP_COPY.kindAsk} hideLegend value={kind} onChange={setKind}>
       <ChoiceCard value="own" title={GROUP_COPY.kindGroup} description={GROUP_COPY.kindGroupSub} />
       <ChoiceCard value="private" title={GROUP_COPY.kindPrivate} description={GROUP_COPY.kindPrivateSub} />
     </ChoiceGroup>
@@ -398,7 +398,7 @@ export default function NewGroup() {
         <form className={c.form} onSubmit={onSubmit} noValidate>
           <div className={c.content}>
             <h1 id={titleId} className={c.title}>
-              Make a private group
+              {kindPicker ? GROUP_COPY.kindAsk : 'Make a circle'}
             </h1>
             {kindPicker}
             <Field
@@ -418,7 +418,7 @@ export default function NewGroup() {
               hint="You’re in it. You can add people later too."
             />
             <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>
-              Members can open the group and everything in it.
+              Members can open the circle and everything in it.
             </PrivacyNote>
           </div>
           <div className={c.foot}>
@@ -435,7 +435,7 @@ export default function NewGroup() {
                 kbd={phone ? undefined : 'Enter'}
                 aria-describedby={why ? whyId : undefined}
               >
-                {name ? `Create ${name}` : 'Create the group'}
+                {name ? `Create ${name}` : 'Create the circle'}
               </Button>
             </div>
           </div>

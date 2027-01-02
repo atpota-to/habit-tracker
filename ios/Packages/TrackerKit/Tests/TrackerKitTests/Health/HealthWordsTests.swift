@@ -37,7 +37,7 @@ private typealias K = HealthCase
             == "From today, each day’s water from Apple Health becomes an entry in Water, in your private space.")
         #expect(confirm(K.preset("mindfulSessions"), "Sits", .groupSpace, "Runners") == HealthConfirmWords(
             title: "Copy your mindful sessions into Sits?",
-            message: "From today, each mindful session from Apple Health becomes an entry in Sits, in the Runners group’s space."))
+            message: "From today, each mindful session from Apple Health becomes an entry in Sits, in Runners’s space."))
         #expect(confirm(water, "Water", .publicRepo, takeOver: true).message
             == "Water’s figures are copied into your account from another device. From now on this iPhone copies them too. \(Self.publicEntries)")
         #expect(confirm(water, " ", .publicRepo).title == "Copy your water into this tracker?")
@@ -170,7 +170,7 @@ private typealias K = HealthCase
         #expect(W.privacyNote(.publicRepo, scope: K.b, parts: .writable) == "Only you can ask for it.")
         #expect(W.privacyNote(.publicRepo, scope: K.b, parts: .unavailable) == nil)
         #expect(W.privacyNote(.publicRepo, scope: K.a, parts: .writable) == nil)
-        #expect(W.privacyNote(.groupSpace, scope: K.d, parts: .writable) == "Only the group’s members can ask for it.")
+        #expect(W.privacyNote(.groupSpace, scope: K.d, parts: .writable) == "Only its members can ask for it.")
     }
 
     /// The Routes control's words, which the confirmation shares (`trackerForm.js`, read in Node).
@@ -802,7 +802,7 @@ private typealias K = HealthCase
             checkbox: CheckboxWords(label: "Copy my steps into Steps",
                                     description: "Each day’s steps from November 1 becomes public data, like an unlisted link."),
             blocker: "Tick “Copy my steps” to count Steps, or pick a new tracker."))
-        #expect(card(device, group: true).checkbox?.description == "Each day’s steps from November 1 goes into the group’s space.")
+        #expect(card(device, group: true).checkbox?.description == "Each day’s steps from November 1 goes into the challenge’s private space.")
         // One already begun copies from its first day; one with none, from today.
         #expect(card(device, start: "2026-10-01").checkbox?.description.contains("October 1 ") == true)
         #expect(card(device, start: nil).checkbox?.description.contains("October 20 ") == true)
@@ -844,7 +844,7 @@ private typealias K = HealthCase
         let run = Self.active("workout-run", .device(locked: false))
         #expect(card(run, "workout-run", "Running") == unchanged)
         #expect(card(run, "workout-run", "Running", group: true).checkbox
-            == CheckboxWords(label: "Copy my runs into Running", description: "Each run from November 1 goes into the group’s space."))
+            == CheckboxWords(label: "Copy my runs into Running", description: "Each run from November 1 goes into the challenge’s private space."))
         #expect(card(Self.active("workout-run", .waiting(since: "2026-10-12")), "workout-run", "Running", group: true).disabledReason
             == HealthWords.widenedNote(K.preset("workout-run"), tracker: "Running", .iPhone))
     }

@@ -82,8 +82,8 @@ import Testing
         #expect(value("unsupported", reason: "backend") == "Not available")
         #expect(value("unsupported") == "")
         #expect(value("ready", supported: true) == "Just you")
-        #expect(value("ready", supported: true, groups: 1) == "1 group")
-        #expect(value("ready", supported: true, groups: 3) == "3 groups")
+        #expect(value("ready", supported: true, groups: 1) == "1 circle")
+        #expect(value("ready", supported: true, groups: 3) == "3 circles")
         #expect(value(nil) == "")
         #expect(value(nil, supported: true) == "Just you")
     }
@@ -248,10 +248,10 @@ import Testing
 
     @Test("spaces at all, then the name, then the connection") func problems() throws {
         let crew = GroupDraft(name: "Crew")
-        #expect(V.newGroupProblem(GroupDraft()) == NewGroupProblem(field: "name", message: "Give the group a name."))
-        #expect(V.newGroupProblem(crew, online: false) == NewGroupProblem(message: "You’re offline. Making a group needs a connection."))
+        #expect(V.newGroupProblem(GroupDraft()) == NewGroupProblem(field: "name", message: "Give the circle a name."))
+        #expect(V.newGroupProblem(crew, online: false) == NewGroupProblem(message: "You’re offline. Making a circle needs a connection."))
         #expect(V.newGroupProblem(crew, supported: false)
-            == NewGroupProblem(message: "Groups need private spaces, which aren’t available on this account."))
+            == NewGroupProblem(message: "Circles need private spaces, which aren’t available on this account."))
         #expect(V.newGroupProblem(crew) == nil)
     }
 
@@ -267,7 +267,7 @@ import Testing
 
     @Test("the foot says only what no field shows") func why() {
         let none = GroupDraft(), crew = GroupDraft(name: "Crew")
-        let offline = "You’re offline. Making a group needs a connection."
+        let offline = "You’re offline. Making a circle needs a connection."
         #expect(V.newGroupWhy(none, tried: true) == "")
         #expect(V.newGroupWhy(none) == "")
         #expect(V.newGroupWhy(none, online: false) == offline)
@@ -293,8 +293,8 @@ import Testing
             V.halfMadeWords(failed: failed, pending: pending, owner: "me", picked: picked)
         }
         func adding(_ who: String) -> String { "Adding people stopped part way, so \(who) in it yet, and it has no name yet." }
-        #expect(words(.name, [], 2) == "Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now.")
-        #expect(words(.name, [], 0) == "It’s made, but its name didn’t save, so it shows as “A private group” for now.")
+        #expect(words(.name, [], 2) == "Everyone you picked is in it, but its name didn’t save, so it shows as “A circle” for now.")
+        #expect(words(.name, [], 0) == "It’s made, but its name didn’t save, so it shows as “A circle” for now.")
         #expect(words(.members, ["b"], 2) == adding("1 of the 2 people you picked isn’t"))
         #expect(words(.members, ["a"], 1) == adding("the person you picked isn’t"))
         #expect(words(.members, ["a", "b", "c"], 3) == adding("the 3 people you picked aren’t"))
@@ -304,7 +304,7 @@ import Testing
     }
 
     @Test("what deleting a group takes with it") func deleting() {
-        let rest = "access to the group, its challenges and what they keep in it. What their apps have already synced can’t be recalled."
+        let rest = "access to the circle, its challenges and what they keep in it. What their apps have already synced can’t be recalled."
         #expect(V.deleteGroupWords(trackers: []) == DeleteGroupWords(description: "Everyone loses \(rest)", button: "Delete"))
         #expect(V.deleteGroupWords(trackers: [("Crew km", 12)]) == DeleteGroupWords(
             description: "Your tracker in it, Crew km, goes too, with its 12 entries. Everyone else loses \(rest)", button: "Delete it and 1 tracker"))

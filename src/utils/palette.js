@@ -51,6 +51,7 @@ import { LIBRARY_WORDS, libraryOf } from './library.js'
 import { areaFolders } from './areas.js'
 import { boardName, liveBoards } from './dashboard.js'
 import { PALETTE_BUTTON, PALETTE_NAME, goKeysFor } from './shortcuts.js'
+import { NAMELESS_CIRCLE, kindTitle, newGroupLabel } from './groupKind.js'
 import { fold, tokensOf, wordsOf } from './searchText.js'
 
 export { tokensOf }
@@ -80,7 +81,7 @@ export const GROUP_LABELS = Object.freeze({
   areas: 'Areas',
   boards: 'Boards',
   challenges: 'Challenges',
-  groups: 'Groups',
+  groups: 'Groups and circles',
   make: 'Make something',
   go: 'Go to',
   actions: 'Actions',
@@ -174,12 +175,13 @@ const historyItem = (t, paths) => ({ group: 'trackers', id: `history:${t.uri}`, 
  *   next            the check-in Start would open now ({ checkin: { id }, name, text }), or null
  *   challenges      utils/friendsGroups.js#challengeEntries' rows
  *   dashboards      the store's boards
- *   groups          [{ key, name }]: your private groups and Atmosphere Groups
+ *   groups          [{ key, name, kind }]: your Atmosphere Groups and circles
  *   kinds           New tracker's kinds ([{ id, title, sub }], utils/trackerForm.js)
  *   page            { path, tracker? }: where the palette was opened, and the
  *                   tracker of yours whose page that is
  *   theme           the theme chosen now ('system' | 'light' | 'dark')
- *   can             { spaces, groups }: what works for this account here
+ *   can             { spaces, groups, ownGroups }: what works for this account here
+ *                   (`groups` a circle, `ownGroups` an Atmosphere Group too)
  *   paths           the app's paths (app/commands.js#PALETTE_PATHS): named
  *                   strings, and builders for a record's page
  */
@@ -277,7 +279,7 @@ export function paletteItems({
   /* ---- groups ---- */
   for (const g of groups || []) {
     if (!g?.key) continue
-    items.push({ group: 'groups', id: `group:${g.key}`, title: g.name || 'A group', keywords: 'group', glyph: { icon: 'people' }, run: { go: paths.group(g.key) } })
+    items.push({ group: 'groups', id: `group:${g.key}`, title: g.name || NAMELESS_CIRCLE, subtitle: kindTitle(g.kind), keywords: 'group circle', glyph: { icon: 'people' }, run: { go: paths.group(g.key) } })
   }
 
   /* ---- make something ---- */
@@ -285,7 +287,7 @@ export function paletteItems({
   make('tracker', 'New tracker', 'create add habit goal', { go: paths.newTracker }, ['N'])
   make('checkin', 'New check-in', 'create add routine', { go: paths.checkinSetup('new') })
   make('challenge', 'Start something together', 'new challenge create compete friends', { go: paths.newChallenge })
-  if (can.groups) make('group', 'New group', 'create private space', { go: paths.newGroup })
+  if (can.groups) make('group', newGroupLabel(can.ownGroups), 'create private space group circle', { go: paths.newGroup })
   make('area', 'New area', 'create folder', { overlay: 'newArea' })
   make('board', 'New board', 'create dashboard charts', { overlay: 'newBoard' })
   for (const k of kinds || []) {

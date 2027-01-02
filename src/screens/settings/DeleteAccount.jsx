@@ -24,6 +24,8 @@ import { useBeginDeletion } from '../../hooks/useBeginDeletion.js'
 import { useSignInHost } from '../../hooks/useSignInHost.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
+import { useSpaceKind } from '../../hooks/useSpaceKind.js'
+import { useGroupStore } from '../../state/groupStore.js'
 import { loadMembers, loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -55,6 +57,7 @@ const outside = { target: '_blank', rel: 'noopener noreferrer' }
 /** The spaces of the account as the words need them; a group's people are read here. */
 function useSpacesFor(did, store) {
   const state = useSpaces()
+  const kindOf = useSpaceKind()
   const print = state.groups
     .filter((g) => g.mine)
     .map((g) => g.uri)
@@ -65,7 +68,7 @@ function useSpacesFor(did, store) {
       loadSpaceLabel(uri).catch(() => {})
     }
   }, [print])
-  return spacesForWords(state, { did, named: spacesNamedBy(store) })
+  return spacesForWords(state, { did, named: spacesNamedBy(store), kindOf })
 }
 
 function Lines({ items, id }) {
@@ -97,6 +100,9 @@ export default function DeleteAccount() {
   const { asking, busy, problem, ask, close, confirm } = useBeginDeletion({ did, client: oauthClient, billing: billing ?? null, offline })
 
   const kept = new Set((store.trackers || []).map((t) => libraryOf(t)).filter(Boolean))
+  // In an Atmosphere Group, or nobody could say: a deletion leaves it standing.
+  const groups = useGroupStore()
+  const inGroups = groups.mine.length > 0 || groups.status === 'error'
   const library = kept.has('books') || kept.has('films')
   const paid = billing === null || !!billing?.length || !!support.supporter
   const stripe = !!billing?.some((b) => b.provider === 'stripe')
@@ -153,7 +159,7 @@ export default function DeleteAccount() {
                 <p>{DELETE_WORDS.dataEnd}</p>
                 {long && <p>{long}</p>}
               </div>
-              <Stays library={library} coffee={kept.has('coffee')} paid={paid} />
+              <Stays library={library} coffee={kept.has('coffee')} inGroups={inGroups} paid={paid} />
               <div className={s.actions}>
                 <div className={s.action}>
                   <Button variant="secondary" onClick={download} disabled={!canDownload}>
@@ -235,14 +241,14 @@ export default function DeleteAccount() {
 }
 
 /** "This stays": what a deletion leaves, and where the rest is written down. */
-function Stays({ library, coffee, paid }) {
+function Stays({ library, coffee, inGroups, paid }) {
   const id = useId()
   return (
     <div className={cx(s.prose, s.stays)}>
       <h3 id={id} className={s.h3}>
         {DELETE_WORDS.staysTitle}
       </h3>
-      <Lines items={staysLines({ library, coffee, paid })} id={id} />
+      <Lines items={staysLines({ library, coffee, groups: inGroups, paid })} id={id} />
       <p>
         <Link to={PRIVACY_PATH}>{DELETE_WORDS.policy}</Link>
       </p>

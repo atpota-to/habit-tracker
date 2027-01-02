@@ -555,7 +555,7 @@ import Testing
         #expect(!(await store.nameGroup(Self.group, name: "  ")))
         rig.host.fail(Self.putRecord)
         #expect(!(await store.nameGroup(Self.group, name: "Crew")))
-        #expect(rig.said == ["error: Couldn’t name the group."] && store.labelsBySpace.isEmpty)
+        #expect(rig.said == ["error: Couldn’t name the circle."] && store.labelsBySpace.isEmpty)
     }
 
     /// `check-services.mjs`: a group named later shows its name, and one whose

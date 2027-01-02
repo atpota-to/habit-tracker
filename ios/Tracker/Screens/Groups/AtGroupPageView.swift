@@ -10,7 +10,7 @@
 import SwiftUI
 import TrackerKit
 
-/// Where `.group(uri:)` leads: a private group's page by its space, and an
+/// Where `.group(uri:)` leads: a circle's page by its space, and an
 /// Atmosphere Group's by its handle, its DID or its tracker space.
 struct GroupDestination: View {
     let uri: String
@@ -161,7 +161,7 @@ private struct AtGroupScreen: View {
         case nil: EmptyView()
         case .noTracking(let canSetUp): NoTracking(model: model, canSetUp: canSetUp)
         case .list(let space, let challenges, let state):
-            GroupChallengeList(challenges: challenges, state: state, spaceUri: space, canStart: true) { model.retry() }
+            GroupChallengeList(kind: .group, challenges: challenges, state: state, spaceUri: space, canStart: true) { model.retry() }
         }
     }
 

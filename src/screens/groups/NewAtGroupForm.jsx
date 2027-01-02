@@ -84,7 +84,7 @@ export default function NewAtGroupForm({ titleId, kindPicker, host, online, phon
     <form className={c.form} onSubmit={submit} noValidate>
       <div className={c.content}>
         <h1 id={titleId} className={c.title}>
-          Make a group
+          {GROUP_COPY.kindAsk}
         </h1>
         {kindPicker}
         <Field

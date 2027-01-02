@@ -1,4 +1,4 @@
-// Your private groups (docs/ios/port/13-screens-social-you.md §6.2, §6.4;
+// Your circles (the code's private groups, C-336; docs/ios/port/13-screens-social-you.md §6.2, §6.4;
 // `src/hooks/useGroups.js`): each with its name, how many are in it and what
 // it is doing together, and one group's own page. What the store and this
 // session read stays through a lost connection.
@@ -103,7 +103,7 @@ public struct GroupRow: Sendable, Hashable, Identifiable {
     }
 
     /// What the last read of a space found, in order, with yours from the store
-    /// over it: a private group's, or an Atmosphere Group's tracker space.
+    /// over it: a circle's, or an Atmosphere Group's tracker space.
     static func challenges(in space: String, own: [RepoRecord],
                            _ cx: SocialContext) -> (all: [RepoRecord], state: GroupRow.ChallengesState) {
         let read = cx.caches.groupChallenges.of(space, did: cx.store.did)

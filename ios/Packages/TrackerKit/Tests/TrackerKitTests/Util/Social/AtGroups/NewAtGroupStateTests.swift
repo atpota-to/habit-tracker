@@ -61,8 +61,8 @@ import Testing
         var s = NewAtGroupState()
         #expect(s.nameError == nil && s.addressError == nil, "not before Make was pressed")
         #expect(s.create(domain: Self.domain, online: true) == .fix(.name) && !s.busy)
-        #expect(s.nameError == "Give the group a name." && s.addressError == "Give the group an address.")
-        #expect(s.why(online: true) == "Give the group a name.")
+        #expect(s.nameError == "Give the circle a name." && s.addressError == "Give the group an address.")
+        #expect(s.why(online: true) == "Give the circle a name.")
         s.edit(name: "日本")
         #expect(s.create(domain: Self.domain, online: true) == .fix(.address), "a name that makes no address")
         #expect(s.why(online: true) == "Give the group an address.")
@@ -70,7 +70,7 @@ import Testing
         #expect(s.why(online: true) == "At least 3 letters or numbers.")
         s.edit(address: "abc")
         #expect(s.why(online: true) == "" && s.addressError == nil)
-        #expect(s.why(online: false) == "You’re offline. Making a group needs a connection.")
+        #expect(s.why(online: false) == "You’re offline. Making a circle needs a connection.")
         #expect(s.create(domain: Self.domain, online: false) == .ignored && !s.busy)
     }
 
@@ -81,7 +81,7 @@ import Testing
             _ = s.create(domain: Self.domain, online: true)
             #expect(s.landed(.refused("Why.", code: code)) == .refused(field))
             #expect(s.why(online: true) == "Why." && !s.busy && s.hasDraft)
-            #expect(s.why(online: false) == "You’re offline. Making a group needs a connection.")
+            #expect(s.why(online: false) == "You’re offline. Making a circle needs a connection.")
             s.pick(.invite)
             #expect(s.why(online: true) == "", "an edit answers it")
         }

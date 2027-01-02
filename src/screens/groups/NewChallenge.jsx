@@ -14,8 +14,8 @@
 //      streak, or the most weeks or months with enough days done, D-67), the
 //      name and the dates, which are whole weeks or months for one won on them
 //      until someone picks others.
-//   3. Who it is for: a public challenge, or a private group (a space, only
-//      where spaces work: an existing group of yours or a new one), the
+//   3. Who it is for: a public challenge, or a group or circle (a space, only
+//      where spaces work: one of yours or a new circle, D-84), the
 //      people to invite (PeoplePicker: a public challenge's
 //      allowlist, a group's members) and whether you take part.
 //   Done: invite them on Bluesky (the composer, P6.14) or open it.
@@ -418,6 +418,7 @@ function RulesStep({ draft, patch, source, metric, problem, refs, now }) {
 function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, problem, refs, inside, stopped }) {
   const group = draft.where === 'group'
   const atgrp = group && myGroups.some((g) => g.uri === draft.group && g.atgrp)
+  const anyAtgrp = myGroups.some((g) => g.atgrp)
   const leaves = setupLeaves(tracker, draft, spaceOf)
   const setupName = tracker?.value?.name || 'your tracker'
   const groupError = problem?.field === 'group' ? problem.message : undefined
@@ -431,27 +432,27 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
       {spaces.supported ? (
         <ChoiceGroup legend="Where it runs" value={draft.where} onChange={(w) => patch({ where: w })}>
           <ChoiceCard value="public" title="A public challenge" description="Anyone with the link can join. Names and totals show on the board." />
-          <ChoiceCard value="group" title="A private group" description="Only the people you add can open it.">
+          <ChoiceCard value="group" title={anyAtgrp ? 'A group or circle' : 'A circle'} description={anyAtgrp ? 'Only its members can open it.' : 'Only the people you add can open it.'}>
             {group && (
               <div className={s.inner}>
                 {myGroups.length > 0 && (
                   <div className={s.labelled}>
                     <span className={s.fieldLabel} aria-hidden="true">
-                      Which group
+                      Which one
                     </span>
                     <Select
-                      label="Which group"
+                      label="Which one"
                       look="outline"
                       value={draft.group || ''}
                       onChange={(v) => patch({ group: v || null })}
-                      options={[{ value: '', label: 'A new group' }, ...groupChoices(myGroups)]}
+                      options={[{ value: '', label: 'A new circle' }, ...groupChoices(myGroups)]}
                     />
                   </div>
                 )}
                 {!draft.group && (
                   <Field
                     ref={refs.group}
-                    label="Group name"
+                    label="Circle name"
                     value={draft.groupName}
                     maxLength={100}
                     onChange={(e) => patch({ groupName: e.target.value })}
@@ -470,7 +471,7 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
       )}
       {group ? (
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
-          {leaves ? `Only members can open a group, and they see how ${setupName} is set up.` : 'Only members can open a group.'}
+          {leaves ? `Only members can open it, and they see how ${setupName} is set up.` : 'Only members can open it.'}
         </PrivacyNote>
       ) : (
         <PrivacyNote kind="public">
@@ -486,7 +487,7 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
           exclude={inside}
           label={group ? 'Add people' : 'Invite people'}
           verb={group ? 'Add' : 'Invite'}
-          hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
+          hint={group ? 'They become members of the circle.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
         />
       )}
       <Checkbox
@@ -589,7 +590,7 @@ export default function NewChallenge() {
   const making = useSyncExternalStore(maker.subscribe, maker.read)
   const half = unfinished(making)
   // It goes into a group made here: a new one, or the one that stopped part
-  // way, which Which group lists by then.
+  // way, which Which one lists by then.
   const isInNewGroup = draft.where === 'group' && (!draft.group || draft.group === half?.uri)
   const stopped = isInNewGroup && !made && !making.done ? stoppedGroup(making, { owner: session?.did || null }) : null
   const patch = useCallback(
@@ -685,7 +686,7 @@ export default function NewChallenge() {
       let space = null
       if (draft.where === 'group') {
         if (!online) {
-          pushToast('Making a private group needs a connection.', 'error')
+          pushToast(`${isInNewGroup ? 'Making a circle' : 'Starting a challenge there'} needs a connection.`, 'error')
           return
         }
         if (isInNewGroup) {
@@ -697,7 +698,7 @@ export default function NewChallenge() {
         } else {
           space = draft.group
           // An Atmosphere Group's members are the group's to change (its page
-          // invites people, as the group); a friends group's are yours to add.
+          // invites people, as the group); a circle's are yours to add.
           if (!myGroups.some((g) => g.uri === space && g.atgrp)) await addPeople(space, [], (g) => g === space)
         }
       }
@@ -802,7 +803,7 @@ export default function NewChallenge() {
               </h1>
               <p className={s.lede}>
                 {group
-                  ? 'The group’s members can open it now.'
+                  ? 'Its members can open it now.'
                   : people.length
                     ? 'Post the invite so they hear about it. It mentions them on Bluesky.'
                     : 'Now it needs people. Send them its link, or post it.'}

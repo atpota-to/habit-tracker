@@ -1,7 +1,7 @@
 // Everyone in a group (not drawn; spec §6 "A group", §10.77), at
 // /friends/groups/members?group=<…>, opened by See all over the few a group's
 // own page shows. Both kinds of group: an Atmosphere Group by its handle or
-// DID, a private group by its space URI.
+// DID, a circle by its space URI.
 //
 // A search by name, handle or role, then the rows as the group's page draws
 // them, whoever runs it first, with the same three dots for whoever may
@@ -18,6 +18,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useAtGroup } from '../../hooks/useAtGroups.js'
 import { useGroup } from '../../hooks/useGroups.js'
 import { groupName, membersRead } from '../../utils/atgroups.js'
+import { NAMELESS_CIRCLE } from '../../utils/groupKind.js'
 import { membersLine } from '../../utils/groupMembers.js'
 import { isSpaceUri, parseSpaceUri } from '../../utils/spaceUri.js'
 import { MemberRows, WHO_NEEDS_NET, useAtMembers, useMemberRows, usePrivateMembers } from './members.jsx'
@@ -63,7 +64,7 @@ function OfPrivateGroup({ uri }) {
   const { group, called, status, membersLoaded, retry } = useGroup(uri, undefined, { challenges: false })
   const authority = parseSpaceUri(uri)?.authority || null
   const owner = !!myDid && authority === myDid
-  const members = usePrivateMembers({ uri, name: called || 'A private group', memberList: group?.memberList, authority, owner, offline })
+  const members = usePrivateMembers({ uri, name: called || NAMELESS_CIRCLE, memberList: group?.memberList, authority, owner, offline })
   const unread = membersLoaded && !group?.memberList
   if (group ? unread && !owner : status !== 'idle' && status !== 'checking') return <ToMyGroup group={uri} members={members} />
   return <Page group={uri} name={called} members={members} myDid={myDid} offline={offline} ready={!!group?.memberList} failed={!!group && unread} retry={retry} />

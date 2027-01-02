@@ -69,11 +69,12 @@ public struct AddTile: Sendable, Hashable, Identifiable {
 public enum AddStart: String, Sendable, Hashable, CaseIterable {
     case tracker, challenge, group, invite
 
-    public var label: String {
+    /// `own`: a group can be started here besides a circle.
+    public func label(own: Bool) -> String {
         switch self {
         case .tracker: "New tracker"
         case .challenge: "New challenge"
-        case .group: "New group"
+        case .group: GroupKind.newLabel(canOwn: own)
         case .invite: "Invite friends"
         }
     }

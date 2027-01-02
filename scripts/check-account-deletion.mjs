@@ -936,17 +936,17 @@ async function words() {
     same(M.goesLines({ counts: { whole: true, trackers: 11, entries: 1204 }, spaces: { any: true, mine, theirs: true }, madeChallenge: true, billing: [{ provider: 'stripe' }] }), [
       '11 trackers, 1,204 entries, your photos, and your check-ins, areas, boards and challenges',
       `Your follows, likes, replies and blocks, your ${APP_NAME} profile and your settings`,
-      'Your private space, and what you added to groups',
+      'Your private space, and what you added to groups and circles',
       'What our server keeps under your account: sign-ins, reminders, reports you sent and supporter status',
       'What’s on this device',
-      '2 groups you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it).',
+      '2 circles you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it).',
       'Challenges you made end for everyone. The trackers people joined with stay theirs.',
-      'You stay on the member list of groups you’re in until their owners remove you.',
+      'You stay on the member list of circles you’re in until their owners remove you.',
       'Your support through Stripe ends. The days left aren’t refunded.',
     ], 'everything there is')
     same(M.goesLines({ counts: { whole: true, trackers: 1, entries: 1 } })[0], '1 tracker, 1 entry, your photos, and your check-ins, areas, boards and challenges', 'one of each')
     same(M.goesLines({ counts: { trackers: 3, entries: 9 } })[0], 'Your trackers, entries and photos, check-ins, areas, boards and challenges', 'no whole load')
-    same(M.groupsLine([{ name: 'Crew km', people: 4 }]), '1 group you made, for everyone in it: Crew km (4 people).', 'one group')
+    same(M.groupsLine([{ name: 'Crew km', people: 4 }]), '1 circle you made, for everyone in it: Crew km (4 people).', 'one circle')
     same(M.groupsLine([{ name: 'Only me', people: 1 }]), '', 'one that holds nobody else')
     same(M.staysLines({ library: true, paid: true }), [
       'Posts you shared to Bluesky',
@@ -958,6 +958,9 @@ async function words() {
       'Server logs and backups, until they run out',
     ], 'what stays')
     same(M.staysLines().length, 5, 'and what is always so')
+    same(M.staysLines({ groups: true })[2], 'Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first.', 'an Atmosphere Group is left standing, and they can leave it')
+    const theirs = { groups: [{ uri: 'at:space/did:plc:x/app.ethogram.group/3k', mine: false }] }
+    same([M.spacesForWords(theirs, { did: 'did:me' }).theirs, M.spacesForWords(theirs, { did: 'did:me', kindOf: () => 'group' }).theirs], [true, false], 'the member list only its owner can change is a circle’s (D-84)')
     same(M.longLine(4500), '', 'up to 4,500 records')
     const long = (time) => `Your host may only let an app delete about 5,000 records an hour, so this can take ${time}. It isn’t finished until this page says so: keep ${APP_NAME} on this device until then.`
     same([4501, 13500, 31500, 31501, 63001].map((n) => M.longLine(n)), ['about 2 hours', 'about 3 hours', 'about 7 hours', 'about 2 days', 'about 3 days'].map(long), 'how long')
@@ -980,7 +983,7 @@ async function words() {
     same(c({ whole: false, trackers: 1 }), `Everything ${APP_NAME} keeps in this account. This can’t be undone.`, 'no whole load')
     same(c({ whole: true, nothing: true }), 'This account has nothing in it yet. What our server and this device keep goes too. This can’t be undone.', 'an empty account')
     same(c({ whole: true, nothing: true }, { any: true }), `Everything ${APP_NAME} keeps in this account. This can’t be undone.`, 'empty but for a space')
-    same(M.confirmWords({ spaces: { mine: [{ name: 'Crew km', people: 4 }] } }).groups, '1 group you made, for everyone in it: Crew km (4 people).', 'their groups again')
+    same(M.confirmWords({ spaces: { mine: [{ name: 'Crew km', people: 4 }] } }).groups, '1 circle you made, for everyone in it: Crew km (4 people).', 'their circles again')
     same([D.keep, D.confirm, D.checking, D.cantKeep, D.notYet], ['Keep it', 'Delete it all', 'Checking', `This browser won’t let ${APP_NAME} save anything, so it couldn’t go on after a stop. Try another browser.`, 'Our server isn’t answering, so nothing is deleted yet.'], 'its buttons and refusals')
   })
   await check('words: while it goes on', () => {

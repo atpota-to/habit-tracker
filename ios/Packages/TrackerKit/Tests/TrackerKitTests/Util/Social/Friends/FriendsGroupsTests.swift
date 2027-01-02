@@ -57,7 +57,7 @@ import Testing
         #expect(list.map(\.when) == ["2 days left", "2 days left", "", "Starts in 7 days", "Ended", "Ended"])
         #expect(list.map(\.joined) == [true, false, false, false, false, false] && list.map(\.lifecycle.rawValue)
             == ["active", "active", "active", "upcoming", "ended", "ended"])
-        #expect(list[3].kind == "Group challenge" && list[3].space == B.GROUP && list[0].participation?.value["tracker"] == "t")
+        #expect(list[3].kind == "Circle challenge" && list[3].spaceKind == .circle && list[0].spaceKind == nil && list[3].space == B.GROUP && list[0].participation?.value["tracker"] == "t")
         #expect(Self.entries([Self.challenge("n", nil, nil, nil)]).first?.name == "Challenge")
         // Ended eight days ago is gone; ended with a day nothing can read too.
         #expect(Self.entries([Self.challenge("z", "z", nil, "2026-10-10")]).isEmpty)
@@ -118,7 +118,7 @@ import Testing
         #expect(G.firstName(displayName: nil, handle: nil) == "")
         let us = Locale(identifier: "en_US"), v: JSONObject = ["startDate": "2026-11-01T12:00:00.000Z", "visibility": "public"]
         #expect(G.featuredKicker(Self.card(v), locale: us, cal: B.cal) == "Public challenge · starts Sunday, November 1")
-        #expect(B.plain(G.featuredKicker(Self.card(v, space: B.GROUP), locale: B.gb, cal: B.cal)) == "Group challenge · starts Sunday 1 November")
+        #expect(B.plain(G.featuredKicker(Self.card(v, space: B.GROUP), locale: B.gb, cal: B.cal)) == "Circle challenge · starts Sunday 1 November")
         #expect(G.featuredKicker(Self.card(["visibility": "unlisted"]), locale: us, cal: B.cal) == "Challenge" && G.featuredKicker(nil, locale: us, cal: B.cal) == "")
         #expect(G.featuredKicker(Self.card(["startDate": "soon"]), locale: us, cal: B.cal) == "Challenge")
     }
