@@ -87,6 +87,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-76 | A plus in the middle of the tab bar: log or start something from anywhere | the phone's tab bar in both apps, a new sheet, Home's and Trackers' headers | **decided** by the owner 2027-01-02, from drawings; built on the web and written for the iOS app; the numbered details are defaults |
 | D-77 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-78 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
+| D-81 | Community challenges: ones the app itself hosts, that anyone on it can join, on a page of their own, with a section on Groups and challenges, a place on Friends and a line in everyone's notifications | The community page, Groups and challenges, Friends, Notifications, making a challenge, link cards, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -169,6 +170,10 @@ D-78 (inviting friends) is the owner's of 2027-01-02: what is earned, that only 
 friend who uses the app counts, that it be easier to find, and that an invite
 may be to a challenge or a group with a card of its own. How each works is a
 default chosen while building, put to them before it was built.
+D-81 (community challenges) is the owner's of 2027-01-02, in one message that said
+what it should be and left how open ("maybe there's like a community section or
+something"); its numbered details are defaults chosen while building. D-79 and
+D-80 were left to two branches open that day (#289, #290).
 
 ---
 
@@ -3637,3 +3642,61 @@ find; an invite can be to the app, a challenge or a group, each with its card.
 and the links all work, and nothing about earning is said. `docs/SUPPORTERS.md`, "Earned by
 inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.90
 what it leaves open.
+
+## D-81 · Community challenges: ones the app hosts, for everyone
+
+**The owner, 2027-01-02:** "I kind of like to be able to have a special kind of
+challenge that is like a challenge that is app-wide that the entire community
+could participate in and join if they want. So we would be able to have specific
+challenges that we curate and host, and any of our users can join them and
+participate. So maybe there's like a community section or something."
+
+**What was there.** Any public challenge can be joined by anyone, and Groups and
+challenges listed the public ones about to start, whoever made them. Nothing said
+which were ours, nothing told people about one, and what a challenge is about was
+never shown on its page, though its record could hold it.
+
+**Decided by the owner:** the app hosts challenges of its own choosing; anyone on
+it can join; they have a place of their own.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **What makes one a community challenge is whose it is**: a public challenge,
+   open to anyone, in the repo of the app's own account (`@ethogram.app`, which
+   holds the updates too, D-68). Nothing in the record says it, so nobody else's
+   can claim to be one, and there is no list for us to keep.
+2. **Nothing new under it.** No lexicon, table, SQL, consumer or backend change.
+   Joining, counting with a tracker you have, the standings, notes, who won and
+   doing it again are any public challenge's (D-3, D-57, D-67).
+3. **Starting one is for whoever has the app's account signed in on the device**,
+   from it or from another account there, as for the updates. Nobody else sees
+   that there is such a button, and being a moderator or an admin has nothing to
+   do with it.
+4. **A page, Community challenges** (`/community`): On now and Coming up as
+   cards, Ended as rows. Anyone can open it, signed in or not, and a pasted link
+   to it has a card.
+5. **A Community section on Groups and challenges**, under your own challenges:
+   the newest two you aren't in, then See all. The ones you are in
+   are among your challenges.
+6. **On Friends** the featured card offers the newest one you aren't in, before a
+   stranger's public challenge, and on a phone it is the strip's first tile. A
+   challenge of yours that is about to start still comes first.
+7. **A line in everyone's Notifications** when one is made, for accounts that
+   were here by then, until the challenge is over. No push and no email.
+8. **What it's about** can be written as a challenge is made, up to 1,500
+   characters, and is shown on its page and on its card. Every challenge gets
+   this, not only ours.
+9. **The host isn't on the board** unless it says so: Take part starts off in the
+   app's account.
+10. **Everyone counts on their own.** There is no one total for the whole
+    community yet ("run 10,000 km together"): the index doesn't add one up. It
+    would be the first thing to add.
+11. **Blocking `@ethogram.app` hides them**, and the page says why.
+12. **The privacy policy says it**, with `POLICY_DATE` moved on. Nobody is asked
+    to agree again (`TERMS_VERSION` stands).
+13. **Web first.** The iOS app opens one as the public challenge it is, and has
+    no page or line for them (iOS spec 00, I-183).
+
+`docs/COMMUNITY.md` is the how-to for whoever runs them, and spec §10.93 what it
+leaves open. There is no community challenge yet: the first one is the owner's to
+start.

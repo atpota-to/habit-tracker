@@ -807,7 +807,7 @@ personal-space tracker only while the gate is `'ready'`. The head's count is
 the personal space is reachable and its trackers weren't read whole, else
 "…isn’t available here."). The page's edits start from the join, never the
 raw folder. Members draw through `screens/trackers/TrackerListRow.jsx` (its
-ctx carries `usePartsState()`) and `screens/groups/Groups.jsx#ChallengeRow`
+ctx carries `usePartsState()`) and `screens/groups/ChallengeRow.jsx`
 / `UnreadRow` with `compact` (ListRow's `density="tracker"` and a 36px
 `RowIcon`, TrackerRow's measure; standings through `useChallengeBoard`,
 dark until the AppView answers). Open on Trackers goes to Trackers grouped
@@ -1670,6 +1670,21 @@ signed in on this device, whichever is in use, with that account's own token.
 Permission isn't part of sign-in (`INTEGRATIONS.standard`):
 `screens/news/parts.jsx#useNewsGate` opens the Allow sheet, or from another
 account the switch to the app's.
+
+### 2.27 Community challenges (`state/communityStore.js`; D-81, P55)
+
+The public challenges in the app's own account (`constants/community.js`'
+`COMMUNITY_OWNER_DID`), the same for everyone, so the store isn't keyed by the
+account in use. Nothing here writes: joining and making one are §2.14's.
+
+| Job | Through |
+|---|---|
+| The challenges | `useCommunity({ maxAge })` → `status` (`loading`, `ready`, `error`, `offline`), `challenges` (`{ uri, cid, value }`, newest made first), `stale` (a read failed with some held), `retry`, `shut` (you blocked the account that hosts them: none, and nobody is asked). In the app's own account they are the store's own challenges, so a new one shows at once |
+| The read | `services/communityService.js#readCommunity()`: one page of a hundred from that account's host, no sign-in, nothing about who asks. A failed read keeps what was held and is never none (rule 9) |
+| On the device | the newest thirty, at most about 60 kB (`tracker-community-v1`), the device's, not an account's |
+| For everyone's Notifications | `app/effects/NewsSync.jsx` reads them beside the updates, once an hour at most; `notificationStore.js` adds `utils/community.js#communityRows` (made since `onboardedAt`, not over, none for the app's account nor for someone who blocked it) |
+| Who can start one | `useCommunityHost()` → null, or `{ self }` where the app's account is signed in on this device; from another account `switchAccount(COMMUNITY_OWNER_DID, { to: NEW_CHALLENGE_PATH })` |
+| Their boards | any public challenge's: `useChallengeStandings`, `loadChallengePeople` (§2.14, §3.17) |
 
 ## 3. Services screens call directly
 
@@ -2836,6 +2851,20 @@ same rules, held together by `scripts/check-challenge-board.mjs`):
 | The words | `NEWS_COPY`, `excerpt`, `newsDay`, `bylineWords`, `writeWords` |
 | The text | `markdown.js#markdownBlocks(source)` → blocks as data, `inlineOf`, `markdownText` (the plain words, a record's `textContent`), `safeHref` (http, https and mailto alone; `Markdown.jsx` opens the app's own address in the app) |
 
+### 4.15 Community challenges: which are one, and the page's words (P55, D-81)
+
+`utils/community.js` (in the app's first file, through Notifications) and
+`utils/communityView.js` (with the screens alone); pure, `scripts/check-community.mjs`.
+
+| Job | Through |
+|---|---|
+| Which are one | `community.js#isCommunity(challenge)`: in the app's own account, public, named, and with nobody invited; `isCommunityUri(uri)` by its address alone; `communityOf(records)` (each once, newest made first); `isOver(value, now)` |
+| Notifications | `communityRows(challenges, { since, me, now })` |
+| The page | `communityView.js#communitySections(challenges, now)` → `{ now, soon, ended }`; `emptyWords({ ended, host, signedOut })` |
+| A card | `cardWords(value, now)` (`when`, `name`, `rule`, `about`), `cardPeople(count, friend)` |
+| The words | `COMMUNITY_COPY`, New challenge's in the app's account included (`make`) |
+| What is offered | `friendsGroups.js#joinableCommunity(list, joined, now)` (Groups and challenges, the strip), `featuredFromCommunity` (Friends' card) |
+
 ## 5. Bootstrap, global effects, routes
 
 ### 5.1 Boot order
@@ -3282,6 +3311,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
 | `/feedback`, `/feedback/:did/:rkey` (D-61) | Feedback, FeedbackItem | Shell; in the place it was opened from (`tabForPath` → You), signed out the sign-in |
 | `/updates`, `/updates/:rkey`, `/updates/new`, `/updates/:rkey/edit` (D-68) | News, NewsItem, NewsEditor | Shell; in the place it was opened from (`tabForPath` → You). Signed out the first two are public pages (`publicPageOf` → `updates`, `update`), the others the sign-in; the last two are flows to the updater (`isFlowPath`) |
+| `/community` (D-81) | Community | Shell; in Friends (`tabForPath`). Signed out a public page (`publicPageOf` → `community`) |
 | anything else | NotFound | Shell |
 
 Signed out, `app/nav.js#publicPageOf(pathname)` names the screen a visitor
@@ -3297,6 +3327,7 @@ then draws its own page there (§5.2). It mirrors the table above and
 | `/challenge/:did/:rkey`, a challenge's permalink | `'challenge'` |
 | `/activity/:did/:rkey`, an entry's permalink | `'activity'` |
 | `/updates`, and one update at `/updates/:rkey` (D-68; not `new` in any case, nor `/edit`) | `'updates'`, `'update'` |
+| `/community` (D-81), nothing under it | `'community'` |
 | `/profile`, `/profile/edit`, a tracker's `/log` (it opens the log sheet) and `/edit[/:section]`, an area (a folder's permalink: D-22, D-27), the `/space/…` form (a space read needs a session), any other lexicon, an unknown tab or suffix, an empty segment inside the path (`/profile//x`, `//profile/x`), a malformed escape in any segment, every other route | null (the sign-in, at that address) |
 
 A trailing slash, the query and the hash don't change the answer.
@@ -3349,7 +3380,7 @@ device check-in keys (`tracker-checkin-device-<did>`,
 `tracker-push-sent-<did>` (`services/pushService.js`),
 `tracker-deleting-<did>` and `tracker-deleted` (`state/deletionStore.js`, a
 deletion begun and one done), `tracker-friends-scope`
-(Friends' last scope), `tracker-news-v1` and `tracker-news-draft` (§2.26), `tracker-challenges-read-<did>`
+(Friends' last scope), `tracker-news-v1` and `tracker-news-draft` (§2.26), `tracker-community-v1` (§2.27), `tracker-challenges-read-<did>`
 (`hooks/useChallengeRecord.js`) and `tracker-challenge-notes-<did>`
 (`hooks/useChallengeNotes.js`), both kept in `state/challengeDevice.js` and
 forgotten when the account signs out; sessionStorage `tracker-erased` (what
@@ -3655,7 +3686,7 @@ call is §2.6's.
 |---|---|---|
 | The head: the name (the h1), the description, one reading line ("5 trackers and 1 challenge"); Back to Trackers grouped by area | `hooks/useArea.js#useArea`; `utils/areas.js#areaReading`; `app/nav.js#useBack(AREAS_PATH, 'Trackers')` | OFF |
 | Its trackers in the area's order, as Trackers draws them: the figure this week, the one-tap action, the metrics' lines, a project's progress, an archived one marked | the join (`useArea`'s `drawn`, over `areaMembers` and `useAreaPartsState`); `screens/trackers/TrackerListRow.jsx` with `useTrackerClock` and a ctx carrying `usePartsState()` | OFF |
-| Its challenges with their standings, dark until the AppView answers (as Groups and challenges); one that can't be read is "A challenge you joined" or "A challenge that’s gone" | `hooks/useChallengeList.js` items; `screens/groups/Groups.jsx#ChallengeRow` (`useChallengeBoard`), `UnreadRow` | AV, PDS |
+| Its challenges with their standings, dark until the AppView answers (as Groups and challenges); one that can't be read is "A challenge you joined" or "A challenge that’s gone" | `hooks/useChallengeList.js` items; `screens/groups/ChallengeRow.jsx` (`useChallengeBoard`), `UnreadRow` | AV, PDS |
 | Edit (the page's mode): Move up, Move down, Remove with Undo; Add trackers and challenges (a sheet with Trackers' search; a personal-space tracker only while its part can be written) | `useArea`'s `move` (`utils/folders.js#moveMember`), `remove`, `add`, `candidates` (`areas.js#areaCandidates`); `setAreaMembers` | OFF |
 | More: Edit details (Name, Description), See insights (Insights on this area, D-51), Open on Trackers, Delete area (a confirm saying its trackers stay; Undo) | `useArea`'s `saveDetails` (`updateFolder`, `cleanDetails`), `deleteArea` (`deleteFolder`, `restoreArea`); `app/nav.js#insightsPath({ scope: 'area:<rkey>' })` | OFF |
 | Empty: "Add trackers to this area" with Add | `useArea`'s `drawn`, `model.unavailable` | |
@@ -3893,6 +3924,7 @@ before.
 | Invites (`/settings/invites`): share or copy your link, post the invite, how many joined, the ladder; accept or decline an invite (P6.15) | `settings/Invites.jsx`: `hooks/useReferralStats.js` (`readReferralCount`), `utils/referrals.js#invitesModel`, `shareText#referralInvitePayload`, `openBskyCompose`, `screens/friends/share.js`; the invite prompt `hooks/useReferralInvite.js` (`settings/ReferralSheet.jsx`, first run's profile step): `acceptReferral`, `declineReferral`, `followUser` | AV, NET, OFF |
 | Feedback (P35, D-61): the board, one piece of feedback, Send feedback; a moderator's status, pin, hide and close replies; the owner's Set up feedback and Moderators | §2.25, §3.20, §4.13; `screens/feedback/` (`Feedback.jsx`, `FeedbackItem.jsx`, `FeedbackSheet.jsx` through `openFeedbackForm({ uri })`, `ModeratorSheets.jsx`, `parts.jsx`); people's names through `useProfiles`; Report through `reportItem` | NET |
 | Updates (P42, D-68): the page, one update, Write an update, Edit and Delete, Set up updates; their rows in Notifications | §2.26, §4.14; `screens/news/` (`News.jsx`, `NewsItem.jsx`, `NewsEditor.jsx`, `Markdown.jsx`, `parts.jsx`), `app/effects/NewsSync.jsx`; Share through `shareLink`, Share to Bluesky through `openBskyCompose` | NET |
+| Community challenges (P55, D-81): the page, the section on Groups and challenges, Friends' card and strip, their line in Notifications, starting one | §2.27, §4.15, §2.14; `screens/community/` (`Community.jsx`, `CommunitySection.jsx`, `CommunityCard.jsx`), `hooks/useIncluding.js` (one person you follow who is in it) | NET, AV |
 | Download my data (P6.17) | `exportAllJson(state)` over `exportDocument` (every record kind; each entry its public record, the private parts in `entryParts`, P8.3), `downloadFile` | |
 | Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out); a form's private columns are named, with "leave them out" (P8.3) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS); `agentInstructions.js#privateColumns(t)` over `fieldPrivacy.js#privateFieldKeys` | PDS |
 | About: that the app is in beta, version, updated, check for a new version | `APP_STAGE_LINE` (`constants/app.js`), `getVersionInfo`, `relativeTime`, `checkForUpdates` | |

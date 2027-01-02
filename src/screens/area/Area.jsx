@@ -328,7 +328,7 @@ function AreaPage({ uri, did, back }) {
           }
           const it = itemsByUri.get(m.uri)
           // `compact`: drawn to TrackerRow's measure (its 36px tile, its name's
-          // weight), so the card's rows line up (Groups.jsx draws the variant).
+          // weight), so the card's rows line up (ChallengeRow.jsx draws the variant).
           if (it.challenge) return <ChallengeRow key={m.uri} item={it} now={now} myDid={did} compact />
           if (it.state === 'loading') {
             return (

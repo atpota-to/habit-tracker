@@ -383,6 +383,10 @@ await group('nav · publicPageOf (the public pages signed out, P6.19)', () => {
     ['/updates/NEW/', null],
     ['/updates/3my3pe4rh2223/edit', null],
     ['//updates', null],
+    ['/community', 'community'],
+    ['/community/', 'community'],
+    ['/community/outside', null],
+    ['//community', null],
     ['/updates/%E0%A4%A', null],
     // Every other route.
     ...['/', '/friends', '/friends/groups', '/friends/groups/new', '/trackers', '/trackers/board', '/trackers/insights', '/trackers/new', '/check-ins', '/check-in/evening']

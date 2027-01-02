@@ -239,6 +239,16 @@ Built on the server and the web (P52.1 to P52.4), with `sql/042` applied on
 2027-01-02; nobody has looked at it signed in yet (P52.5). Not in
 the iOS app (P52.7, iOS spec 00, I-180). What it leaves open is spec §10.90.
 
+**Phase 55** (2027-01-02) is D-81: community challenges, which the app itself
+hosts for everyone on it: a page of their own (`/community`), a section on Groups
+and challenges, a place on Friends and a line in everyone's Notifications. Any
+public challenge the app's own account makes is one. Built on the web (P55.1,
+P55.2), with nothing new in the lexicons, the SQL, the consumer or the server.
+The owner has still to start the first one (P55.3, `docs/COMMUNITY.md`). Not in
+the iOS app (P55.4, iOS spec 00, I-183). What it leaves open is spec §10.93.
+D-79, D-80, Phases 53 and 54, §10.91, §10.92, I-181 and I-182 were left to two
+branches open that day (#289, #290).
+
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
 rather than this week's seven bars. Built on the web (P32.1, P32.2), its
@@ -2226,6 +2236,30 @@ No artboard. No lexicon or consumer change: who invited whom is the
   they count; an invite to a tracker ("track this with me"); a leaderboard of
   who brought whom (`loadReferralLeaderboard` has no screen).
 
+## Phase 55 · Community challenges (D-81)
+
+No artboard. No lexicon, SQL, consumer or backend change: a community challenge
+is a public one in the app's own account, read straight from its host, and its
+board is any public challenge's.
+
+- [x] **P55.1** The page, the section on Groups and challenges, Friends' featured
+  card and strip, a challenge's own line, the line in Notifications, and the
+  page's address, its card and its place in Search and commands
+  (`constants/community.js`, `utils/community.js`, `utils/communityView.js`,
+  `services/communityService.js`, `state/communityStore.js`,
+  `hooks/useCommunity.js`, `screens/community/`).
+- [x] **P55.2** Making one: the button for whoever has the app's account here,
+  What it's about on every new challenge and on a challenge's page, Take part
+  off in that account, the words of its who step. `check-community`, the
+  harness's `--community`, `docs/COMMUNITY.md`, the privacy policy's line.
+- [ ] **P55.3** The owner's: start the first one, and look at it from another
+  account.
+- [ ] **P55.4** iOS: the page, the section, the card, the line in Notifications
+  (iOS spec 00, I-183).
+- [ ] **P55.5** To ask for: one total for the whole community (a sum the index
+  works out); a line as one begins or is about to end; featuring a challenge
+  someone else made; a nudge on Home.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -2233,6 +2267,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | claude/epic-euler-laqdfm | P55.1, P55.2: community challenges (D-81; web) | **The owner: "a special kind of challenge that is … app-wide that the entire community could participate in and join if they want … specific challenges that we curate and host, and any of our users can join them … maybe there's like a community section or something."** Built on what was there: a community challenge is a public one in the app's own account, so joining, the board, notes, who won and Do it again came with it, and nobody else's can pass for one. **New**: the page at `/community`, a section on Groups and challenges, a place on Friends, a line in everyone's Notifications, a button to start one for whoever has the app's account on the device. **Found while building**: what a challenge is about could be edited but was never shown anywhere, nor asked for as one is made; now both, for every challenge. **Checked**: `check-community` (90 assertions) and the other checks, every route shot, the page in each of its states read in both themes and sizes with axe and a Tab walk. **Not checked**: a real host, a real board; there is no community challenge yet (P55.3). iOS unchanged but for the policy's date (I-183). |
 | 2027-01-02 | #283, claude/practical-brahmagupta-lg45wf | P50.1, P50.2: a plus in the middle of the tab bar (D-76; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,502 tests, all but the four that fail there only); the app was only parsed, never built or seen (P50.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. |
 | 2027-01-02 | #288, claude/intelligent-meitner-f6u25w | P22.18 | **A smaller first file** (the third round's last part, in so far as it goes in; each part merged as its review passes). The part was an app of its own for a visitor's first page, built, then attacked by a second and a third reader, and it did what it should: about a second sooner on slow 4G. It is not in: every public screen would have had a second place to keep in step, and a name missing there stopped the whole build, twice in one day. What it was built on is in, and serves everyone: 45 KB less to fetch and read before the app starts. Moved as they were, each function held against `main`'s own text; the first stylesheet is the same bytes. `POLICY_DATE` and `TERMS_VERSION` are written once, in `constants/legalFacts.js`. |
 | 2027-01-02 | #287, claude/dreamy-davinci-slpzl8 (after #284) | P47.4, P23.2; P44.4 but its last look | **The owner: "do all 4 of those things for me to get this live and working."** `sql/041` applied, the secret set, #284 merged, both deployments checked from outside, and the gate put on the droplet by the owner from a block to paste, since no session can reach it. **Worth knowing**: the first paste stopped at `setup.sh`'s question to our server, because the secret on the droplet wasn't the server's; a second block compared the secret with the first 12 characters of the right one's SHA-256 before doing anything, which tells a bad paste at once and gives nothing away. A refused call to `/groups/gate` leaves no line in Vercel's logs; the gate's own log says why (`docker compose logs --tail 5 gate`). **Not seen**: a group started, or refused, with a real account (P47.6), and Groups we host signed in. Docs only |

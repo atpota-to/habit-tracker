@@ -2323,6 +2323,11 @@ stands on its default until you answer. These matter most:
   to do 4 times a month says "0 of 4 this month" on the web, over a slot for each time.
   This app says "0 month streak" over the week's days, as both did; the web's is to
   be carried here once it can be built and seen on a Mac.
+- **I-183 Community challenges** (web plan P55, web D-81, 2027-01-02): on the web
+  the challenges the app itself hosts have a page, a section on Groups and
+  challenges, a place on Friends and a line in Notifications. This app opens and
+  joins one as the public challenge it is; its default is to wait until the
+  web's first one has been run.
 - **I-180 Inviting friends** (web plan P52, web D-78, 2027-01-02): one sheet for
   invites to the app, a challenge or a group, and months as a supporter for
   bringing friends. Default: the app keeps its `?ref=` links and its question,
@@ -4405,3 +4410,7 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,502 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing more on a second run (148 files).
   - The next free numbers: C-336 and I-181.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's community challenges (web plan P55, web D-81, web spec §10.93).
+  - Not carried (I-183, new): a community challenge is an ordinary public one, which the app already opens, joins and ranks.
+  - `Terms.policyDate` is January 6, 2027, and the exporter wrote `terms.json`. No other Swift changed and nothing was compiled.
+  - The next free numbers: C-336 and I-184 (I-181, I-182 and C-339 are in two open pull requests, #289 and #290).

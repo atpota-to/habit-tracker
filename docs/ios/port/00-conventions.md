@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177, I-179 and I-180; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177, I-179, I-180 and I-183; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -47,8 +47,8 @@ I-173 that of its page of the groups on our own host, I-174 that of
 its Admin page, I-175 that of which Bluesky app things open in there,
 I-176 that of who may start a group on our own host, I-177 that of
 its yes or nos to do so many times a month, I-179 that of its emoji and
-colour following a tracker's name and I-180 that of its inviting friends
-(all twelve 2027-01-02).
+colour following a tracker's name, I-180 that of its inviting friends and
+I-183 that of its community challenges (all thirteen 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -945,6 +945,21 @@ is unchanged. Everything else is new files (`utils/feedback.js`,
 `screens/feedback/`). `scripts/check-feedback.mjs` asserts it.
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
+
+**Community challenges (2027-01-02; web plan P55, web D-81, web spec §10.93).**
+Not carried (I-183). On the web a public challenge in the app's own account is a
+community one: it has a page (`/community`), a section on Groups and challenges
+and a line in Notifications. The records are ordinary challenges, so this app
+opens, joins and ranks one as it does any public challenge. What the specs quote
+that changed: (1) a challenge's line reads "Community challenge · 214 people" on
+the web for those, where this app says "Public challenge"; (2) New challenge asks
+what it's about (the record's `description`, which the app's edit already has),
+and the web's challenge page shows it for every challenge, which 13's doesn't;
+(3) Friends' featured card offers a community challenge before a stranger's; (4)
+Notifications has a row of a new type, `community`, made on the device and never
+sent by the index, so the app meets none; (5) the privacy policy's line about
+updates names them too, with `POLICY_DATE` moved on (`Terms.policyDate`,
+`terms.json`) and `TERMS_VERSION` as it was.
 
 **Inviting friends (2027-01-02; web plan P52, web D-78, web spec §10.90).** Not
 carried (I-180) but for how someone who earned their support is spoken to
@@ -6081,6 +6096,20 @@ group's members" at the end.
   through StoreKit; whether App Review reads it as an incentive to share the app
   (3.2.2) is to be looked at before (b) ships. Touches 11, 12, 13 and 24.
 
+**Community challenges** (web D-81, web spec §10.93, 2027-01-02)
+
+- **I-183 The challenges the app hosts.** On the web the public challenges in the
+  app's own account are for everyone: a page of their own, a Community section on
+  Groups and challenges, the featured card on Friends and a line in
+  Notifications. Options: (a) as it is: the app opens, joins and ranks one as any
+  public challenge, and says "Public challenge"; (b) the whole of it:
+  `utils/community.js` and `communityView.js` ported and held by fixtures, the
+  read and its store, the page, the section, the card and the line; (c) the word
+  alone on a challenge's page, from its address. **Default: (a)** until the web's
+  first one has been run. Showing what a challenge is about on its page is worth
+  carrying first: the record has it and the app can already edit it. Touches 11
+  and 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -6092,6 +6121,13 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Community challenges on the web (2027-01-02; web D-81, plan P55).** §8: I-183
+new. §7: nothing. `Terms.policyDate` is January 6, 2027, and
+`export-trackerkit-data.mjs` was run with Node 22 and wrote `terms.json`. Nothing
+else in the app changed, and nothing was compiled. I-181 and I-182 were left to
+two web branches open that day (#289, #290), and so was C-339. The next free
+numbers are C-336 and I-184.
 
 **The plus in the tab bar (2027-01-02; web D-76, plan P50.1 and P50.2).** Built
 in both apps together, this one on Linux. §7: C-335 new. §8: nothing new. 11
