@@ -105,7 +105,7 @@ export const FRIENDS = [
   { key: 'ben', did: 'did:plc:preview7friend7ben', handle: 'benortiz.bsky.social', displayName: 'Ben Ortiz' },
 ]
 export const FOLLOWING = ['mira', 'jonas', 'sam']
-// The publications variant's one of Jonas's, which Alex writes in too (D-77).
+// The publications variant's one of Jonas's, which Alex writes in too (D-79).
 export const SHARED_PUBLICATION = `at://${FRIENDS[1].did}/site.standard.publication/3mallotment22`
 // "Blocked accounts 2" (D16).
 export const BLOCKED = [
@@ -291,7 +291,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 before brought in, and a goal of 100 by the year's end,
 //                 counting from the day it was made
 //   publications  articles in standard.site's collection, in four publications
-//                 (D-77): "Field notes" and "Slow kitchen", Alex's; "The
+//                 (D-79): "Field notes" and "Slow kitchen", Alex's; "The
 //                 allotment", which is Jonas's (named with --social: its
 //                 record is in his repo), and a web address with no record;
 //                 "Long runs", Alex's too, has none yet. "Articles published"
@@ -2105,7 +2105,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // ================================================== publications only
-  // D-77: its entries are what the count writes, as the two above.
+  // D-79: its entries are what the count writes, as the two above.
   if (has('publications')) {
     const PUB = 'site.standard.publication'
     const DOC = 'site.standard.document'

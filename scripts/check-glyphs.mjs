@@ -109,7 +109,7 @@ const EXPECT = {
   Darts: 'trophy',
   Posts: 'plug',
   'New followers': 'plug', // D-69
-  'Articles published': 'plug', // D-77
+  'Articles published': 'plug', // D-79
   'Links shared': 'count',
   Sky: 'notes',
   Ride: 'run', // metrics (P8.2): its 🚴 is a run emoji ("Ride" alone is not a run word)

@@ -17,7 +17,7 @@
 //                          nothing to choose where there is one way
 //   (a unit and precision) a tracker's settings pass them in (`shapeFields`)
 //                          when the save also sets how it is counted
-//   Which publications     for articles (D-77): every publication, or the
+//   Which publications     for articles (D-79): every publication, or the
 //                          ones picked from a list of yours and of any others
 //                          you've written in; one of the conditions below,
 //                          told apart. Never in a challenge's form, whose
@@ -445,7 +445,7 @@ function MetricPicker({ form, connection, source, onMetric, onChange, tried, lis
 
 /* --------------------------------------------------------- publications */
 
-/** Every publication, or the ones picked (D-77). What was picked comes back when the choice does. */
+/** Every publication, or the ones picked (D-79). What was picked comes back when the choice does. */
 function PublicationPicker({ connection, source, onChange, tried }) {
   const publications = usePublications(connection)
   const picked = pickedPublications(connection)

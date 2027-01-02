@@ -352,7 +352,7 @@ export function draftWithSuggestion(draft, s, before = null) {
   return out
 }
 
-/** Whether a draft's connection is still what a suggestion filled in, whichever publications were picked since (D-77). */
+/** Whether a draft's connection is still what a suggestion filled in, whichever publications were picked since (D-79). */
 export function draftMatchesSuggestion(draft, s) {
   if (!isSuggestion(s) || !draft?.connection?.collection) return false
   return connectionDefinition(withoutPublications(draft.connection)) === connectionDefinition(s.preset.connection)

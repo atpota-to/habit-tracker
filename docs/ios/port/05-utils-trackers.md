@@ -7097,7 +7097,7 @@ map has no entry for either, so both draw the plug.
   `String(obj)` of an object is `'[object Object]'`; of a number its
   `jsNumberString`; of a boolean `true`/`false`; of null inside an array
   `''` (the `?? ''`). An unknown op behaves as `eq`.
-  Since 2027-01-02 (web D-77, 00's C-337) the target is one of several:
+  Since 2027-01-02 (web D-79, 00's C-339) the target is one of several:
   `valuesOf(f)` is `equals` and then the strings of `orEquals`, and contains and
   eq pass on any of them, neq on none.
 - `matchesFilters(rec, filters)`: not an array or empty → true; every
@@ -7201,7 +7201,7 @@ filters.length → out.filters
 
 `connectedAt`, `backfilledAt` and row `id`s are dropped (callers add
 `connectedAt`). A condition that needs a value also keeps `orEquals` after
-`equals`, its strings that aren't empty or the same again, at most 100 (web D-77).
+`equals`, its strings that aren't empty or the same again, at most 100 (web D-79).
 
 - `summarizeEntries(entries, metric = 'count')` →
   `{ days: entries.length, total: Σ Number(value) || 0, metric }`.

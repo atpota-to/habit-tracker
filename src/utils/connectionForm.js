@@ -16,7 +16,7 @@
 //     one-per-account records are never a source, listed or typed;
 //   - what it counts (count | distinct | sum) and over which field, and the
 //     fields a sample of records offers (for a total, the numeric ones);
-//   - which publications an article's source counts (D-77): every one, or
+//   - which publications an article's source counts (D-79): every one, or
 //     the ones picked, which is one of the conditions with a row id of its own
 //     (utils/publications.js);
 //   - conditions (path, op, equals) and the date field, with stable row ids
@@ -352,7 +352,7 @@ export function conditionError(f) {
  * What stops the connection being saved, in words ('' when nothing): a
  * source to count, named like an NSID, from another app; the field a
  * new-ones count or a total reads; no publication picked where only some
- * count (D-77); a condition half filled in
+ * count (D-79); a condition half filled in
  * (cleanConnection would drop it without a word). The create flow appends
  * " to continue", so every phrase reads before it.
  */

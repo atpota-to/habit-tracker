@@ -5,7 +5,7 @@ import { isRecordAddress, pickedPublications, publicationChoices, publicationSou
 
 /**
  * usePublications(connection) → the publications a connection's records are in
- * (D-77), to pick from: `{ status: 'idle' | 'loading' | 'ready' | 'offline' |
+ * (D-79), to pick from: `{ status: 'idle' | 'loading' | 'ready' | 'offline' |
  * 'error', choices, capped, retry }`. Read once picking has begun
  * (pickedPublications says there is a pick, even an empty one), once for a
  * source; a failed read is read again on retry() or on coming back online, and

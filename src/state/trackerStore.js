@@ -2052,7 +2052,7 @@ export async function readOtherApps() {
 }
 /**
  * The publications a source's records are in, for picking which ones a tracker
- * counts (D-77): connectionService.js#listPublications, or null when the
+ * counts (D-79): connectionService.js#listPublications, or null when the
  * account couldn't be read. Nothing is kept.
  */
 export async function fetchPublications(connection, { picked = [] } = {}) {
@@ -5796,7 +5796,7 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   // A copied connection starts tracking from now — carrying the original's
   // connectedAt would make the copy's first sync import history as live entries.
   if (fields.connection) {
-    // Which publications it counts are its owner's (D-77): someone else's copy
+    // Which publications it counts are its owner's (D-79): someone else's copy
     // counts every one of theirs.
     fields.connection = { ...(foreign ? withoutPublications(fields.connection) : fields.connection), connectedAt: nowIso() }
     delete fields.connection.backfilledAt

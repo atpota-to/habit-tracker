@@ -650,7 +650,7 @@ export function buildSocialFixture(base, now, opts = {}) {
     r.session(guitar, at(now, 0, 19, 42), 10, 'Scales')
   }
 
-  // --variant publications (D-77): the one Alex writes in that is Jonas's.
+  // --variant publications (D-79): the one Alex writes in that is Jonas's.
   if (publicationsOn) P.jonas.put('site.standard.publication', SHARED_PUBLICATION.split('/').pop(), { $type: 'site.standard.publication', name: 'The allotment', url: 'https://allotment.example.net' })
 
   // ============================================================ Sam Lee (DD5)

@@ -2057,7 +2057,7 @@ check('what an account’s other apps hold is read a few pages deep, and a faile
   eq(await store.readOtherApps(), null, 'signed out, nothing is read')
 })
 
-// ---- which publications (D-77) ------------------------------------------------
+// ---- which publications (D-79) ------------------------------------------------
 const DOC = 'site.standard.document'
 const PUB = 'site.standard.publication'
 

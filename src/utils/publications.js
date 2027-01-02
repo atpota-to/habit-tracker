@@ -1,4 +1,4 @@
-// Which of your publications a tracker counts (D-77).
+// Which of your publications a tracker counts (D-79).
 //
 // An article on the Atmosphere is a record in its writer's repo that names the
 // publication it belongs to. Someone with two blogs has both of their articles

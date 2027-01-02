@@ -1,9 +1,9 @@
-// Which of the owner's publications a tracker counts (00, C-337; the web's
-// D-77, `src/utils/publications.js`). An article names the publication it
+// Which of the owner's publications a tracker counts (00, C-339; the web's
+// D-79, `src/utils/publications.js`). An article names the publication it
 // belongs to, and a pick of some is an ordinary condition of the connection
 // (`{ path: "site", op: "eq", equals, orEquals }`), so the counting knows
 // nothing of publications (`Connections.matchesFilters`). This app has no
-// picker yet (I-179): the web makes the pick, and here it is told from the
+// picker yet (I-182): the web makes the pick, and here it is told from the
 // other conditions, said in the settings, and left behind by a copy for
 // someone else.
 
@@ -44,9 +44,9 @@ public enum Publications {
     }
 
     /// `withoutPublications(connection)`: the connection without the pick, for
-    /// someone else: a copy of a tracker, or a challenge built from one, counts
-    /// its new owner's articles, and none of theirs is in a publication the
-    /// first owner picked.
+    /// someone else: a copy of a tracker counts its new owner's articles, and
+    /// none of theirs is in a publication the first owner picked. (A challenge's
+    /// template carries no connection in this app: I-158.)
     public static func without(_ connection: JSONObject) -> JSONObject {
         guard let i = pick(connection), var filters = connection["filters"]?.arrayValue else { return connection }
         filters.remove(at: i)

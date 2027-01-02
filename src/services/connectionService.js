@@ -154,7 +154,7 @@ export async function namePublications(uris) {
 }
 
 /**
- * What the publications to pick from are made of (D-77,
+ * What the publications to pick from are made of (D-79,
  * utils/publications.js#publicationChoices): `own`, the account's
  * publications; `seen`, how many of the source's records name each value;
  * `named`, the records of the ones it names that aren't the account's, the

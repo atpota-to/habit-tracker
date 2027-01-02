@@ -3,7 +3,7 @@
  * check-connection — auto-tracking's form model (src/utils/connectionForm.js,
  * plan P6.9): where it counts from, what it counts, conditions, what stops a
  * save, the preview's figures and words, and the connected summary; which
- * publications an article's source counts (src/utils/publications.js, D-77);
+ * publications an article's source counts (src/utils/publications.js, D-79);
  * and how a
  * source that hasn't changed is told from the repo's tree
  * (src/utils/repoRange.js), with a mark of the code that counts one, which

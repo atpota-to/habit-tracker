@@ -492,9 +492,9 @@ and keeps and doesn't count (`Connections.isLinked`; 00's I-172).
 
 **`#connectionFilter`**: `path` (required) string(128); `op`
 enum[`eq`,`neq`,`contains`,`exists`,`absent`] default `eq`; `equals` string(256);
-since 2027-01-02 (web D-77) `orEquals` array(100) of string(256): more values,
+since 2027-01-02 (web D-79) `orEquals` array(100) of string(256): more values,
 any of which will do as `equals` does (`neq`: none of them), which the app reads,
-keeps and counts by (`Connections.values(of:)`; 00's C-337).
+keeps and counts by (`Connections.values(of:)`; 00's C-339).
 
 **`#field`** (dataset `fields`, game `roundFields`, challenge template), in
 lexicon key order: `key` (required) string(64); `label` (required)

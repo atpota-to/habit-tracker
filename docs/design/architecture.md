@@ -723,7 +723,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     by `utils/bskyLinks.js` and `screens/bluesky/marks.js`, both behind
     `loadChunk`: together they are 60 kB nothing else needs.
     `check-bsky-apps` holds all three.
-31. **A condition may have more than one value** (D-77): `orEquals`, any of which
+31. **A condition may have more than one value** (D-79): `orEquals`, any of which
     will do. Read a filter's values through `connection.js#valuesOf`, never
     `equals` alone, and keep `orEquals` through any edit. Which publications a
     tracker counts is such a condition, built and read only by

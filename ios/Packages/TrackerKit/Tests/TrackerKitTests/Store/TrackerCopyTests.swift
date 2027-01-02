@@ -91,7 +91,7 @@ import Testing
         #expect(copy.value["source"] == .object(source) && copy.value["visibility"] == "public" && world.sent(copy) == copy.value)
     }
 
-    /// Which publications a tracker counts are its owner's (C-337): someone
+    /// Which publications a tracker counts are its owner's (C-339): someone
     /// else's copy counts every one of theirs, Duplicate keeps yours.
     @Test func whichPublicationsACopyCounts() async throws {
         await world.signInThenOffline()

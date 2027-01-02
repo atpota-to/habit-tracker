@@ -83,7 +83,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-71 | Admin: one page for the app's own side, and how much the app is used | Settings, Moderation, People with full access, the server's database (`sql/040`), the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-72 | Bluesky things open in the Bluesky app you pick, from a list we keep | a profile's More, a post's View, the composer, Settings, the preferences and private settings lexicons, the privacy policy | asked for by the owner 2027-01-02; built on the web; which apps are listed and the other numbered details are defaults |
 | D-73 | One group on our own host after logging on seven days; five at a time for supporters | New group, the Support sheet, the backend, the group host's gate, `sql/041` | the rule and its numbers **decided** 2027-01-02; the numbered details are defaults |
-| D-77 | A tracker of your articles can count only the publications you pick, one or several | From another app in New tracker and a tracker's settings, the number and challenge lexicons, the iOS app's core | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-79 | A tracker of your articles can count only the publications you pick, one or several | From another app in New tracker and a tracker's settings, the number and challenge lexicons, the iOS app's core | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -157,7 +157,7 @@ D-72 (which Bluesky app things open in) is the owner's of 2027-01-02, in one
 message that named Aturi's waypoints package, a list we curate and a setting for a
 default; which apps are on the list and how it works are defaults chosen while
 building, none yet reviewed.
-D-77 (which publications count) is the owner's of 2027-01-02, one publication or
+D-79 (which publications count) is the owner's of 2027-01-02, one publication or
 several; how it is picked and stored is a default chosen while building, none yet
 reviewed.
 
@@ -3399,7 +3399,7 @@ start any number, for good.
 slow, and what is made that way can be taken down. `docs/GROUPS.md`, "Who may
 start a group", has how it works; spec §10.85 what it leaves open.
 
-## D-77 · Which publications an articles tracker counts
+## D-79 · Which publications an articles tracker counts
 
 **The owner, 2027-01-02,** with a screenshot of Articles published's settings: "For
 a tracker like standard site publication or like publications or blogs or
@@ -3446,11 +3446,11 @@ ticked.
    beside it ("Or nl."). Typing several values for any other field was left out:
    nobody asked, and the publications need a list, not a text box.
 9. **The iOS app counts by the pick** and says "Only in · 2 publications" in the
-   settings. Picking is on the web only (iOS spec 00, C-337 and I-179).
+   settings. Picking is on the web only (iOS spec 00, C-339 and I-182).
 10. **The privacy policy says** whose host is asked for the name of a publication in
     someone else's account. `POLICY_DATE` was already moving to the 4th; nobody is
     asked to agree again.
 
 Not checked: a real account. The shapes of the records are from standard.site's
-and Leaflet's lexicons and from records sampled off the network. Spec §10.89 has
+and Leaflet's lexicons and from records sampled off the network. Spec §10.91 has
 what it leaves open.

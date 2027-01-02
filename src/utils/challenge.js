@@ -271,7 +271,7 @@ function workoutKeys(v) {
 
 /**
  * The template subset lifted off an existing tracker record. The publications
- * one of yours counts (D-77) are yours, and no one else's articles are in
+ * one of yours counts (D-79) are yours, and no one else's articles are in
  * them, so they stay behind; what was typed for the challenge itself (a draft,
  * which has no address) is the challenge's.
  */

@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-77, all
+- `docs/design/decisions.md`: product decisions D-1 to D-79, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's and D-77's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's and D-79's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -356,7 +356,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   read that stops, its words in the form, on a page and in a challenge),
   `check-connection` (also the proof that a source hasn't
   changed, a mark of the counting code that holds `COUNTED_AS`, a condition with more
-  than one value, and which publications count, D-77, `utils/publications.js`), `check-glyphs` (a
+  than one value, and which publications count, D-79, `utils/publications.js`), `check-glyphs` (a
   tracker's emoji and colour: its own emoji, the stand-in's
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
@@ -644,7 +644,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   your other apps; `/trackers/new/details?kind=auto`), `followers` (New followers, counted from
   the fake index every run has, D-69; `"detail:New followers"`), `publications` (Articles
   published over five publications, one of them picked and one in Jonas's account, whose
-  name needs `--social`; `"settings:Articles published/connection"`, D-77), `streaks` (with
+  name needs `--social`; `"settings:Articles published/connection"`, D-79), `streaks` (with
   `--social`: Move three days a week, under way, and Three weeks of
   stretching, ended; Sam's Ten days a month to join; with `--spaces`, Morning
   run crew's two; D-67), …; `first-run` with
@@ -1375,7 +1375,7 @@ Phase 46 is which Bluesky app things open in (P46.1, P46.2, D-72), on the web on
 "Which Bluesky app", below.
 Phase 47 is who may start a group on our own host (P47.1 to P47.3, D-73), on the
 server, in the host's gate and on the web: "Atmosphere Groups", below.
-Phase 51 is which publications an articles tracker counts (P51.1 to P51.3, D-77), on
+Phase 53 is which publications an articles tracker counts (P53.1 to P53.3, D-79), on
 the web, the iOS app counting by it with no picker: "Which publications", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -1665,8 +1665,8 @@ such tracker; the privacy policy says when it is asked. Not seen with a signed-i
 account over the real index. Preview: `--variant followers` (`"detail:New
 followers"`), `--links error|none`.
 
-**Which publications** (P51, D-77; no artboard, spec §6, §10.89; picked on the web
-only, iOS spec 00's C-337 and I-179). A tracker of your articles counts every
+**Which publications** (P53, D-79; no artboard, spec §6, §10.91; picked on the web
+only, iOS spec 00's C-339 and I-182). A tracker of your articles counts every
 publication or only the ones picked, one or several, where an article names its own:
 standard.site's (`site`) and Leaflet's (`publication`). In the record the pick is an
 ordinary condition, `{ path: 'site', op: 'eq', equals, orEquals }`; **`orEquals`** on

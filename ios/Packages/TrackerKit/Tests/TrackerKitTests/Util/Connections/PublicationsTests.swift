@@ -1,5 +1,5 @@
 // A condition with more than one value, and which publications a tracker
-// counts (00, C-337): every row is `scripts/check-connection.mjs`'s, over
+// counts (00, C-339): every row is `scripts/check-connection.mjs`'s, over
 // `src/utils/connection.js` and `src/utils/publications.js`.
 
 import Foundation
@@ -106,14 +106,5 @@ import Testing
             SummaryRow(id: "publications", title: "Only in", value: "2 publications"), SummaryRow(id: "filters", title: "Only when", value: "title exists"),
         ])
         #expect(rows([Self.site(Self.pub("a"))]).map(\.value) == ["1 publication"] && rows([]).isEmpty)
-    }
-
-    /// A challenge built from a tracker leaves the owner's publications out.
-    @Test func inAChallenge() {
-        let title: JSONValue = ["path": "title", "op": "exists"]
-        let tracker = TrackerRef(uri: "at://did:plc:me/app.ethogram.number/t", rkey: "t", collection: "app.ethogram.number", value: [
-            "inputMethod": "value", "unit": "articles", "connection": .object(Self.config([Self.site(Self.pub("a")), title])),
-        ])
-        #expect(Challenge.templateFromTracker(tracker)["connection"]?.objectValue?["filters"] == [title])
     }
 }

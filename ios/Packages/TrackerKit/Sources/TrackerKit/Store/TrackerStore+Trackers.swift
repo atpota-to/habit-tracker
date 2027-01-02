@@ -87,7 +87,7 @@ public extension TrackerStore {
     /// - Someone else's routes setting is theirs (D-28): Track this too starts
     ///   with routes off. Duplicate keeps your own.
     /// - So is how they have its tile drawn on their board (D-58), and which
-    ///   of their publications it counts (C-337).
+    ///   of their publications it counts (C-339).
     ///
     /// - Parameters:
     ///   - record: the original's own record.
