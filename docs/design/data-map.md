@@ -1496,7 +1496,12 @@ As the person: `joinGroup(did, { message, invite })` →
 one on the app's own host, D-73: `BFF GET /groups/room`, asked each time New
 group opens and again when a start is refused `NoGroupRoom`; null where the
 server didn't say, which never means no; worded by `utils/groupRoom.js`),
-`startGroup(draft)` → `{ did } | { error, code }`.
+`startGroup(draft)` → `{ did } | { error, code }`,
+`askAddress(handle)` → `{ state: 'free' | 'taken' | 'refused', kept }` (whether a
+new group there could have that address, D-83: `BFF GET /groups/address?handle=`,
+asked by `hooks/useAddressCheck.js` 0.4 s after the last key; `kept` where only an
+admin of ours could; null where nobody said, which is never a no; worded by
+`atgroups.js#addressView`). Kept nowhere.
 As the group: `signInAsGroup(did, returnTo)` (leaves the page),
 `signOutOfGroup`, `saveGroupProfile(did, patch, file?)`, `setJoinPolicy`,
 `loadRequests`, `admit`, `deny`, `setRoles(did, member, roles, before)`, `removeFromGroup`,

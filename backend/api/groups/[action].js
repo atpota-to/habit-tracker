@@ -121,9 +121,11 @@ const RPC_METHODS = {
 const CREATE = 'org.atgrp.internal.createGroup';
 const HOST_LEVEL = new Set([CREATE, 'org.atgrp.internal.getActorInvites']);
 
-// The host's gate lets its operators use the names kept for us, by a list of its
-// own (GROUP_HOST_ADMINS). What an admin of ours who isn't on it is told.
-const NOT_OPERATOR = 'The group host keeps that one for its operators. Add this account to GROUP_HOST_ADMINS there to use it.';
+// The host goes by lists of its own, whoever our admins are: its gate lets its
+// operators alone use the names kept for us, and the host has a few words nobody
+// may take. What an admin of ours is told where it refuses one.
+const NOT_OPERATOR =
+  'The group host keeps that one back. To use it, this account has to be in its GROUP_HOST_ADMINS, and the address not in its GROUP_HOST_RESERVED_ADDRESSES.';
 
 const MAX_UPLOAD_BYTES = 2000000; // org.atgrp.about#avatar maxSize
 

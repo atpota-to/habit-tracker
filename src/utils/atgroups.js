@@ -960,7 +960,7 @@ export function groupErrorWords(err, fallback = 'That didn’t work.') {
     case 'NoGroupRoom':
       return err.message || 'You can’t start a group here.'
     case 'NotOperator':
-      return err.message || 'The group host keeps that one for its operators.'
+      return err.message || 'The group host keeps that one back.'
     case 'GROUP_ROOM_READ_FAILED':
       return 'Couldn’t check whether you can start a group. Try again in a minute.'
     case 'NoGroupHost':

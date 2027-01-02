@@ -559,6 +559,12 @@ artboard.
 **Fields**
 - `Field`: label above (13px, 700, `--dim`), 52px input, 16px radius. Focused
   or active: 2px ink inset ring. Outline: §10.1. D8, DD4.
+- **A value checked as it is typed** ends in a mark, 26px: an arc turning while it
+  is asked about, a filled ink disc with a check for a yes, a 2px ring with a cross
+  for a no. Shape says which, never colour. The words under it are bold ink, with no
+  icon of their own since the mark is one: "run-club.ethogram.app is available.",
+  "…is taken. Try another." A screen reader hears them as they come. No answer draws
+  nothing, and is never a cross (D-83, §10.96; New group's address).
 
 **Lists and data**
 - `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
@@ -738,7 +744,7 @@ the comment at the head of its file names any artboard it borrows from.
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
-| New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first, and for a group of its own says how far along you are in place of the form where you can't start one yet (§10.85) |
+| New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first, and for a group of its own says how far along you are in place of the form where you can't start one yet (§10.85), and whether its address can be had as you type it (§10.96) |
 | Someone's profile | D15 | `/profile/:actor`, `/profile/:actor/:tab` (keep) | Track this too; tabs `check-ins` and `badges` (none is Trackers), lists `followers` and `following`; your own DID or handle opens You, except its two lists |
 | You | D15, D16's level card | `/profile` (keep) | Your profile (D-63, §10.73): tabs `?tab=check-ins` and `?tab=badges` (none is Trackers), Settings and Notifications beside the picture |
 | Edit profile | not drawn | `/profile/edit` | |
@@ -6143,3 +6149,30 @@ accessibility, product and privacy, a first-time user) led to:
     - Seen in Chromium with the harness, not on a phone or with the person who
       wrote. Preview: `/trackers/new --click "A count" --click Next`,
       `/trackers --click "Add 1 to Water"`.
+96. **A check or a cross by a group's address** (D-83; the owner, 2027-01-02, with a
+    phone shot; §5 "Fields"). No artboard. New group's address is asked about 0.4
+    seconds after the last key, once it is three letters long, and the line under it
+    says what came back:
+    - "Its handle: run-club.ethogram.app", in the quiet hint's look, until something
+      is known, and where nobody answered.
+    - "run-club.ethogram.app is available." · "longrun.ethogram.app is taken. Try
+      another." · "That address can’t be used here. Try another."
+    - To an admin (D-55), of one kept for us: "support.ethogram.app is reserved. You
+      can use it as an admin."
+    - An address that can't be one, left for that long: "Lowercase letters, numbers
+      and hyphens only, not at either end."
+    A start refused over the name says so under Name, one over the address in the
+    address's own line, and focus goes there. The foot says what is about neither.
+    What it leaves open:
+    - **The name is checked only when Make is pressed.** Nothing about it is asked as
+      it is typed.
+    - **An admin the host doesn't count as an operator** sees a check and is then
+      refused: the app can't ask the host who its operators are. The words then say
+      where the two lists are. Never seen: whether the host's own list of words
+      (`GROUP_HOST_RESERVED_ADDRESSES`) holds its operators too.
+    - **An official name can't be saved again** later until the group's DID is in
+      `OWN_GROUPS` (D-83.5).
+    - **Web only** (iOS spec 00, I-186). Seen in the preview harness, never with a
+      real account. Preview: `"/friends/groups/new-group?kind=own" --groups --click
+      'sel:input[maxlength="64"]' --type "Run Club"`, and with `--access list` as an
+      admin.
