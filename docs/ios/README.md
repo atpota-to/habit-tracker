@@ -134,6 +134,14 @@ an iPad:
    account whose check-ins ask no live tracker (no fixture is one: the
    exporter leaves the harness's `only:<names>` out), the list and the board
    have no `Not in a check-in` heading (C-323): only the core changed for it.
+10. A launch signed in, twice (the first after this update still waits for the server):
+   the app is up at once, on a slow network too, and the trackers are read behind it.
+   In airplane mode it says it is offline only once it has asked. With the session ended
+   meanwhile, the page stays, with the sign-in toast.
+11. On a device, with a tracker reading Apple Health that isn't copied: the app ended by
+   the phone, not swiped away, then a walk or a workout saved, and the app left closed.
+   The tracker has it at the next opening, in airplane mode too. The account is read when
+   the app comes into view, once.
 
 **The first TestFlight build waits on the owner**: 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the app's ids with their
@@ -216,9 +224,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 329 rulings (§7, C-1 to C-329). §4 says where
+   concurrency rules (§6) and 333 rulings (§7, C-1 to C-333). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-330, and a new question I-170.
+   free number, C-334, and a new question I-170.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4239,3 +4247,48 @@ What the research could not confirm without Xcode, and what the build found:
     `LexiconFixtureTests`' too, for `timeFormat` on `preferences` and `privateSettings`, lexicons this branch
     doesn't touch (the lens tables don't know the key yet, as with `tile` and `precision`).
   - The next free numbers: C-330 and I-170. `main` took C-311 to C-324 and I-147 to I-169 while this was written, and D-49 to D-65 on the web, so what is here was renumbered before `main` was merged in again, fourteen times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, then C-322 to C-326, then C-323 to C-327, and are C-325 to C-329 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 (with §10.59, §10.60 and §10.61 in turn), then D-55 (Phase 29, §10.62), then D-59 (Phase 33, §10.66), then D-61 (Phase 35, §10.71), then D-64 (Phase 38, §10.74), then D-65 (Phase 39, §10.75 and §10.76); it is D-66, Phase 40 and §10.78 now, and its migration, written as `sql/036`, is `sql/038`. No question was added.
+- 2027-01-01 (Linux cloud session, no Xcode), how fast an account is read and kept, after the web's own (`c8fe5884`).
+  - **The account read once, straight from its host** (C-330; 02 §2.5, §2.10; 03 §3.5a). Your own public records come
+    from your host itself, the entries and the check-ins' occurrences in ranges side by side, and a launch reads them
+    once where an account with a private space read them twice. Measured over a pretend host that answers after 60 ms,
+    in its time and not a phone's: 3.7 s before and 0.8 s now with three years of entries
+    (236 requests before and 128 now where there is a private space).
+  - **What this device keeps, written quicker and not for nothing** (01 §4.2; 02 §3.6). The snapshot is written as
+    bytes by a writer of its own, byte for byte what it was over the preview's snapshot, every fixture and made-up
+    values: 10 ms at three years of entries where it took 73 (a release build on this machine). And a load that
+    brought nothing the file doesn't already say writes nothing; a change made here always does.
+  - **A launch's other reads** (C-331; 02 §2.11, §2.23a). A source in your repo is read once for every tracker that
+    counts it: three over one of 1,950 records ask for 21 pages of it where they asked for 63. A count asked for while another runs is made after it, and a book or film saved over records read
+    hours ago changes only its own days. Who is in an Atmosphere Group is read by the screens that show it; a launch
+    reads the group's own repo and your own confirmation, and nobody is said to have not confirmed before their host
+    was asked.
+- 2027-01-01 (Linux cloud session, no Xcode), the launch, and what the system starts the app for. On top of PR #223.
+  - **A launch on the saved session** (C-332; 03 §2.2 "Opening ahead", 02 §2.4 and §3.9, 11 §2.1): where no answer
+    could have drawn another page, the app opens on this phone's copy while `/oauth/session` is asked beside it, as the
+    web does since `c8fe5884`. Nothing with the token leaves before the answer, nor in a launch that stays on its
+    loading screen until it comes. Over the tests' transport, with that
+    answer held back, the app was up with its trackers and only that one request had been made; before, it showed the
+    loading screen for as long as the answer took, 8 s at most. The same 28 requests made up that launch before and
+    after, what was queued still sent before the account's records are read.
+  - **A start for Apple Health** (C-333; 20 §5.4, 02 §3.9) paints this phone's copy and doesn't read the account, unless
+    what changed is copied to it. Six trackers logged each day for 1, 3 and 5 years, over the
+    package's fake server: 46, 90 and 134 requests a wake before (58, 102 and 146 with a private space), 3 now.
+  - A group of yours whose member list isn't in yet is spoken of as yours on its page (C-294), as on the web; and someone
+    let in before everyone in it was asked isn't held as not having confirmed.
+  - The app target's part, parsed and not compiled: `App/AppContainer.swift`, `App/Effects/AppEffects.swift`,
+    `Platform/Background/BackgroundTasks.swift`, `Screens/Groups/AtGroupRoleSheets.swift`,
+    `Screens/Moderation/ReportSheet.swift` and `Screens/Trackers/TrackersViewModel.swift`; in its tests, `Platform/HealthEngineTests.swift#startedByAChange`.
+  - `PrecisionDef`, `TilePicture` and `TimeFormat` (01 §2.2, §2.3, §2.7): the model reads the web's `precision` (D-54),
+    `tile` (D-58) and `timeFormat` (D-64) and does nothing with any of them (I-155, I-159, I-163). The tests over
+    `lexicons/` that the entries above found failing on `main` pass since.
+    Someone else's `tile` no longer comes with Track this too, nor a column's `precision` with a challenge, as on the web.
+  - Merged over `main`'s moderators' controls, which took C-325 to C-329 the same day, so these rulings, written as
+    C-325 to C-328, are C-330 to C-333. Its queue and its actions ask `BFFClient.token(for:)` for the session, so a
+    launch that opens ahead holds them like any other call. Who is a moderator is what the last check said until this
+    one answers; a launch then refused, or offline, reads the queue once it is signed in and online (`ModeratorQueueLoader`).
+  - The package, over `main` at `8ae8cde5`: 6,406 tests in 531 suites, all passing but the four `TypedNumberTests`
+    checks that fail on Linux only. The exporters wrote nothing (145 files).
+  - Over the merge with the moderators' controls: 6,481 tests in 537 suites, the same four alone failing. One of the feed's tests
+    (`FriendsFeedModelTests.oneOfYoursOverAPageThatDidntCome`) failed now and then, on `main` too by its reading: it pressed
+    Show older while the model was asking for that page again by itself. It waits for that now.
+  - The next free numbers: C-334 and I-170.

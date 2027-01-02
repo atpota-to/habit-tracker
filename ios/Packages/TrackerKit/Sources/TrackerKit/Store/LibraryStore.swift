@@ -83,6 +83,25 @@ public struct LibraryAccount: Sendable {
     }
 }
 
+/// What a library's trackers are counted from: records, each its listing's
+/// whole row.
+public struct LibraryCount: Sendable, Hashable {
+    public var records: [JSONValue]
+    /// Older ones were left out.
+    public var capped: Bool
+    /// The records as they were, when a save has just changed the ones held.
+    public var before: [JSONValue]?
+    /// When the read they came by began; nil for a save's.
+    public var began: Date?
+
+    public init(records: [JSONValue], capped: Bool, before: [JSONValue]? = nil, began: Date? = nil) {
+        self.records = records
+        self.capped = capped
+        self.before = before
+        self.began = began
+    }
+}
+
 /// What the store asks of the rest of the app.
 public struct LibraryStoreEnvironment: Sendable {
     /// The account signed in; nil when nobody is.
@@ -92,9 +111,8 @@ public struct LibraryStoreEnvironment: Sendable {
     public var list: @Sendable (LibraryAccount, [String]) async throws -> [String: LibraryList]
     public var run: @Sendable (LibraryAccount, [LibraryOp]) async -> LibraryRunResult
     public var trackers: @MainActor @Sendable () -> [TrackerRef]
-    /// Counts one tracker from the records just read, each its listing's whole
-    /// row, and whether older ones were left out.
-    public var count: @MainActor @Sendable (TrackerRef, [JSONValue], Bool) async -> Void
+    /// Counts one tracker.
+    public var count: @MainActor @Sendable (TrackerRef, LibraryCount) async -> Void
     public var now: @Sendable () -> Date
 
     public init(account: @escaping @MainActor @Sendable () -> LibraryAccount?,
@@ -102,7 +120,7 @@ public struct LibraryStoreEnvironment: Sendable {
                 list: @escaping @Sendable (LibraryAccount, [String]) async throws -> [String: LibraryList],
                 run: @escaping @Sendable (LibraryAccount, [LibraryOp]) async -> LibraryRunResult,
                 trackers: @escaping @MainActor @Sendable () -> [TrackerRef],
-                count: @escaping @MainActor @Sendable (TrackerRef, [JSONValue], Bool) async -> Void,
+                count: @escaping @MainActor @Sendable (TrackerRef, LibraryCount) async -> Void,
                 now: @escaping @Sendable () -> Date) {
         self.account = account
         self.online = online
@@ -120,10 +138,10 @@ public struct LibraryStoreEnvironment: Sendable {
         return LibraryStoreEnvironment(
             account: { store.did.map { LibraryAccount(did: $0, agent: client.agent(as: $0)) } },
             online: { store.connectivity.isOnline },
-            list: { try await LibraryService.listCollections($0.agent, did: $0.did, collections: $1) },
+            list: { try await LibraryService.listCollections(client.ownReads(of: $0.did), did: $0.did, collections: $1) },
             run: { await LibraryService.run($0.agent, did: $0.did, ops: $1) },
             trackers: { store.trackers },
-            count: { await store.syncLibraryCount($0, records: $1, capped: $2) },
+            count: { await store.syncLibraryCount($0, records: $1.records, capped: $1.capped, before: $1.before, began: $1.began) },
             now: { clock.now() })
     }
 }
@@ -203,10 +221,11 @@ public final class LibraryStore {
         guard environment.account()?.did == did else { return result }
         let key = Self.key(account.did, id), written = result.written
         if !written.isEmpty, entries[key]?.records != nil {
+            let before = rows(id)
             entries[key]?.lay(written)
             // The read after says it again: one that began before the plan ran must not land on this.
             reads[key] = nil
-            await count(id) { self.environment.account()?.did == account.did && self.entries[key]?.records != nil }
+            await count(id, before: before) { self.environment.account()?.did == account.did && self.entries[key]?.records != nil }
         }
         if environment.account()?.did == did { await load(id, force: true) }
         return result
@@ -223,7 +242,7 @@ public final class LibraryStore {
     // MARK: One read
 
     private func read(_ id: LibraryID, account: LibraryAccount, key: String, token: Int) async -> LibraryEntry {
-        let library = Library.info(id)
+        let library = Library.info(id), began = environment.now()
         let answer: Result<[String: LibraryList], any Error>
         do {
             answer = .success(try await environment.list(account, library.collections))
@@ -253,22 +272,27 @@ public final class LibraryStore {
             entry.error = nil
             entry.loadedAt = environment.now()
             entries[key] = entry
-            await count(id, while: isCurrent)
+            await count(id, began: began, while: isCurrent)
         }
         return self.entry(id)
     }
 
+    /// The records held that are counted, each as JSON.
+    private func rows(_ id: LibraryID) -> [JSONValue] {
+        (entry(id).records(Library.info(id).collection) ?? []).map(\.json)
+    }
+
     /// Counts a library's trackers from its records as they are held now:
     /// never a space's, nor one that is read only.
-    private func count(_ id: LibraryID, while goesOn: () -> Bool) async {
+    private func count(_ id: LibraryID, before: [JSONValue]? = nil, began: Date? = nil, while goesOn: () -> Bool) async {
         let trackers = environment.trackers().filter {
             ($0.space ?? "").isEmpty && !$0.isReadOnly && Library.libraryOf($0) == id
         }
         guard !trackers.isEmpty else { return }
-        let held = entry(id), rows = (held.records(Library.info(id).collection) ?? []).map(\.json)
+        let made = LibraryCount(records: rows(id), capped: entry(id).capped, before: before, began: began)
         for tracker in trackers {
             guard goesOn() else { return }
-            await environment.count(tracker, rows, held.capped)
+            await environment.count(tracker, made)
         }
     }
 }

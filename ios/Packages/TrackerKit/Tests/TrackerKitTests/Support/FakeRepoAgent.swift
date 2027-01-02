@@ -72,6 +72,9 @@ final class FakeRepoAgent: RepoAgent {
         state.withLock { $0.failures[nsid, default: []] += errors }
     }
 
+    /// What `fail` has left of `nsid` isn't to come.
+    func mend(_ nsid: String) { state.withLock { $0.failures[nsid] = nil } }
+
     /// Every procedure `nsid` waits until the gate is opened.
     func hold(_ nsid: String) -> FakeStoreServices.Gate {
         let gate = FakeStoreServices.Gate()

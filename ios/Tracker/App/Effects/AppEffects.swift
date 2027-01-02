@@ -14,7 +14,9 @@ struct AppEffects: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task { await container.start() }
+            // The system may make the scene with the app in the background:
+            // coming into view is what reads the account then.
+            .task { await container.start(reading: scenePhase != .background) }
             .task { await container.watchers.run() }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 // What a pass couldn't send is tried again only in view.
@@ -52,7 +54,11 @@ private struct ModeratorQueueLoader: ViewModifier {
 
     func body(content: Content) -> some View {
         let isOn = ModeratorHandle.isModerator(auth: container.auth, backendConfigured: container.services.moderation.isEnabled)
-        let did = isOn ? container.store.did : nil
+        // A launch opens on the saved session (00 C-332). One that is then
+        // refused, or finds no connection, got no queue: asked again once the
+        // account is signed in and online. A queue already read isn't.
+        let canAsk = !container.auth.offline && !container.auth.needsSignIn
+        let did = isOn && canAsk ? container.store.did : nil
         content.task(id: did) {
             guard let did, !did.isEmpty else { return }
             await container.social.caches.moderator.ensure(as: did)

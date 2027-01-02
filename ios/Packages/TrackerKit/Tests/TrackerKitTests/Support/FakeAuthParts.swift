@@ -71,6 +71,9 @@ import Synchronization
     }
 
     func deviceClock(of did: String) -> Bool { clocks.contains(did) }
+    /// What this device's copy of each account says; none has one.
+    var copies: [String: OnboardingFacts] = [:]
+    func copyAhead(of did: String) async -> OnboardingFacts? { copies[did] }
     func forgetAccountOnDevice(_ did: String) async { calls.append("forgetAccountOnDevice(\(did))") }
 
     /// Accounts this device can't let go of whole.

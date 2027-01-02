@@ -3155,7 +3155,8 @@ deriveGoalStatus(shim, within)
   2. `fields` and `rollups`: when an array and some item has a `unitOverride`
      key (`!== undefined`), every item is mapped through `unpinned` (a
      non-object, or one without the key, as is; else the object without
-     `unitOverride`). The owner's pin never rides (fact 19).
+     `unitOverride`). The owner's pin never rides (fact 19), nor, since web
+     D-54, a column's or total's `precision`.
   3. `fields` (an array) = `stripForTemplate(fields)` (08: each column without
      `visibility`).
   4. `isWorkout(v)` (`workout.js`) → `withWorkout(tpl, v)`: `{ inputMethod (only

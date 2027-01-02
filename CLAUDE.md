@@ -700,7 +700,12 @@ PDS, your own public records straight from the browser with no sign-in
   sent but a sign-out: the client holds its own calls, and whatever sends `sessionToken`
   itself, or reads `capabilities`, `grants` or `pds` once at a launch, awaits
   `oauthClient.settled()` first. A refused session keeps the page with the sign-in toast,
-  and the next launch shows the sign-in (data-map §1.1). A load that isn't the launch's
+  and the next launch shows the sign-in (data-map §1.1). The iOS app opens the same way
+  (`Util/Shell/LaunchAhead.swift`; `docs/ios/port/03-services.md` §2.2, "Opening ahead"): every
+  call there gets its token from `BFFClient.token(for:)`, which waits from the moment the check is
+  asked, whether or not the app is open yet, and whatever sends the token itself asks for
+  `settledToken`. It reads your own public records straight from your host too
+  (`Net/BFF/OwnRepoReader.swift`, 03 §3.5a). A load that isn't the launch's
   asks `/oauth/session`
   beside its reads and applies nothing when the session was refused, so an
   account deleted elsewhere is never read as an empty one.
@@ -3381,7 +3386,9 @@ owner can do: the https sign-in callback on a real host, universal links,
 and App Store Connect with its sandbox and TestFlight. Five things are its
 own: Apple Health, synced both ways with trackers behind an opt-in (figures
 stay on the device unless a tracker's are copied into the account, and
-sensitive types never leave it; `port/20`, `25`, `26`); App Intents
+sensitive types never leave it; a change that starts the app in the
+background is done with on the phone alone, and the account is read for it
+only when a tracker is copied there; `port/20`, `25`, `26`); App Intents
 (Shortcuts, Siri, Spotlight, three Control Center controls, five widgets and
 a Live Activity for the running clock; `21`: Today, Next check-in and
 Challenge, and since 2026-12-31 one tracker's own, set up per widget, saying
@@ -3409,7 +3416,9 @@ web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
 `ios/Tools/check-release.mjs`; nothing has been signed or uploaded. What came on
 1 January 2027 (C-311 to C-317: the terms step, the splash, suggestions, first
 run's private space, the Apple Intelligence extras; C-320: Trackers grouped by
-area, D-53; C-323: no heading over "Not in a check-in" alone) was written on Linux: its
+area, D-53; C-323: no heading over "Not in a check-in" alone; C-330 to C-333: opening on the
+saved session, your own records read from your host, who is in a group read where
+it is shown, and a start by Apple Health) was written on Linux: its
 core is tested there, and its screens have never been built. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have

@@ -32,7 +32,7 @@ private struct RoleList: View {
             VStack(alignment: .leading, spacing: Space.s4) {
                 ConceptList(label: model.words.title) {
                     ForEach(model.rows) { row in
-                        ListRow(title: row.title, subtitle: row.subtitle, value: ListRowValue(row.value),
+                        ListRow(title: row.title, subtitle: row.subtitle, value: row.value.isEmpty ? nil : ListRowValue(row.value),
                                 target: row.isEditable ? .perform { model.open(row.id) } : nil)
                     }
                 }

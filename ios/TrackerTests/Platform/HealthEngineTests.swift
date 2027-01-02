@@ -205,12 +205,14 @@ import TrackerKit
         return store.applyHealth(HealthApply(choice: choice, linkIn: .record, consent: consent), to: running.uri)
     }
 
-    /// HealthKit started the app: the account is waited for, and what changed
-    /// is read then.
+    /// HealthKit started the app. Nothing of the account was saved here, so it
+    /// is read; a change that nothing here is linked to doesn't wait for that
+    /// (20 §5.4, `HealthWakeTests`).
     @Test func startedByAChange() async throws {
         let change = HealthChange(metrics: ["bodyMass"], days: ["2026-10-18"])
         #expect(await BackgroundTasks.healthChanged(change, container))
-        #expect(store.loadedAt != nil && kit.watched.isEmpty)
+        #expect(store.did != nil && kit.watched.isEmpty)
+        try await wait { store.loadedAt != nil }
     }
 
     /// Behind the lock screen HealthKit may say what changed and not what a day

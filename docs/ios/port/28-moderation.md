@@ -172,7 +172,8 @@ undoes it (`standing`, `undo`), and the typed forms of the two list filters
   that isn't shown; one it can't say about is NOT in it, so the list keeps
   it.
 - The app reads the queue for a moderator whatever is on screen
-  (`AppEffects`' `ModeratorQueueLoader`), so every menu knows what stands
+  (`AppEffects`' `ModeratorQueueLoader`; after a launch that was refused or
+offline, once the account is signed in and online), so every menu knows what stands
   and Settings' row has its count. Nothing is asked for anyone else.
 
 ## 5. A page that was taken down

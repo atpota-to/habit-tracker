@@ -211,9 +211,11 @@ public struct SpaceService: Sendable {
         }
     }
 
-    /// The same, by what the backend said of itself at sign-in.
+    /// The same, by what the backend said of itself at sign-in, or says in
+    /// the check a launch didn't wait for.
     public func probeSupport(did: String, force: Bool = false) async -> SpaceProbe {
-        await probeSupport(capabilities: client.capabilities, hasAgent: true, did: did, force: force)
+        guard await client.settled(as: did) else { return SpaceProbe(supported: false, error: .sessionEnded) }
+        return await probeSupport(capabilities: client.capabilities, hasAgent: true, did: did, force: force)
     }
 
     /// Forgets what `probeSupport` heard of `did`'s host.

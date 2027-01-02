@@ -10,8 +10,9 @@ import Testing
 
     @Test func states() {
         #expect(AtGroupJoinState(member: true, isConfirmed: true) == .member)
-        #expect(AtGroupJoinState(member: true) == .confirm)
-        #expect(AtGroupJoinState(member: true, pending: true, invited: true, joinPolicy: "open") == .confirm)
+        #expect(AtGroupJoinState(member: true, isConfirmed: false) == .confirm)
+        #expect(AtGroupJoinState(member: true) == .member, "not known is never told as not confirmed")
+        #expect(AtGroupJoinState(member: true, isConfirmed: false, pending: true, invited: true, joinPolicy: "open") == .confirm)
         #expect(AtGroupJoinState(pending: true, invited: true, joinPolicy: "open") == .pending)
         #expect(AtGroupJoinState(invited: true, joinPolicy: "invite") == .invited, "an invite admits under any policy")
         #expect(["open", "approval", "invite", nil, "lottery"].map { AtGroupJoinState(joinPolicy: $0) }

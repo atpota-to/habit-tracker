@@ -448,10 +448,12 @@ never read as none or gone: the reason comes from 05's
 
 **`LoadNotice`** (TrackerKit value, `Util/Trackers/LoadNotice.swift`, port of
 the pure `loadNotice` the JSX exports): `LoadNotice.make(_ facts:
-LoadFacts, total: Int, online: Bool, stale: String = …) -> LoadNotice?`
+LoadFacts, total: Int, online: Bool, isOver: Bool = false, stale: String? = nil) -> LoadNotice?`
 over 05's `LoadFacts` (the store's `status`, `loadedAt`, `settledAt`), with
 `text`, `retry: Bool`, `offline: Bool`; `stale` defaults to `These may be
-out of date. The server didn’t answer.`
+out of date. The server didn’t answer.`, and to `These may be out of date.`
+alone when `isOver`: the account's session has ended, which the server did answer and
+the sign-in toast says (the web's `ended`, `c8fe5884`).
 
 - `total == 0` → nil (the screen's own empty or failed card says it).
 - `status == .error` (the first load failed, but trackers were made since):
@@ -591,7 +593,8 @@ Top to bottom, 16 pt gutters:
    Under it, the **load line** (`LoadNoticeView`, §1.5) over the list it
    didn't stop, its icon in line with the rows' text (20 pt above, 16
    below): `LoadNotice.make(store's LoadFacts, total: live + archived,
-   online:)` with the default `stale` words. Not drawn while a §2.7 state
+   online:, isOver:)` with the default `stale` words; `isOver` is the client's
+   `needsSignIn`, here and on the board alone. Not drawn while a §2.7 state
    replaces the list.
 4. **Tools row**: left, the count (13/18 at 600 `dim`, an announced status):
    `{n} tracker` / `{n} trackers`, or while searching `{n} match` /
@@ -940,7 +943,8 @@ When none of those applies:
   Try again after a failed first load when trackers were made since
   (offline `Your other trackers load once you’re back online.`), or
   `These may be out of date. The server didn’t answer.` with Try again after
-  a refresh that failed; the list draws as normal under it.
+  a refresh that failed, or `These may be out of date.` alone with Try again
+  where the account's session has ended; the list draws as normal under it.
 
 Offline with data: the list works as normal (every one-tap is OFF); the sync
 status (file 11 §2.6) says so in the header area.

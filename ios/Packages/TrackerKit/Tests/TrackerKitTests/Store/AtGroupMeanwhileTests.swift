@@ -71,7 +71,7 @@ import Testing
             state.put(AtGroups.confirmationRecord(now: .now), Deed.members, Self.casey, AtGrp.confirmation, "self")
         }
         #expect(await store.saveRule(Self.crew, AtGroupRuleDraft(title: "Lights")))
-        #expect(store.groups[Self.crew]?.roster?.member(Self.casey)?.isConfirmed == false && store.groups[Self.crew]?.roster?.isPartial == true)
+        #expect(store.groups[Self.crew]?.roster?.member(Self.casey).map(\.isConfirmed) == .some(nil) && store.groups[Self.crew]?.roster?.isPartial == true)
         gate.open()
         await rig.settle()
         #expect(store.groups[Self.crew]?.roster?.confirmedCount == 3 && store.groups[Self.crew]?.roster?.isPartial == false)

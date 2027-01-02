@@ -68,8 +68,8 @@ private extension CheckinModel {
         // Periods are day numbers: the day, or its week's Monday.
         func period(_ day: Int) -> Int { weekly ? Self.monday(of: day) : day }
         var kept: [Int: Int] = [:]
-        for o in occurrences(in: records, of: id) where o.finished {
-            guard let day = Self.number(ofDay: o.date), day <= today else { continue }
+        for date in finishedDays(in: records, of: id) {
+            guard let day = Self.number(ofDay: date), day <= today else { continue }
             kept[period(day), default: 0] += 1
         }
         guard let earliest = kept.keys.min() else { return empty }

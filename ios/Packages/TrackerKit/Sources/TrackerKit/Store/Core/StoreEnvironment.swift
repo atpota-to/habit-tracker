@@ -104,6 +104,12 @@ public struct SystemIDSource: IDSource {
 /// A write goes out as the `did` it names, with that account's own token,
 /// never whichever account is active by then (C-128).
 public protocol StoreServices: Sendable {
+    /// Whether anything of the account may be sent or read: waited for while
+    /// the check a launch opened ahead of is out, and false once that has said
+    /// its session is over (`BFFClient.settled`).
+    func sessionStands(did: String) async -> Bool
+    /// What one load of `did` reads through.
+    func forOneLoad(of did: String) async -> OneLoad
     // trackerService.js
     /// Every page of one substrate's collection, newest first.
     func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord]
@@ -112,6 +118,9 @@ public protocol StoreServices: Sendable {
     /// One of the account's own collections, sorted as its JS loader sorts it
     /// (newest first; `checkin` by occurrence).
     func loadOwnCollection(did: String, collection: TrackerCollection) async throws -> [RepoRecord]
+    /// `loadOwnCollection` of the occurrences. `setup`: the same load's read of
+    /// the check-ins' record, which says how the list may be cut; nil for none.
+    func loadCheckinRecords(did: String, setup: @escaping @Sendable () async -> JSONObject?) async throws -> [RepoRecord]
     /// nil: the host says there is none (a failed read throws).
     func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?
     /// The account's `app.bsky.actor.profile`; nil when there is none.
@@ -157,7 +166,30 @@ public protocol StoreServices: Sendable {
     func accountsHere(_ dids: [String]) async -> [String]?
 }
 
+/// What one load of an account reads through (`forOneLoad`): one reader for all
+/// of its reads, so that the answer which makes it stop asking the account's
+/// host is the whole load's.
+public struct OneLoad: Sendable {
+    public var services: any StoreServices
+    /// Whether the session the reads are made for still stands. nil when they
+    /// carry it themselves: a session that ended then fails them.
+    public var stands: (@Sendable () async -> Bool)?
+
+    public init(services: any StoreServices, stands: (@Sendable () async -> Bool)? = nil) {
+        self.services = services
+        self.stands = stands
+    }
+}
+
 public extension StoreServices {
+    /// One with no launch to wait for.
+    func sessionStands(did: String) async -> Bool { true }
+    func forOneLoad(of did: String) async -> OneLoad { OneLoad(services: self) }
+
+    func loadCheckinRecords(did: String, setup: @escaping @Sendable () async -> JSONObject?) async throws -> [RepoRecord] {
+        try await loadOwnCollection(did: did, collection: .checkin)
+    }
+
     @discardableResult
     func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit? {
         try await putRecord(did: did, collection: collection, rkey: rkey, record: record, swap: nil)

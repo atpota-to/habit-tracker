@@ -176,6 +176,7 @@ import Observation
     @ObservationIgnored var retries = 0
     /// When the last resync began, on `timers`' clock.
     @ObservationIgnored var lastResyncAt: Duration?
+    @ObservationIgnored var resyncs = Resyncs()
     /// Ticks with every change of the running clock made here: a load that
     /// began before one has a stale clock.
     @ObservationIgnored var timerEpoch = 0
@@ -267,7 +268,7 @@ import Observation
 
     // Actions.
     /// Connected trackers with a sync under way.
-    @ObservationIgnored var syncing: Set<String> = []
+    @ObservationIgnored var syncing = SourceCounts()
     /// What the account's other apps were read to hold, for a few minutes
     /// (`AppSuggestionsModel`).
     @ObservationIgnored var otherApps = OtherAppsKept()
@@ -427,6 +428,12 @@ import Observation
     func persist() {
         guard let did, mayWrite(did) else { return }
         snapshots.save(snapshot, did: did)
+    }
+
+    /// The same after a load, which writes only what the file doesn't say.
+    func persistLoaded() {
+        guard let did, mayWrite(did) else { return }
+        snapshots.saveLoaded(snapshot, did: did)
     }
 
     /// The account's records as they are kept on this device: what a file of

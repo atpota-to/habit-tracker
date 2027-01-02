@@ -94,6 +94,10 @@ import Foundation
         store.deviceClock(of: did)
     }
 
+    public func copyAhead(of did: String) async -> OnboardingFacts? {
+        store.mayWrite(did) ? await store.copyAhead(of: did) : nil
+    }
+
     /// The probe ran while the backend couldn't be reached: ask again. Then
     /// the groups, which need the spaces' answer and the server's own.
     public func spacesNeedRefresh() {

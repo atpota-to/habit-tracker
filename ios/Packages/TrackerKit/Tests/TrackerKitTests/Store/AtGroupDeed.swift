@@ -70,6 +70,7 @@ enum AtGroupDeed: String, CaseIterable, Sendable, CustomTestStringConvertible {
         rig.start(alex)
         await rig.settle { rig.store.groups[crew]?.requestsState == .ready }
         await rig.settle()
+        await rig.store.loadRoster(crew)
         _ = await rig.store.loadInvitesSent(crew)
         _ = backend.takeCalls()
         return rig
