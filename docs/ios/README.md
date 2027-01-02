@@ -4320,6 +4320,6 @@ What the research could not confirm without Xcode, and what the build found:
 - 2027-01-02 (Linux cloud session, no Xcode), the Bluesky app things open in on the web (web D-72, web plan P46).
   - Not carried (I-175, new): the app still opens bsky.app. The model reads and keeps the account's pick, `bskyApp`, on
     the preferences and the private settings, and nothing acts on it; 00's front matter says what the specs quote that changed.
-  - The package: @@TESTS@@
+  - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
   - No file of the app target changed.
   - The next free numbers: C-335 and I-176.
