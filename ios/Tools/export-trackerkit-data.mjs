@@ -75,6 +75,9 @@
  *   P/Tests/TrackerKitTests/Fixtures/trackers-grouping.json
  *       src/utils/boardGroups.js (D-53): how Trackers is grouped until you
  *       choose, what an address's `group` asks for, and the select's words.
+ *   P/Tests/TrackerKitTests/Fixtures/moderator.json
+ *       src/utils/moderator.js (D-66): what a moderator may do to what, the
+ *       words of every control, and the queue as the Moderation page lists it.
  *   P/Tests/TrackerKitTests/Fixtures/README.md
  *       the list of fixtures above, naming this generator.
  *   ios/Tracker/Resources/Preview/fixture-snapshot.json
@@ -370,6 +373,9 @@ async function londonPart() {
 
   // ---- Fixtures/splash.json (web P7.8: the mark in motion)
   out[`${FIXTURES}/splash.json`] = await splash()
+
+  // ---- Fixtures/moderator.json (D-66: the moderator's controls)
+  out[`${FIXTURES}/moderator.json`] = await moderatorModel()
 
   // ---- Fixtures/preview-london-<built>.json (F-preview-london and friends)
   const F = await mod('scripts/preview/fixture.mjs')
@@ -1085,6 +1091,344 @@ async function freeLimits() {
       boards: [0, 1, 3].map((n) => ({ n, full: L.boardsFullWords(n), readOnly: L.boardReadOnlyWords(n) })),
       support: [null, both, { trackers: 5, boards: null }, { trackers: null, boards: 0 }].map((limits) => ({ limits, words: L.supportWords(limits) })),
     },
+  }
+}
+
+/**
+ * Fixtures/moderator.json: what src/utils/moderator.js answers (D-66), for
+ * ModeratorTests: an oracle, each row the JS's own answer. Nothing here is a
+ * real account or a real report.
+ */
+async function moderatorModel() {
+  const M = await mod('src/utils/moderator.js')
+  const me = 'did:plc:me'
+  const ben = 'did:plc:ben'
+  const mira = 'did:plc:mira'
+  const web = 'did:web:example.com'
+  const at = (did, coll, rkey) => `at://${did}/app.ethogram.${coll}/${rkey}`
+  const e1 = at(ben, 'entry', '3kaaa')
+  const e2 = at(ben, 'entry', '3kbbb')
+  const t1 = at(ben, 'number', '3kttt')
+  const c1 = at(mira, 'comment', '3kccc')
+  const ch1 = at(web, 'challenge', '3khhh')
+  const inSpace = `at:space/${ben}/app.ethogram.personal/self/${ben}/app.ethogram.number/3kttt`
+
+  const people = [
+    null,
+    {},
+    { name: 'Ben Okafor', handle: 'ben.example' },
+    { handle: 'ben.example' },
+    { handle: '@ben.example' },
+    { name: 'Someone', handle: 'mira.example' },
+    { name: '@odd', handle: '' },
+    { name: '  Mira   Okafor ' },
+    { name: 'Someone' },
+    { name: 'éva', handle: 'eva.example' },
+  ]
+
+  // ---- a public record's address
+  const addresses = [
+    e1,
+    ch1,
+    'at://did:plc:ben/app.ethogram.entry/3k.a_b:c~d-e',
+    `at://did:plc:ben/app.ethogram.entry/${'a'.repeat(512)}`,
+    `at://did:plc:ben/app.ethogram.entry/${'a'.repeat(513)}`,
+    'at://did:plc:ben/app.ethogram.entry/',
+    'at://did:plc:ben/app.ethogram.entry',
+    'at://did:plc:ben/entry/3kaaa',
+    'at://did:plc:ben/app..entry/3kaaa',
+    'at://did:plc:ben/1app.ethogram/3kaaa',
+    'at://did:plc:ben/app.ethogram-x.en-try9/3kaaa',
+    'at://did:plc:ben/app.ethogram.entry/3kaaa/more',
+    'at://did:plc:ben/app.ethogram.entry/3k aaa',
+    'at://did:plc:ben/app.ethogram.entry/3kaaa\n',
+    'at://did:PLC:ben/app.ethogram.entry/3kaaa',
+    'at://did:plc:/app.ethogram.entry/3kaaa',
+    'at://did::ben/app.ethogram.entry/3kaaa',
+    'at://did:web:example.com%3A8080/app.ethogram.entry/3kaaa',
+    'at://ben.example/app.ethogram.entry/3kaaa',
+    'at://did:plc:bén/app.ethogram.entry/3kaaa',
+    ' at://did:plc:ben/app.ethogram.entry/3kaaa',
+    'AT://did:plc:ben/app.ethogram.entry/3kaaa',
+    inSpace,
+    'https://example.com/a/b/c',
+    '',
+    null,
+  ].map((uri) => ({ uri, record: M.recordOf(uri) }))
+
+  // ---- what may be done to what
+  const targets = [
+    null,
+    {},
+    { type: 'account', did: ben, handle: 'ben.example', name: 'Ben Okafor' },
+    { type: 'account', did: ben },
+    { type: 'account', did: ben, uri: e1 },
+    { type: 'account', did: '' },
+    { type: 'account' },
+    { type: 'entry', did: ben, uri: e1, collection: 'app.ethogram.entry', handle: 'ben.example', name: 'Ben Okafor', label: 'Run 8.4 km' },
+    { type: 'entry', did: ben, uri: e2 },
+    { type: 'entry', did: mira, uri: e1 },
+    { type: 'entry', did: ben },
+    { type: 'entry', did: ben, uri: inSpace },
+    { type: 'tracker', did: ben, uri: t1, handle: '@ben.example' },
+    { type: 'comment', did: mira, uri: c1, name: 'Someone', handle: 'mira.example' },
+    { type: 'challenge', did: web, uri: ch1, name: 'Éva' },
+    { type: 'folder', did: ben, uri: at(ben, 'folder', '3kfff') },
+    { type: 'entry', did: me, uri: at(me, 'entry', '3kmmm') },
+    { type: 'account', did: me },
+  ]
+  const viewers = [
+    [me, true],
+    [me, false],
+    [ben, true],
+    ['', true],
+    [null, true],
+  ]
+  // Another app's record, which the index never holds: feedback (web D-61)
+  // is userinput.app's and is reported through the same sheet.
+  const fb = `at://${ben}/app.userinput.discussion/3kfff`
+  const fbReply = `at://${ben}/app.userinput.reply/3kggg`
+  const foreign = [
+    { type: 'comment', did: ben, uri: fb, collection: 'app.userinput.discussion', name: 'Ben Okafor' },
+    { type: 'comment', did: ben, uri: fbReply },
+    { type: 'entry', did: ben, uri: `at://${ben}/app.bsky.feed.post/3kppp` },
+  ]
+  const may = [...targets, ...foreign].flatMap((target) => viewers.map(([viewerDid, moderator]) => ({ target, viewerDid, moderator, can: M.canModerateTarget(target, viewerDid, moderator) })))
+  const feedback = [...foreign, { type: 'account', did: ben, uri: fb }, { type: 'comment', did: mira, uri: c1 }, { type: 'comment', did: ben, uri: `${fb}/more` }, { type: 'comment', did: ben }, null].map((subject) => ({ subject, on: M.feedbackSubject(subject) }))
+  const subjects = targets.map((target) => ({ target, subject: M.moderationSubject(target) }))
+
+  // ---- what can be hidden, and what a page may ask the index about
+  const canHide = [...targets, { type: 'entry', did: null, uri: e1 }, { type: 'entry', did: ben, uri: 'at://ben.example/app.ethogram.entry/3kaaa' }, { type: 'comment', did: mira, uri: c1 }, { type: 'challenge', did: ben, uri: ch1 }, ...foreign].map((subject) => ({ subject, can: M.canHide(subject) }))
+  const byHandle = 'at://ben.example/app.ethogram.entry/3kaaa'
+  const probes = [
+    {},
+    { viewerDid: me },
+    { viewerDid: me, did: ben },
+    { viewerDid: me, did: ben, uris: [e1, t1] },
+    { viewerDid: me, did: ben, uris: [e1, e1, ben, t1] },
+    { viewerDid: me, did: me, uris: [e1] },
+    { viewerDid: me, did: ben, uris: [at(me, 'entry', '3kmmm'), e1] },
+    { viewerDid: me, uris: [at(me, 'entry', '3kmmm')] },
+    { viewerDid: me, did: ben, uris: [inSpace, e1] },
+    { viewerDid: me, uris: [inSpace] },
+    { viewerDid: me, did: 'ben.example' },
+    { viewerDid: me, did: 'ben.example', uris: [e1] },
+    { viewerDid: me, did: ben, uris: [byHandle] },
+    { viewerDid: me, uris: [byHandle, e1] },
+    { viewerDid: me, did: ben, uris: ['https://example.com/a'] },
+    { viewerDid: me, did: ben, uris: ['', null, e1] },
+    { viewerDid: null, did: ben, uris: [e1] },
+    { viewerDid: '', did: ben, uris: [e1] },
+    { did: ben, uris: [e1, c1, ch1] },
+    { viewerDid: ben, did: mira, uris: [e1, c1] },
+    { viewerDid: me, did: '', uris: [e1] },
+    { viewerDid: me, did: web, uris: [ch1] },
+    { viewerDid: web, did: ben, uris: [ch1, e1] },
+    { viewerDid: me, did: 'did:plc:other', uris: ['at://did:plc:ben'] },
+  ].map((ask) => ({ ask, ...M.probeKeys(ask) }))
+  const owners = [ben, web, e1, c1, ch1, 'at://did:plc:ben', 'at://did:web:example.com%3A8080/app.ethogram.entry/3kaaa', 'did:plc:ben/odd'].map((key) => ({ key, owner: M.probeOwner(key) }))
+
+  // ---- what stands
+  const day = (n, time = '10:00:00+00:00') => `2026-12-${String(n).padStart(2, '0')}T${time}`
+  const act = (id, action, more = {}) => ({ id, action, type: 'account', did: ben, uri: null, collection: null, by: me, note: null, reports: {}, at: day(20 + (id % 9)), liftedAt: null, liftedBy: null, ...more })
+  const hideE1 = act(1, 'hide', { type: 'entry', uri: e1, collection: 'app.ethogram.entry', reports: { spam: 2, harassment: 1 } })
+  const hideT1 = act(2, 'hide', { type: 'tracker', uri: t1, collection: 'app.ethogram.number', note: '  Ads in the name.  ' })
+  const hideC1 = act(3, 'hide', { type: 'comment', did: mira, uri: c1, collection: 'app.ethogram.comment', by: 'deleted' })
+  const limitBen = act(4, 'limit', { reports: { misleading: 1 } })
+  const stopBen = act(5, 'stop')
+  const stopMira = act(6, 'stop', { did: mira, at: day(28, '10:00:00.5+00:00') })
+  const liftedLimit = act(7, 'limit', { liftedAt: day(29), liftedBy: mira, note: 'A mistake.' })
+  const liftedHide = act(8, 'hide', { type: 'entry', uri: e2, collection: 'app.ethogram.entry', liftedAt: day(30), liftedBy: me })
+  const dismissBen = act(9, 'dismiss', { reports: { spam: 1, other: 2 } })
+  const dismissE2 = act(10, 'dismiss', { type: 'entry', uri: e2, collection: 'app.ethogram.entry', reports: { spam: 1 } })
+  const hideE1Again = act(11, 'hide', { type: 'entry', uri: e1, collection: 'app.ethogram.entry' })
+  const odd = act(12, 'merge', { type: 'challenge', did: web, uri: ch1 })
+  const stopNoDid = act(13, 'stop', { did: '' })
+  const hideNoUri = act(14, 'hide', { type: 'entry' })
+  const sets = {
+    none: [],
+    'a hide': [hideE1],
+    limited: [limitBen, hideT1],
+    stopped: [stopBen, hideE1, hideC1],
+    'lifted alone': [liftedLimit, liftedHide],
+    'two on one': [hideE1, hideE1Again, limitBen, stopBen],
+    'a stop, then a limit listed after': [stopBen, limitBen],
+    'others': [stopMira, dismissBen, odd, stopNoDid, hideNoUri, null],
+    everything: [hideE1, hideT1, hideC1, limitBen, stopMira, liftedLimit, liftedHide, dismissBen, dismissE2, odd],
+  }
+  const actions = [hideE1, hideT1, hideC1, limitBen, stopBen, stopMira, liftedLimit, liftedHide, dismissBen, dismissE2, hideE1Again, odd, stopNoDid, hideNoUri]
+  const idOf = (a) => (a ? a.id : null)
+  const standing = Object.entries(sets).map(([name, list]) => {
+    const index = M.standingIndex(list)
+    const lists = M.standingLists(list)
+    return {
+      name,
+      ids: list.map(idOf),
+      hidden: [...index.hidden].map(([uri, a]) => [uri, a.id]),
+      accounts: [...index.accounts].map(([did, a]) => [did, a.id]),
+      lists: { accounts: lists.accounts.map(idOf), records: lists.records.map(idOf) },
+    }
+  })
+
+  // ---- a menu's choices
+  const options = [{}, { account: false }, { named: true }, { label: 'Run 8.4 km' }, { account: false, named: true, label: 'Run' }]
+  const choices = []
+  for (const [name, list] of Object.entries(sets)) {
+    const index = M.standingIndex(list)
+    for (const target of targets) {
+      const state = M.targetState(index, target)
+      for (const opts of options) {
+        choices.push({ standing: name, target, options: opts, state: { hidden: idOf(state.hidden), level: idOf(state.level) }, choices: M.moderatorChoices(target, index, opts) })
+      }
+    }
+  }
+  const unindexed = targets.map((target) => ({ target, choices: M.moderatorChoices(target) }))
+
+  // ---- a moderator's own actions, laid over a list
+  const items = [
+    { uri: e1, trackerUri: t1, actorDid: ben },
+    { uri: e2, trackerUri: t1, actorDid: ben },
+    { uri: at(ben, 'entry', '3kzzz'), trackerUri: at(ben, 'list', '3klll'), actorDid: ben },
+    { uri: at(mira, 'entry', '3kmir'), trackerUri: at(mira, 'number', '3kmtt'), actorDid: mira },
+    { uri: at(me, 'entry', '3kmmm'), trackerUri: at(me, 'number', '3kmet'), actorDid: me },
+    { uri: at(web, 'entry', '3kweb'), actorDid: web },
+  ]
+  const rowsOf = [
+    { uri: t1, did: ben },
+    { uri: at(ben, 'list', '3klll'), did: ben },
+    { uri: at(mira, 'number', '3kmtt'), did: mira },
+    { uri: at(web, 'time', '3kwtt'), did: web },
+  ]
+  const shown = []
+  for (const [name, list] of Object.entries(sets)) {
+    const index = M.standingIndex(list)
+    for (const feed of [true, false]) {
+      for (const viewerDid of [null, ben, me]) {
+        shown.push({ standing: name, feed, viewerDid, items: M.itemsShown(items, index, { feed, viewerDid }).map((it) => it.uri), trackers: M.trackersShown(rowsOf, index, { feed }).map((r) => r.uri) })
+      }
+    }
+  }
+  const shownWithout = { items: M.itemsShown(items, null).map((it) => it.uri), trackers: M.trackersShown(rowsOf, null).map((r) => r.uri) }
+
+  // ---- the words
+  const confirms = ['limit', 'stop', 'hide', null].flatMap((action) => people.map((person) => ({ action, person, words: M.confirmWords(action, person) })))
+  const done = ['hide', 'show', 'limit', 'unlimit', 'stop', 'unstop', 'dismiss', 'reopen', '', null].flatMap((key) => people.map((person) => ({ key, person, words: M.doneWords(key, person) })))
+  // Done already: a limit asked where a stop stands says the stop.
+  const already = ['hide', 'show', 'limit', 'unlimit', 'stop', 'unstop', 'dismiss', 'reopen', null].flatMap((key) =>
+    [null, stopBen, limitBen, hideE1, { action: 'stop' }, {}].flatMap((action) => people.slice(0, 6).map((person) => ({ key, action: action ? (action.action ?? null) : null, person, words: M.alreadyWords(key, action, person) }))),
+  )
+  const standingWords = ['hide', 'limit', 'stop', 'dismiss', 'merge', '', null].map((action) => ({ action, words: M.standingWords(action), ofAction: M.standingWords(action ? { action } : null), lift: M.liftWords(action ? { action } : null) }))
+  const failures = [
+    [null, null, true],
+    [null, null, false],
+    [503, 'not_configured', true],
+    [503, 'not_configured', false],
+    [400, 'protected', true],
+    [403, 'not_moderator', true],
+    [403, null, true],
+    [200, 'not_moderator', true],
+    [401, null, true],
+    [401, 'protected', true],
+    [404, 'not_found', true],
+    [400, 'invalid', true],
+    [400, 'not_indexed', true],
+    [500, null, true],
+    [503, null, true],
+  ].map(([status, code, online]) => ({ status, code, online, words: M.moderationFailure(status == null && code == null ? null : { status: status ?? undefined, code }, { online }) }))
+  const counts = [0, 1, 2, 11, 100].map((n) => ({ n, words: M.reportsCount(n) }))
+
+  // ---- the queue
+  const report = (id, more) => ({ id, type: 'entry', did: ben, uri: e1, collection: 'app.ethogram.entry', reason: 'spam', details: null, reporter: mira, reporterHandle: 'mira.example', at: day(10 + (id % 9)), ...more })
+  const reports = [
+    report(41, { details: '  The same link in every check-in.  ' }),
+    report(42, { reason: 'harassment', reporter: web, reporterHandle: null }),
+    report(43, { at: day(11, '10:00:00.5+00:00') }),
+    report(44, { type: 'account', uri: null, collection: null, reason: 'misleading', details: 'Says he is a coach I know.' }),
+    report(45, { type: 'account', uri: e2, reason: 'other' }),
+    report(46, { type: 'comment', did: null, uri: c1, collection: null, reason: 'weird' }),
+    report(47, { type: 'comment', did: null, uri: c1, collection: 'app.ethogram.comment', reason: 'odd', at: day(15) }),
+    report(48, { type: 'tracker', uri: t1, collection: null, reason: 'inappropriate', at: day(13) }),
+    report(49, { type: 'tracker', did: null, uri: 'not an address', reason: 'spam' }),
+    report(50, { type: 'challenge', did: web, uri: ch1, collection: 'app.ethogram.challenge', reason: 'spam', at: '' }),
+    report(51, { type: 'challenge', did: web, uri: ch1, collection: 'app.ethogram.challenge', reason: 'other', at: null }),
+    report(52, { type: 'entry', uri: e2, reason: 'harassment', at: day(13) }),
+    report(53, { type: 'account', did: mira, uri: null, collection: null, reason: 'spam', at: day(13) }),
+    report(54, { reason: 'harassment', at: day(11, '10:00:00+00:00') }),
+    null,
+  ]
+  const groups = M.reportGroups(reports)
+  const excerpts = [
+    null,
+    {},
+    { title: 'Run', text: 'Deal', day: '2026-12-30', handle: 'ben.example' },
+    { title: '  Run  ', text: '' },
+    { title: '', text: '  well   run  ' },
+    { title: 'Reading', text: 'A very long note about a book that goes on and on, far past what one line of a row can hold before it must be cut somewhere sensible, on a word.' },
+    { title: null, text: null },
+  ]
+  const groupRows = groups.flatMap((g, i) => [
+    { key: g.key, person: null, excerpt: null, row: M.groupRow(g) },
+    { key: g.key, person: people[2 + (i % 4)], excerpt: excerpts[2 + (i % 4)], row: M.groupRow(g, { person: people[2 + (i % 4)], excerpt: excerpts[2 + (i % 4)] }) },
+  ])
+  const titles = [null, { type: 'account', did: ben }, { type: 'account', did: ben, uri: e1 }, { type: 'entry', did: ben, uri: e1 }, { type: 'entry', did: ben }, { type: 'comment', did: mira, uri: c1 }, { type: 'tracker', did: ben, uri: t1 }, { type: 'challenge', did: web, uri: ch1 }, { type: 'folder', did: ben, uri: e1 }, { did: ben, uri: e1 }, ...foreign, { type: 'comment', did: mira, uri: c1, collection: 'app.userinput.discussion' }].flatMap((subject) =>
+    people.slice(0, 6).map((person) => ({ subject, person, title: M.subjectTitle(subject, person) })),
+  )
+  const excerptLines = excerpts.flatMap((excerpt) => [undefined, 280, 20].map((max) => ({ excerpt, max: max ?? null, line: max === undefined ? M.excerptLine(excerpt) : M.excerptLine(excerpt, max) })))
+  const reportLines = reports.filter(Boolean).slice(0, 6).flatMap((r, i) => [
+    { id: r.id, reporter: null, day: '', line: M.reportLine(r, null) },
+    { id: r.id, reporter: people[2 + (i % 5)], day: '30 Dec', line: M.reportLine(r, people[2 + (i % 5)], '30 Dec') },
+  ])
+  const logRows = actions.flatMap((a, i) => [
+    { id: a.id, person: null, by: null, day: '', liftedDay: '', row: M.logRow(a) },
+    { id: a.id, person: people[2 + (i % 5)], by: people[(i + 3) % people.length], day: '30 Dec', liftedDay: i % 2 ? '31 Dec' : '', row: M.logRow(a, { person: people[2 + (i % 5)], by: people[(i + 3) % people.length], day: '30 Dec', liftedDay: i % 2 ? '31 Dec' : '' }) },
+  ])
+
+  return {
+    generator: GENERATOR,
+    source: 'src/utils/moderator.js',
+    constants: {
+      actions: M.MOD_ACTIONS,
+      recordTypes: M.MOD_RECORD_TYPES,
+      row: M.MOD_ROW,
+      words: M.MOD_WORDS,
+      undoOf: M.UNDO_OF,
+      views: M.MOD_VIEWS,
+      reasons: M.REASON_WORDS,
+      empty: M.MOD_EMPTY,
+      note: M.MOD_NOTE,
+      indexedPrefix: M.INDEXED_PREFIX,
+      feedbackElsewhere: M.FEEDBACK_ELSEWHERE,
+    },
+    people,
+    addresses,
+    may,
+    subjects,
+    canHide,
+    feedback,
+    probes,
+    owners,
+    actions,
+    standing,
+    choices,
+    unindexed,
+    items,
+    trackers: rowsOf,
+    shown,
+    shownWithout,
+    confirms,
+    done,
+    already,
+    standingWords,
+    failures,
+    counts,
+    reports: reports.filter(Boolean),
+    groups: groups.map((g) => ({ key: g.key, subject: g.subject, count: g.count, reasons: g.reasons, reports: g.reports.map((r) => r.id), latest: g.latest, reasonsLine: M.reasonsLine(g) })),
+    noGroup: { reasonsLine: M.reasonsLine(null), groups: M.reportGroups() },
+    groupRows,
+    titles,
+    excerptLines,
+    reportLines,
+    logRows,
   }
 }
 
@@ -1903,6 +2247,7 @@ const FIXTURE_NOTES = {
   'terms.json': 'D-40 and D-41: the terms step and the email rows, by the web\'s own code (src/utils/terms.js, src/utils/youSettings.js): the version and date of src/constants/legal.js, when the terms are due, every sentence of the step for each account and server, and the two sheets\' words.',
   'trackers-grouping.json': 'D-53: how Trackers is grouped until you choose, by the web\'s own code (src/utils/boardGroups.js): DEFAULT_GROUP, GROUP_CHOICES in the select\'s order with both sets of words, groupFrom over what an address\'s `group` may say, and groupQuery for each grouping.',
   'limits.json': 'D-43: what the app lets you use without supporting it, by the web\'s own code (src/utils/limits.js): cleanLimits and cleanReading over what a server may answer, the limits in force on either side of the 30 days with the Support sheet\'s line for each, whose a challenge is, applyLimits and roomOf over lists of trackers, boards and challenges joined (check-limits\' cases), and every sentence.',
+  'moderator.json': 'D-66: the moderator\'s controls, by the web\'s own code (src/utils/moderator.js): recordOf over addresses, who may moderate what, what can be hidden (canHide) and what the backend is sent, what a page may ask the index (probeKeys, probeOwner), standingIndex, targetState and standingLists over lists of standing actions, moderatorChoices for every target under each, the confirm, toast (doneWords, and alreadyWords where it had been done already), standing and failure words, and the Moderation page\'s queue: reportGroups, the rows, the report lines, the excerpts and the log. No real account and no real report.',
   'custom-colours.json': 'D-37: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',
   'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',
   'landing-play-london.json': 'Web P7.6: src/utils/landingPlay.js over the landing\'s sample week, Europe/London: at check-welcome\'s MOMENTS what each press has to work with and the board as it opens (the clock stopped, running, and 64 s on); then, at the first, a script of presses (check-welcome\'s, then several held at once) with, after each, the presses, what was said, every tile and the standings; playedChallenge at four runs. The expected output of LandingPlayRules, not an input.',

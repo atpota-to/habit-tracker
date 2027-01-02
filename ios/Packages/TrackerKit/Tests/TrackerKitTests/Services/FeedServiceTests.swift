@@ -50,6 +50,9 @@ private struct Social {
 private let entries = "trackerapp_feed_entries", trackers = "trackerapp_tracker_records", follows = "trackerapp_follow_edges"
 private let likes = "trackerapp_like_records", comments = "trackerapp_comment_records", blocks = "trackerapp_block_edges"
 private let discovery = "trackerapp_tracker_discovery", notifications = "trackerapp_notifications"
+/// What a profile reads since sql/038 (web D-66): asked first, the feeds'
+/// views where an index has none (`ModeratedViewsTests`).
+private let profileEntries = "trackerapp_profile_entries", profileTrackers = "trackerapp_profile_trackers"
 
 private let viewer = "did:plc:viewer", a = "did:plc:a", b = "did:plc:b", e = "did:plc:e"
 /// The viewer blocked A; B blocked the viewer.
@@ -196,7 +199,7 @@ struct FeedServiceTests {
     }
 
     @Test func profileReadsThatFailed() async throws {
-        let social = try Social([follows: .status(500), discovery: .status(500)])
+        let social = try Social([follows: .status(500), profileTrackers: .status(500)])
         let counts = await social.feed.loadFollowCounts(a, onError: social.heard.handler)
         #expect(counts == (0, 0) && social.heard.count == 1)
         #expect(social.net.requests.count == 2 && social.net.requests.allSatisfy { $0.method == .HEAD })
@@ -221,9 +224,10 @@ struct FeedServiceTests {
     }
 
     @Test func aProfilesTrackers() async throws {
-        let social = try Social([discovery: .json([["uri": "at://x", "did": .string(a), "name": "Run", "save_count": 2, "record": ["name": "Run"]]])])
+        let social = try Social([profileTrackers: .json([["uri": "at://x", "did": .string(a), "name": "Run", "save_count": 2, "record": ["name": "Run"]]])])
         #expect(await social.feed.loadPublicTrackers(a) == [DiscoveryRow(uri: "at://x", did: a, name: "Run", saveCount: 2, record: ["name": "Run"])])
-        #expect(social.net.urls == [DiscoveryServiceTests.view + "&did=eq.did%3Aplc%3Aa&order=created_at.desc&limit=30"])
+        #expect(social.net.urls == [DiscoveryServiceTests.view.replacingOccurrences(of: discovery, with: profileTrackers)
+            + "&did=eq.did%3Aplc%3Aa&order=created_at.desc&limit=30"])
     }
 
     @Test func supporters() async throws {
@@ -287,7 +291,7 @@ struct FeedServiceTests {
     @Test func oneAccountsFeed() async throws {
         let social = try Social()
         _ = await social.feed.loadUserFeed(did: a, viewerDid: nil, blockedDids: [e], before: "2026-10-18")
-        #expect(social.net.urls == ["https://db.example/rest/v1/\(entries)?select=*&did=eq.did%3Aplc%3Aa&\(publicRows)&order=indexed_at.desc&limit=30&indexed_at=lt.2026-10-18"])
+        #expect(social.net.urls == ["https://db.example/rest/v1/\(profileEntries)?select=*&did=eq.did%3Aplc%3Aa&\(publicRows)&order=indexed_at.desc&limit=30&indexed_at=lt.2026-10-18"])
 
         for (blockedBy, extra) in [(blockRows, []), (.json([]), [a, b])] as [(MockTransport.Answer, [String])] {
             for did in [a, b] {
@@ -302,12 +306,12 @@ struct FeedServiceTests {
     }
 
     @Test func aPageThatCouldNotBeRead() async throws {
-        let social = try Social([entries: .status(500)])
+        let social = try Social([entries: .status(500), profileEntries: .status(500)])
         #expect(await social.feed.loadGlobalFeed(viewerDid: nil, onError: social.heard.handler) == [])
         #expect(await social.feed.loadUserFeed(did: a, viewerDid: nil, onError: social.heard.handler) == [])
         let read = await social.feed.loadFollowingFeed(did: nil, followees: [a, b], onError: social.heard.handler)
         #expect(read.items == [] && read.followingCount == 2)
-        #expect(social.heard.count == 3 && social.asked == [entries, entries, entries])
+        #expect(social.heard.count == 3 && social.asked == [entries, profileEntries, entries])
     }
 
     @Test func noAppView() async throws {

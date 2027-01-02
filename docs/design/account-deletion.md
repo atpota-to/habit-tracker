@@ -135,6 +135,7 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_push_subscriptions`, `…_push_schedules`, `…_oauth_wanted`, `…_appstore_accounts`, `…_space_notify` (sql/029) | `did` | deleted |
 | `…_oauth_collections` | `requested_by` | the kind of record stays (every sign-in's scopes are checked against it), who asked becomes `deleted` |
 | `…_reports` | `reporter_did` | deleted: reports they **sent** |
+| `…_moderation_actions` (sql/038: what moderators did, D-66) | `subject_did`; `actor_did`, `lifted_by` | about them: what was lifted and every dismissal is deleted, **but whatever still stands is kept** (a hide, a limit or a stop), as the DID, the action, a hide's record address, who took it and when (its note and its count of reports cleared), so deleting and coming back doesn't lift it, and nor does a deletion that keeps the records (`recordsKept`). By them, as a moderator: the rows stay and their DID becomes `deleted` |
 | `…_supporter_entitlements` | `did` | Stripe and the App Store: the account and the customer are taken off and the row stays; Patreon, 016's `legacy:<did>` rows and full access given by an admin (sql/037, D-55): deleted. §9.5, §9.6 |
 | `…_supporters` (view) | | the badge goes with the above; an Anisota member's goes as the account is no longer here |
 | `…_anisota_members` (view, sql/037) | | nothing of ours: it reads Anisota's table, which stays Anisota's |
@@ -1692,6 +1693,7 @@ what isn't there. What each promise rests on, at the longest:
 | "keep a mark that they ended for a year" | §9.3 |
 | "The App Store random ID: until you delete your [App name] data" | §3.2 |
 | the reports you sent go; those others sent about you stay | §3.2 |
+| "What still stands (a post still hidden, your account still kept off our feeds or not shown) we keep as one mark each, with your account’s ID and a hidden post’s address, after you delete your data" | §3.2: `sql/038`'s `trackerapp_forget_private` keeps a standing hide, limit or stop and clears its note and count |
 | "Deleting your [App name] data doesn’t take you out of a group or delete a group you started" | §6: an Atmosphere Group is an account of its own, and a deletion calls no group host, ours included |
 | "The group host keeps its own logs of requests for up to 30 days" | group-host keeps no line longer (`logs.sqlite`), and `group-host/setup.sh` holds the droplet's journal to 30 days in a day's files |
 | "its backups are kept for up to three weeks" | `group-host/backup.sh` keeps 14 days of snapshots, and each sits in DigitalOcean's daily backup of the droplet for 7 more |

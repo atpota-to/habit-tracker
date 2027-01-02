@@ -6,7 +6,8 @@ mended on both sides in three rounds, on 25 and 26 December, and each mend was
 read and tried again by someone else; two in the backend followed with the
 groups, on 28 December; three on the 31st, one in a connection's paths, one in a
 challenge's rule, and one that went with the helper it was in; and on 1 January
-the nine with two people running one group, and one in the iOS app's load. First
+the nine with two people running one group, one in the iOS app's load, and three
+in a moderator's controls. First
 what is still a fault, with why it is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
 
@@ -218,8 +219,8 @@ meets it:
 
 ## 2. Mended
 
-On 25 and 26 December 2026, but for the first six sections (two of 1 January,
-three of 31 December, one of 28 December). *Both*: mended in both apps.
+On 25 and 26 December 2026, but for the first nine sections (five of 1 January
+2027, three of 31 December, one of 28 December). *Both*: mended in both apps.
 *Web*: iOS never had it. A C- number is the ruling in `port/00-conventions.md`
 §7 that says what holds now.
 
@@ -270,6 +271,45 @@ wins: a moment, rather than as long as a sheet is open. Checks:
   now deleted only when a load begun after the one that found it so finds it so
   again (`Store/Pure/StrayParts.swift`). Run on Linux against the package's fake
   host: `PartsStoreTests`, `AreasStoreTests`.
+
+### A moderator's page that went by the older of two answers, 1 January 2027
+
+*Both.* AZ. For a moderator whose queue was loaded,
+`src/hooks/useModerated.js#said`, as first written for D-66, took what stood
+in their queue, else the index's answer only when it was read BEFORE the
+queue (`a.at < mod.loadedAt`), else "not taken down". So a page asked about
+before the queue loaded kept saying "isn’t available" for up to ten minutes
+after that moderator undid it, and what another moderator took down after
+this one's queue loaded opened for them as if nothing stood. Found while the
+page gate was ported; the port went the other way (an index answer counted
+only when read at or after the queue, and a moderator's own action was
+written over the held answers), so the two apps disagreed. The web's hook was
+rewritten the same day and the app changed to it: what stands in the
+moderator's own list is down without asking; an answer asked before they
+last acted on that account (`moderationStore.js`' `touched`) is asked for
+again; otherwise an answer is good for ten minutes, stamped with when it
+was asked (C-325). iOS: `ModeratedReads` over `ModeratorStore.touched`,
+held by `ModeratorStoreTests`.
+
+### A short address that skipped the probe, 1 January 2027
+
+*Web.* `/challenge/<handle>/<rkey>` and `/activity/<handle>/<rkey>` asked
+the index with `at://<handle>/…`, which never matches, so a hidden
+challenge or check-in opened at those addresses. The route now resolves the
+handle to a DID before the screen reads (`src/app/RecordRoute.jsx#ShortRecordRoute`),
+and `moderator.js#probeKeys` holds a page given a handle. iOS never had it:
+a record page's address is nil until its handle has resolved
+(`RecordUriRule.facts`), and the page models are built only then (28 §5).
+
+### A list's filter that compared a record with a word, 1 January 2027
+
+*Web.* `src/utils/moderator.js#itemsShown` and `trackersShown`, as first
+written for D-66, compared the account's standing action, a whole record,
+with the word `'stop'`, so a stopped account's rows were never dropped from
+a moderator's lists before the index was read again. Read, while the model
+was ported; mended the same day on the web (the comparison is on the
+action's `action`), before anything was released. `Fixtures/moderator.json`
+holds both functions now, so the port follows the mended one.
 
 ### A challenge's window inside one month, 31 December
 

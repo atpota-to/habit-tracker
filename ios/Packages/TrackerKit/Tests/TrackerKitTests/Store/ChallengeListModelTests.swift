@@ -93,6 +93,46 @@ private func challenge(_ name: String, from start: String = "2026-10-01T12:00:00
         list.stop()
     }
 
+    /// One a moderator hid, or whose maker isn't shown (web D-66,
+    /// `useChallengeList`'s `down`): the row says so and carries nothing of
+    /// the challenge, whose name may be what was reported.
+    @Test func oneAModeratorTookDownCarriesNoChallenge() async throws {
+        let social = try await SocialWorld()
+        let hidden = uri(mira, "3kc1"), stopped = uri(jonas, "3kc2"), shown = uri(mira, "3kc3")
+        social.net.put(mira, .challenge, "3kc1", challenge("Hidden"))
+        social.net.put(jonas, .challenge, "3kc2", challenge("Of someone not shown"))
+        social.net.put(mira, .challenge, "3kc3", challenge("October"))
+        social.net.answer(ModerationService.probe) { _ in ["dids": [.string(jonas)], "uris": [.string(hidden)]] }
+        await social.world.signIn()
+        let run = social.world.create(.number, "run")
+        for joined in [hidden, stopped, shown] { social.store.joinChallenge(challengeUri: joined, trackerUri: run.uri, substrate: "number") }
+        let list = ChallengeListModel(social.cx)
+        list.start()
+        await social.until { !list.isLoading && list.items.filter { $0.state == .down }.count == 2 }
+        await social.settle()
+        let byUri = Dictionary(uniqueKeysWithValues: list.items.map { ($0.uri, $0) })
+        #expect(byUri[hidden]?.state == .down && byUri[hidden]?.challenge == nil)
+        #expect(byUri[stopped]?.state == .down && byUri[stopped]?.challenge == nil)
+        #expect(byUri[shown]?.state == .ready && byUri[shown]?.challenge?.value["name"] == "October")
+        // The index is asked by address and by maker, never about you.
+        let asked = try #require(social.net.asked(ModerationService.probe).last)
+        #expect(asked.contains(mira) && asked.contains(jonas) && !asked.contains(me))
+        list.stop()
+
+        // An index that doesn't answer keeps the row: its page asks again.
+        let dark = try await SocialWorld()
+        dark.net.put(mira, .challenge, "3kc1", challenge("Hidden"))
+        dark.net.fail(ModerationService.probe)
+        await dark.world.signIn()
+        dark.store.joinChallenge(challengeUri: hidden, trackerUri: dark.world.create(.number, "run").uri, substrate: "number")
+        let kept = ChallengeListModel(dark.cx)
+        kept.start()
+        await dark.until { !kept.isLoading }
+        await dark.settle()
+        #expect(kept.items.map(\.state) == [.ready])
+        kept.stop()
+    }
+
     // MARK: One by its address
 
     @Test func aChallengeByItsAddress() async throws {

@@ -72,6 +72,14 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
+- **Moderators' controls (web D-66, `port/28`, C-325 to C-329), on 1 January 2027, in a cloud
+  session with no Mac**: an account the server names can hide a record for everyone, keep an
+  account off feeds or stop showing it, from the menus that carry Report and from a Moderation
+  page in Settings, and nobody is told. Carried twice that day: as first written, then again
+  after a review changed the web and `sql/038`. **Only TrackerKit was built and tested, on Linux. The
+  app's Swift was only parsed, never built, run or seen**: the first Mac session builds it and
+  looks at it (28 §9). Nothing of it is on anywhere: `sql/038` isn't applied and no moderator is
+  named (`docs/SETUP.md` §9b), and until then the app draws none of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
   what came after `d56a583` (#179), the commit most specs name, so the fixes of 25
   and 26 December, new trackers starting Public (web D-35, C-282), your Bluesky
@@ -149,6 +157,24 @@ there, the page said "Sign-in was cancelled. Try again when you’re ready."
 app**: that is the first thing to do in the TestFlight build, or before it on a
 simulator.
 
+**A moderator's controls were written on 1 January 2027, on Linux (web D-66,
+`port/28-moderation.md`), and the app has not been compiled since.** The
+package builds and its tests pass there; every app file touched or added
+was parsed (`swiftc -frontend -parse`), which proves only that it is Swift.
+So the first thing a Mac session does is build the app and mend what the
+compiler says: the files most likely to need it are the new ones
+(`Screens/Moderation/`, `Screens/Settings/ModerationView.swift`) and the
+eight menus that gained a moderator's items. Three `switch`es over a page's
+state had to learn `.takenDown` (`RemoteTrackerView`, `ActivityView`,
+`ChallengeView`), and two tests over `AppRoute` its new case. Since the
+review the same day, `TakenDownView` is generic over a button of the page's
+own (its four call sites, one with `OffYourList`), and `ChallengeListItem`'s
+state has `.down`, which no `switch` in the app names today (the rows ask
+`== .missing`, `== .loading`, `== .down`). Then run both
+test targets and look at 28 §9's screens with `-moderator` and `-moderated`.
+Nothing of it shows for anyone until `sql/038` is applied and a moderator
+named (`docs/SETUP.md` §9b).
+
 **The app's mark changed on 31 December 2026 (D-42)**, the web's and this
 app's at once: the icon, and the mark beside the name, are a tilted sheet on
 two sheets of paper where the white dot was (10 §3.6). The images and the
@@ -198,7 +224,7 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 328 rulings (§7, C-1 to C-333). §4 says where
+   concurrency rules (§6) and 333 rulings (§7, C-1 to C-333). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
    free number, C-334, and a new question I-170.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
@@ -761,6 +787,7 @@ give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
 | `port/25-health-opt-in.md` | I-12 decided: the Apple Health opt-in flow; where figures go, sensitive types, every entry point and its exact copy, the consent gate (`HealthGate`) and device file, App Review, privacy label and manifest |
 | `port/26-health-history.md` | How far back Apple Health fills a tracker in, and which past workouts: the step, what is kept, reading and copying years; amends 20 and 25; settles I-105 |
 | `port/27-bluesky-graph.md` | Your Bluesky follows and blocks counted here, live (web D-36): the rules, the reads, the store, the screens and their exact words; amends 01, 02, 03, 06, 11 and 13 |
+| `port/28-moderation.md` | What a moderator can do (web D-66): the pure model and its fixture, the session's capability, the probe, the queue and the actions, the five reads that ask a new view first, the page gate, the menus' items, the confirm, the Moderation page, the preview flags; amends 02, 03, 06, 11, 12 and 13 |
 
 Beside them: [app-review.md](app-review.md) (the review notes, the privacy
 label, the lines the policy needs, the release build) and
@@ -2197,6 +2224,27 @@ clean-up is its row of the account-change hub (C-129).
   Privacy; then Request a Test Notification against the deployed endpoint
   and 24 §10.4's eight sandbox steps, logged here. After F7.3; needs S0.7
   deployed and N6.5.
+
+- [ ] **F7.5** Moderators' controls (web D-66; `port/28-moderation.md`, 00's
+  C-325 to C-329). **Written on 1 January 2027 on Linux, and again after
+  the web's review that day; not built.**
+  TrackerKit is done and tested there: `Moderator` (held to
+  `src/utils/moderator.js` by `Fixtures/moderator.json`), `TakenDown`,
+  `ModerationService`, the five reads' new views, `ModeratorStore`,
+  `ModeratorActions`, `ModeratedReads`, `TakenDownModel` and
+  `TakenDownList`, the page models' `.takenDown` states, the three lists of
+  challenges you joined, Settings' row, and the preview's fakes. The app's
+  part is written and parsed only: `Screens/Moderation/` (`ModeratorHandle`
+  with `@AsModerator`, `ModerateSheet`, `TakenDownView`),
+  `Screens/Settings/ModerationView.swift`, the route and the overlay, the
+  queue's loader in `AppEffects`, and the items in eight menus. What is
+  left is a Mac's: build it (the app's folders are synchronized, so the new
+  files need no project change), run `TrackerTests` and `TrackerUITests`,
+  open every screen of 28 §9 with `-moderator` and `-moderated`, in both
+  themes and sizes, and add UI tests for the menus, the page, and a
+  taken-down challenge's row and its Remove it from your list. It does
+  nothing for anyone until the owner applies `sql/038` and names a
+  moderator (`docs/SETUP.md` §9b).
 
 ## Decisions for the owner
 
@@ -4068,7 +4116,7 @@ What the research could not confirm without Xcode, and what the build found:
     `SuggestionTests`, `IntelligenceServiceTests` and `SuggestionsUITests`, then look at first run (the chips' second
     line in both themes and at the largest text size, More ideas on iPhone and iPad, the last step's lines) and New
     tracker's first step with a kind picked.
-  - The next free numbers: C-330 and I-161.
+  - The next free numbers: C-325 and I-161.
 - 2027-01-01 (Linux cloud session, no Xcode), the web's feedback board (web plan P35, web D-61, web spec §10.71):
   - The owner asked for a feedback, bug reporting and suggestions area on the web, as Anisota has, in userinput.app's
     records. It is a public board at `/feedback` from a `Feedback` row in Settings: send, vote, reply, and for the
@@ -4078,12 +4126,12 @@ What the research could not confirm without Xcode, and what the build found:
     collections the backend declares for the web's step-up (the app's sign-in is unchanged).
   - `export-trackerkit-data.mjs` was run and wrote nothing.
   - No Swift changed, and nothing was compiled or run.
-  - The next free numbers: C-330 and I-162.
+  - The next free numbers: C-325 and I-162.
 - 2027-01-01 (Linux cloud session, no Xcode), You is your profile on the web (web D-63, web plan P37.1):
   - The owner asked for the web's You to show your profile and feed rather than settings. It is a profile pointed at
     yourself now, and the settings rows are on Settings alone.
   - Not carried: I-166 is the owner's question. No Swift changed; the three exporters were run and wrote nothing.
-  - The next free numbers: C-330 and I-167 (I-162 to I-165 are the open branches' to take).
+  - The next free numbers: C-325 and I-167 (I-162 to I-165 are the open branches' to take).
 - 2027-01-01 (Linux cloud session, no Xcode), Share on a profile gives the profile's own address (web D-44, web plan P19.4):
   - `ShareActions.profileLink(_:)` is `/profile/<handle>` on the web app, with no `/s` and no referral code (13 §1.4);
     `ShareActionsTests.theLinks` and `withNoWebApp` say so. Parsed only: neither has been built or run.
@@ -4109,14 +4157,97 @@ What the research could not confirm without Xcode, and what the build found:
     `TypedNumberTests` checks and the four lexicon tests named in the entries above fail, as they do on `main`. No view
     changed and no exporter reads any of it. The app was not built, run or seen. To look at on a Mac: Friends, where
     someone's songs or posts counted today should have a time and sit among today's cards.
-  - The next free numbers are still C-330 and I-167.
+  - The next free numbers are still C-325 and I-167.
 - 2027-01-02 (Linux cloud session, no Xcode), Friends opens on All on the web (web D-65, web plan P39.1):
   - The owner, from a phone shot of the web's Friends: the button at the top right made no sense, and an empty or quiet
     Following might show All. The web's button says Invite and opens the share sheet; Friends opens on All where nobody
     you follow has logged anything for three days, or you follow nobody, and says so in a line over the feed.
   - Not carried: I-167 is the owner's question, and `00-conventions.md`'s front matter says what 13 §2 quotes that
     changed. No Swift changed; the three exporters were run and wrote nothing.
-  - The next free numbers: C-330 and I-170 (I-164, I-165 and I-168 are the open branches' to take).
+  - The next free numbers: C-325 and I-170 (I-164, I-165 and I-168 are the open branches' to take).
+- 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-66, plan Phase 40: this is
+  P40.3; `port/28-moderation.md`, new; 00's C-325 to C-329). **Only TrackerKit was built and tested. The app
+  was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,
+  the second after the web's review changed the web and `sql/038` under it.
+  - TrackerKit, new: `Util/Social/Moderator.swift` (the port of `src/utils/moderator.js`, every word) and
+    `TakenDown.swift`; `Services/ModerationService.swift` (the probe `rpc trackerapp_moderated`, a GET for 20
+    things or fewer; the queue and the actions at `/moderation/review`); `Store/Social/ModeratorStore.swift`,
+    `ModeratorActions.swift`, `ModeratedReads.swift`, `TakenDownModel.swift`;
+    `Store/Preview/PreviewModeration.swift`. Changed: `BFFCapabilities.moderator` and `AuthSession.moderator`;
+    `AppViewClient.execute(_:onView:)` and the five reads that ask sql/038's views first (`FeedService`,
+    `LevelingService`, `ChallengeService`); `.takenDown(stopped:)` on `RemoteTrackerPage`, `ActivityPage` and
+    `ChallengePageModel`, `down` on `ProfilePage.Blocks`, and their models' gates; the feeds', a profile's and
+    Discover's lists through `itemsShown` and `trackersShown`; `OverlayQueue.Kind.moderate`;
+    `SettingsRows.RowID.moderation`; `Paths.moderationPath`; the preview's `-moderator` and `-moderated`.
+  - The app, written and parsed only: `Screens/Moderation/ModeratorHandle.swift` (`@AsModerator`),
+    `ModerateSheet.swift`, `TakenDownView.swift`; `Screens/Settings/ModerationView.swift`; `AppRoute.moderation`
+    with its deep link and mover; `OverlayPayload.moderate`; the queue's loader in `AppEffects`; Settings' row;
+    a moderator's items in eight menus (a check-in's card, a reply, a challenge's note, a profile's head and its
+    tracker tiles, Discover's tile, someone else's tracker, a challenge); the taken-down state on a tracker, a
+    check-in, a challenge and a profile; a stopped profile's head with no name or face for anyone but a
+    moderator; "Kept off feeds" on a limited profile for a moderator alone.
+  - `export-trackerkit-data.mjs` was run with Node 22: it wrote `Fixtures/moderator.json` (from
+    `src/utils/moderator.js`), its line in the fixtures' `README.md`, both `preview-worlds-*.json` and
+    `Tracker/Resources/Preview/fixture-catalogues.json`; run again at the end, 136 files, 0 written.
+  - The second pass, after the review: what can be hidden (`Moderator.canHide`: never a record in a space, so
+    the report sheet offers only the account's actions and Dismiss for one); what a page may ask the index
+    (`probeOwner`, `probeKeys`: by DID and `at://<did>/…` only, never the viewer's own); the toast for what
+    another moderator had done already, with no Undo (`alreadyWords`); an index from before `sql/038` asked
+    again after five minutes (`AppViewClient.missingFor`, the five reads and the probe), and at once where the
+    older name refuses the app's key; the challenges you joined (`TakenDownList` in `ChallengeListModel`,
+    `JoinedChallengeModel` and `FriendsGroupsModel`, and Remove it from your list on a taken-down challenge's
+    page, `ChallengePageModel.removeTakenDown()`; C-329); the page gate by the web's rewritten rule (C-325
+    reworded); the preview's fake index held to `sql/038` as the harness's is (sixteen tables, what points at a
+    hidden record, a hidden tracker's check-ins, the leaderboard closed to the app's key, a limit over a stop
+    answering `already`).
+  - Checked on Linux (Swift 6.4.1), at the end: `swift test --package-path ios/Packages/TrackerKit`, **6,225
+    tests in 512 suites; all pass but `TypedNumberTests.groupedAsItsLanguageGroups`, 4 issues, Linux's own**.
+    Of them the six new suites are 69 tests: `ModeratorTests` (the fixture), `ModerationProbeTests`,
+    `ModeratedViewsTests`, `ModerationReviewTests`, `ModeratorStoreTests` and `PreviewModerationTests`; four
+    more are in `ChallengeListModelTests`, `JoinedChallengeModelTests`, `GroupRowsModelTests` and
+    `ChallengePageModelTests` (a taken-down challenge in each list, and the page's Remove with its Undo). Six
+    older tests in `FeedServiceTests` and `ChallengeServiceTests` named the views a profile and a challenge
+    read before sql/038; they name the new ones now, and `ModeratedViewsTests` holds the fall back to the old.
+  - Run again over the merges with `main` (its ranked challenge board, whose two reads go through the board's
+    view, `ChallengeService.standings`; its terms and email beside `moderator` in the session's capabilities;
+    its two email rows beside Moderation in Settings): **6,329 tests in 525 suites, the same 4 issues alone**.
+    The exporter wrote `preview-worlds-london.json` again, then nothing. And once more over the merge that
+    brought Trackers grouped by area (C-320): **6,330 tests in 525 suites, the same 4 issues**, the exporter
+    writing nothing (142 files). And over the one that brought first run's check-in line (C-321): **6,331
+    tests in 525 suites, the same 4 issues**, the exporter again writing nothing. And over the one that brought
+    full access (C-322), challenges of any kind and the tile's picture: **6,335 tests in 525 suites, 34 issues**,
+    the same 4 and 30 that `main` has by itself at `6dabc01a` (run there too, in a worktree: `LexiconFixtureTests`
+    27, `LensRoundTripTests` 3). They are the web's `tile` (D-58) and `precision` (D-54) on the lexicons with no
+    place in `Kinds.allowedKeys` or the lens tables; nothing of this work's, and left for whoever carries I-155
+    and I-159. The exporter wrote the two `preview-worlds` files again, then nothing (144 files). And over the one
+    that brought the ideas (C-324) and a card per sitting: **6,362 tests in 526 suites, the same 34 issues**
+    (`main`'s own log says of the 30 that they are its lexicons', not a change's), the exporter writing
+    `preview-worlds-london.json` once more (146 files).
+  - Parsed with `swiftc -frontend -parse`, 28 files, none with a word from the compiler: the 22 app files
+    changed, the 4 added, and `TrackerTests/App/DeepLinkTests.swift` and `AppRouterTests.swift`, which learned
+    the new route. A parse proves only that a file is Swift: names, types and calls are unchecked. No file name
+    is twice in a target, and no app type has a TrackerKit type's name (C-25).
+  - The Xcode project needs no change: `project.yml` gives the app's folders as synchronized
+    (`type: syncedFolder`), so a file under `ios/Tracker/` is in the target as it stands. `xcodegen` isn't
+    installed in this session and wasn't run.
+  - Not done: no test was added to `TrackerTests` or `TrackerUITests` for the menus, the sheet or the page
+    (none could be run here); nothing was shot. F7.5 in the build plan says what a Mac is to do.
+  - Web faults found, all mended on the web the same day, before anything was released (web-faults.md): AZ (a
+    moderator's page could go by the older of two answers; the web's hook was rewritten and both apps go by
+    one rule now, C-325), a short address that skipped the probe, and a list's filter that compared a record
+    with a word.
+  - **Feedback** (web D-61, which reached `main` while this was open; the board isn't in this app, I-161). The web
+    reports feedback through the same private sheet, so a report about it is in this queue too, and its record is
+    userinput.app's, which the index never holds. `Moderator.canHide` and `canModerateTarget` now take only one of
+    this app's own records (`indexedPrefix`), `feedbackSubject` and `feedbackElsewhere` are ported,
+    `subjectTitle` says "Feedback by …", and `moderationFailure` words the backend's new 400 `not_indexed`.
+    `moderator.json` gained those rows (another app's records among what may be moderated, hidden and titled, and
+    `feedback`), `ModeratorTests` a test. The queue's sheet says the one line under its choices
+    (`ModerationView`, parsed only). Over that merge: **6,363 tests in 526 suites, the same 34 issues**. Over the
+    next, which brought the web's D-64 (times of day; not in this app, I-163): 40 issues, the six new ones
+    `LexiconFixtureTests`' too, for `timeFormat` on `preferences` and `privateSettings`, lexicons this branch
+    doesn't touch (the lens tables don't know the key yet, as with `tile` and `precision`).
+  - The next free numbers: C-330 and I-170. `main` took C-311 to C-324 and I-147 to I-169 while this was written, and D-49 to D-65 on the web, so what is here was renumbered before `main` was merged in again, fourteen times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, then C-322 to C-326, then C-323 to C-327, and are C-325 to C-329 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 (with §10.59, §10.60 and §10.61 in turn), then D-55 (Phase 29, §10.62), then D-59 (Phase 33, §10.66), then D-61 (Phase 35, §10.71), then D-64 (Phase 38, §10.74), then D-65 (Phase 39, §10.75 and §10.76); it is D-66, Phase 40 and §10.78 now, and its migration, written as `sql/036`, is `sql/038`. No question was added.
 - 2027-01-01 (Linux cloud session, no Xcode), how fast an account is read and kept, after the web's own (`c8fe5884`).
   - **The account read once, straight from its host** (C-330; 02 §2.5, §2.10; 03 §3.5a). Your own public records come
     from your host itself, the entries and the check-ins' occurrences in ranges side by side, and a launch reads them
@@ -4152,6 +4283,10 @@ What the research could not confirm without Xcode, and what the build found:
     `tile` (D-58) and `timeFormat` (D-64) and does nothing with any of them (I-155, I-159, I-163). The tests over
     `lexicons/` that the entries above found failing on `main` pass since.
     Someone else's `tile` no longer comes with Track this too, nor a column's `precision` with a challenge, as on the web.
+  - Merged over `main`'s moderators' controls, which took C-325 to C-329 the same day, so these rulings, written as
+    C-325 to C-328, are C-330 to C-333. Its queue and its actions ask `BFFClient.token(for:)` for the session, so a
+    launch that opens ahead holds them like any other call. Who is a moderator is what the last check said until this
+    one answers; a launch then refused, or offline, reads the queue once it is signed in and online (`ModeratorQueueLoader`).
   - The package, over `main` at `8ae8cde5`: 6,406 tests in 531 suites, all passing but the four `TypedNumberTests`
     checks that fail on Linux only. The exporters wrote nothing (145 files).
   - The next free numbers: C-334 and I-170.

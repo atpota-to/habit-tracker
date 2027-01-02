@@ -2,8 +2,8 @@
  * What a deletion does to every table of the `trackerapp` schema: the list of
  * docs/design/account-deletion.md §3.2, kept as data for the two checks that
  * read it. check-account-delete.mjs fails when sql/ makes a table this list
- * hasn't, or when sql/028 (031, 032, 034 or 037, where it makes a function of 028's
- * again) doesn't name one where the list says it goes;
+ * hasn't, or when sql/028 (031, 032, 034, 037 or 038, where it makes a function of
+ * 028's again) doesn't name one where the list says it goes;
  * check-account-sql.mjs runs the SQL and compares every row with it.
  *
  * `in` is the function that must name the table, as the last of them makes it. `column` is where
@@ -47,6 +47,10 @@ export const ACCOUNT_TABLES = [
   server('account_emails', 'did'), // 027_account_email: the account's email address, its two email choices, and 034's withheld mark
   server('supporters_016', 'did'), // what 027 renamed 016's trackerapp_supporters to
   server('terms_acceptances', 'did'), // sql/034: which terms the account accepted
+  // sql/038: what moderators did. About the account: what was undone or
+  // dismissed goes; what still stands (a hide, a limit, a stop) is kept as a
+  // mark with no note. By the account, as a moderator: it stays with no name.
+  { table: 'trackerapp_moderation_actions', column: ['actor_did', 'lifted_by'], rule: 'moderation', in: 'trackerapp_forget_private' },
   signIn('away_accounts', 'did'),
   // Names a purchase, never an account.
   { table: 'trackerapp_appstore_notifications', column: null, rule: 'keep', in: null },

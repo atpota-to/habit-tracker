@@ -81,6 +81,7 @@ nonisolated struct DeepLink: Sendable, Equatable {
         case ("profile", _), ("space", 6...): return record(path, query: query, me: me)
         case ("settings", 0): return DeepLink(place: .you, stack: [.settings])
         case ("settings", 1) where rest[0] == "blocked": return DeepLink(place: .you, stack: [.settings, .blockedAccounts])
+        case ("settings", 1) where rest[0] == "moderation": return DeepLink(place: .you, stack: [.settings, .moderation])
         case ("settings", 1) where rest[0] == "spaces": return DeepLink(place: .you, stack: [.settings, .spaces])
         case ("settings", 1) where rest[0] == "invites": return DeepLink(place: .you, stack: [.settings, .invites])
         case ("settings", 1) where rest[0] == "delete-account": return DeepLink(place: .you, stack: [.settings, .deleteAccount])

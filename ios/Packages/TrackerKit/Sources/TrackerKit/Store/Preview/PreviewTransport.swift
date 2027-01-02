@@ -44,6 +44,9 @@ struct PreviewTransport: HTTPTransport {
     let groups: PreviewGroupHost?
     /// The AppView, with `-social`.
     let appView: Later<PreviewAppView>?
+    /// What moderators did, and the account's queue when it is one
+    /// (`-moderator`, `-moderated`).
+    var moderation: PreviewModeration?
     let catalogues: PreviewCatalogues
     var stripe: PreviewArguments.Stripe?
     var limits: FreeLimits?
@@ -120,7 +123,9 @@ struct PreviewTransport: HTTPTransport {
             guard !host.isErased(account.did) else {
                 return .previewJSON(["success": false, "error": "This account's data was deleted", "code": "DATA_DELETED", "authenticated": false], status: 401)
             }
-            var capabilities: JSONObject = ["spaces": .bool(servesSpaces), "accountDeletion": true]
+            // The sample account is the moderator, never another of this device's.
+            var capabilities: JSONObject = ["spaces": .bool(servesSpaces), "accountDeletion": true,
+                                            "moderator": .bool(moderation?.isModerator == true && account.did == self.account.did)]
             capabilities.merge(groups?.capabilities ?? [:]) { $1 }
             var answer: JSONObject = ["authenticated": true, "issuer": "https://bsky.social",
                                       "user": ["did": .string(account.did), "handle": .string(account.handle),
@@ -169,6 +174,10 @@ struct PreviewTransport: HTTPTransport {
             case .error: return Self.fail("The group’s host did not answer (preview -groups error)", "InternalServerError", status: 502)
             case nil: return groups.answer(call)
             }
+        case "/moderation/review":
+            // The queue, and acting on it (`backend/api/moderation/review.js`).
+            guard let moderation, holder(of: ask)?.did == account.did else { return PreviewModeration.notModerator }
+            return moderation.review(ask.method, body: ask.body)
         case let path where path.hasPrefix("/moderation/"):
             return .previewJSON(["success": true, "report": ["id": "preview-report"]])
         case "/api/stripe/status" where stripe != nil:

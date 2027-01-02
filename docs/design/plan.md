@@ -225,6 +225,16 @@ How precise beside its unit (D-54), so water can be kept in whole fl oz. The
 lexicon change is published by the push to `main`. Web only (iOS spec 00,
 I-155).
 
+**Phase 40** (2027-01-01) is D-66: moderators act on reports in the app
+(`docs/MODERATION.md` §4). A moderator, an account the backend's
+`MODERATOR_DIDS` names, can hide a record for everyone, keep an account off
+feeds or stop showing it, from the More menus that carry Report and from a
+Moderation page in Settings; the index enforces it in its own read rules, so
+every client honours it; the person isn't told. Built on the server, in SQL,
+on the web and in the iOS app (P40.1 to P40.3). **Nothing is on**: `sql/038`
+is not applied and no moderator is named (P40.4, the owner's, `docs/SETUP.md`
+§9b). What it leaves open is spec §10.78.
+
 **Home with trackers and none to log day by day** (2027-01-01, P7.12). An
 account whose only trackers count themselves, are Books or Films, are
 projects or are past the free limit opened Home on a greeting and nothing
@@ -1315,8 +1325,9 @@ What was measured, how, and the whole list: `docs/performance.md`.
 - [ ] **P22.6** Look at it where it runs: `docs/performance.md`, "After a deploy of
   this work". An iPhone with the app installed, Safari, and an account with a real
   host (the owner's).
-- [ ] **P22.7** What is left, in `docs/performance.md`'s order: the iOS app's launch,
-  an entry of its own for visitors, then the small ones.
+- [ ] **P22.7** What is left, in `docs/performance.md`'s order: an entry of its own for
+  visitors, then the small ones. The iPhone app's launch is built and waits for a Mac
+  (`docs/ios/README.md`, what to do first on a Mac, 10 and 11).
   The database items there need the owner's word first.
 - [x] **P22.8** The launch: the app opens on the saved session and sends nothing with
   the token until the session check has answered, the look for a new build starts in
@@ -1353,6 +1364,9 @@ What was measured, how, and the whole list: `docs/performance.md`.
   opened before it still finds the screens it hasn't loaded (`scripts/keep-files.mjs`);
   and a file's name says what is in it, so no device keeps an old one under a name that
   is still in use (`vite.config.js#namesHold`). `check-build`.
+- [x] **P22.16** The iPhone app's launch, what it reads and what Apple Health starts it
+  for, as `docs/performance.md` says under "The iPhone app" (iOS spec 00's C-330 to
+  C-333). Tested on Linux; the app itself is still to be built and seen on a Mac.
 
 ## Phase 23 · Group names under our domain (D-48)
 
@@ -1367,7 +1381,6 @@ What was measured, how, and the whole list: `docs/performance.md`.
   the droplet).
 - [ ] **P23.3** Report on a group's page, so that what gets past the lists is heard
   of (`docs/GROUPS.md`, "Left out"). Not asked for yet.
-
 ## Phase 24 · Search and commands, and the keys (D-49)
 
 Spec §6 "Search and commands", §8 "Keys", §10.53; architecture rule 20.
@@ -1711,7 +1724,6 @@ First run's chips are D0a; the rest has no artboard (spec §6 "Ideas",
 - [ ] **P34.6** On a Mac: build the iOS app and run `FirstRunViewModelTests`,
   `NewTrackerViewModelTests`, `ChoosingTests`, `SuggestionTests` and the
   first-run UI tests, then look at first run and New tracker in a simulator.
-
 ## Phase 35 · Feedback (D-61)
 
 No artboard (spec §6 "Feedback", §10.71). No lexicon, SQL or consumer change:
@@ -1828,6 +1840,51 @@ Nothing is stored that wasn't, and nothing server side changed.
 - [ ] **P39.3** The owner's look at the defaults (D-65), three days first, on
   a phone with the real index.
 
+## Phase 40 · Moderators' controls (D-66)
+
+`docs/MODERATION.md` §4 is the design; spec §6 "Moderators" the words.
+
+- [x] **P40.1** The server. `sql/038_moderation_actions.sql`: the private
+  table of what moderators did, the read rules of sixteen index tables made
+  again to leave out hidden records, stopped accounts and what points at
+  either (through three functions in `trackerapp_private`, never exposed),
+  the feeds' views less the accounts kept off them, five new views, the
+  challenge leaderboard closed to the app's key and read through its view,
+  the probe `trackerapp_moderated`, the two functions that write (a limit
+  never lowering a stop), and account deletion knowing the table (what still
+  stands is kept). `backend/lib/moderators.js`, `api/moderation/review.js`,
+  `capabilities.moderator` in `/oauth/session`, the email digest leaving out
+  what was taken down (`lib/email-runs.js#moderatedFor`).
+  `check-moderation-sql` (the real SQL in PGlite), `check-moderation`,
+  `check-account-sql`, `check-account-delete`, `check-session`,
+  `check-oauth-scopes`.
+- [x] **P40.2** The web. `utils/moderator.js` (the model and every word),
+  `services/moderationService.js`, `state/moderationStore.js`,
+  `hooks/useModerator.js` and `useModerated.js`, the menus' items
+  (`screens/moderation/items.jsx#moderatorItems`), the confirm
+  (`ModerateSheet.jsx`, the `moderate` overlay), the taken-down states
+  (`TakenDown.jsx`) on a profile, a tracker, a check-in and a challenge,
+  `/settings/moderation` and its Settings row, the reads moved to the new
+  views with a fallback (`services/views.js`), link previews asking the probe
+  (`og/read.js#standing`), the two short addresses resolving a handle before
+  they ask (`RecordRoute.jsx#ShortRecordRoute`), and the lists of challenges
+  you joined asking too (`useTakenDown`). The harness's `--moderator` and
+  `--moderated`.
+  `check-moderation`, `check-link-previews`, `check-preview-social`,
+  `check-shell`, `check-you`.
+- [x] **P40.3** The iOS app: the same controls, model and words
+  (`docs/ios/README.md`'s session log says what was run where).
+- [ ] **P40.4** Turn it on (the owner's, `docs/SETUP.md` §9b), in this
+  order: deploy this work, apply `sql/038`, keep `trackerapp_private` out of
+  Exposed schemas, set `MODERATOR_DIDS`, Redeploy the backend. Then, signed in as a moderator on a
+  real account: hide a check-in and see it leave All for another account;
+  open its address signed out; paste a hidden tracker's link somewhere that
+  previews; undo it.
+- [ ] **P40.5** Not built: telling the person and an appeal; a note with an
+  action; a count on the You tab or a push for a new report; a menu that
+  scrolls within itself on a phone (spec §10.78); the Moderation page in
+  Search and commands (D-49).
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1835,8 +1892,10 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #PRNUM, claude/intelligent-meitner-f6u25w | P22.16 | **The iPhone app's speed** (the third round's third part; each part merged as its review passes). `docs/ios/README.md`'s log has it. The launch opens on the saved session and reads the account once, straight from its host; Apple Health's starts ask for 3 things; the phone's copy is written seven times as fast. **Found by the two reviews and mended**: a call could leave with a token nobody had confirmed while the launch was still on its loading screen (no caller did it); someone just let into a group was held as not having confirmed; Track this too copied how the owner's tile is drawn, and a challenge a column's precision, which the web drops; the lexicons' `precision`, `tile` and `timeFormat` had no Swift beside them, so main's own core tests were red. **The policy** says now that the app, not only in a browser, reads your records straight from your host. **Checked on Linux only**: the whole package, the exporters writing nothing, every app file parsed. **A Mac has to build it**: seven app files changed, and main's own of the day weren't compiled either. |
 | 2027-01-02 | #269, claude/charming-mayer-dkw6s3 | P39.1: Friends opens on All when Following has nothing new, and Invite in words (D-65; web) | **The owner, with a phone shot of Friends, its top right menu open over an empty Following: "this button in the top right corner of the friend page doesn't make any sense", "also if the following tab is empty or nothing new maybe it defaults to showing All?".** **The button** was a person and a plus that opened Copy invite link and Share invite link; it is a pill that says Invite now, and a press opens the share sheet, or copies the link where there is none (`share.js#shareInvite`, which a profile that isn't here uses too). **All** stands in where nobody you follow has logged anything for three days, or you follow nobody, and a line over the feed says why; it is never saved, a press on Following is kept to until the app is closed, and a failed, offline or dark read never counts as nothing new (rule 9). From Home it is known before the page is drawn, from the page of Following Home read; opened cold, the loading shapes stay until Following's first read says. **Harness**: `--appview quiet` (the people you follow logged nothing in five days). **Checked**: `check-friends` 102, `check-preview-social` 106, `check-build` 296, `check-shell`, `check-social-models`, `check-home`, `check-sharing`, `check-referrals`, `check-page-reads`, `check-bsky-graph`, `check-account-deletion`, `check-group-names`, `check-names`, the token, selector and field-size checks; shot quiet and with nobody followed in both themes and sizes, at 320px, from Home, with Following pressed and come back to, offline, and with the AppView failing and empty; `--axe` and the Tab walk clean. The three iOS exporters wrote nothing. **Not checked**: a real phone's share sheet (a stand-in for it was called with the right link), the real index. **Not in the iOS app** (I-167). |
 | 2027-01-02 | claude/gracious-lovelace-r83wt5 | P7.19: a group's members (web) | **The owner, with a phone shot of a group of 168: "group members should only show a certain number and a way to dive in to the full roster, currenrlt it shows so many the settings are way down".** **Built** (spec §10.77): five on the group's page, whoever runs it first, and See all to a Members page with a search; one page and one set of rows and sheets for both kinds of group, so the remove and role sheets moved out of the two group pages into `members.jsx`. `palette.js`'s word matching is `utils/searchText.js` now, read by both. **Found on the way**: opening a group reads every member's own host, so a page further in would have asked 168 of them three times over; it asks once (counted in the harness: as many reads with the trip as without). **Checked**: `check-atgroups` (59, the order, the rows, the search), `check-shell`, `check-visits`, `check-link-previews`, `check-groups`, `check-palette`, `check-spaces`, `check-names`, `check-page-reads`, `check-preview-social`, the design checks, a build; the harness with its new `--group-members 168` in both themes and sizes and at 320px, with `--axe` and `--focus-walk`: a search, no match, a role's sheet, someone removed, offline, a private group of 40 and of three, and an address whose group isn't yours. **Not seen**: a real group or host, a phone. **Numbers**: §10.76, I-167, I-168 and Phase 39 are left to the branches open that day (#227, #258, #269). iOS: nothing changed. |
+| 2027-01-01 | #227, claude/sleepy-cannon-xqt8ql | P40.1 to P40.3: moderators' controls (D-66; the server, SQL, web and iOS) | **The owner asked whether a moderation queue in the app, seen by the brand account and admins, with Hide on an item's three dots and a way to keep someone off feeds, made sense, then: “let’s go ahead and build this out in app on our server. I don’t think the person should be told … I think for the moderator controls, I think it should still be in web and iOS.”** Built as asked, on our own server and index rather than a labeller (`docs/MODERATION.md` §4 is the design, D-66 the decision and its defaults). **What it is**: a moderator is a DID in the backend's `MODERATOR_DIDS`; the session only says so to draw the controls, and `/moderation/review` checks the list on every call. Three actions, each undone the same way, and Dismiss: hide one record for everyone, keep an account off feeds, stop showing an account. The items are under Report in every More menu that carries it, and a Moderation page in Settings (Reports by subject, Hidden, Log) is drawn only for a moderator. **Enforced in the index** (`sql/038`), in the read rules of sixteen tables, so every client honours it; a page read straight from someone's host and a link preview ask the index first, and a failed answer is never read as “not hidden”. **The person isn't told**, and nothing asks the index about the viewer's own account. **Defaults the owner may change** (D-66's list): one level per account; acting closes the reports about the thing; everyone else is told “It was hidden by a moderator.”; link previews fail closed while the index doesn't answer; deleting your data keeps a hide, a limit or a stop that still stands as one mark. **An independent review of the first build found ten faults, all mended and each held by a check** (among them: the two short addresses asked the index with a handle, which never matches; a list's filter compared a record with a word; a moderator's page went by the older of two answers; `docs/ios/web-faults.md` has those three). Two findings are accepted and written down (`docs/MODERATION.md`, Honest limits): “kept off feeds” can be worked out from the index by someone who reads it directly, and other people's XP reads a little lower while a hide or a stop stands. **Nothing is on.** `sql/038` was run only in PGlite and is not applied; no moderator is named. Turning it on is P40.4, the owner's, in this order (`docs/SETUP.md` §9b): deploy this, apply `038`, keep `trackerapp_private` out of the API's Exposed schemas, set `MODERATOR_DIDS`, Redeploy the backend. Until `038` is in, the apps ask each new view once, find it missing and read what they read before (one extra request a page load, then none for five minutes). **iOS**: the agent that wrote it ran out of credits part way through its second pass; the session finished it (four tests it hadn't written, its log corrected) and read its spec, `port/28-moderation.md`. Only TrackerKit was built and tested; **the app was only parsed and has never been built, run or seen with this**. **Checked**, over the last merge with `main`: `cd backend && npm run check` (check-moderation-sql 205, check-moderation 120, check-account-sql 760); `check-moderation` 43, `check-feedback` 181, `check-names`, `check-shell`, `check-preview-social`, `check-page-reads`, `check-link-previews`, `check-you`, `check-friends`, `check-account-deletion`, `check-terms`, `check-build`, `check-controls`, `check-tokens`, `check-selectors`, `main`'s `check-challenge-board` (14, with the backend's PGlite) and the rest this touched, all passing; the harness's `--all --moderator` and `--all --moderated "stop:Jonas,limit:Sam,hide:detail:Mira/Run,hide:activity:Mira"`, 90 routes each with no failure, and the moderator's pages read in both themes and sizes; TrackerKit's whole suite on Linux, 6,369 tests in 526 suites: `TypedNumberTests`' four Linux-only issues, and 36 in `LexiconFixtureTests` and `LensRoundTripTests` that are `main`'s lexicons' (30 fail on `main` alone just the same, `6dabc01a`: `tile`, D-58, and `precision`, D-54, have no place in the iOS model's tables yet; six more came with D-64's `timeFormat` on the two settings lexicons, which this branch doesn't touch), none of them this work's; the exporters run, nothing left to write. **Not checked**: anything against production or a real account; a real moderator acting; the iOS app on a simulator or a device. **Numbers**: written as D-49, Phase 24 and spec §10.53, then D-52, D-53, D-54, D-55, D-59, D-61, D-64 and D-65, and renumbered each time `main` took them while this was open (`main` was merged eighteen times); it is D-66, Phase 40, spec §10.78 and iOS C-325 to C-329, and its migration, written as `sql/036`, is `sql/038`, since `main` has a 036 and a 037 of its own. **Met while merging**: `main`'s ranked challenge board is read through the board's moderated view, and `check-page-reads` is held to that with a case for an index without the view; `main`'s consistency pass took `.column` out of Settings' styles, so the Moderation page wears `ui/SubColumn`; `main`'s feed lets go of your own deleted check-in at once, so the feed's rows pass that rule and the moderator's both (`hooks/useFriendsFeed.js`); a fresh checkout needs `npm install` for `@vercel/analytics` before the harness boots the app. **`main`'s `sql/036`** (D-57) makes the challenge leaderboard again with a `measure` column and is applied to production, so this migration is `038` and goes in after it: the board's view is made over 036's leaderboard (its `b.*` carries `measure`), the web and link previews ask `measure` through the view with the leaderboard as the fallback, and once 038 is in a re-run of 036 is refused while the view stands (drop the view, run 036, run 038 again: both headers and `docs/SETUP.md` §9b say so, and `check-challenge-board` and `check-account-sql` do it). **`main`'s admins** (D-55, `/settings/access`) are a list in the database; moderators stay the backend's `MODERATOR_DIDS`, two lists kept apart on purpose until the owner says they are one. **`main`'s profile, which shows its parts as they come** (P22.13): nothing of theirs is read until the block read and the moderation read have both answered (`useUserProfile`'s `open`); the tiles' new light read (`feedService.loadRecentEntries`) goes through the profile's own view as its check-ins do, so someone kept off feeds still has their tiles; a stopped account's followers and following lists name nobody either; `check-bsky-graph` and `check-services` are held to the profile's views, with and without `sql/038`. **`main`'s feedback board (D-61) reports through the same private sheet**, so a report about feedback is in the moderators' queue, and its record is userinput.app's, which the index never holds: Hide for everyone isn't offered for another app's record and the endpoint refuses one (400 `not_indexed`), the queue says "Feedback by …", and its sheet says where it is hidden and opens it (D-66's detail 11, `docs/MODERATION.md` "Feedback"; the same in the iOS core, with its fixture). **`main`'s You as your profile (D-63)**: Settings' rows are on Settings alone now, so the Moderation row lost its switch, and the moderator's line about what stands sits under the handle in the head every profile shares. Search and commands doesn't list the Moderation page (P40.5). Next: P40.4, the owner's. |
 | 2027-01-01 | #268, claude/vibrant-hawking-29hqxv | P19.5: every link the app gives is a page's own address | **The owner, after P19.4: "yes lets update all links then merge".** Invites are `ethogram.app/?ref=<handle>`; a challenge is `/challenge/<did>/<rkey>`, the address the app shows for it (its link named the record's permalink before); a chart is its tracker's page; a board and a check-in's summary are your profile. Each keeps `?ref=`, so a sign-up is still credited, and carries nothing else: a title, a figure or a route no longer rides in a link. **A post on Bluesky looks the same**, since it carries its own title and picture (`/api/og?kind=…`, unchanged). **Different when pasted**: an invite shows the app's own card, not "Join @… on Ethogram". `og.js#shareUrl` and the iOS app's `AppLinks.shareURL` are gone; `api/share.js` stays for the links already out there, and the iOS app still reads one. **Checked**: `check-link-previews` (a new check: each of these links carries `ref` alone, doesn't go through `/s`, and opens a page with the card its page has), `check-sharing`, `check-social-models`, `check-sync`, `check-names`, `check-shell`, `check-you`, `check-friends`, `check-groups`, `check-insights`, `check-goal-pace`, `check-referrals`, `check-page-reads`, `check-preview-social` and a build. iOS: the core built and its suite run on Linux; every sharing test passes, and the 40 issues it has are the four `TypedNumberTests` ones Linux always has and 36 about lexicon keys `main` has without Swift beside them (I-155, I-158, I-159, I-163); the app itself only parsed. **Not checked**: the links deployed, or one pasted into a real service. |
 | 2027-01-01 | claude/vibrant-hawking-29hqxv | P19.4: Share on a profile gives its own address | **The owner, with the link Share gave them (`/s?kind=profile&title=…&to=…&ref=…`): "the url is ridiculous and also og image isn't showing any of the trackers i have … should be ethogram.app/profile/dame.is".** One cause: Share still made a `/s` link, whose card is drawn from the link's words alone, though a profile's own address has had a card with its trackers since P19.1. `friends/share.js#profileLink` is that address now, on You, on anyone's profile and signed out, and `ShareActions.profileLink` in the iOS app (parsed only). **It carries no referral code**, as the owner wrote it, so only the invite link credits a sign-up. Old `/s` links still work. **Checked**: a new group in `check-link-previews` (31), `check-shell`, `check-sharing`, `check-referrals`, `check-you`, `check-friends`, `check-names`, `check-page-reads`, the build; Share pressed on You and on a friend's page in the harness; and on the live site, as a link reader, the owner's real address answers with its own tags and a card with four trackers and their face. **Not changed** in this part: invites, challenges, boards and posts (P19.5, the row above). |
 | 2027-01-01 | #263, claude/happy-bell-9ngid9 | P38.1: times 12-hour, and a Time format setting (web) | **The owner, with a phone shot of Notifications reading "New · 16:47": "i think time should default to be formatted in 12 hour time rather than 24. and be based on their time zone and a setting to change this optionally".** **Found**: four functions wrote a time, each 24-hour, all already on the device's own clock, so the zone needed nothing. **Built** (D-64, spec §10.74): one module, `utils/timeOfDay.js`, read by every screen; 12-hour until the account picks; the pick kept as the theme is, private where it can be. **Two faults caught on the way**, both in the change itself: a number was first taken as minutes where Notifications passes milliseconds, and a notification with no time would have shown one. `useNextCheckin`'s memo, which words a time, wasn't keyed on the reader; it is. The checks whose cases spell times out are pinned to 24-hour, and `check-time-format` runs each surface both ways. Merged over #252 the same day, whose new lines on a friend's card print times: they follow the setting too. Seen in the harness, phone and desktop, both themes; not on a device or with a real account. The `TrackerKit` lexicon tests fail on `main` already for fields the app doesn't read (`precision`, `tile`, …), and `timeFormat` joins them (I-163). |

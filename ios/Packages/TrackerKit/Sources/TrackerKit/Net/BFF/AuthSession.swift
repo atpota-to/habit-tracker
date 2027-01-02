@@ -123,6 +123,10 @@ public final class AuthSession {
     public private(set) var signInReason: SignInReason?
     /// The accounts this device has signed in with, newest first.
     public private(set) var accounts: [DeviceAccount] = []
+    /// Whether the account is a moderator (web D-66; `useAuth().moderator`):
+    /// the backend's list names it. It only decides what is drawn; the server
+    /// checks every action itself.
+    public private(set) var moderator = false
     /// The newest version of the terms the account had accepted when it was
     /// opened, 0 for none; nil while that isn't known. The gate reads it
     /// (`Terms.isDue`).
@@ -274,6 +278,7 @@ public final class AuthSession {
         takeIn(heard)
         let wasOffline = offline, couldDo = capabilities
         capabilities = can
+        if moderator != can.moderator { moderator = can.moderator }
         offline = s.offline
         needsSignIn = s.needsSignIn
         signInReason = s.signInReason
@@ -296,6 +301,7 @@ public final class AuthSession {
         let did = result.authenticated ? result.session?.did : nil
         let isAgain = did != nil && isAuthenticated && did == session?.did && !status.offline && (offline || can != capabilities)
         capabilities = did == nil ? nil : can
+        moderator = did != nil && can.moderator
         // A warning about a clock was about the account it was given for.
         if did != session?.did { clockWarnedAt = nil }
         if let did { storesDid = did }

@@ -37,6 +37,7 @@ const LOADERS = {
   EditProfile: () => import('../screens/you/EditProfile.jsx'),
   Settings: () => import('../screens/settings/Settings.jsx'),
   Blocked: () => import('../screens/settings/Blocked.jsx'),
+  Moderation: () => import('../screens/settings/Moderation.jsx'),
   Spaces: () => import('../screens/settings/Spaces.jsx'),
   Invites: () => import('../screens/settings/Invites.jsx'),
   Access: () => import('../screens/settings/Access.jsx'),

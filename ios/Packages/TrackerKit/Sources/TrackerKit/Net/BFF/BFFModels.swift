@@ -45,9 +45,13 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
     public var terms: Bool = false
     /// Whether it keeps accounts' email addresses.
     public var email: Bool = false
+    /// Whether the backend's list of moderators names this account (web
+    /// D-66). It only decides what is drawn: the server checks every action
+    /// itself. False from a backend that doesn't say.
+    public var moderator: Bool = false
 
     public init(spaces: Bool = false, accountDeletion: Bool = false, groups: Bool = false, groupHost: String? = nil,
-                groupGrant: Bool = true, terms: Bool = false, email: Bool = false) {
+                groupGrant: Bool = true, terms: Bool = false, email: Bool = false, moderator: Bool = false) {
         self.terms = terms
         self.email = email
         self.spaces = spaces
@@ -55,6 +59,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
         self.groups = groups
         self.groupHost = groupHost
         self.groupGrant = groupGrant
+        self.moderator = moderator
     }
 
     init(json: JSONValue?) {
@@ -66,6 +71,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
         groupGrant = o?["groupGrant"] != .bool(false)
         terms = o?["terms"] == .bool(true)
         email = o?["email"] == .bool(true)
+        moderator = o?["moderator"] == .bool(true)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -82,6 +88,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
             .init("spaces", .bool(spaces)), .init("accountDeletion", .bool(accountDeletion)), .init("groups", .bool(groups)),
             .init("groupHost", groupHost.map(OrderedJSON.string) ?? .null), .init("groupGrant", .bool(groupGrant)),
             .init("terms", .bool(terms)), .init("email", .bool(email)),
+            .init("moderator", .bool(moderator)),
         ])
     }
 }

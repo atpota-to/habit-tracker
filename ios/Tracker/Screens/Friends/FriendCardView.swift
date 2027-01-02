@@ -79,6 +79,7 @@ private struct CardBody: View {
     @Environment(TrackerStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppRouter.self) private var router
+    @AsModerator private var staff
     @State private var isExpanded = false
     /// Kept once it has been open, so the card's figure stays what it showed.
     @State private var thread: OpenThread?
@@ -213,12 +214,25 @@ private struct CardBody: View {
         if !owns.isEmpty { return MoreMenu(label: FriendCard.ownMenuLabel(owns), items: shown(owns) + deletes(owns)) }
         guard let moderation, !isSignedOut, let did = card.actorDid, !did.isEmpty,
               !FriendCard.isMine(card, viewerDid: store.did) else { return nil }
-        let reports = FriendCard.reports(card, locale: locale, viewer: store.unitsViewer).compactMap {
+        let found = FriendCard.reports(card, locale: locale, viewer: store.unitsViewer)
+        let reports = found.compactMap {
             ReportItems.item(target: $0.target, viewerDid: store.did, label: $0.label, services: services, router: router)
         }
         return MoreMenu(
             label: FriendCard.theirMenuLabel(card, canReport: !reports.isEmpty),
-            items: reports + [moderation.blockItem(FriendCard.person(card), separated: reports.count > 1)])
+            items: reports + [moderation.blockItem(FriendCard.person(card), separated: reports.count > 1)] + staffItems(found, did))
+    }
+
+    /// A moderator's part of the menu (web D-66): each check-in on the card
+    /// to hide, then the two that act on the account. Nothing for anyone else.
+    private func staffItems(_ found: [FriendCard.Report], _ did: String) -> [MenuItem] {
+        guard let staff else { return [] }
+        let hides = found.enumerated().flatMap { n, report in
+            staff.items(report.target, account: false, label: found.count == 1 ? "" : report.target.label ?? "", separated: n == 0)
+        }
+        let person = FriendCard.person(card)
+        let account = ReportTarget(type: ReportType.account.rawValue, did: did, handle: person.handle, name: person.name)
+        return hides + staff.items(account, named: true, separated: hides.isEmpty)
     }
 
     private func shown(_ owns: [FriendCard.OwnEntry]) -> [MenuItem] {

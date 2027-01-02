@@ -31,6 +31,12 @@
 --
 -- Safe to run again. The functions that refresh or read the view (028, 031,
 -- 032) name it and go on working.
+--
+-- ONCE 038 IS IN (moderators' controls): its trackerapp_challenge_standings
+-- reads this view, so the DROP below is refused while it stands, and the
+-- grants at the foot would open the board to the app's key again, around 038's
+-- rules. To run this again then: DROP VIEW
+-- trackerapp.trackerapp_challenge_standings, run this file, and run 038 again.
 -- ============================================================================
 
 BEGIN;

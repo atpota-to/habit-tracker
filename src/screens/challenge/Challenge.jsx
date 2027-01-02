@@ -187,7 +187,11 @@ import ReadFailed from '../friends/ReadFailed.jsx'
 import HowItsGoing, { hasLines } from './HowItsGoing.jsx'
 import UnresolvedLink, { unresolved } from '../friends/UnresolvedLink.jsx'
 import { useStoreRetry } from '../groups/OwnUnknown.jsx'
-import { reportItem } from '../moderation/items.jsx'
+import { moderatorItems, reportItem } from '../moderation/items.jsx'
+import { TakenDown } from '../moderation/TakenDown.jsx'
+import MissingRecord from '../shared/MissingRecord.jsx'
+import { useModerated } from '../../hooks/useModerated.js'
+import { useModerator } from '../../hooks/useModerator.js'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Challenge.module.css'
 
@@ -563,6 +567,7 @@ function Page({ challenge }) {
   const location = useLocation()
   const { session } = useAuth()
   const myDid = session?.did || null
+  const staff = useModerator()
   const online = useOnline()
   const store = useTrackers()
   const { participations, trackers } = store
@@ -783,6 +788,11 @@ function Page({ challenge }) {
         'Report this challenge',
         { separated: joined },
       )
+  // A moderator: hide it for everyone, or keep its maker off feeds (D-66). Never one in a space.
+  const staffItems =
+    owner || !String(challenge.uri || '').startsWith('at://')
+      ? []
+      : moderatorItems(staff, { type: 'challenge', uri: challenge.uri, did: makerDid, handle: maker?.handle || undefined, name: maker?.displayName || undefined, label: v.name || undefined })
   // Another tracker of yours could count it (D-57): offered once the one that
   // does is known, until it ends.
   const canSwitch = joined && !!tracker && !stopped && phase !== 'ended' && compatibleTrackers(challenge, trackers, spaceOf).some((t) => t.uri !== tracker.uri)
@@ -803,8 +813,9 @@ function Page({ challenge }) {
       : []),
     ...(owner ? [{ label: 'Delete the challenge', icon: <Icons.close size={18} />, onSelect: () => setConfirm('delete'), separated: true }] : []),
     ...(report ? [report] : []),
+    ...staffItems,
   ]
-  const menuWords = [owner && 'edit', joined && 'leave', owner && 'delete', report && 'report'].filter(Boolean)
+  const menuWords = [owner && 'edit', joined && 'leave', owner && 'delete', report && 'report', staffItems.length && 'hide'].filter(Boolean)
   const menuLabel = `More: ${menuWords.length > 2 ? `${menuWords.slice(0, -1).join(', ')} or ${menuWords.at(-1)}` : menuWords.join(' or ')} the challenge`
 
   const doConfirm = async () => {
@@ -1101,6 +1112,37 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
   )
 }
 
+// A challenge a moderator hid, for someone who joined it (D-66): the way to
+// take it off their list, as a challenge that is gone has. null for anyone else.
+function OffYourList({ uri }) {
+  const signedOut = useSignedOut()
+  const { participations } = useTrackers()
+  const leavePage = useGoBack(GROUPS_PATH)
+  const [busy, setBusy] = useState(false)
+  const place = signedOut ? null : (participations || []).find((p) => p.value?.challenge === uri) || null
+  if (!place) return null
+  const remove = async () => {
+    if (busy) return
+    setBusy(true)
+    const p = place.value || {}
+    try {
+      await leaveChallenge(uri)
+      pushToast('It’s off your list.', 'info', 6000, {
+        label: 'Undo',
+        onAction: () => joinChallenge({ challengeUri: uri, trackerUri: p.tracker, substrate: p.trackerKind, joinedVia: p.joinedVia, displayName: p.displayName }),
+      })
+      leavePage()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button variant="secondary" size="sm" onClick={remove} busy={busy} busyLabel="Removing">
+      Remove it from your list
+    </Button>
+  )
+}
+
 export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const { did, rkey } = useParams()
   const location = useLocation()
@@ -1108,16 +1150,25 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const appBack = useBack(GROUPS_PATH, 'Groups and challenges')
   const publicBack = usePublicBack(null)
   const back = signedOut ? publicBack : appBack
-  const uri = given || (did && rkey ? `at://${did}/${TRACKER_COLLECTIONS.challenge}/${rkey}` : null)
+  // The route hands over the record's address, its handle resolved
+  // (app/RecordRoute.jsx); the params are read only for a DID.
+  const uri = given || (did && rkey && String(did).startsWith('did:') ? `at://${did}/${TRACKER_COLLECTIONS.challenge}/${rkey}` : null)
   const hint = location.state?.hint?.value || null
   const { challenge, loading, missing, unreachable, members, retry } = useChallengeRecord(uri, { initial: hint })
   const { status } = useTrackers()
+  // One a moderator hid, or whose maker isn't shown (D-66): the page reads
+  // the challenge from its maker's own server, so the index is asked. Never
+  // about your own, nor one in a space.
+  const { session } = useAuth()
+  const myDid = session?.did || null
+  const publicUri = typeof uri === 'string' && uri.startsWith('at://') ? uri : null
+  const makerDid = publicUri ? splitAtUri(publicUri)?.did || null : null
+  const taken = useModerated({ viewerDid: myDid, did: makerDid, uris: publicUri ? [publicUri] : [] })
+  const down = taken.known && (taken.stopped || taken.hidden)
   // Opened by its address alone: while the record is read, what the address
   // already says to ask is asked beside it, for Page's hooks to take. Nothing
   // is drawn of it until the record is here, and one in a group's space is
   // never asked about. Who blocked whom is read with it, as the board needs it.
-  const { session } = useAuth()
-  const myDid = session?.did || null
   const online = useOnline()
   const cold = loading && !challenge && online !== false && !!uri && !isSpaceUri(uri) && !!splitAtUri(uri)?.did?.startsWith('did:')
   useChallengeBlocks(cold ? myDid : null)
@@ -1128,7 +1179,7 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
     return () => ends.forEach((end) => end())
   })
   // Signed out the tab is the page's h1: the challenge's name once it shows.
-  useDocumentTitle(signedOut ? `${challenge?.value?.name || 'Challenge'} · ${APP_NAME}` : null)
+  useDocumentTitle(signedOut ? `${(!down && taken.known && challenge?.value?.name) || 'Challenge'} · ${APP_NAME}` : null)
   // A visitor's way on is the landing, unless the back slot already is that
   // link (a phone, opened cold: nav.js#usePublicBack).
   const home = (size) =>
@@ -1163,5 +1214,21 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   // Signed out the store never loads: the read alone says when it is done.
   if (!uri || (loading && !challenge) || (!challenge && !missing && !unreachable && !signedOut && status !== 'ready')) return <State back={back} loading />
   if (!challenge) return <Unavailable uri={uri} back={back} missing={missing} retry={retry} home={home()} />
+  if (down) {
+    return (
+      <State back={back} title="Challenge">
+        <TakenDown noun="challenge" target={{ type: 'challenge', uri: publicUri, did: makerDid }} stopped={taken.stopped} extra={<OffYourList uri={publicUri} />} />
+      </State>
+    )
+  }
+  // Until the index has said, nothing of it is shown; a read that failed says so.
+  if (!taken.known) {
+    if (!taken.failed) return <State back={back} loading />
+    return (
+      <State back={back} title="Challenge">
+        <MissingRecord why="failed" title="This challenge didn’t load" live onRetry={taken.retry} busy={!!taken.busy} />
+      </State>
+    )
+  }
   return <Page challenge={challenge} />
 }

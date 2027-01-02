@@ -164,6 +164,25 @@ Found on the way and mended: a public challenge's board, the leaderboard, Discov
 Starting soon and the people you follow on Bluesky named people before it was known
 who had blocked you, and went on naming them when that read failed.
 
+### The iPhone app (P22.16)
+
+Counted over the package's pretend server on Linux, not on a phone; the app itself
+has still to be built with it.
+
+| | Before | After |
+|---|---|---|
+| A launch's reads, 1, 3 and 5 years of entries, 60 ms an answer | 1.3, 3.7 and 6.1 s | 0.4, 0.8 and 1.7 s |
+| The same with a private space | 1.5, 3.9 and 6.2 s; 130, 236 and 342 requests | 0.4, 0.8 and 1.7 s; 77, 128 and 178 |
+| The session check slow to answer | the loading screen, 8 s at most | the app, on this phone's copy |
+| Three trackers counting one source, pages of it | 63 | 21 |
+| A change in Apple Health that starts the app, requests | 46, 90 and 134 (58, 102 and 146 with a private space) | 3 |
+| Writing the phone's copy, 2.5 MB | 87 ms | 12 ms |
+
+The app opens on the saved session while `/oauth/session` is asked beside it, and
+nothing of the account leaves before the answer. Your own public records come straight
+from your host, the long lists in ranges, once a launch. A group's members are read
+only where they are shown.
+
 ## What is left, in order
 
 "Gain" is what the second reader of each finding could reproduce with the work
@@ -174,7 +193,6 @@ L longer.
 
 | What | Gain | Effort |
 |---|---|---|
-| **The iOS app's launch: open on the saved session, as the web does, and direct reads.** It waits up to 8 s for the session check, reads everything through the server, and reads twice with a space. Its drain doesn't try again by itself either. | 0.3 to 0.6 s usually, 8 s at worst; entries 2 to 15 s sooner | M each |
 | **A stranger opening a shared link loads the whole app first.** The page's reads start from the address now; what is left is an entry of its own for visitors, without the store and the sign-in. Care: a held deletion, a sign-in's return and the update gate must always get the whole app. | on slow 4G a tracker in 2.3 s rather than 3.8 s and the landing drawn 1.6 s sooner, 0.3 to 0.5 s on fast 4G, at best | L |
 
 ### Smaller, and cheap
@@ -183,8 +201,7 @@ L longer.
 |---|---|---|
 | A check-in's record is read back before each of its writes | a third of a check-in's requests, nothing to see | S |
 | Code in the first file that it doesn't need: legal words, unused primitives, the deletion service, the composer | 68 KB less, about 0.3 s on slow 4G | M |
-| iOS: the copy's writer spends most of its time on quoting | 228 to 54 ms of work a log at 5 years | S |
-| iOS: a HealthKit wake reads the whole account first and can run out of time | copying finishes in the background | M |
+| iOS: a HealthKit wake for a tracker that is copied to the account still reads the whole account first | copying finishes in the background | M, and only with a proof that a run logged by hand is never copied twice |
 | iOS: a deleted tracker and its entries are queued in two writes; one `enqueueBatch`, then requests of many (`outboxBatch.js`) | nothing left behind by an app closed between them | S, M |
 
 ### The database
@@ -289,6 +306,9 @@ Supabase, so it is the owner's to approve.
 - An `OPTIONS` to the backend: `Access-Control-Max-Age: 7200`.
 - Signed in, the network panel: `listRecords` going to your own host.
 - An iPhone with the app installed: launch, log offline, come back online.
+- The iPhone app, signed in, on a slow network, launched twice (the first launch after
+  the update still waits): the trackers are up before `/oauth/session` has answered,
+  and nothing says offline.
 - Signed in, with the network slowed: the page is up before `/oauth/session` has
   answered, and nothing else goes to the backend with the token until it has.
 - `/sw.js`: one file of about 35 KB that imports nothing.

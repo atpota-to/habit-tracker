@@ -3,9 +3,9 @@
 **Precedence.** Where any port spec (`01-model.md` …
 `13-screens-social-you.md`, `14-books-and-films.md`, `20-healthkit.md` …
 `23-swiftui-xcode27.md`, `24-supporters-storekit.md`, `25-health-opt-in.md`,
-`26-health-history.md`, `27-bluesky-graph.md`) disagrees with this file,
-**this file wins**; 26 wins over 20 and 25, and 27 over 01, 02,
-03, 06, 11 and 13. Where this file is silent, the **owning spec** wins (§4 names
+`26-health-history.md`, `27-bluesky-graph.md`, `28-moderation.md`) disagrees
+with this file, **this file wins**; 26 wins over 20 and 25, 27 over 01, 02,
+03, 06, 11 and 13, and 28 over 02, 03, 06, 11, 12 and 13. Where this file is silent, the **owning spec** wins (§4 names
 the owner of every file and type). The coordinator's architecture decisions
 A1–A6 (restated in §0) bind this file too. The specs are not rewritten to
 match: builders apply this file's paths (§4), names (§5) and rulings (§7)
@@ -513,6 +513,51 @@ Apple's prices on the plan buttons (24 §8), and the chip. No exporter reads
 `supportPitch.js`, `useSupportInfo.js`, `SupporterBadge.jsx` or the shell;
 `export-trackerkit-data.mjs` was run and wrote nothing (135 files). No Swift
 changed: the session was on Linux and compiled nothing.
+**What a moderator can do (web D-66; 2027-01-01).** Carried, whole
+(`28-moderation.md`; web plan Phase 40, this is P40.3; web spec §6
+"Moderators", §10.78; `docs/MODERATION.md` §4). On the web an account the
+backend's `MODERATOR_DIDS` names can hide one record for everyone, keep an
+account off feeds or stop showing it, and dismiss reports, each undone the
+same way, and the person isn't told. What the web added, and where each is
+in the app: (1) `src/utils/moderator.js`, the rules and every word →
+`Util/Social/Moderator.swift`, held to it by `Fixtures/moderator.json`,
+which `export-trackerkit-data.mjs` writes from the JS (`moderatorModel()`:
+every function over made-up reports and actions, `itemsShown` and
+`trackersShown` included, and since the review `canHide`, `alreadyWords`,
+`probeKeys` and `probeOwner`). (2) `/oauth/session`'s `capabilities.moderator`
+(`backend/lib/moderators.js`) → `BFFCapabilities.moderator`,
+`AuthSession.moderator`. (3) `src/services/moderationService.js`
+(`loadModerated`, the probe `rpc trackerapp_moderated`, a GET for 20 things
+or fewer; the queue and the actions at `backend/api/moderation/review.js`)
+→ `Services/ModerationService.swift`. (4) `src/services/views.js#onView`,
+the five reads that ask a new view of `sql/038` first and the older name
+where the index has none, remembered five minutes, a refusal being an
+answer → `AppViewClient.execute(_:onView:)` in
+`FeedService`, `LevelingService` and `ChallengeService`. (5)
+`src/state/moderationStore.js`, `src/hooks/useModerator.js` and
+`src/screens/moderation/moderate.js` → `ModeratorStore`,
+`ModeratorActions` and the app's `ModeratorHandle` (`@AsModerator`). (6)
+`src/hooks/useModerated.js` (the page gate, `withTaken`) →
+`ModeratedReads`, `TakenDownModel`, and a `.takenDown(stopped:)` state on
+`RemoteTrackerPage`, `ActivityPage` and `ChallengePageModel`, `down` on
+`ProfilePage.Blocks` (C-325, C-326), and `useTakenDown` for the challenges
+you joined → `TakenDownList` in `ChallengeListModel`, `JoinedChallengeModel`
+and `FriendsGroupsModel`, with `Challenge.jsx#OffYourList` →
+`ChallengePageModel.removeTakenDown()` (C-329). (7) `src/screens/moderation/items.jsx`,
+`ModerateSheet.jsx`, `TakenDown.jsx` and `src/screens/settings/Moderation.jsx`
+with its Settings row → `Screens/Moderation/` and
+`Screens/Settings/ModerationView.swift`, `AppRoute.moderation`,
+`OverlayPayload.moderate` (C-327, C-328). (8) The harness's `--moderator`
+and `--moderated <marks>` → the Debug build's `-moderator` and `-moderated`,
+over `Store/Preview/PreviewModeration.swift`. What the web changed that a
+spec quotes: a hidden check-in leaves the feed (no card says it was
+hidden); a stopped account's profile has no name, face or handle for anyone
+but a moderator; link previews fail closed (the web's alone). The exporter
+was run and wrote `Fixtures/moderator.json`, its line in the fixtures'
+`README.md`, the two `preview-worlds-*.json` and
+`Tracker/Resources/Preview/fixture-catalogues.json`. The session was on
+Linux: TrackerKit was built and tested there, and the app's Swift was only
+parsed, never built, run or seen (the README's log has the counts).
 
 **The web's Search and commands, and its keys (2027-01-01).** Not carried
 (I-147). The web has a palette over the signed-in app (`⌘K` or `Ctrl K`, the
@@ -4094,6 +4139,11 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-322 | Someone who has what supporters have and doesn't pay (web D-55, 2027-01-01): the status answers `source` and `sources` with `anisota` (an Anisota membership) or `grant` (given by an admin), which 24 §8.3 read as support on the web | The Support sheet is state `web` with no reading and no action, its description the web's `thanksWords`, word for word (`SupportWords.thanks(_:)`), and Settings' row reads `Anisota member` or `Full access`, as the web's; where Stripe, Patreon or Apple counts too, that one is named, as before. `SupportReading.via` keeps which it is (only those two words), so once it has ended `LimitsWords.without` says `Your Anisota membership has ended.` or `Your full access has ended.` where it said `Your support has ended.` (`limits.json`). No plan is offered to either, as to any supporter. Their badge, limits and 30 days are any supporter's. |
 | C-323 | The heading over the trackers no check-in asks (web spec §10.68, 2027-01-01; 12 §1.3): the web's `checkinGroups` titled them `Not in a check-in` whenever there were check-ins, and 05 §`checkinGroups` quotes that line | **`BoardGroups.checkinGroups` titles that group only under another group**: where it is the one group (check-ins that ask no live tracker) its `title` is `nil`, as with no check-ins, and the list and the board draw it with no heading. Owner 05 (the algorithm), 12 (§1.3). (`BoardGroupsTests.theRestAloneIsUntitled`) | a heading over everything says nothing; the web's rule, and Home's list already had it |
 | C-324 | The ideas (web D-60, 2027-01-01): the web rewrote the catalogue (159 presets in 23 groups), gave 35 of them a goal for the year, put a second line on first run's chips, made More ideas the groups as chips, said under each pick on the last step what it will be, and listed the ideas of the kind picked in New tracker | Carried whole, and the same in both apps. The rules are 05 §2.33.0 (`YearGoal`, `PresetGoal`, `PresetNotes`, `TrackerForm.ideaLine`, `ideasForKind`), held to the web by `ideas.json`. How the app draws it: a chip with a second line is 48pt high (`ChipToggle`'s `sub`; one beside it without is as tall), and More ideas' groups are `ChipRadio`s in a row that scrolls sideways on iPhone and wraps on iPad, each spoken with how many of its ideas are picked ("Fitness, 2 picked"). Every detail of D-60 is a default the owner hasn't reviewed, so a change to the web's lists or figures is carried by running the exporter. Written on Linux: the screens were parsed, never built. |
+| C-325 | The page gate for a moderator (28 §4; web D-66, `src/hooks/useModerated.js`). **Both apps go by one rule since the review of 1 January 2027**: (1) what stands in this moderator's own list is taken down without asking; (2) an answer ASKED before this moderator last acted on the account that owns the key is stale and asked for again (the store's `touched`; an answer is stamped with when it was asked, not when it landed); (3) otherwise an answer is good for ten minutes. As first written the two apps differed, the web going by the older of two answers (web-faults.md, AZ, mended), and the app keeping a moderator's own action as the newest answer | The web's rule, in `ModeratedReads` (`stands`, `fresh`, `said`, `missing`) over `ModeratorStore.touched`, which `take(_:)` stamps for the account acted on; what is asked is `Moderator.probeKeys`'. The app's own part is only how it notices: nothing re-renders a model when ten minutes pass, so an answer that aged out is asked for again when whoever shows the page next reads `TakenDownModel.state` (or `TakenDownList.down`), never after a failure, which waits for Try again or the connection; and two askers of one question at once share one read | One rule is the point: a moderator sees what everyone sees except for what they did themselves, at once. What a moderator did may reach further than the one record (a hidden tracker's check-ins), so everything of that account is asked about again rather than worked out here. Change `useModerated.js#useAnswers` and `ModeratedReads` together; `ModeratorStoreTests.aModeratorsOwnActionsAreLaidOverAtOnce` holds it |
+| C-326 | Where the gate is (28 §5): the web composes `useModerated` into each screen and draws `TakenDown` there | The gate is in the page models: `RemoteTrackerPage.State`, `ActivityPage.State` and `ChallengePageModel.State` each gain `.takenDown(stopped:)`, and `ProfilePage.Blocks` gains `down` (with `ProfileModel.isNameless`, `takenTarget`, `standingLine`). The models ask `TakenDownModel`, never about your own things, never about a tracker in a space. A challenge whose gate failed to answer is `.unavailable` with "This challenge didn’t load" and Try again | A `switch` over a page's state is exhaustive, so a screen that forgets the state doesn't compile; and the rule "a failed answer is never not hidden" is tested once, in the package, where it can run on Linux |
+| C-327 | The confirm before Keep off feeds and Stop showing (28 §6; the web's `overlays.js#openModerate`) | An app overlay: `OverlayQueue.Kind.moderate` (needs an account, like `report`), `OverlayPayload.moderate(ReportTarget, ModeratorChoice)`, `OverlayCenter.openModerate(_:_:)`, drawn by `ModerateSheet` as a `ConfirmSheet` sized by its content. The Moderation page's group sheet closes itself first, so one sheet is up at a time. A failure keeps the sheet and says why in a toast | The web's shape; the overlay queue already orders a sheet over a menu's close, and keeps it from a signed-out visitor |
+| C-328 | Who is a moderator inside TrackerKit, and Settings' row (28 §4, §7) | **The app decides**: `ModeratorHandle.isModerator(auth:backendConfigured:)` is `capabilities.moderator` for a signed-in account on a build with a backend, and only then does `AppEffects`' `ModeratorQueueLoader` call `ModeratorStore.ensure(as:)`, which binds the queue to the account. **TrackerKit asks the queue**: `SocialContext.staff` is the store when it holds the viewer's account, nil otherwise, so a page model never reads `AuthSession`. Settings' row is `SettingsRows.RowID.moderation` (group `.account`, after Blocked accounts, `Inputs.moderation: Staff?`, nil for everyone else), its value nothing until the queue is read, then "No reports" or "4 reports" | Page models have no session (02's `SocialContext` carries the store's account alone); the row's words are the package's, so `SettingsRowsTests` holds them on Linux |
+| C-329 | The challenges you joined that a moderator took down (28 §5; web D-66, `useModerated.js#useTakenDown` in `useChallengeList`, `useJoinedChallenge` and `useFriendsGroups`, `Challenge.jsx#OffYourList`) | Ported whole, in the three list models rather than in screens: `ChallengeListModel` (an item's `state` is `.down` and it carries no challenge; the row's words are `GroupPage.unread(gone:down:online:)`), `JoinedChallengeModel` (never the one picked) and `FriendsGroupsModel` (left out), each over a `TakenDownList`; the challenge's taken-down page has Remove it from your list for someone who joined it (`ChallengePageModel.hasPlace`, `removeTakenDown()`; `TakenDownView`'s `extra`), which goes back as a gone challenge's Remove does, to Groups where there is nowhere to go back to. **So the app's own surfaces go by it with no code of their own**: an area's page, the Challenge widget and Home's glance (`GlanceSurfaces`), Siri's challenge intents (`IntentServiceAdapter.joined()`, where a taken-down one is not found) and the free limits' watcher, which like the web's `challengesOver` doesn't read a taken-down challenge as over. As the web: a challenge the index can't say about stays in the list, since its page asks again before it draws | A widget or an intent that named a hidden challenge would be the one place it still showed; putting the question in the models every one of them reads is the only way none can forget it |
 | C-330 | When an account is read, and from where (02 §2.5, §2.10; 03 §3.5a): the web asks the account's own host for its public records, reads the two long lists in ranges, and reads the account once a load | **The same reads and the same rules** (`OwnRepoReader`, `BFFClient.ownReads`, `OwnReadCuts`): the host itself for the own public repo, the backend for anything that isn't a plain answer and for the rest of that load, never for a write, a space or a part. Two things are the app's. The second read, for spaces that changed after the merge began, is the same resync's (`Resyncs`), so what follows a resync follows it too. And **the app coming back to the front begins no read beside one that is out**: that one's answer is as new, and when it brings nothing another begins then. A resync out for two minutes (`StoreLimits.resyncStands`) is taken for lost, since iOS may never answer a request a sleeping phone left open. Owners 02, 03. (`OwnRepoReaderTests`, `OwnReadsTests`, `OwnReadsOnADeviceTests`, `ResyncTests`) | an app is brought to the front far more often than a page |
 | C-331 | Who is in an Atmosphere Group, and whether they confirmed (D-34; web `c8fe5884`): that is in each member's own repo, and every launch asked every member's host, for a list most launches never show | **The web's**: a launch reads the group's own repo and this account's confirmation (`AtGroupStore.loadOwnRoster`), everyone's is read by the screens that show who is in a group or how many, and a member's `isConfirmed` is true, false or not known: "Haven’t confirmed yet" is said on false alone. The count last read is kept on the device (`lastCount`), never who. **Its own** (the app stays open for days, C-296): reading again in front reads everyone again only in the groups a screen had read them in; Friends' strip says how many are in each, so it asks for them as Groups does; and one read that was out while everyone was read isn't held over it. Owners 02 (§1.17, §2.23a), 03 (§2.8.17), 13 (§6.10). (`AtGroupMembersTests`, `AtGroupServiceTests`) | as many hosts as the groups have members, one of them slow, for a launch that shows none of it |
 | C-332 | A launch waited for the session's check, 8 s at most, though the account and its copy are on the phone; the web opens ahead of it since `c8fe5884` (`useAuth.js#opensAhead`) | **The web's conditions and rules** (03 §2.2 "Opening ahead"), in one pure rule, `LaunchAhead` (`Util/Shell/`), that the app target knows nothing of: `AuthSession.start()` gives it what the client kept of the session, the deletion's notes and flags and `OnboardingFacts` of this device's copy. Every call waits for the answer in the one place the client hands out the token, so a call added later can't leave early; a token taken from the Keychain for a request of its own must be `settledToken(as:)` instead. A saved profile from before this has no terms in it, which is unknown, so **the first launch after the update that brings this still waits**. Widgets, intents and a Health wake in the app's process go through the same client and wait the same way. Owners 03, 02, 11, 12. (`LaunchAheadTests`, `LaunchAheadClientTests`, `LaunchAheadOnADeviceTests`) | the app is up as soon as its copy is read, and nothing is sent that wouldn't have been |
@@ -6050,6 +6100,26 @@ what the web changed; it is carried, in `AtGroupWords.swift`,
 `NewAtGroupState.swift` and `NewAtGroupModel.swift`, and 13 §6.7 says it. No new
 ruling or question. `export-trackerkit-data.mjs` was run and wrote nothing. The
 next free numbers stay 311 for a ruling and 147 for an owner question.
+**What a moderator can do (2027-01-01; web D-66).** The front matter says
+what the web added and where each part is; `28-moderation.md` is new. §7:
+C-325 to C-328 new. §8: nothing new. The front matter's Precedence names 28.
+`export-trackerkit-data.mjs` was run. Written on Linux: the package built
+and tested there, the app only parsed. No owner's question was written.
+
+**What a moderator can do, after the review (2027-01-01; web D-66).** The
+web and `sql/038` changed under review the same day, and 28 carries it:
+what can be hidden, the toast for what had been done already, what a page
+may ask the index, the challenges you joined, the five-minute memory of an
+index from before `sql/038`, and the fake's sixteen tables. §7: **C-325
+reworded** (the web's gate was wrong and is rewritten; both apps now go by
+one rule, and the app was changed to it), **C-329 new**. §8: nothing new.
+The exporter was run (it wrote `Fixtures/moderator.json` and its line in the
+fixtures' `README.md`). Written on Linux: the package built and tested
+there, the app only parsed. `main` took C-311 to C-324 and I-147 to I-166
+meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
+and the web's decision, written as D-49, is D-66.
+The next free ruling was C-330; C-330 to C-333 are in since (the log above), so it is C-334, and the next
+owner's question I-170.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

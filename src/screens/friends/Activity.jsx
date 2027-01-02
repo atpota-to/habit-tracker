@@ -70,6 +70,8 @@ import { useModeration, personWords } from '../profile/Moderation.jsx'
 import FriendCard, { personName } from './FriendCard.jsx'
 import UnresolvedLink, { unresolved } from './UnresolvedLink.jsx'
 import MissingRecord from '../shared/MissingRecord.jsx'
+import { TakenDown } from '../moderation/TakenDown.jsx'
+import { useModerated, withTaken } from '../../hooks/useModerated.js'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Friends.module.css'
 
@@ -89,8 +91,10 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const friendsBack = useBack(FRIENDS_PATH, 'Friends')
   const leave = useGoBack(FRIENDS_PATH)
 
+  // The route hands over the record's address, its handle resolved
+  // (app/RecordRoute.jsx); the params are read only for a DID.
   const parts = routeUri ? splitAtUri(routeUri) : null
-  const did = parts?.did || params.did || null
+  const did = parts?.did || (String(params.did || '').startsWith('did:') ? params.did : null)
   const rkey = parts?.rkey || params.rkey || null
   const given = location.state?.hint?.item || null
   const givenItems = Array.isArray(location.state?.hint?.items) ? location.state.hint.items : null
@@ -102,14 +106,20 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   // until its handle resolves), the page's public parent; a handle no
   // account has has none.
   const noAccount = !routeUri && uriStatus === 'missing'
-  const ownerRef = noAccount ? null : owner || params.actor || null
+  const ownerRef = noAccount ? null : owner || params.actor || params.did || null
   const publicBack = usePublicBack(ownerRef ? { href: profilePath(ownerRef), label: 'Profile' } : null)
   const back = signedOut ? publicBack : friendsBack
   const own = useOwnGraph('follow')
   const blocksRead = useOwnGraph('block', { fresh: true })
-  const by = useBlockedBy(mine ? null : viewer, owner)
+  // And a check-in a moderator hid, one whose tracker is hidden, or whose
+  // account isn't shown (D-66): this page reads it from its owner's own
+  // server, so the index is asked. Never about your own.
+  const entryUri = routeUri || (did && rkey ? buildAtUri(did, TRACKER_COLLECTIONS.entry, rkey) : null)
+  const taken = useModerated({ viewerDid: viewer, did: mine ? null : owner, uris: mine ? [] : [entryUri, item?.trackerUri] })
+  const by = withTaken(useBlockedBy(mine ? null : viewer, owner), taken)
   const blockedByMe = !!viewer && !mine && !!owner && (graph.allBlocks.has(owner) || (blocksRead !== 'known' && by.iBlocked))
   const blockedByThem = !mine && !blockedByMe && by.blocked
+  const takenDown = !mine && !blockedByMe && !blockedByThem && by.down
   // Until the block read can say, nothing of theirs is shown.
   const blockHeld = !mine && !blockedByMe && !by.known && !by.failed
   const blockFailed = !mine && !blockedByMe && !by.known && !!by.failed
@@ -183,7 +193,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   }, [base, counts])
 
   const ownerName = card ? personName(card) : ''
-  const title = blockedByMe || blockedByThem || blockHeld || blockFailed ? 'Check-in' : card ? (mine ? 'Your check-in' : `${ownerName}’s check-in`) : 'Check-in'
+  const title = blockedByMe || blockedByThem || takenDown || blockHeld || blockFailed ? 'Check-in' : card ? (mine ? 'Your check-in' : `${ownerName}’s check-in`) : 'Check-in'
   const who = personWords({ handle: item?.actorHandle || undefined, name: item?.actorName || undefined })
   useDocumentTitle(signedOut ? `${title} · ${APP_NAME}` : null)
 
@@ -232,6 +242,8 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
         You and this account can’t see each other’s check-ins, likes or replies here.
       </Empty>
     )
+  } else if (takenDown) {
+    content = <TakenDown noun="check-in" target={{ type: 'entry', uri: entryUri, did: owner, handle: item?.actorHandle || undefined, name: item?.actorName || undefined }} stopped={by.stopped} />
   } else if (blockFailed) {
     content =
       online === false ? (
