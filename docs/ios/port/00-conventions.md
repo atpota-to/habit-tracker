@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-177 and I-179; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177, I-179 and I-180; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -46,8 +46,9 @@ I-172 that of the web's trackers that count records naming you,
 I-173 that of its page of the groups on our own host, I-174 that of
 its Admin page, I-175 that of which Bluesky app things open in there,
 I-176 that of who may start a group on our own host, I-177 that of
-its yes or nos to do so many times a month and I-179 that of its emoji
-and colour following a tracker's name (all eleven 2027-01-02).
+its yes or nos to do so many times a month, I-179 that of its emoji and
+colour following a tracker's name and I-180 that of its inviting friends
+(all twelve 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -944,6 +945,22 @@ is unchanged. Everything else is new files (`utils/feedback.js`,
 `screens/feedback/`). `scripts/check-feedback.mjs` asserts it.
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
+
+**Inviting friends (2027-01-02; web plan P52, web D-78, web spec §10.90).** Not
+carried (I-180) but for how someone who earned their support is spoken to
+(C-338). What the specs quote that changed: (1) an invite has an address of its
+own, `/invite/<handle>[/challenge/…|/group/…]` (`utils/inviteLink.js`), where
+the web's links were `/?ref=<handle>`; the app still gives those, and they still
+count, but one of the new addresses opened in the app names nothing it knows
+and goes wherever an unknown address does; (2) Friends' Invite, a challenge's
+Share and a group's page open one sheet, and Friends and You have a card; (3)
+first run asks who invited them first, as a step of its own, with Also follow
+them ticked; the app asks in the profile step as before; (4) the supporter
+status's answer has `invites`, which the app doesn't read, and a new `source`
+and `sources` word, `invites` (C-338); (5) the privacy policy and the terms have
+a line each, with `POLICY_DATE` moved on (`Terms.policyDate`, `terms.json`) and
+`TERMS_VERSION` as it was; (6) `sql/042`'s private table is in the preview's
+catalogue (`fixture-catalogues.json`).
 
 **Updates (2027-01-02; web plan P42, web D-68, web spec §10.80).** Not carried
 (I-171). The web has a page of news about the app at `/updates`, written in it
@@ -4217,6 +4234,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-332 | A launch waited for the session's check, 8 s at most, though the account and its copy are on the phone; the web opens ahead of it since `c8fe5884` (`useAuth.js#opensAhead`) | **The web's conditions and rules** (03 §2.2 "Opening ahead"), in one pure rule, `LaunchAhead` (`Util/Shell/`), that the app target knows nothing of: `AuthSession.start()` gives it what the client kept of the session, the deletion's notes and flags and `OnboardingFacts` of this device's copy. Every call waits for the answer in the one place the client hands out the token, so a call added later can't leave early; a token taken from the Keychain for a request of its own must be `settledToken(as:)` instead. A saved profile from before this has no terms in it, which is unknown, so **the first launch after the update that brings this still waits**. Widgets, intents and a Health wake in the app's process go through the same client and wait the same way. Owners 03, 02, 11, 12. (`LaunchAheadTests`, `LaunchAheadClientTests`, `LaunchAheadOnADeviceTests`) | the app is up as soon as its copy is read, and nothing is sent that wouldn't have been |
 | C-333 | A change in Apple Health may start the app in the background, for about thirty seconds, and each such start read the whole account, 100 rows a request: with years of entries it ends before they are in, the change is never done with, and the next wake starts over (20 §5.4; the web has nothing like it) | **A start for Apple Health binds the account and paints this phone's copy, and doesn't read it** (`TrackerStore.initialize(did:handle:reading:)`, `readIfUnread()`; 02 §3.9), nor does a scene made in the background, nor what its spaces answer. The app coming into view reads it, and so do a widget's or an intent's start and the background refreshes, as before. **A change that only goes on this phone is done with once the overlay's file holds it** (`healthNeedsAccount`), which is when no tracker of those types here is agreed to be copied from this phone, by its receipt. What is copied still waits for a whole load (rule 9), or a run logged by hand on another device would be copied beside it. Reading only the days that changed, for those, was left out: an account holds no other proof that a row isn't there, and a space's row has no swap to refuse a second one. Owners 20, 02. (`HealthWakeTests`) | the wake does what it was for, and the account's records aren't asked for when it has no use for them |
 | C-334 | The web counts records in other people's repos that name the tracker's owner, new Bluesky followers (web D-69): a connection with a `linkPath`, which the app doesn't count (I-172). New followers and New follows name the same collection, so an app that read the collection alone would write the accounts you follow over the people who follow you, in the account, and the web would write them back | **Such a tracker is left alone** (`Connections.isLinked`): no sync, no Bring in past history, no preview, no Change it; its days show as they are, and its settings say where it counts ("It catches up when you open Ethogram in a browser, not here."). It can be disconnected, renamed, given a goal, duplicated. `linkPath` is read and kept, its source and unit are worded as on the web (`sourceName(connection:)`, `knownSource(of:)`, `unitFor`), and the two ideas that make one aren't in the app's catalogue (`presetsHere()` in the exporter). A `linkPath` of any shape counts as one. Owners 01, 02, 05. (`LinkedConnectionTests`) | two apps never write the same day two ways |
+| C-338 | Someone who earned what supporters have by bringing friends (web D-78, 2027-01-02): the status answers `source` and `sources` with `invites`, which the app read as support on the web ("You support the app on the web. You can change it there.") | As C-322 has the other two that don't pay: `SupportReading.Via.invites`, the sheet's description the web's `thanksWords` (`You’re a supporter because you brought friends here. Thank you.`) with no reading and no action, Settings' row `Supporter`, and once it has ended `The time you earned as a supporter has ended.` (`limits.json`). Where more than one of the three counts, an Anisota membership is named first, then full access given, then this. The web's sheet also says until when (`utils/invites.js#earnedWords`), which comes with the rest (I-180). |
 
 ---
 
@@ -6048,6 +6066,20 @@ group's members" at the end.
   apart, and the sheet's one tap. **Default: (a)**, until it can be built and seen
   on a Mac; (b) is what the owner asked of the web. Touches 05 §2.7.5, 12.
 
+**Inviting friends** (web D-78, web spec §10.90, 2027-01-02)
+
+- **I-180 Inviting friends in the app.** On the web an invite is to the app, a
+  challenge or a group, with a card of its own, and friends who use the app earn
+  months as a supporter. Options: (a) as it is: the app shares `/?ref=` links
+  and asks in first run's profile step, and someone who earned their support is
+  told so (C-338); (b) the whole of it: the sheet, the card on Friends and You,
+  the invite's address as a universal link (AASA), the question first, and
+  `utils/invites.js`, `inviteTargets.js` and `inviteLink.js` ported and held by
+  fixtures. **Default: (a)** until the web's has been used for a while (plan
+  P52.6). Support earned this way is time given, not sold, so nothing of it goes
+  through StoreKit; whether App Review reads it as an incentive to share the app
+  (3.2.2) is to be looked at before (b) ships. Touches 11, 12, 13 and 24.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -6059,6 +6091,15 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Inviting friends (2027-01-02; web D-78, plan P52.1 to P52.4).** §7: C-338 new.
+§8: I-180 new. `SupportReading.Via` has a third word, `invites`, with the web's
+words for it; `limits.json` and `terms.json` were written again
+(`Terms.policyDate` is January 5, 2027) and so was the preview's table
+catalogue. Written on Linux: the core built and its suites for support, limits
+and the terms run there; no app file changed. 338 was taken clear of the
+open pull requests: the next free numbers are still 335 for a ruling, and 181 for
+an owner question.
 
 **The emoji and colour follow the name (2027-01-02; web D-77, plan P51.1 to
 P51.3).** The front matter says what is carried: first run's typed ideas, in the
@@ -6378,10 +6419,11 @@ there, the app only parsed. `main` took C-311 to C-324 and I-147 to I-166
 meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
 and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), then C-334 (records that name you),
-so it is C-335; and the next owner's question I-171, in since too (Updates), I-172
+so it is C-335 (C-338, Inviting friends, was taken clear of the open pull requests); and the next owner's question I-171, in since too (Updates), I-172
 (records that name you), I-173 (Groups we host), I-174 (the web's Admin page), I-175
 (which Bluesky app things open in there), I-176 (who may start a group), I-177
-(so many times a month) and I-179 (the emoji and colour follow the name), so it is I-180.
+(so many times a month), I-179 (the emoji and colour follow the name) and I-180
+(Inviting friends), so it is I-181.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

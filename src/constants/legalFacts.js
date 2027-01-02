@@ -6,7 +6,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'January 4, 2027'
+export const POLICY_DATE = 'January 5, 2027'
 
 // Which terms an account is asked to accept (D-40): the app asks once, and
 // the server keeps the version and POLICY_DATE with the acceptance

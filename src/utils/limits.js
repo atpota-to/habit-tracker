@@ -15,6 +15,7 @@
 // counts for itself: a tracker's `overLimit` is the limit it is past (10), a
 // board's is true.
 import { isSpaceUri, parseSpaceUri } from './spaceUri.js'
+import { cleanInvites } from './invites.js'
 
 export const SUPPORT_GRACE_DAYS = 30
 const DAY_MS = 86400000
@@ -34,21 +35,30 @@ export function cleanLimits(raw) {
 
 /**
  * What this device keeps of the server's answer, or null for one it can't read.
- * `via` is there only for full access without paying (D-55): 'anisota', an
- * Anisota membership, or 'grant', given by an admin.
+ * `via` is there only for what a supporter has without paying: 'anisota', an
+ * Anisota membership, or 'grant', given by an admin (D-55), or 'invites',
+ * earned by bringing friends (D-78). `invited` is how those friends stood at
+ * the last answer (utils/invites.js#inviteMark), so the next one that moved
+ * can be told from it; `invites` what they earn, for the Invite card to be
+ * there from the first frame, without who they are.
  */
 export function cleanReading(raw) {
   if (!raw || typeof raw !== 'object') return null
+  const invites = cleanInvites(raw.invites && { ...raw.invites, friends: [], granted: false })
   return {
     limits: cleanLimits(raw.limits),
     active: raw.active === true,
     endedAt: ms(raw.endedAt) === null ? null : raw.endedAt,
-    ...(raw.via === 'anisota' || raw.via === 'grant' ? { via: raw.via } : {}),
+    ...(VIA.includes(raw.via) ? { via: raw.via } : {}),
+    ...(Number.isInteger(raw.invited?.counted) && Number.isInteger(raw.invited.given) ? { invited: { counted: raw.invited.counted, given: raw.invited.given } } : {}),
+    ...(invites ? { invites } : {}),
   }
 }
+const VIA = ['anisota', 'grant', 'invites']
 
-/** What ended, in words: support, or what stood for it without paying (`via`, D-55). */
-export const endedWords = (via) => (via === 'anisota' ? 'Your Anisota membership has ended.' : via === 'grant' ? 'Your full access has ended.' : 'Your support has ended.')
+const ENDED = { anisota: 'Your Anisota membership has ended.', grant: 'Your full access has ended.', invites: 'The time you earned as a supporter has ended.' }
+/** What ended, in words: support, or what stood for it without paying (`via`, D-55, D-78). */
+export const endedWords = (via) => ENDED[via] || 'Your support has ended.'
 
 /** When limits come back after support that ended (ms), or null. */
 export function graceEnds(reading) {

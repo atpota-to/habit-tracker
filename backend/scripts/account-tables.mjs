@@ -2,7 +2,7 @@
  * What a deletion does to every table of the `trackerapp` schema: the list of
  * docs/design/account-deletion.md §3.2, kept as data for the two checks that
  * read it. check-account-delete.mjs fails when sql/ makes a table this list
- * hasn't, or when sql/028 (031, 032, 034, 037, 038, 040 or 041, where it makes a function of
+ * hasn't, or when sql/028 (031, 032, 034, 037, 038, 040, 041 or 042, where it makes a function of
  * 028's again) doesn't name one where the list says it goes;
  * check-account-sql.mjs runs the SQL and compares every row with it.
  *
@@ -42,7 +42,10 @@ export const ACCOUNT_TABLES = [
   server('push_subscriptions', 'did'),
   server('space_notify', 'did'), // sql/029
   server('reports', 'reporter_did'),
-  server('supporter_entitlements', 'did', 'support'), // Stripe and Apple stay with no account; what was given by hand goes (037's trackerapp_delete_account)
+  server('supporter_entitlements', 'did', 'support'), // Stripe and Apple stay with no account; what was given by hand goes (037's trackerapp_delete_account), and what invites earned (042)
+  // sql/042: the friends someone invited who have counted. Theirs as the
+  // person who invited: it goes. As the friend: the count stays, with no name.
+  { table: 'trackerapp_invited_friends', column: ['referrer_did', 'friend_did'], rule: 'friends', in: 'trackerapp_forget_private' },
   server('appstore_accounts', 'did'),
   server('account_emails', 'did'), // 027_account_email: the account's email address, its two email choices, and 034's withheld mark
   server('supporters_016', 'did'), // what 027 renamed 016's trackerapp_supporters to

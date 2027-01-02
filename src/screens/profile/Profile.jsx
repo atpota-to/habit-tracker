@@ -100,6 +100,7 @@ import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import { blockUser, blueskyHas, isFollowing, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
+import { openInvite } from '../../app/overlays.js'
 import { loadRelationship } from '../../services/feedService.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { wornBadge } from '../../utils/youSettings.js'
@@ -113,7 +114,7 @@ import DiscoverSheet from '../friends/DiscoverSheet.jsx'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedSkeleton from '../friends/FeedSkeleton.jsx'
-import { profileLink, shareInvite, shareLink } from '../friends/share.js'
+import { profileLink, shareLink } from '../friends/share.js'
 import CheckinList from './CheckinList.jsx'
 import { ProfileHead, ProfileTabs } from './ProfileHead.jsx'
 import PublicTiles from './PublicTiles.jsx'
@@ -672,12 +673,10 @@ function BadgesTab({ lv, who, avState, held = false, waiting = false, blockFaile
 
 /**
  * Someone with nothing of this app's in their repo (D-56): that they aren't
- * here yet, what a follow does meanwhile, and your invite link to send them
- * (the share sheet, else the clipboard). Signed out there is nobody to
- * invite as.
+ * here yet, what a follow does meanwhile, and the Invite sheet, whose link you
+ * can send them (D-78). Signed out there is nobody to invite as.
  */
 function NotHereState({ who }) {
-  const { session } = useAuth()
   const signedOut = useSignedOut()
   const w = notHereWords({ who, app: APP_NAME, signedOut })
   return (
@@ -687,7 +686,7 @@ function NotHereState({ who }) {
       live
       action={
         signedOut ? undefined : (
-          <Button variant="secondary" size="sm" onClick={() => shareInvite(session)}>
+          <Button variant="secondary" size="sm" aria-haspopup="dialog" onClick={() => openInvite()}>
             {w.invite}
           </Button>
         )
