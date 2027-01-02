@@ -88,6 +88,7 @@ import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './a
 import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath, ELSEWHERE } from './socialFixture.mjs'
 import { buildModeration, parseMarks } from './moderation.mjs'
 import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
+import { LINK_MODES, makeLinkNet, sampleLinks } from './links.mjs'
 import { FEEDBACK_OWNER_MODES, buildFeedbackFixture, feedbackGrants, feedbackPath, makeFeedbackNet, parseFeedback, FEEDBACK_MODES } from './feedback.mjs'
 import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
 import { GROUP_PEOPLE, LONGRUN, WALKERS, addCrowd, addGroupDeclarations, addGroupFixture, makeGroupHost, requestCrowd } from './groups.mjs'
@@ -445,6 +446,9 @@ Flags
                        VITE_FEEDBACK_OWNER_DID), closed, empty, ask (a sign-in that may not
                        write feedback yet), partial, error. Targets: /feedback,
                        feedback:clock (an id or a title). --all lights it (open) by itself.
+  --links <mode>       the public index of links (who follows the account, what mentions it; D-68),
+                       faked in every run (links.mjs): error (it doesn't answer) | none (it knows
+                       of nothing). --variant followers has a tracker that counts it
   --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers and
                        custom boards, as 5/1, 5 or -/1 (brings --stripe configured unless it is given)
   --prices <set>       what each plan costs in the same answer (D-47): usd (the default with --stripe:
@@ -596,6 +600,7 @@ function parseArgs(argv) {
     stripe: null,
     limits: null,
     feedback: null,
+    links: null,
     prices: null,
     report: null,
     access: null,
@@ -747,6 +752,10 @@ function parseArgs(argv) {
       // `--feedback moderator`: the word is the flag's, never a target.
       const word = FEEDBACK_MODES.includes(argv[i + 1]) ? argv[++i] : null
       o.feedback = parseFeedback(word)
+    }
+    else if (a === '--links') {
+      o.links = val()
+      if (!LINK_MODES.includes(o.links)) throw new Error(`--links must be ${LINK_MODES.join(' | ')}`)
     }
     else if (a === '--prices') {
       o.prices = val()
@@ -2202,8 +2211,9 @@ async function main() {
       social || referrer
         ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts, pds, faceOf: opts.pictures ? faceOf : null })
         : null
-    // The other hosts' answers: the people's, and over them the feedback board's.
-    const reach = fb ? makeFeedbackNet({ fb, liveRepo: repo, did: fixture.did, under: net }) : net
+    // The other hosts' answers: the people's, over them the feedback board's,
+    // and over those the index of links' about the account.
+    const reach = makeLinkNet({ rows: sampleLinks(now), did: fixture.did, mode: opts.links, under: fb ? makeFeedbackNet({ fb, liveRepo: repo, did: fixture.did, under: net }) : net })
     // What holds a read on purpose until the shot (--appview hold, --pds
     // hold): a region still busy then is the state being shot.
     const holding = opts.appview === 'hold' || pds?.mode === 'hold'

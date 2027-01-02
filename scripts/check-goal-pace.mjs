@@ -741,7 +741,7 @@ group('the presets: a goal for the year is a plan to 31 December, a month’s to
     eq([plan?.end?.day, plan?.points?.[0]?.y], ['2026-12-31', 0], `${p.id}: the line runs from nothing today to 31 December`)
     ok(plan?.end?.value >= 1, `${p.id}: to a target of one or more (${plan?.end?.value})`)
   }
-  eq(yearly.filter((p) => p.goal.fromStart).map((p) => p.id), ['reader-books', 'film-count', 'music-artists', 'online-photos'], 'the ones that count another app’s records count from the start')
+  eq(yearly.filter((p) => p.goal.fromStart).map((p) => p.id), ['reader-books', 'film-count', 'music-artists', 'online-followers', 'online-photos'], 'the ones that count another app’s records count from the start')
   // Books: 24 a year. 24 × 75/365 = 4.93, so 5 from 18 October; all 24 on
   // 1 January; and in December the plan is next year's, whole.
   const books = (d) => buildPresetFields(getPreset('reader-books'), { now: d }).goal

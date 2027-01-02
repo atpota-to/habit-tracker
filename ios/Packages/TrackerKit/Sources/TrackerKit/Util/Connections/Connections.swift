@@ -224,6 +224,46 @@ public enum Connections {
         return knownSources.first { JSText.utf8Equal($0.collection, id) }
     }
 
+    // MARK: Records that name the owner
+
+    /// `isLinked(connection)` (`utils/linkSources.js`): it counts the records
+    /// in other people's repos that name the tracker's owner, new Bluesky
+    /// followers, and not the owner's own of that collection. True for a
+    /// `linkPath` of any shape.
+    ///
+    /// This app doesn't count one (00, I-171): the web does, and its days are
+    /// read here as they are. Whatever reads a source asks this first. To take
+    /// one for the owner's own records would write the accounts they follow
+    /// over the people who follow them.
+    public static func isLinked(_ connection: JSONObject?) -> Bool {
+        guard let connection, jsTruthy(connection["collection"]) else { return false }
+        return present(connection["linkPath"]) != nil
+    }
+
+    /// The links we can name (`LINK_SOURCES`), by collection: each is the one
+    /// place that collection names a person.
+    private static let linkSources: [KnownSource] = [
+        KnownSource(collection: "app.bsky.graph.follow", name: "Bluesky followers", one: "follower", many: "followers",
+                    about: "Each person who follows you", dateField: "createdAt"),
+        KnownSource(collection: "app.bsky.feed.post", name: "Bluesky mentions", one: "mention", many: "mentions",
+                    about: "Each post that mentions you", dateField: "createdAt"),
+    ]
+
+    /// `knownSource(connection)`: the same for a whole connection, which may
+    /// count records that name its owner.
+    public static func knownSource(of connection: JSONObject?) -> KnownSource? {
+        let collection = text(connection?["collection"])
+        guard isLinked(connection) else { return knownSource(collection) }
+        return linkSources.first { JSText.utf8Equal($0.collection, JSText.trim(collection)) && isNamed(connection, $0) }
+    }
+
+    /// A follow names whom it follows at `.subject`; a post, whom it mentions
+    /// in a facet.
+    private static func isNamed(_ connection: JSONObject?, _ source: KnownSource) -> Bool {
+        let path = text(connection?["linkPath"])
+        return source.many == "followers" ? path == ".subject" : path.hasPrefix(".facets[") && path.hasSuffix("#mention].did")
+    }
+
     /// `usualDateField(collection)`: the field a source's records are dated by
     /// when none is given, `createdAt` for an app we don't know.
     public static func usualDateField(_ collection: String?) -> String {
@@ -306,7 +346,13 @@ public enum Connections {
     /// (`FigureHelpers.itemTracker`).
     public static func unitFor(value: JSONObject?, _ n: Double?) -> String {
         let unit = text(value?["unit"])
-        guard n == 1, !unit.isEmpty, let c = connection(in: value), metricText(c) == "count" else { return unit }
+        guard n == 1, !unit.isEmpty, let c = connection(in: value) else { return unit }
+        if isLinked(c) {
+            let isPeople = metricText(c) == "distinct", known = knownSource(of: c)
+            if let known, !isPeople || known.many == "followers" { return JSText.utf8Equal(unit, known.many) ? known.one : unit }
+            return isPeople ? unit == "people" ? "person" : unit : unit == "records" ? "record" : unit
+        }
+        guard metricText(c) == "count" else { return unit }
         let collection = text(c["collection"]), k = knownSource(collection)
         if let k, JSText.utf8Equal(unit, k.many) { return k.one }
         let units = k?.units ?? unnamedUnits.first { JSText.utf8Equal($0.collection, JSText.trim(collection)) }?.units
@@ -511,6 +557,13 @@ public enum Connections {
         let collection = JSText.trim(text(d["collection"]))
         if collection.isEmpty { return nil }
         let metric = metricText(d)
+        if isLinked(d) {
+            guard let path = d["linkPath"]?.stringValue, path.hasPrefix(".") else { return nil }
+            var link: JSONObject = ["collection": .string(collection), "metric": .string(metric == "distinct" ? metric : "count"),
+                                    "linkPath": .string(path)]
+            if metric == "distinct" { link["field"] = .string("did") }
+            return ConnectionConfig(raw: link)
+        }
         var out: JSONObject = ["collection": .string(collection), "metric": .string(metric)]
         if metric != "count", jsTruthy(d["field"]) { out["field"] = .string(fieldPath(collection, JSText.trim(text(d["field"])))) }
         // Left blank, the date field is the source's usual one, which is what

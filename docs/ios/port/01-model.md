@@ -485,7 +485,10 @@ flow: `entry: { step }` when step > 1); `options` array(24) of `#entryOption`.
 **`#connection`** (number only): `collection` (required) nsid; `metric`
 enum[`count`,`distinct`,`sum`] default `count`; `field` string(128) dot-path;
 `dateField` string(128) default `createdAt`; `filters` array(8) of
-`#connectionFilter`; `connectedAt` datetime; `backfilledAt` datetime.
+`#connectionFilter`; `connectedAt` datetime; `backfilledAt` datetime. Since
+2027-01-02 (web D-68) also `linkPath` string(512): the connection counts the
+records in other people's repos that name its owner there, which this app reads
+and keeps and doesn't count (`Connections.isLinked`; 00's I-171).
 
 **`#connectionFilter`**: `path` (required) string(128); `op`
 enum[`eq`,`neq`,`contains`,`exists`,`absent`] default `eq`; `equals` string(256).

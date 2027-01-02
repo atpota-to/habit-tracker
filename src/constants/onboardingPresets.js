@@ -76,6 +76,7 @@
 import { toStored } from '../utils/scale.js'
 import { generateRkey } from '../utils/tid.js'
 import { cleanConnection } from '../utils/connection.js'
+import { LINK_SOURCES } from '../utils/linkSources.js'
 import { LABEL_IDS } from '../utils/labels.js'
 import { DIMENSIONS, isDimension, isUnitOf, measureFields, toBase, toDisplay, viewerSystem } from '../utils/units.js'
 import { SPORT_IDS, defaultMetrics, getSport, workoutColumns } from '../utils/workout.js'
@@ -361,8 +362,11 @@ const libraryIdea = (id, icon, perYear, blurb) => ({
   blurb,
 })
 
-// One that counts Bluesky's records in the account's own repo.
+// One that counts Bluesky's records: the account's own, or the ones in other
+// people's that name it (a `linkPath`, D-68).
 const bluesky = (name, icon, unit, connection, blurb, extra = {}) => ({ substrate: 'number', inputMethod: 'value', name, icon, unit, connection, blurb, ...extra })
+
+const MENTIONS = LINK_SOURCES.find((s) => s.many === 'mentions')
 
 const daily = { type: 'streak', frequency: 'daily' }
 const weekly = (timesPerPeriod = 1) => ({ type: 'streak', frequency: 'weekly', ...(timesPerPeriod > 1 ? { timesPerPeriod } : {}) })
@@ -729,6 +733,17 @@ const RAW_PRESETS = {
 
   // --- online: they count themselves ---
   'online-posts': bluesky('Bluesky posts', '🦋', 'posts', { collection: 'app.bsky.feed.post', metric: 'count' }, 'Counts what you post, replies included'),
+  'online-followers': bluesky(
+    'New followers', '🎉', 'followers',
+    { collection: 'app.bsky.graph.follow', linkPath: '.subject', metric: 'distinct', field: 'did' },
+    'Counts the people who follow you on Bluesky',
+    { goal: aYear(100, { fromStart: true }) },
+  ),
+  'online-mentions': bluesky(
+    'Mentions', '📣', 'mentions',
+    { collection: 'app.bsky.feed.post', linkPath: MENTIONS.linkPath, metric: 'count' },
+    'Counts the Bluesky posts that mention you',
+  ),
   'online-photos': bluesky(
     'Photos posted', '📷', 'posts',
     { collection: 'app.bsky.feed.post', metric: 'count', filters: [{ path: 'embed.$type', op: 'eq', equals: 'app.bsky.embed.images' }] },
@@ -796,7 +811,7 @@ export const PERSONAS = [
   { id: 'outdoors', label: 'Outdoors', emoji: '⛰️', blurb: 'Hikes, nights out and trips', starter: 3, presetIds: ['fit-hike', 'out-nights', 'out-birds', 'out-places', 'out-trip', 'mind-outside'] },
   { id: 'pets', label: 'Pets', emoji: '🐾', blurb: 'Walks, meals and the vet', starter: 3, presetIds: ['pets-walk', 'pets-feed', 'pets-vet', 'pets-training'] },
   { id: 'gamer', label: 'Games', emoji: '🎮', blurb: 'Scorecards, play time and a backlog', starter: 3, presetIds: ['games-score', 'games-backlog', 'games-playtime', 'games-darts', 'games-tennis', 'games-golf', 'games-puzzle', 'games-chess'] },
-  { id: 'online', label: 'Online', emoji: '🦋', blurb: 'Trackers that count themselves', starter: 3, presetIds: ['online-posts', 'online-photos', 'online-likes', 'online-links', 'online-replies', 'online-follows', 'music-scrobbles'] },
+  { id: 'online', label: 'Online', emoji: '🦋', blurb: 'Trackers that count themselves', starter: 3, presetIds: ['online-posts', 'online-photos', 'online-likes', 'online-followers', 'online-mentions', 'online-links', 'online-replies', 'online-follows', 'music-scrobbles'] },
   { id: 'less', label: 'Cutting back', emoji: '📉', blurb: 'Limits, and days without', starter: 3, presetIds: ['less-alcohol', 'less-screen', 'less-sweets', 'less-takeaway', 'less-smoking', 'less-phone', 'money-nospend'] },
 ]
 

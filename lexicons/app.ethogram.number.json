@@ -616,7 +616,7 @@
     },
     "connection": {
       "type": "object",
-      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo, e.g. app.bsky.feed.post → posts per day, or fm.teal.feed.play → scrobbles. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled). Pair `metric:distinct` with a sum-aggregation reach goal for goals like 'listen to 100 artists' (cumulative unique count).",
+      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo, e.g. app.bsky.feed.post → posts per day, or fm.teal.feed.play → scrobbles. With linkPath it counts the records in other people's repos that name them instead, e.g. app.bsky.graph.follow → new followers. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled). Pair `metric:distinct` with a sum-aggregation reach goal for goals like 'listen to 100 artists' (cumulative unique count).",
       "required": [
         "collection"
       ],
@@ -655,6 +655,11 @@
             "type": "ref",
             "ref": "#connectionFilter"
           }
+        },
+        "linkPath": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Count the records in other people's repos that name this tracker's owner (their DID) at this place, instead of the owner's own records: the place inside the record as a public index of links writes it, with a leading dot, e.g. .subject of app.bsky.graph.follow for new Bluesky followers. Who they name is never stored: it is always the tracker's owner, so a copy counts its own owner's. Goes with the metric count, or distinct with the field did (each person once); dateField and filters don't apply, since a record is put on the day its key (a TID) was made. Absent: the owner's own records."
         },
         "connectedAt": {
           "type": "string",

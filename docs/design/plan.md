@@ -178,6 +178,12 @@ challenge says who won and can be done again. Built on the web (P41.1 to
 P41.3), and `sql/039`, its public board, applied the same day (P41.4). Not in
 the iOS app (P41.5, iOS spec 00, I-170). What it leaves open is spec §10.79.
 
+**Phase 42** (2027-01-02) is D-68: a tracker can count the records in other
+people's accounts that name you, new Bluesky followers first, with a goal. Built
+on the web (P42.1, P42.2), its lexicon field published by the push to `main`. Not
+in the iOS app (P42.3, iOS spec 00, I-171), which leaves one alone. What it
+leaves open is spec §10.80.
+
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
 rather than this week's seven bars. Built on the web (P32.1, P32.2), its
@@ -1920,6 +1926,28 @@ view made again; no table, no consumer or backend change.
 - [ ] **P41.5** iOS: the rules, the boards and the sheets (iOS spec 00, I-170).
 - [ ] **P41.6** To ask for: one target a group reaches together (D-9), a day
   off that doesn't break a run, a notification when a challenge ends.
+
+## Phase 42 · Trackers that count records naming you (D-68)
+
+No artboard. One optional field on `#connection` (`linkPath`, the number and
+challenge lexicons); no table, no consumer or backend change.
+
+- [x] **P42.1** The count. `utils/linkSources.js` (new, pure: the links we can
+  name, a record's day from its key, what is never offered),
+  `services/linkIndex.js` (new: every question to Constellation, the feedback
+  board's too), `connectionService.js#listLinkedRecords`, `readSource` and
+  `sourceMark`, `trackerStore.js#readFor`; `tid.js#tidMillis`. `check-links`
+  (new), and four cases in `check-sync`.
+- [x] **P42.2** The screens: From other people and See what else names you in From
+  another app (`ConnectionFields.jsx`, `connectionForm.js`), the two ideas, New
+  followers and Mentions (`onboardingPresets.js`), the privacy policy. The
+  harness's fake index in every run, `--links`, `--variant followers`.
+- [ ] **P42.3** iOS: counting them (iOS spec 00, I-171). Built so far: it never
+  takes one for the owner's own records.
+- [ ] **P42.4** The owner's look at the defaults (D-68), with a real account: a
+  new follower counted, one who leaves, Bring in past history.
+- [ ] **P42.5** To ask for: how many followers you have as a reading; more
+  special trackers.
 
 ## Session log
 

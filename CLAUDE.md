@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-67, all
+- `docs/design/decisions.md`: product decisions D-1 to D-68, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's and D-67's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's and D-68's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -115,7 +115,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
     records, P10; `feedbackService.js`, the feedback board's records,
-    userinput.app's, P35), `utils/` (pure models,
+    userinput.app's, P35; `linkIndex.js`, the public index of which records link
+    to which, for that board and for a tracker that counts records naming you,
+    D-68), `utils/` (pure models,
     most asserted by a check script; `keptPictures.js`, the page's side of the worker's
     picture cache; `chunkFiles.js`, a lazy chunk's file asked for again when it
     didn't come; `bskyPictures.js`,
@@ -128,7 +130,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `countedSources.js`, what was last counted from a connected
     tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
-    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, the
+    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, `links.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
@@ -331,7 +333,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   lexicon's `#checkpoint` and `countFrom`; Counts' This year: the goal one
   pick writes, what is read back and in which year, what leaving it puts
   back), `check-timeprojgame` (time, projects, games),
-  `check-journalboard` (journals, boards), `check-connection` (also the proof that a source hasn't
+  `check-journalboard` (journals, boards), `check-links` (a tracker that counts
+  records naming you, D-68, `utils/linkSources.js` and the reads over a fake index:
+  a record's day from its key, what is left out and never offered, a short page, a
+  read that stops, its words in the form, on a page and in a challenge),
+  `check-connection` (also the proof that a source hasn't
   changed, and a mark of the counting code that holds `COUNTED_AS`), `check-glyphs` (a
   tracker's emoji and colour: its own emoji, the stand-in's
   order, a hex colour, a caller's kind never changing a tracker's mark, the
@@ -593,7 +599,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   someone who isn't here: Friends opens on All and says so, D-56, D-65),
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
-  your other apps; `/trackers/new/details?kind=auto`), `streaks` (with
+  your other apps; `/trackers/new/details?kind=auto`), `followers` (New followers, counted from
+  the fake index every run has, D-68; `"detail:New followers"`), `streaks` (with
   `--social`: Move three days a week, under way, and Three weeks of
   stretching, ended; Sam's Ten days a month to join; with `--spaces`, Morning
   run crew's two; D-67), …; `first-run` with
@@ -623,6 +630,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   answer, D-47: made-up figures, the real ones are Stripe's), `--pictures`
   (faces and covers as flat colours; an address the real servers wouldn't
   answer fails the run),
+  `--links error|none` (the public index of links failing, or knowing of nothing,
+  D-68; every run has the fake),
   `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]`
   (the feedback board over fake hosts, D-61; `/feedback`, `feedback:clock`),
   `--report`, `--moderator` (the account is a moderator, D-66: the menus'
@@ -1304,6 +1313,8 @@ web and the iOS app, on since 2027-01-02: "Moderation", below.
 Phase 41 is challenges won by the longest streak or by the weeks that count,
 who won, and doing one again (P41.1 to P41.4, D-67), on the web only: "Won on
 days", below.
+Phase 42 is trackers that count records naming you, new Bluesky followers first
+(P42.1, P42.2, D-68), on the web only: "Records that name you", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1447,7 +1458,7 @@ choose its areas.
 **The ideas** (P34.1 to P34.4, D-60; first run's chips are D0a, the rest has
 no artboard: spec §6 "Ideas", §10.70; in the iOS app too, iOS spec 00's
 C-324, its screens only parsed). The tracker ideas first run and New tracker
-offer are one catalogue, `constants/onboardingPresets.js`: 159 presets in 23
+offer are one catalogue, `constants/onboardingPresets.js`: 161 presets in 23
 groups (`PERSONAS`, Fitness to Cutting back, each with the `starter` few an
 area template ticks) and Essentials, each a whole tracker, using every kind
 there is (workouts, forms, clocks, journals, projects, games, connected
@@ -1473,7 +1484,7 @@ each pick what will be made today (`trackerForm.js#ideaLine`: "A workout ·
 250 km in all by 31 Dec"). New tracker lists the ideas of the kind picked
 under the kinds (`ideasForKind`, `kindIdeasTitle`, five then "Show n more";
 none for a workout, Books or Films: `KINDS_WITHOUT_IDEAS`), and its search
-covers `SEARCH_PRESETS` (152). Every detail is a default the owner hasn't
+covers `SEARCH_PRESETS` (154). Every detail is a default the owner hasn't
 reviewed, the lists and their figures first. Preview: `--variant first-run`,
 `/trackers/new`.
 
@@ -1572,6 +1583,25 @@ with a live preview over the whole collection and Bring in past history (off by
 default). The consumer indexes `auto`/`backfill` into `trackerapp_entry_records`
 (`sql/015`), and the feed queries and your own items in Friends' All exclude
 `backfill=true` (`utils/feedItem.js`).
+
+**Records that name you** (P42, D-68; web only, iOS spec 00's I-171; no artboard,
+spec §6, §10.80). A connection may carry a **`linkPath`** (on `#connection`, the
+number and challenge lexicons): it then counts the records in *anyone else's* repo
+that name the tracker's owner at that place, asked of Constellation
+(`services/linkIndex.js`, the one file that asks it; `constants/links.js`). New
+followers is `{ collection: 'app.bsky.graph.follow', linkPath: '.subject', metric:
+'distinct', field: 'did' }`. Who they name is never stored, so a copy or a
+challenge's template counts its new owner's. `utils/linkSources.js` holds the rules
+(pure; `check-links`): `LINK_SOURCES` (followers and mentions), and a record's day
+from its key, a TID, so no record is read. **New followers and New follows share a
+collection**: ask `isLinked(connection)`, pass whole connections to `knownSource`,
+`sourceOf` and `sourceName`, and compare sources by `sourceKey` (architecture rule
+27). Someone who unfollows comes off the day they followed; an index that suddenly
+lists nothing is a failed read, not none. Likes, reposts and replies you get can't
+be counted so: they name a post, not you. Nothing asks the index at a launch with no
+such tracker; the privacy policy says when it is asked. Not seen with a signed-in
+account over the real index. Preview: `--variant followers` (`"detail:New
+followers"`), `--links error|none`.
 
 **Suggested from your other apps** (P20.1 to P20.4, D-45; in the iOS app too, iOS
 spec 00's C-314; no artboard, spec §6 "From your other apps", §10.45). First run's

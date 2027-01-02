@@ -2149,7 +2149,7 @@ Just you).
     you’ve already finished while it hasn't been done. The kind, the app
     and what it counts never change.
 - **Ideas** (D-60, P34; first run's chips are D0a, the rest not drawn). The
-  catalogue is `constants/onboardingPresets.js`: 159 ideas in 23 groups, each
+  catalogue is `constants/onboardingPresets.js`: 161 ideas in 23 groups, each
   a whole tracker (its kind, unit, question, emoji and goal).
   - **A goal for the year.** An idea whose goal is "so much a year" is made
     as a total to reach by 31 December, planned from today (§6 "Pace toward
@@ -2239,6 +2239,26 @@ Just you).
     last row pressed filled them in); Books and Films turn the draft into
     that kind. Its past is the form's own choice, Bring in past history, off
     as for any source. Nothing is drawn when there is nothing to suggest.
+- **Records that name you** (D-68, P42; not drawn). Where it counts from, in
+  From another app, is two groups, each under a small heading.
+  - **From other people**: Bluesky followers ("Each person who follows you"),
+    Bluesky mentions ("Each post that mentions you"), then the text button See
+    what else names you, which lists the other kinds of record that do, the
+    most first, each by its collection with how many there are. Under the
+    group: "Each time you open the app it asks Microcosm, a public index, which
+    records name you." and, once one is picked, what taking such a record back
+    does: "Someone who unfollows you comes off the day they followed."
+  - **From your own account**: the sources as before, and the other
+    collections in your account.
+  - **What it counts.** Followers have no choice to make: each is a person. The
+    others are each record, or each new person. None has conditions, a field or
+    a date to pick.
+  - Picking one names an untouched tracker ("New followers") and fills its unit
+    ("followers"). In its settings the source reads Bluesky followers, never
+    with As or Reads. A page, a check-in's setup and a challenge say "your
+    Bluesky followers", and "records that name you" for one we can't name.
+  - **The ideas** New followers (a goal for the year, 100) and Mentions are in
+    Online, and under From another app in New tracker.
 - **Friends.** It opens on the view you last pressed, and on All where that is
   Following and nobody you follow has logged anything for three days, or you
   follow nobody (D-65, §10.76). One line over the feed then says why:
@@ -5445,3 +5465,21 @@ accessibility, product and privacy, a first-time user) led to:
       with real accounts. Preview: `--social --variant streaks`
       (`"challenge:Move three days a week"`, `"challenge:Three weeks of
       stretching"`), and with `--spaces` Morning run crew's two.
+80. **Records that name you** (§6; D-68). No artboard draws them. What they
+    leave open:
+    - **The app's own code has not asked the real index from a signed-in
+      account.** What it answers was read for a real account by other means
+      (D-68, "What was and wasn't checked").
+    - **A day can go down.** Whoever unfollows comes off the day they followed,
+      so a goal reached on Monday can be one short on Tuesday. What a tracker
+      reached stays written down (D-46).
+    - **Somebody with very many followers.** At most 4,000 records are read at a
+      time, so past that the oldest days keep what they had, and Bring in past
+      history says it brought in the latest only, as for any source.
+    - **Who** isn't shown: the count is a figure, and nothing lists the people
+      behind a day.
+    - **A browser that blocks microcosm.blue** never counts. The form says it
+      couldn't be read; afterwards the days just stop.
+    - **Web only** (iOS spec 00, I-171). Preview: `--variant followers`
+      (`"detail:New followers"`), `/trackers/new/details?kind=auto`, and
+      `--links error` or `--links none`.

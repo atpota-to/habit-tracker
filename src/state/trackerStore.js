@@ -12,6 +12,7 @@ import * as svc from '../services/trackerService.js'
 import { ownReads } from '../services/ownRepo.js'
 import * as connSvc from '../services/connectionService.js'
 import { hasConnection, deriveEntries, localDateOf, reachedDay, connectionDefinition } from '../utils/connection.js'
+import { isLinked, sourceKey, stopsAtADay } from '../utils/linkSources.js'
 import { libraryById, libraryOfConnection } from '../utils/library.js'
 import { GLYPH_EMOJI } from '../utils/trackerGlyph.js'
 import { suggestionReads } from '../utils/appSuggestions.js'
@@ -1633,7 +1634,7 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
   }
   _syncing.set(cur.uri, was ? 0 : began)
   try {
-    const read = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await connSvc.listForeignRecords(agent, did, cur.value.connection.collection)
+    const read = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await readFor(agent, did, [cur], { history, from })
     return await countIn(cur, toWrite(cur, read, { history, from, was }))
   } catch {
     return { ok: false } // transient — next resync retries
@@ -1641,6 +1642,28 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
     syncOver(cur)
   }
 }
+
+// The source `trackers` count, read for them. Records that name the account
+// (D-68) are read only as far back as the days wanted, where that is enough to
+// tell them; and an index that knows of none at all isn't believed over days
+// already counted from it: it has lost its place, and following it would take
+// every one of them away.
+async function readFor(via, who, trackers, { history = false, from = null } = {}) {
+  const conn = trackers[0].value.connection
+  if (!isLinked(conn)) return connSvc.readSource(via, who, conn)
+  const days = trackers.map((t) => firstDayWanted(t, { history, from }))
+  const since = days.every(Boolean) && trackers.every((t) => stopsAtADay(t.value.connection)) ? [...days].sort()[0] : null
+  const read = await connSvc.readSource(via, who, conn, { since })
+  const counted = (t, i) => (state.entriesByTracker[t.uri] || []).some((e) => e.value?.auto && (!days[i] || e.value.date >= days[i]))
+  if (read.empty && trackers.some(counted)) throw new Error('The index lists nothing, and something was counted from it')
+  return read
+}
+
+// The first local day a count writes: the day it was connected, a part
+// import's, or null for the whole past.
+const isDay = (x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)
+const connectedDayOf = (tracker) => localDateOf(tracker.value.connection.connectedAt) || svc.todayLocalDate()
+const firstDayWanted = (tracker, { history, from }) => (!history ? connectedDayOf(tracker) : isDay(from) ? from : null)
 
 // The tracker as it is now, where its source is to be counted; null where it isn't.
 function toCount(tracker) {
@@ -1680,9 +1703,9 @@ function syncOver(cur) {
 // that what is queued is told from the days held at that moment.
 function toWrite(cur, { records, capped }, { history = false, from = null, was = null } = {}) {
   const conn = cur.value.connection
-  const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
-  const partFrom = history && typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : null
-  const since = history ? partFrom : connectedDate
+  const connectedDate = connectedDayOf(cur)
+  const since = firstDayWanted(cur, { history, from })
+  const partFrom = history ? since : null
   const edge = capped ? reachedDay(records, conn) : null
   const byDate = (rows) => new Map(deriveEntries(rows, conn, cur.value.scale || 0, { since }).map((e) => [e.value.date, e.value.value]))
   const derivedByDate = byDate(records)
@@ -1814,11 +1837,11 @@ async function syncAllConnections(trackers) {
   const bySource = new Map()
   for (const t of trackers || []) {
     if (!hasConnection(t) || isReadOnly(t)) continue
-    const { collection } = t.value.connection
-    bySource.set(collection, [...(bySource.get(collection) || []), t])
+    const source = sourceKey(t.value.connection)
+    bySource.set(source, [...(bySource.get(source) || []), t])
   }
-  for (const [collection, list] of bySource) {
-    await syncSource(collection, list)
+  for (const [source, list] of bySource) {
+    await syncSource(source, list)
     if (gen !== sessionGen || !mayWriteHere(did)) return
   }
   sources.keepOnlyNotes(did, [...bySource.keys()])
@@ -1828,29 +1851,30 @@ async function syncAllConnections(trackers) {
 // first whether anything in it has changed (countedSources.js has the rules,
 // and why they are enough); otherwise, and wherever that is in any doubt, it
 // is read.
-async function syncSource(collection, list) {
+async function syncSource(source, list) {
   const [via, who, gen] = [agent, did, sessionGen]
   const gone = () => gen !== sessionGen || !mayWriteHere(who)
-  const due = list.map(toCount).filter((t) => t?.value.connection.collection === collection && !_syncing.has(t.uri))
+  const due = list.map(toCount).filter((t) => t && sourceKey(t.value.connection) === source && !_syncing.has(t.uri))
   const since = (began) => due.forEach((t) => _syncing.set(t.uri, began))
   if (!via || !due.length) return
   since(Date.now())
+  const mark = () => connSvc.sourceMark(via, who, due[0].value.connection)
   let note = null
   try {
-    const last = sources.noteOf(who, collection)
-    const before = last && (await connSvc.sourceMark(via, collection))
+    const last = sources.noteOf(who, source)
+    const before = last && (await mark())
     if (gone()) return
     if (sources.noteStands(last, before) && (await nothingToCount(due, last.days))) return
     if (gone()) return
     const began = Date.now()
-    const read = await connSvc.listForeignRecords(via, who, collection)
+    const read = await readFor(via, who, due)
     if (gone()) return
     // Newer than what a page gave before it began, now that it is here: one
     // that fails leaves that to be counted.
     since(began)
     // Asked before anything is written, which would move the repo on.
     const long = sources.isLong(read.pages)
-    const where = long ? connSvc.sourceMark(via, collection) : null
+    const where = long ? mark() : null
     const days = {}
     for (const t of due) {
       // Disconnected meanwhile: the days it has are the owner's now.
@@ -1880,7 +1904,7 @@ async function syncSource(collection, list) {
   // the host's answer: a day written meanwhile isn't in `days`, so the note
   // won't stand for that tracker.
   const kept = await note?.().catch(() => null)
-  if (note && !gone()) sources.keepNote(who, collection, kept)
+  if (note && !gone()) sources.keepNote(who, source, kept)
 }
 
 // Are these trackers as they were when their source was last counted (`days`,
@@ -1986,6 +2010,14 @@ export function previewConnection(connection, scale = 0) {
 export function fetchRepoCollections() {
   if (!agent || !did) return Promise.resolve([])
   return connSvc.listRepoCollections(agent, did)
+}
+/**
+ * What else names this account, for the same picker (D-68): asked of the public
+ * index only when it is called. null when it couldn't say.
+ */
+export function fetchOtherLinks() {
+  if (!agent || !did) return Promise.resolve(null)
+  return connSvc.listOtherLinks(did).catch(() => null)
 }
 /**
  * What the account's other apps hold, for the trackers to suggest (D-45):
@@ -5866,7 +5898,7 @@ export async function connectTracker(tracker, connection) {
   // Editing an existing connection keeps its original connectedAt — re-stamping
   // would shift the forward-sync window and strand already-derived entries.
   const prev = (currentTracker(tracker.uri) || tracker).value?.connection
-  const same = prev?.collection === connection?.collection
+  const same = !!prev?.collection && sourceKey(prev) === sourceKey(connection)
   const connectedAt = same && prev?.connectedAt ? prev.connectedAt : nowIso()
   const conn = { ...connection, connectedAt }
   // The days before connectedAt are still the ones an import brought in.

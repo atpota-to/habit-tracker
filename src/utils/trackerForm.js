@@ -80,7 +80,7 @@ import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
 import { clockSpan, clockTime } from './timeOfDay.js'
 import { unitFor } from './connection.js'
-import { connectionBlocker, recordsWords, sourceOf } from './connectionForm.js'
+import { connectionBlocker, figureWords, sourceOf } from './connectionForm.js'
 import { NUMERIC_FIELD_TYPES, fieldsToRows, inferRollupDimension, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
   EMPTY_DRAFT,
@@ -172,7 +172,7 @@ export const KINDS = [
 export const AUTO_KIND = {
   id: 'auto',
   title: 'From another app',
-  sub: 'Logs itself from Bluesky posts or teal.fm plays',
+  sub: 'Logs itself: new followers, Bluesky posts, songs played',
   icon: 'plug',
 }
 
@@ -1576,7 +1576,7 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
       : { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'bars' }
   } else if (k === 'amount' || logsItself(k)) {
     const auto = logsItself(k)
-    card = auto ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection.collection).name : '' } : { kind: 'amount', value: open, unit, picks: pickWords }
+    card = auto ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection).name : '' } : { kind: 'amount', value: open, unit, picks: pickWords }
     // Books and Films (D-31) are logged through their sheet: Add, Log
     // (oneTap.js); their tile is the year's count, no chart.
     const library = LIBRARY_IDS.includes(k)
@@ -1643,9 +1643,7 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
  */
 export function autoPreviewTile(facts, { connection = null, unit = '', importPast = false } = {}) {
   if (!facts || !facts.records || !facts.days) return null
-  const metric = connection?.metric || 'count'
-  const source = sourceOf(connection?.collection)
-  const words = (n) => (metric === 'count' ? recordsWords(n, source) : `${formatNum(n)}${unit ? ` ${unit}` : ''}`)
+  const words = (n) => figureWords(n, { connection, unit })
   const today = Number(facts.today) || 0
   const last = (facts.last7 || []).length - 1
   const values = (facts.last7 || []).map((v, i) => (importPast || i === last ? (v == null ? null : Number(v) || 0) : null))

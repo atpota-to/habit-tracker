@@ -289,7 +289,7 @@ async function londonPart() {
   }
 
   // ---- Resources/onboarding-presets.json
-  const P = await mod('src/constants/onboardingPresets.js')
+  const P = await presetsHere()
   out[`${RESOURCES}/onboarding-presets.json`] = {
     generator: GENERATOR,
     source: 'src/constants/onboardingPresets.js',
@@ -696,7 +696,7 @@ async function splash() {
  */
 async function ideasCatalogue() {
   const Y = await mod('src/utils/yearGoal.js')
-  const P = await mod('src/constants/onboardingPresets.js')
+  const P = await presetsHere()
   const N = await mod('src/utils/presetNotes.js')
   const I = await mod('src/utils/firstRunIdeas.js')
   const F = await mod('src/utils/trackerForm.js')
@@ -755,7 +755,7 @@ async function ideasCatalogue() {
     id: g.id,
     label: g.label,
     emoji: g.emoji,
-    ideas: g.ideas.map((i) => ({ id: i.id, label: i.label, presetId: i.presetId, slot: i.slot, asked: i.asked })),
+    ideas: g.ideas.filter((i) => !onWebOnly(i.preset)).map((i) => ({ id: i.id, label: i.label, presetId: i.presetId, slot: i.slot, asked: i.asked })),
   }))
   // What first run makes of each chip, whoever makes it. A quick pick's and a
   // step's id is new each time, so it is left out.
@@ -779,7 +779,8 @@ async function ideasCatalogue() {
   const chipLines = Object.fromEntries(I.IDEAS.map((i) => [i.id, both(() => F.ideaLine(i.preset, { now: built[0], kind: false }))]))
   const kinds = [...F.KINDS.map((k) => k.id), 'auto'].map((id) => ({
     id,
-    sub: F.kindById(id).sub,
+    // The web's names new followers, which aren't counted here (I-171).
+    sub: id === 'auto' ? 'Logs itself from Bluesky posts or teal.fm plays' : F.kindById(id).sub,
     title: F.kindIdeasTitle(id),
     ideas: F.ideasForKind(id, P.SEARCH_PRESETS).map((p) => p.id),
   }))
@@ -789,7 +790,7 @@ async function ideasCatalogue() {
     id: t.id,
     name: t.name,
     blurb: t.blurb,
-    presetIds: t.presetIds,
+    presetIds: t.presetIds.filter((id) => P.PRESETS[id]),
     starter: t.starter,
     persona: t.persona,
     ticked: A.templateDraft(t).filter((r) => r.checked).map((r) => r.presetId),
@@ -830,6 +831,16 @@ async function ideasCatalogue() {
     templates,
     kept,
   }
+}
+
+// The ideas the app can make: not the ones that count records naming you
+// (D-68, a connection with a `linkPath`), which only the web counts (00, I-171).
+const onWebOnly = (preset) => !!preset?.connection?.linkPath
+async function presetsHere() {
+  const P = await mod('src/constants/onboardingPresets.js')
+  const PRESETS = Object.fromEntries(Object.entries(P.PRESETS).filter(([, p]) => !onWebOnly(p)))
+  const PERSONAS = P.PERSONAS.map((g) => ({ ...g, presetIds: g.presetIds.filter((id) => PRESETS[id]) }))
+  return { ...P, PRESETS, PERSONAS, SEARCH_PRESETS: P.SEARCH_PRESETS.filter((p) => PRESETS[p.id]) }
 }
 
 /**

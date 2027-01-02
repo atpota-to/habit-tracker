@@ -107,19 +107,23 @@ struct ConnectionSection: View {
 
     @ViewBuilder private func connected(_ at: ConnectionStanding) -> some View {
         let editor = model.connection, online = sync.online
+        // The web's to count, and to change (00's I-171): here it can be read, and stopped.
+        let isOnWeb = Connections.isLinked(at.connection?.raw)
         let rows = ConnectionForm.summaryRows(
             at.connection, pastFrom: ConnectionForm.pastFrom(at.connection, model.entries), cal: clock.cal, locale: clock.locale)
         VStack(spacing: 0) {
             ForEach(rows) { ReadRow(title: $0.title, value: $0.value, isLast: $0.id == rows.last?.id) }
         }
-        FormNote(ConnectionWords.connected(online: online))
+        FormNote(isOnWeb ? ConnectionWords.connectedOnWeb : ConnectionWords.connected(online: online))
         FlowLayout(spacing: Space.s2, lineSpacing: Space.s2) {
-            Button(ConnectionWords.change) { editor.begin(at) }
-                .buttonStyle(.concept(.secondary, size: .sm))
-                .accessibilityFocused($isAtAction)
-            Button(ConnectionWords.bringIn, action: editor.bringInPast)
-                .buttonStyle(.concept(.secondary, size: .sm, busy: editor.isBackfilling, busyLabel: ConnectionWords.bringingIn))
-                .disabled(!online)
+            if !isOnWeb {
+                Button(ConnectionWords.change) { editor.begin(at) }
+                    .buttonStyle(.concept(.secondary, size: .sm))
+                    .accessibilityFocused($isAtAction)
+                Button(ConnectionWords.bringIn, action: editor.bringInPast)
+                    .buttonStyle(.concept(.secondary, size: .sm, busy: editor.isBackfilling, busyLabel: ConnectionWords.bringingIn))
+                    .disabled(!online)
+            }
             Button(ConnectionWords.disconnect) { isDisconnecting = true }
                 .buttonStyle(.concept(.secondary, size: .sm))
         }

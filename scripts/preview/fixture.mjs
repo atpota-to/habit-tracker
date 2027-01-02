@@ -41,6 +41,8 @@ import { createHash } from 'node:crypto'
 import { defaultMetrics, workoutColumns } from '../../src/utils/workout.js'
 import { importRkey, importTimes, pathDistance, storedRoute } from '../../src/utils/route.js'
 import { parseGpx, sourceIdOf, summarise } from '../../src/utils/routeParse.js'
+import { LINK_FIELD, LINK_SOURCES } from '../../src/utils/linkSources.js'
+import { sampleLinks } from './links.mjs'
 
 export const NS = 'app.ethogram'
 export const C = {
@@ -281,6 +283,11 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 months ago, too old to suggest. With first-run they
 //                 survive the clearing: what a new account that already
 //                 uses those apps finds on its ideas step
+//   followers     New followers, a tracker that counts who follows the
+//                 account on Bluesky (D-68) from what the fake index of links
+//                 says (links.mjs): connected 40 days ago, with the 30 days
+//                 before brought in, and a goal of 100 by the year's end,
+//                 counting from the day it was made
 //   sittings      with --social: what Jonas logged outside his check-in, a
 //                 yes said twice and a timer used twice (socialFixture.mjs, D-59)
 //   colours       seven trackers in colours of their own, a near-white and
@@ -297,7 +304,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 are none of them logged day by day (Home's "Your trackers"
 //                 over "Nothing to log each day yet", spec §10.57). A name
 //                 the account doesn't have is refused
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'sittings', 'colours', 'tiles', 'other-apps', 'streaks', 'only:<names>']
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'followers', 'sittings', 'colours', 'tiles', 'other-apps', 'streaks', 'only:<names>']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones and only:<names> (each read by its own pattern).
@@ -2038,6 +2045,52 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
         value: n,
         visibility: posts.value.visibility,
         auto: true,
+        createdAt: `${date}T12:00:00.000Z`,
+      })
+    }
+  }
+
+  // ===================================================== followers only
+  // D-68: its entries are exactly what the count writes (auto, the per-day
+  // rkey, noon createdAt, backfill before it was connected), so the sync
+  // after load finds nothing to change.
+  if (has('followers')) {
+    const connectedAt = at(now, 40, 9, 30)
+    const { collection, linkPath, metric } = LINK_SOURCES[0]
+    const followers = tracker('number', 40, {
+      name: 'New followers',
+      inputMethod: 'value',
+      unit: 'followers',
+      scale: 0,
+      color: 'moss',
+      icon: '🎉',
+      goal: {
+        type: 'reach',
+        basis: 'value',
+        aggregation: 'sum',
+        direction: 'increase',
+        targetValue: 100,
+        countFrom: 'start',
+        startDate: iso(dayOf(now, 40)),
+        // New Year's Eve, from the artboards' day.
+        deadline: iso(dayOf(now, -74)),
+      },
+      connection: { collection, linkPath, metric, field: LINK_FIELD, connectedAt: iso(connectedAt) },
+      visibility: 'public',
+    })
+    const since = dateKey(connectedAt)
+    const first = dateKey(dayOf(now, 70))
+    const days = new Map()
+    for (const r of sampleLinks(now)) if (r.collection === collection) days.set(dateKey(new Date(r.ms)), (days.get(dateKey(new Date(r.ms))) || 0) + 1)
+    for (const [date, n] of [...days].sort()) {
+      if (date < first) continue
+      entry(followers.uri, deterministicEntryRkey(followers.uri, date), {
+        trackerKind: 'number',
+        date,
+        value: n,
+        visibility: followers.value.visibility,
+        auto: true,
+        ...(date < since ? { backfill: true } : {}),
         createdAt: `${date}T12:00:00.000Z`,
       })
     }

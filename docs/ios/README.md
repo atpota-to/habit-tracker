@@ -224,9 +224,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 333 rulings (§7, C-1 to C-333). §4 says where
+   concurrency rules (§6) and 334 rulings (§7, C-1 to C-334). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-334, and a new question I-170.
+   free number, C-335, and a new question I-172.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.

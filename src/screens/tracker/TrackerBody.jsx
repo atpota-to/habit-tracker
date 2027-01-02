@@ -321,7 +321,7 @@ function AboutRows({ tracker, editable }) {
           (libraryOf(tracker) ? (
             <ListRow size="md" title="Kept in" value={libraryApp(tracker)} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
           ) : (
-            <ListRow size="md" title="Counts" value={sourceOf(tracker.value.connection.collection).name} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
+            <ListRow size="md" title="Counts" value={sourceOf(tracker.value.connection).name} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
           ))}
         <ListRow
           size="md"

@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 and I-170; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-171; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -40,8 +40,9 @@ findings, I-161 that of the web's feedback board, I-162 that of the web's
 sheet of what a friend logged, I-163 that of the web's 12-hour times and
 I-166 that of the web's You as your profile (all twenty-three
 2027-01-01), I-167 that of the web's Friends opening on All, I-169
-that of a group's members on the web and I-170 that of the web's
-challenges won by the longest streak (all three 2027-01-02).
+that of a group's members on the web, I-170 that of the web's
+challenges won by the longest streak and I-171 that of the web's trackers
+that count records naming you (all four 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -4151,6 +4152,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-331 | Who is in an Atmosphere Group, and whether they confirmed (D-34; web `c8fe5884`): that is in each member's own repo, and every launch asked every member's host, for a list most launches never show | **The web's**: a launch reads the group's own repo and this account's confirmation (`AtGroupStore.loadOwnRoster`), everyone's is read by the screens that show who is in a group or how many, and a member's `isConfirmed` is true, false or not known: "Haven’t confirmed yet" is said on false alone. The count last read is kept on the device (`lastCount`), never who. **Its own** (the app stays open for days, C-296): reading again in front reads everyone again only in the groups a screen had read them in; Friends' strip says how many are in each, so it asks for them as Groups does; and one read that was out while everyone was read isn't held over it. Owners 02 (§1.17, §2.23a), 03 (§2.8.17), 13 (§6.10). (`AtGroupMembersTests`, `AtGroupServiceTests`) | as many hosts as the groups have members, one of them slow, for a launch that shows none of it |
 | C-332 | A launch waited for the session's check, 8 s at most, though the account and its copy are on the phone; the web opens ahead of it since `c8fe5884` (`useAuth.js#opensAhead`) | **The web's conditions and rules** (03 §2.2 "Opening ahead"), in one pure rule, `LaunchAhead` (`Util/Shell/`), that the app target knows nothing of: `AuthSession.start()` gives it what the client kept of the session, the deletion's notes and flags and `OnboardingFacts` of this device's copy. Every call waits for the answer in the one place the client hands out the token, so a call added later can't leave early; a token taken from the Keychain for a request of its own must be `settledToken(as:)` instead. A saved profile from before this has no terms in it, which is unknown, so **the first launch after the update that brings this still waits**. Widgets, intents and a Health wake in the app's process go through the same client and wait the same way. Owners 03, 02, 11, 12. (`LaunchAheadTests`, `LaunchAheadClientTests`, `LaunchAheadOnADeviceTests`) | the app is up as soon as its copy is read, and nothing is sent that wouldn't have been |
 | C-333 | A change in Apple Health may start the app in the background, for about thirty seconds, and each such start read the whole account, 100 rows a request: with years of entries it ends before they are in, the change is never done with, and the next wake starts over (20 §5.4; the web has nothing like it) | **A start for Apple Health binds the account and paints this phone's copy, and doesn't read it** (`TrackerStore.initialize(did:handle:reading:)`, `readIfUnread()`; 02 §3.9), nor does a scene made in the background, nor what its spaces answer. The app coming into view reads it, and so do a widget's or an intent's start and the background refreshes, as before. **A change that only goes on this phone is done with once the overlay's file holds it** (`healthNeedsAccount`), which is when no tracker of those types here is agreed to be copied from this phone, by its receipt. What is copied still waits for a whole load (rule 9), or a run logged by hand on another device would be copied beside it. Reading only the days that changed, for those, was left out: an account holds no other proof that a row isn't there, and a space's row has no swap to refuse a second one. Owners 20, 02. (`HealthWakeTests`) | the wake does what it was for, and the account's records aren't asked for when it has no use for them |
+| C-334 | The web counts records in other people's repos that name the tracker's owner, new Bluesky followers (web D-68): a connection with a `linkPath`, which the app doesn't count (I-171). New followers and New follows name the same collection, so an app that read the collection alone would write the accounts you follow over the people who follow you, in the account, and the web would write them back | **Such a tracker is left alone** (`Connections.isLinked`): no sync, no Bring in past history, no preview, no Change it; its days show as they are, and its settings say where it counts ("It catches up when you open Ethogram in a browser, not here."). It can be disconnected, renamed, given a goal, duplicated. `linkPath` is read and kept, its source and unit are worded as on the web (`sourceName(connection:)`, `knownSource(of:)`, `unitFor`), and the two ideas that make one aren't in the app's catalogue (`presetsHere()` in the exporter). A `linkPath` of any shape counts as one. Owners 01, 02, 05. (`LinkedConnectionTests`) | two apps never write the same day two ways |
 
 ---
 
@@ -5882,6 +5884,17 @@ group's members" at the end.
   who is ahead. Touches 03, 06 §3, 13. I-168 was left to the web's branch open
   that day.
 
+- **I-171 Trackers that count records naming you** (web D-68, spec §10.80).
+  On the web From another app can count the records in other people's accounts
+  that name you, asked of Microcosm's public index: New followers and Mentions
+  are ideas, and See what else names you lists the rest. The app counts none of
+  them (C-334): one made on the web shows its days here and catches up only in
+  a browser. Options: (a) left so; (b) the port: `LinkSources.swift` in
+  TrackerKit held to `utils/linkSources.js` by a fixture, the index's client,
+  the picker's two groups and the two ideas, and the privacy label looked at
+  again. **Default: (a)**, until the web's has been used with a real account.
+  Touches 03, 05 §2.21, 11, 12 §10.9.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5893,6 +5906,21 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Trackers that count records naming you (2027-01-02; web D-68, plan P42.1 and
+P42.2).** §7: C-334 new; §8: I-171 new; 01 §2.2. The web's From another app counts
+records in other people's repos too; here one is left alone. What the specs
+quote that changed: `connectionForm.js` and `connection.js` take a whole connection
+where they took a collection (`knownSource`, `sourceOf`, `sourceName`,
+`chooseSource`), its picker is in two groups, and New tracker's line under From
+another app is "Logs itself: new followers, Bluesky posts, songs played", where the
+app keeps "Logs itself from Bluesky posts or teal.fm plays". The privacy policy
+says what the index is asked, so `POLICY_DATE` is January 4, 2027
+(`Terms.policyDate`; `TERMS_VERSION` unchanged). Three ideas in Online have another
+of the seven colours. The exporters were run with Node 22: the presets, their
+fields, the marks and the terms changed.
+The next free numbers are 335 for a ruling and 172 for an owner question (164,
+165 and 168 are free).
 
 **Challenges won by the longest streak (2027-01-02; web D-67, plan P41.1 to
 P41.3).** The front matter says what the web changed and that none of it is

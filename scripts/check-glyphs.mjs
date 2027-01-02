@@ -108,6 +108,7 @@ const EXPECT = {
   'Game night': 'trophy',
   Darts: 'trophy',
   Posts: 'plug',
+  'New followers': 'plug', // D-68
   'Links shared': 'count',
   Sky: 'notes',
   Ride: 'run', // metrics (P8.2): its 🚴 is a run emoji ("Ride" alone is not a run word)
@@ -395,7 +396,7 @@ const PRESET_GLYPHS = {
   form: 'health-pressure health-symptoms tv-log music-albums music-gigs writer-submissions work-applications money-subscriptions cook-bakes coffee-log wine-journal taste-restaurants out-places games-backlog',
   // A film's emoji or name (🎬, 🍿, 🎟️, "films") is the film glyph (D-31), whatever it is.
   film: 'film-log film-count film-cinema tv-time idea:films',
-  plug: 'music-scrobbles music-artists online-posts online-photos online-links online-replies online-likes online-follows idea:bluesky',
+  plug: 'music-scrobbles music-artists online-posts online-followers online-mentions online-photos online-links online-replies online-likes online-follows idea:bluesky',
   count: 'music-podcasts farmer-eggs cook-veg coffee-cups pets-feed less-alcohol less-smoking less-takeaway less-sweets idea:coffee',
   weight: 'health-weight idea:weight',
   stretch: 'fit-stretch',

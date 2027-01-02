@@ -44,6 +44,7 @@ import { countFromDay, deriveGoalStatus } from './goals.js'
 import { countNouns, goalClause } from './goalText.js'
 import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
 import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
+import { isLinked } from './linkSources.js'
 import { LIBRARY_WORDS, libraryHero, libraryOf, underWayWords } from './library.js'
 import { isSpaceUri } from './spaceUri.js'
 import { goalPartsHold, resolveMilestones, stepsInOrder } from './project.js'
@@ -123,13 +124,13 @@ export function remoteReadFailure(e) {
 
 /**
  * Where a connected tracker's numbers come from, in plain words (spec §2.6:
- * never an NSID): "your Bluesky posts" for an app we know
- * (connection.js#KNOWN_SOURCES, the names the connection form uses), else
- * "another app".
+ * never an NSID): "your Bluesky posts" or "your Bluesky followers" for one we
+ * know (connection.js#knownSource, the names the connection form uses), else
+ * "another app", or "records that name you" (D-68).
  */
-export function sourceName(collection) {
-  const k = knownSource(collection)
-  return k ? `your ${k.name}` : 'another app'
+export function sourceName(connection) {
+  const k = knownSource(connection)
+  return k ? `your ${k.name}` : isLinked(connection) ? 'records that name you' : 'another app'
 }
 
 /** Is the tracker in a space (a permissioned repo)? */

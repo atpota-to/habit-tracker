@@ -1800,7 +1800,7 @@
     },
     "online-links": {
       "id": "online-links",
-      "color": "moss",
+      "color": "kraft",
       "substrate": "number",
       "inputMethod": "value",
       "name": "Links shared",
@@ -1815,7 +1815,7 @@
     },
     "online-replies": {
       "id": "online-replies",
-      "color": "plum",
+      "color": "brick",
       "substrate": "number",
       "inputMethod": "value",
       "name": "Replies",
@@ -1837,7 +1837,7 @@
     },
     "online-follows": {
       "id": "online-follows",
-      "color": "kraft",
+      "color": "slate",
       "substrate": "number",
       "inputMethod": "value",
       "name": "New follows",

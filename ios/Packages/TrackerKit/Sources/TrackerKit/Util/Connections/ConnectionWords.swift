@@ -213,6 +213,11 @@ public enum ConnectionWords {
             + (online ? "" : " Bringing in past history needs a connection, and you're offline.")
     }
 
+    /// The same for one that counts records naming its owner, which only the
+    /// web does (`Connections.isLinked`, 00's I-171).
+    public static let connectedOnWeb =
+        "It logs itself, so there’s nothing to log by hand. It catches up when you open \(AppInfo.name) in a browser, not here."
+
     public static let change = "Change it"
     public static let bringIn = "Bring in past history"
     public static let bringingIn = "Bringing in past history"

@@ -166,7 +166,7 @@ group('presetGoal: each kind of goal', () => {
 const NO_GROUP = ['athlete-run', 'reader-shelf', 'film-log', 'writer-wpd', 'musician-minutes', 'student-hours', 'engineer-focus', 'workout-run', 'workout-ride', 'workout-swim', 'workout-walk', 'workout-hike', 'workout-row', 'cycling-maintenance']
 
 group('the catalogue: every idea is whole', () => {
-  eq([all.length, PERSONAS.length, SEARCH_PRESETS.length], [159, 23, 152], '159 ideas in 23 groups, 152 of them searched')
+  eq([all.length, PERSONAS.length, SEARCH_PRESETS.length], [161, 23, 154], '161 ideas in 23 groups, 154 of them searched')
   ok(Object.entries(PRESETS).every(([id, p]) => p.id === id), 'each knows its id')
   for (const p of all) {
     ok(typeof p.name === 'string' && p.name.trim() === p.name && p.name.length >= 3 && p.name.length <= 24, `${p.id}: a short name (${p.name})`)
@@ -218,12 +218,12 @@ group('the catalogue: goals', () => {
   ok(all.filter((p) => p.substrate === 'project').every((p) => !p.goal && p.milestones.length === 5), 'a project has steps, five of them, and no goal')
   // A goal for the year: many of them, each a total, a positive figure.
   const yearly = all.filter((p) => p.goal?.perYear != null)
-  eq(yearly.length, 35, '35 carry a goal for the year')
+  eq(yearly.length, 36, '36 carry a goal for the year')
   ok(yearly.every((p) => p.goal.type === 'reach' && (p.goal.aggregation || 'sum') === 'sum' && p.goal.perYear >= 4 && !('targetValue' in p.goal) && !p.goal.period), 'each a total, four a year or more, with no figure or period of its own')
   ok(yearly.length > all.filter((p) => p.goal?.type === 'reach' && p.goal.perYear == null).length, 'more of them than every other reach together')
   // One that can hold days from before it was made counts from its start:
   // the ones that count another app's records.
-  eq(yearly.filter((p) => p.goal.fromStart).map((p) => p.id), ['reader-books', 'film-count', 'music-artists', 'online-photos'], 'the four that count from their start')
+  eq(yearly.filter((p) => p.goal.fromStart).map((p) => p.id), ['reader-books', 'film-count', 'music-artists', 'online-followers', 'online-photos'], 'the five that count from their start')
   ok(yearly.filter((p) => p.goal.fromStart).every((p) => p.connection) && !yearly.some((p) => p.connection && !p.goal.fromStart), 'which are the connected ones, all of them')
   // A limit is met at its figure or under, but the app words it "Under 7":
   // "Under 1" would read as none, so a limit is 0 or two and more.
@@ -232,8 +232,8 @@ group('the catalogue: goals', () => {
   // Books and Films are D-31's trackers.
   eq([PRESETS['reader-books'].connection, PRESETS['film-count'].connection], [libraryConnection('books'), libraryConnection('films')], 'Books and Films are kept in Bookhive and Popfeed')
   ok(all.filter((p) => p.connection).every((p) => p.substrate === 'number' && p.inputMethod === 'value'), 'every idea that counts itself is a number')
-  // Songs played and New artists, the six in Online, Books and Films.
-  eq(all.filter((p) => p.connection).length, 10, 'ten of them')
+  // Songs played and New artists, the eight in Online (two of them records that name you, D-68), Books and Films.
+  eq(all.filter((p) => p.connection).length, 12, 'twelve of them')
 })
 
 group('the catalogue: what is built, on two days', () => {
@@ -391,7 +391,7 @@ group('ideasForKind: the ideas New tracker lists under the kind picked', () => {
   eq(of('count').slice(0, 5).map((p) => p.name), ['Water', 'Articles read', 'Podcast episodes', 'Eggs', 'Fruit and veg'], 'a count’s first five')
   eq(of('rating').map((p) => p.name), ['Mood', 'Energy'], 'the two ratings')
   eq(of('game').map((p) => p.name), ['Game night', 'Darts', 'Tennis', 'Golf'], 'the four games')
-  eq(of('auto').map((p) => p.name), ['Songs played', 'New artists', 'Bluesky posts', 'Photos posted', 'Links shared', 'Replies', 'Likes given', 'New follows'], 'the ones that log themselves')
+  eq(of('auto').map((p) => p.name), ['Songs played', 'New artists', 'Bluesky posts', 'New followers', 'Mentions', 'Photos posted', 'Links shared', 'Replies', 'Likes given', 'New follows'], 'the ones that log themselves')
   ok(of('auto').every((p) => p.connection) && !of('amount').some((p) => p.connection), 'a connected number is never listed as an amount')
   ok(of('form').every((p) => p.substrate === 'dataset' && p.entryMode !== 'workout') && of('notes').every((p) => p.substrate === 'list') && of('time').every((p) => p.substrate === 'time') && of('project').every((p) => p.substrate === 'project'), 'each of its own kind')
   ok(of('yesno').every((p) => p.inputMethod === 'toggle') && of('count').every((p) => p.inputMethod === 'counter') && of('rating').every((p) => p.inputMethod === 'rating') && of('amount').every((p) => p.inputMethod === 'value'), 'and the numbers by how they are logged')

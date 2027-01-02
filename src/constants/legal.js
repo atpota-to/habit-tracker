@@ -16,7 +16,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'January 3, 2027'
+export const POLICY_DATE = 'January 4, 2027'
 
 // Which terms an account is asked to accept (D-40): the app asks once, and
 // the server keeps the version and POLICY_DATE with the acceptance
@@ -136,7 +136,7 @@ export const PRIVACY = [
     '**typeahead.waow.tech,** a community-run search of Atmosphere accounts: when you look for someone by name or handle, or type your handle to sign in, the words you type go to it, and to Bluesky’s search when it finds nobody or doesn’t answer, which means they can see your IP address when it does.',
     '**Bluesky’s public services, the PLC directory and Google Public DNS:** the app looks up profiles and checks handles through these, and loads from Bluesky’s the profile pictures and, where Bluesky hosts the account, small copies of the covers of its books and films, which means they can see your IP address when it does.',
     '**Bluesky posts:** when you share something to Bluesky, it becomes a public Bluesky post in your account.',
-    '**Microcosm:** the feedback board is put together from public records in many accounts. To find them, the app asks two public services run by microcosm.blue, an index of which records link to which (Constellation) and a cache of records (Slingshot), which means they can see your IP address when you open the board. They are told the board’s address and the pieces of feedback on it, and nothing about you.',
+    '**Microcosm:** the feedback board is put together from public records in many accounts. To find them, the app asks two public services run by microcosm.blue, an index of which records link to which (Constellation) and a cache of records (Slingshot), which means they can see your IP address when you open the board. They are told the board’s address and the pieces of feedback on it, and nothing about you. If you make a tracker that counts other people’s records that name you, such as new Bluesky followers or mentions, the app asks Constellation which records those are, each time it opens and when you set the tracker up. It is told which account is yours and the kind of record, and can see your IP address. Without such a tracker it is never asked about you. What it answers is public already, and the app keeps only the count for each day, as entries in your account.',
     '**Bookhive and Wikidata:** when you look for a book or a film, the words you type go to Bookhive’s or Wikidata’s search, and a book’s cover is loaded from where Bookhive keeps it (such as Goodreads’ image servers), which means they can see your IP address when it does.',
   ]],
   ['h', 'Your choices'],
