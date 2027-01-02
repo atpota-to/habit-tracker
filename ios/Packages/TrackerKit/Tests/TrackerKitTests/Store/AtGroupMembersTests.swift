@@ -85,6 +85,19 @@ import Testing
         #expect(AtGroupPage.Standing(mine: true, roster: roster, did: Self.alex, pending: false, invited: false, joinPolicy: nil).press == .confirm)
     }
 
+    /// Someone let in from Notifications, before a screen that asks everyone:
+    /// whether they wrote their side of it is as unknown as the others'.
+    @Test func letInBeforeAnyoneWasAsked() async throws {
+        let backend = AtGroupDeed.world(), rig = await Self.launch(backend), store = rig.store
+        #expect(store.groups[Self.crew]?.roster?.hasAskedAll == false)
+        #expect(await store.admit(Self.crew, Self.casey))
+        let roster = try #require(store.groups[Self.crew]?.roster)
+        #expect(roster.member(Self.casey).map(\.isConfirmed) == .some(nil))
+        // Once everyone is, it is known that they haven't.
+        await store.loadRoster(Self.crew)
+        #expect(store.groups[Self.crew]?.roster?.member(Self.casey)?.isConfirmed == false)
+    }
+
     /// The group's host hasn't heard that you confirmed, so it doesn't name you
     /// among those who wrote something. Your own repo has it.
     @Test func confirmedJustNow() async throws {

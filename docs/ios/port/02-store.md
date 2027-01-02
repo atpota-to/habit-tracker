@@ -3190,7 +3190,8 @@ time, those not read yet). Reading again in front reads everyone only where a
 screen had them. Until then a member's `isConfirmed` is nil, **not known**, and
 nothing says of anyone not known that they haven't confirmed
 (`AtGroupEntry`'s `hasAskedAll` is the web's `membersRead`); a member whose host
-didn't answer stays as last heard, else not known. How many there are
+didn't answer stays as last heard, else not known, and so is one let in here
+before everyone was asked. How many there are
 (`memberCount`) goes by who is known to have confirmed and by the count last read,
 which is kept on the device with the group (`lastCount`), and is nothing before
 that. A smaller read that was out while everyone was read is older and isn't held.
