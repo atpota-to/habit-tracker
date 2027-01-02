@@ -575,7 +575,7 @@ artboard.
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement, and the
   goal's progress for a total that runs longer than a week (D-58), or a slot for
-  each time a yes or no is to be done this week, month or year (D-73). D5, DD3.
+  each time a yes or no is to be done this week, month or year (D-74). D5, DD3.
   Its owner may pick another picture for it ("Trackers, board" in §6).
   `badge` is a small ink disc over its top right corner (§10.65).
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
@@ -583,7 +583,7 @@ artboard.
   artboards drew none), and its meta gives way before the name wraps. A name
   of two lines is set 17px apart, so it reads as one name (§10.60). A yes or
   no's streak reads "5 day streak", not DD3's "days running"; one to do so many
-  times a week or a month reads "1 of 4 this month" (§10.85).
+  times a week or a month reads "1 of 4 this month" (§10.86).
   Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
@@ -727,7 +727,7 @@ the comment at the head of its file names any artboard it borrows from.
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
-| New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first |
+| New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first, and for a group of its own says how far along you are in place of the form where you can't start one yet (§10.85) |
 | Someone's profile | D15 | `/profile/:actor`, `/profile/:actor/:tab` (keep) | Track this too; tabs `check-ins` and `badges` (none is Trackers), lists `followers` and `following`; your own DID or handle opens You, except its two lists |
 | You | D15, D16's level card | `/profile` (keep) | Your profile (D-63, §10.73): tabs `?tab=check-ins` and `?tab=badges` (none is Trackers), Settings and Notifications beside the picture |
 | Edit profile | not drawn | `/profile/edit` | |
@@ -2812,7 +2812,8 @@ Just you).
     gives, which reads as something support buys. Then one sunken card in
     two parts. **Free**: the same slots and line as the card. **With
     support**: what support gives as ticked lines ("As many active trackers
-    and custom boards as you like", only where something is limited; "A
+    and custom boards as you like", only where something is limited; "Start up
+    to 5 groups, with no wait", only where this app starts groups, §10.85; "A
     supporter badge beside your name"), and under them a row across the
     card with your own picture, your name with the badge after it and your
     handle, as a feed card prints you (decoration: the line over it says it).
@@ -4938,7 +4939,7 @@ accessibility, product and privacy, a first-time user) led to:
       cadence (`boardTiles.js#streakPeriod`): a weekly goal's tile said
       "days" over a count of weeks, and its row said "day" for a monthly
       one (a yes or no's weekly or monthly goal says its count since,
-      §10.85). New tracker's preview and the app's own link card say it too. A
+      §10.86). New tracker's preview and the app's own link card say it too. A
       challenge's figure keeps "2 days in a row".
     - **A name's two lines are 17px apart**, from 20 (15px type). The head's
       padding gives back what one line loses, so a tile whose name fits on
@@ -5694,7 +5695,37 @@ accessibility, product and privacy, a first-time user) led to:
       "More for" --click "Open on Bluesky"`; `/settings --click "Bluesky app"`;
       `/settings/invites --click "Post the invite on Bluesky" --click "Open in
       another app"`.
-85. **So many times a month** (D-73, the owner, 2027-01-02, with three phone
+
+85. **Who may start a group** (D-73, a default; `docs/GROUPS.md` "Who may start
+    a group"). New group, with A group of its own picked, asks the server as it
+    opens, and where you can't start one the form gives way to why, under the
+    same two kinds:
+    - **On the way:** "You can start a group once you’ve logged on 7 different
+      days.", a bar in ink with "4 of 7 days" under it, "Logs in a private
+      space don’t count toward it." only for someone who keeps a tracker in
+      one, and "Supporters don’t wait, and can have 5 groups at a time."
+    - **At the most you can have:** "You’ve started a group, and one is the
+      most you can have at a time. Deleting it makes room." and "Supporters can
+      have 5."; for a supporter "You’ve started 5 groups, and 5 is the most you
+      can have at a time. Deleting one makes room."
+    - **Support the app** is the foot's button where it would help and can be
+      paid for; otherwise there is no foot. A private group is the other kind,
+      a press above.
+    - Until the answer is in, a skeleton. **No answer is never a no**: the form
+      shows, and pressing Make says what the server says ("Couldn’t check
+      whether you can start a group. Try again in a minute.").
+    - **The Support sheet** gains a point, "Start up to 5 groups, with no
+      wait", where this app starts groups and your account can have one.
+    What it leaves open:
+    - **Nothing says it before you get there.** Groups and challenges offers New
+      group to everyone, and nothing tells you when the seventh day is done.
+    - **Going from one kind to the other loses the keyboard's place**, as it did
+      before: the two are separate forms.
+    - **Web only** (iOS spec 00, I-176): the iOS app shows its form, and says
+      the server's words when a start is refused.
+    - Seen in the preview harness, never with a real account or on the real
+      host. Preview: `"/friends/groups/new-group?kind=own" --group-room 4`.
+86. **So many times a month** (D-74, the owner, 2027-01-02, with three phone
     shots). No artboard: D5's and DD3's yes or no are kept every day. For a yes or
     no with a goal of so many times a week, a month or a year
     (`utils/timesGoal.js`, every rule and word):
@@ -5716,5 +5747,5 @@ accessibility, product and privacy, a first-time user) led to:
       month still says its streak, and a counter's ring reads a weekly amount as
       today's; a journal, a form and a clock likewise. Your profile's tiles and
       link cards still say the week's days to others. Whether a slot should say
-      which day filled it. Not in the iOS app (iOS spec 00, I-176). Preview:
+      which day filled it. Not in the iOS app (iOS spec 00, I-177). Preview:
       `--variant times`, `"detail:Out without my phone"`, `"detail:Long walk"`.

@@ -359,7 +359,16 @@ const authorityOf = (space) => String(space ?? '').replace(/^at:space\//, '').sp
 const nameOf = (record) => (record && typeof record === 'object' ? [record.displayName] : []);
 
 /** The methods below that start a group, which gate.cjs counts. */
-const STARTS = ['org.atgrp.internal.createGroup', 'org.atgrp.internal.provisionGroup'];
+// Every way a group gets onto the host: made there (the second by an app the
+// host trusts to), or an account or a group brought from elsewhere. gate.cjs
+// asks who may (D-73), and counts them.
+const STARTS = [
+  'org.atgrp.internal.createGroup',
+  'org.atgrp.internal.provisionGroup',
+  'org.atgrp.internal.importAccount',
+  'org.atgrp.internal.startAccountMove',
+  'org.atgrp.internal.migrateReceive',
+];
 
 /** What each call to a group host that gives a group an address or a name gives it. */
 const CALLS = {
@@ -367,9 +376,9 @@ const CALLS = {
   [STARTS[1]]: (b) => ({ addresses: [firstLabel(b.handle)], names: [b.displayName] }),
   // An account or a group brought here from elsewhere. With no address asked
   // for, the host takes one from the handle it has, which the call doesn't say.
-  'org.atgrp.internal.importAccount': (b) => ({ addresses: [b.address ? firstLabel(b.address) : null] }),
-  'org.atgrp.internal.startAccountMove': (b) => ({ addresses: [b.address ? firstLabel(b.address) : null] }),
-  'org.atgrp.internal.migrateReceive': (b) => ({ addresses: [firstLabel(b.snapshot?.address ?? b.snapshot?.handle)] }),
+  [STARTS[2]]: (b) => ({ addresses: [b.address ? firstLabel(b.address) : null] }),
+  [STARTS[3]]: (b) => ({ addresses: [b.address ? firstLabel(b.address) : null] }),
+  [STARTS[4]]: (b) => ({ addresses: [firstLabel(b.snapshot?.address ?? b.snapshot?.handle)] }),
   // Its name, written again: the about record in its meta space.
   'com.atproto.space.createRecord': (b) => renamed(b.space, [b]),
   'com.atproto.space.putRecord': (b) => renamed(b.space, [b]),

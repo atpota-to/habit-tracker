@@ -1459,7 +1459,11 @@ last read, kept on the device (`lastCount`), as far as it can still be true.
 
 As the person: `joinGroup(did, { message, invite })` →
 `'admitted' | 'pending' | false`, `withdrawRequest`, `confirmGroup`,
-`leaveGroup`, `loadHost()`, `startGroup(draft)` → `{ did } | { error, code }`.
+`leaveGroup`, `loadHost()`, `loadRoom()` → `state.room` (whether you may start
+one on the app's own host, D-73: `BFF GET /groups/room`, asked each time New
+group opens and again when a start is refused `NoGroupRoom`; null where the
+server didn't say, which never means no; worded by `utils/groupRoom.js`),
+`startGroup(draft)` → `{ did } | { error, code }`.
 As the group: `signInAsGroup(did, returnTo)` (leaves the page),
 `signOutOfGroup`, `saveGroupProfile(did, patch, file?)`, `setJoinPolicy`,
 `loadRequests`, `admit`, `deny`, `setRoles(did, member, roles, before)`, `removeFromGroup`,
@@ -1950,7 +1954,7 @@ queues, sends or reads anything of an account.
 heard its session stands; rejects signed out or with the session over),
 `openBillingPortal(oauthClient)` (the same, of the session token alone),
 `fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources, endedAt } | null,
-stripeConfigured: bool | null, limits: { trackers, boards } | null, prices: { monthly?, yearly? } | null }`
+stripeConfigured: bool | null, limits: { trackers, boards } | null, groups: { free, supporters } | null, prices: { monthly?, yearly? } | null }`
 (never throws; `ok: false` with both unknown
 when it couldn't ask; `hooks/useSupportInfo.js`, whose two trips to Stripe go
 on `useAuth().mayLeave()`: §2.1). `prices` (D-47) is what the two plans cost,
@@ -1958,7 +1962,9 @@ read from Stripe by the backend and kept there ten minutes: only the plans
 that have a price id are keys, each `{ amount (minor units), currency,
 interval, count, taxIncluded }`, or null for one Stripe didn't answer for or
 that can't be said in a few words; the whole is null where Stripe can't take
-a payment. A failed read keeps the prices last heard. `supporter` is the union of
+a payment. A failed read keeps the prices last heard. `groups` is how many groups
+one may have on the app's own host without and with support (D-73), null where
+there is no host. `supporter` is the union of
 every provider (`sql/027`, `sql/037`, `docs/SUPPORTERS.md`): `source` the newest that
 counts (`stripe`, `apple` or `patreon`; `anisota` or `grant`, D-55, only where none
 of those does), `sources` all that count now. The answer's `admin` (true only from
@@ -3573,7 +3579,7 @@ viewer makes too, with no viewer DID.
 | Each area's heading links to its page (one stop, its own words; the list only, the board's headings stay plain) | `utils/areas.js#areaPath` | |
 | One-tap action per tracker | `hooks/useOneTap.js` (§2.2) | OFF |
 | Reading per tracker | `utils/boardTiles.js#rowReading`, the live clock's elapsed (`useLiveSeconds`) | OFF |
-| A yes or no to do so many times a week, month or year (D-73): "1 of 4 this month" and a slot a time, on the tile, the page's head, the row, Home and the check-in's card (before its day) | `utils/timesGoal.js#timesReading` over `metrics.js#periodProgress`, its words (`timesFigure`, `timesWords`, `timesNote`, `timesStreak`, `timesInWeek`) and `timesSlots`; asked by `boardTiles.js`, `trackerPage.js#heroModel` and `weekStats`, `homeModel.js`, `checkinFlow.js#cardMeta` | OFF |
+| A yes or no to do so many times a week, month or year (D-74): "1 of 4 this month" and a slot a time, on the tile, the page's head, the row, Home and the check-in's card (before its day) | `utils/timesGoal.js#timesReading` over `metrics.js#periodProgress`, its words (`timesFigure`, `timesWords`, `timesNote`, `timesStreak`, `timesInWeek`) and `timesSlots`; asked by `boardTiles.js`, `trackerPage.js#heroModel` and `weekStats`, `homeModel.js`, `checkinFlow.js#cardMeta` | OFF |
 | Its metrics under the row (P8.2, D-26 B): up to three read-only lines (name, figure, target), then "and 2 more"; none that repeats the row's figure, is broken, or sits on an archived tracker, and none while the entries aren't loaded; on a form with a private column, none reading it until your private parts are read (P8.3, `wait`) | `utils/boardTiles.js#metricLines(t, entries, { now, running, liveSeconds, wait })` → `{ lines: [{ key, label, text, target }], more }` or null, over `trackerMetrics#deriveMetrics` and `trackerPage.js#figureSpec` (`where: 'row'`), `repeatsFigure`, `metricNothingWords`; drawn as `ui/TrackerRow`'s `details` (`screens/trackers/TrackerListRow.jsx`) | OFF |
 | Search name and description, empty-search state | `utils/trackers.js#matchesQuery` | |
 | Archived trackers reachable (collapsed) | `utils/trackers.js#archivedTracks` | |

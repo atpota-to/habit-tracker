@@ -136,7 +136,7 @@ const EXPECT = {
   Books: 'book',
   Sketchbook: 'notes',
   Films: 'film',
-  // Alex, the times variant (D-73)
+  // Alex, the times variant (D-74)
   'Out without my phone': 'run',
   'Call Mum': 'yesNo',
   'Long walk': 'run',

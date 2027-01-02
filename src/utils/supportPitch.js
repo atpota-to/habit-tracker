@@ -209,11 +209,16 @@ export const SUPPORT_LEDE = `${APP_NAME} is paid for by the people who use it, n
 /** The card's line where nothing is limited. */
 export const SUPPORT_CARD_LINE = 'Paid for by the people who use it, not by ads.'
 
-/** What support gives, as the sheet's points: `[{ id, words }]`; `room` only where something is limited. */
-export function supportPoints(limits) {
+/**
+ * What support gives, as the sheet's points: `[{ id, words }]`; `room` only
+ * where something is limited, `groups` only where a supporter may have more
+ * groups (`groups`, how many: groupRoom.js#supporterGroups).
+ */
+export function supportPoints(limits, groups = null) {
   const more = [limits?.trackers == null ? null : 'active trackers', limits?.boards == null ? null : 'custom boards'].filter(Boolean)
   return [
     more.length ? { id: 'room', words: `As many ${more.join(' and ')} as you like` } : null,
+    groups ? { id: 'groups', words: `Start up to ${groups} groups, with no wait` } : null,
     { id: 'badge', words: 'A supporter badge beside your name' },
   ].filter(Boolean)
 }

@@ -43,7 +43,7 @@ export default function TilePicture({ model, size = 'desk', wide = false }) {
     case 'steps':
       return <DayBoxes days={c.days} columns={c.columns} size="sm" noun="steps" />
     case 'times':
-      // A slot for each time the goal asks for (D-73): the count over them says it.
+      // A slot for each time the goal asks for (D-74): the count over them says it.
       return <DayBoxes days={c.days} columns={c.columns} size={at.boxes} decorative />
     case 'line':
       return <MiniLine {...c} labels={letters} height={at.line} />

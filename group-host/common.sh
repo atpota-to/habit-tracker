@@ -63,6 +63,10 @@ check_gate() {
 	asked="http://127.0.0.1:2602/xrpc/org.atgrp.internal.checkAddress?address=ethogram-help$handles"
 	curl -fsS --retry 10 --retry-delay 1 --retry-all-errors "$asked" 2>/dev/null | grep -q '"available":false' ||
 		die 'the gate does not answer, or lets a refused address by: docker compose logs --tail 50 gate'
+	# And that our app's server answers it: without that, nobody can start a group here.
+	asked=$(curl -fsS --max-time 30 http://127.0.0.1:2602/gate/asks 2>/dev/null) ||
+		die 'the gate gets no answer about who may start a group: GROUP_GATE_ASK_URL and GROUP_GATE_SECRET in .env, and the same secret on the backend (docker compose logs --tail 5 gate says why)'
+	[[ $asked == *'"asks":true'* ]] || echo '-- note: GROUP_GATE_ASK_URL is off, so anyone may start groups here'
 }
 
 # That the gate hands the count to whoever has the key, $1, and to nobody else.

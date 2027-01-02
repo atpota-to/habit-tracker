@@ -667,7 +667,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     the sheet doesn't offer it. The landing keeps `tileModel`, so its chunk
     carries none of this. A yes or no to do so many times a period has one
     more model under both: `utils/timesGoal.js` says where the period stands
-    (D-73), and its tile, its page, its rows and the check-in's card all ask it,
+    (D-74), and its tile, its page, its rows and the check-in's card all ask it,
     so none of them counts for itself.
 25. **Feedback is userinput.app's records, built in one place and never
     queued** (D-61; rule 16 for a second app). An `app.userinput.*` record

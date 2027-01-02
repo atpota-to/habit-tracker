@@ -35,10 +35,12 @@ import { Button, Card, ChoiceCard, ChoiceGroup, Field, Icons, List, ListRow, Loa
 import { FocusScreen } from '../../app/FocusLayout.jsx'
 import { GROUPS_PATH, SPACES_PATH, groupPagePath, isPushed, pageHere } from '../../app/nav.js'
 import { createGroupSteps, getSpaceState, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
-import { loadHost, useGroupStore } from '../../state/groupStore.js'
+import { loadHost, loadRoom, useGroupStore } from '../../state/groupStore.js'
 import { GROUP_COPY } from '../../constants/groups.js'
 import NewAtGroupForm from './NewAtGroupForm.jsx'
+import NoGroupRoom from './NoGroupRoom.jsx'
 import { pushToast } from '../../state/toastStore.js'
+import { spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -54,6 +56,7 @@ import {
   stoppedGroup,
 } from '../../utils/spacesView.js'
 import { groupMaker } from '../../utils/groupMaking.js'
+import { roomView } from '../../utils/groupRoom.js'
 import PeoplePicker from './PeoplePicker.jsx'
 import c from './NewChallenge.module.css'
 import s from './NewGroup.module.css'
@@ -92,6 +95,7 @@ export default function NewGroup() {
   const myDid = session?.did || null
   const sp = useSpaces()
   const online = useOnline()
+  const { trackers } = useTrackers()
   const cameFromApp = useRef(isPushed(location))
   const [draft, setDraft] = useState({ name: '', members: [] })
   // The draft and account as they are when an answer lands.
@@ -125,6 +129,11 @@ export default function NewGroup() {
   }, [atg.status])
   const canOwn = atg.status !== 'off' && atg.status !== 'idle' && !!atg.host?.url && (atg.host.domains || []).length > 0
   const own = canOwn && kind === 'own'
+  // Whether they may start one there now (D-73): the server's to say, each time.
+  useEffect(() => {
+    if (own && online) loadRoom()
+  }, [own, online])
+  const noRoom = own ? roomView(atg.room, { hasPrivate: trackers.some((t) => !!spaceOf(t)) }) : null
   const patch = useCallback(
     (p) => {
       maker.edited()
@@ -134,7 +143,7 @@ export default function NewGroup() {
   )
 
   // Leaving with something typed or chosen asks first; making it never does.
-  const hasDraft = (own ? ownDraft : groupDraftHasContent(draft)) && !half
+  const hasDraft = (own ? ownDraft && !noRoom : groupDraftHasContent(draft)) && !half
   const guard = useBlocker(useCallback(() => hasDraft && !done.current, [hasDraft]))
   useEffect(() => {
     if (!hasDraft) return undefined
@@ -351,6 +360,16 @@ export default function NewGroup() {
       }
     />
   )
+  if (own && (noRoom || (atg.room === undefined && online))) {
+    return frame(
+      <>
+        <div className={`${c.columns} ${s.centred}`}>
+          <NoGroupRoom titleId={titleId} kindPicker={kindPicker} view={noRoom} />
+        </div>
+        {leaveSheet}
+      </>,
+    )
+  }
   if (own) {
     return frame(
       <>

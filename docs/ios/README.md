@@ -226,7 +226,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 334 rulings (§7, C-1 to C-334). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-335, and a new question I-176.
+   free number, C-335, and a new question I-177.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2301,7 +2301,7 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
-- **I-176 So many times a month** (web plan P47, web D-73, 2027-01-02): a yes or no
+- **I-177 So many times a month** (web plan P48, web D-74, 2027-01-02): a yes or no
   to do 4 times a month says "0 of 4 this month" on the web, over a slot for each time.
   This app says "0 month streak" over the week's days, as both did; the web's is to
   be carried here once it can be built and seen on a Mac.
@@ -2310,6 +2310,12 @@ stands on its default until you answer. These matter most:
   People with full access, and its page shows an admin how much the app is used. This
   app keeps its Moderation row and shows no figures; its opens are counted, by the
   session check it already makes.
+- **I-176 Who may start a group** (web plan P47, web D-73, 2027-01-02): on the
+  app's own host one group after logging on seven different days, five for a
+  supporter. The server holds this app to it, and the app says the server's
+  words when it refuses. The web also shows the days so far in place of New
+  group's form, and five groups among what support gives. Not carried until it
+  can be seen on a Mac.
 - **I-171 The news about the app** (web plan P42, web D-68, 2027-01-02): the
   web has a page of updates at `/updates` and a row for each in Notifications.
   This app has neither; its default is to wait until the web's has been used,
@@ -4327,7 +4333,15 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
   - No file of the app target changed.
   - The next free numbers: C-335 and I-176.
-- 2027-01-02 (Linux cloud session, no Xcode), the web's yes or nos to do so many times a month (web D-73, web plan P47).
-  - Not carried (I-176, new); 00's front matter says what the specs quote that changed. No Swift changed and nothing was
-    compiled. The exporters wrote nothing, and the harness's `times` variant is left out of the sample accounts.
+- 2027-01-02 (Linux cloud session, no Xcode), with the web's D-73: who may start a group on the app's host.
+  - The server decides, so this app is held to it with no screen changed. A refused start says the server's own words,
+    how many days there are so far among them (`AtGroups.errorWords`, `NoGroupRoom`), and one that couldn't be checked
+    says so. New group here shows its form first and the refusal after it; the web shows the days in its place (I-176).
+  - `Util/Social/AtGroups/AtGroupWords.swift` is the one file changed, with its test. Before the entries above were
+    merged in, the package was 6,482 tests in 537 suites, all passing but the four `TypedNumberTests` checks that fail on
+    Linux only. The exporters wrote `fixture-catalogues.json` (`sql/041`).
   - The next free numbers: C-335 and I-177.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's yes or nos to do so many times a month (web D-74, web plan P48).
+  - Not carried (I-177, new); 00's front matter says what the specs quote that changed. No Swift changed and nothing was
+    compiled. The exporters wrote nothing, and the harness's `times` variant is left out of the sample accounts.
+  - The next free numbers: C-335 and I-178.

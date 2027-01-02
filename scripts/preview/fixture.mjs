@@ -296,7 +296,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //   tiles         the board's tiles as Alex has picked them (D-58): each
 //                 picture on a tracker that doesn't start with it. With pace
 //                 its Books, Films and Sketchbook have a pick too
-//   times         five yes or nos to do so many times a week or a month (D-73):
+//   times         five yes or nos to do so many times a week or a month (D-74):
 //                 none of four this month, one of two weeks done, one done for
 //                 the month, and one of fifteen times, in two rows
 //   only:<names>  the account keeps only the trackers named, joined by "+"
@@ -2100,7 +2100,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // ======================================================= times only
-  // D-73: yes or nos to do so many times a week or a month. The first is asked
+  // D-74: yes or nos to do so many times a week or a month. The first is asked
   // last in the evening check-in. Every day is worked out from the week and the
   // month of `now`, so at the artboards' moment (Sunday 18 October) the week is
   // on its last day and the month has 14 days left.

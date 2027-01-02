@@ -308,7 +308,7 @@ Flags
                        tiles (the board's tiles as the account has picked them, D-58: every
                        picture on a tracker that doesn't start with it; with pace, its Books,
                        Films and Sketchbook too),
-                       times (yes or nos to do so many times a week or a month, D-73:
+                       times (yes or nos to do so many times a week or a month, D-74:
                        "detail:Out without my phone", none of four yet, "detail:Long
                        walk", "detail:Call Mum", "detail:Read before bed"),
                        streaks (challenges won on days, D-67: "challenge:Move three
@@ -406,6 +406,9 @@ Flags
                        host with two groups, an invite, three groups that aren't yours (Tuesday
                        Track Club asks people in: track.groups.test), /groups/* (scripts/preview/groups.mjs)
   --group-session      with --groups: start signed in as Saturday Long Run
+  --group-room <mode>  with --groups: whether you may start one on the app's host (D-73): how
+                       many of the 7 days you have logged on (0 to 7), full (your one group) |
+                       supporter-full (all 5) | stopped | fail. Without it you may
   --group-members <n>  with --groups: made-up people until Saturday Long Run, and the
                        private Morning run crew, have n members each
   --group-requests <n>  with --groups: n people waiting to join Saturday Long Run (0 to 400;
@@ -612,6 +615,7 @@ function parseArgs(argv) {
     spacesOff: false, // --spaces off: none served, and said so (private-fields)
     groups: false,
     groupSession: false,
+    groupRoom: null,
     groupMembers: 0,
     groupRequests: null,
     social: false,
@@ -740,6 +744,11 @@ function parseArgs(argv) {
       o.spaces = true
     } else if (a === '--group-session') {
       o.groupSession = true
+      o.groups = true
+      o.spaces = true
+    } else if (a === '--group-room') {
+      o.groupRoom = val()
+      if (!/^([0-7]|full|supporter-full|stopped|fail)$/.test(o.groupRoom)) throw new Error('--group-room takes a number of days from 0 to 7, full, supporter-full, stopped or fail')
       o.groups = true
       o.spaces = true
     } else if (a === '--group-members') {
@@ -1316,7 +1325,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   if (extra?.deleting) return extra.deleting
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
-  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, query: searchParams, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, access: extra.access, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
+  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, query: searchParams, stripe: extra.stripe, groups: !!extra.groups, limits: extra.limits, prices: extra.prices, access: extra.access, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
   if (own) return own
   // --groups: the fake group host behind /groups/* (scripts/preview/groups.mjs).
   const grp = extra?.groups ? extra.groups.handle(route, { http: method.http, postData, query: searchParams }) : null
@@ -2257,7 +2266,7 @@ async function main() {
     const feedbackMode = scenario.loggedOut ? null : opts.feedback || (opts.all ? 'open' : null)
     const fb = feedbackMode ? buildFeedbackFixture(fixture, now, feedbackMode) : null
     if (fb && !String(scenario.variant || '').split(',').includes('first-run')) for (const o of fb.own) repo.put(o.collection, o.rkey, o.value)
-    const groupHost = spaces && scenario.groups ? makeGroupHost({ spaces, me: PREVIEW_DID, signedIn: opts.groupSession, now, waiting }) : null
+    const groupHost = spaces && scenario.groups ? makeGroupHost({ spaces, me: PREVIEW_DID, signedIn: opts.groupSession, now, waiting, room: opts.groupRoom }) : null
     // --bsky-profile: the account's own Bluesky profile record (first run's Use Bluesky).
     if (opts.bskyProfile) repo.put('app.bsky.actor.profile', 'self', bskyProfileRecord(fixture))
     // --social: the people, their repos and the AppView over them, built from

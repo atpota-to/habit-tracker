@@ -10,7 +10,7 @@
  *                             counts, which are offered, and what a pick
  *                             that can't be drawn falls back to
  *   src/utils/timesGoal.js    a yes or no to do so many times a week, a month
- *                             or a year (D-73): where the period stands, and
+ *                             or a year (D-74): where the period stands, and
  *                             every surface that says it
  *
  * What the store writes for a pick is in check-tracker-models; the field's
@@ -124,12 +124,12 @@ group('…and nothing else changes what it starts with', () => {
   eq(drawnTile(pick(films, 'year'), [row('2026-10-07', 1)], { now: NOW, weekOffset: -1 }).chart.values.length, 7, 'last week over a pick too')
 })
 
-// Yes or nos to do so many times a period (D-73). NOW is Sunday 18 October
+// Yes or nos to do so many times a period (D-74). NOW is Sunday 18 October
 // 2026: the week's last day, 14 days of the month to go, today among them.
 const often = (times, frequency = 'monthly', value = {}) => tracker('number', 'Outing', { name: 'Outing', inputMethod: 'toggle', goal: { type: 'streak', cadence: { frequency, timesPerPeriod: times } }, ...value })
 const yes = (...days) => days.map((d) => row(d, 1))
 
-group('four times a month: this month, a slot for each time (D-73)', () => {
+group('four times a month: this month, a slot for each time (D-74)', () => {
   const t = often(4)
   const at = (list) => {
     const m = drawnTile(t, list, { now: NOW })

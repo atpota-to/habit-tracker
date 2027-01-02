@@ -681,7 +681,7 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     }
   }
 
-  // So many times a week, a month or a year (D-73): this period, a slot for
+  // So many times a week, a month or a year (D-74): this period, a slot for
   // each time it asks for (`slots`, ui/charts/DayBoxes), a bar past twenty.
   const times = timesReading(tracker, entries, { now })
   if (times) {
@@ -1146,7 +1146,7 @@ export function shiftMonth(key, delta) {
  * A number tracker's week in figures, as `[{ label, value }]` rows: what the
  * Number section prints. Ratings average, yes/no counts the days done, an
  * amount or a count totals, with its best day. [] for any other tracker, and
- * for a yes/no to do so many times a week, a month or a year (D-73): its head
+ * for a yes/no to do so many times a week, a month or a year (D-74): its head
  * counts the times, and no day of the week was asked of it, or missed.
  */
 export function weekStats(tracker, entries = [], now = new Date()) {

@@ -1,5 +1,5 @@
 // A yes or no to do so many times a week, a month or a year ("4 times a
-// month"): where the period running now stands (pure; D-73; spec §5 Tile, §6,
+// month"): where the period running now stands (pure; D-74; spec §5 Tile, §6,
 // §10.84).
 //
 // Its goal is a streak of whole periods, and a streak of months is 0 until a

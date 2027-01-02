@@ -10,7 +10,7 @@ const STATES = ['done', 'missed', 'pending', 'future', 'todo']
  *
  * - `days`: an array of "done" | "missed" | "pending" | "future", oldest first.
  *   "todo" is a soft filled box, for steps not done yet (D5 "Kitchen reno")
- *   and for the times a goal still asks for ("4 times a month", D-73).
+ *   and for the times a goal still asks for ("4 times a month", D-74).
  * - `columns`: boxes per row (7 for a week; 14 days wrap to two rows).
  * - `size`: "sm" (13px boxes) or "md" (16px).
  * - `tone`: "tint" (on a tile or a panel) or "solid" (on a tracker's colour,

@@ -939,6 +939,11 @@ both gates from `docs/SPACES.md`:
   with Swimmers alone (Walkers invited you; Rowing's profile can't be read).
   The Notifications page lists the Walkers invite and, with `--group-session`,
   Jo waiting to join Long Run. Shortcuts: `group:longrun`, `group:walkers`.
+  `--group-room <mode>` (brings `--groups`) is whether you may start a group on
+  the app's own host (D-73): how many of its seven days you have logged on
+  (`0` to `7`), `full` (the one you may have), `supporter-full` (all five),
+  `stopped` or `fail`: `"/friends/groups/new-group?kind=own" --group-room 4`.
+  Without it you may.
   `--group-members <n>` (3 to 1000; brings `--groups`) gives Long Run and the
   private group Morning run crew that many members, made-up people with an
   admin and two pace setters among them and some with no name: the page's five
@@ -2155,7 +2160,7 @@ states the artboards draw; comma-separate to combine.
 | `sittings` | With `--social`, what Jonas logged outside his check-in (D-59): a yes on Book at 13:43 and the same one again at 14:01 by another app, one card at 13:43; and two goes at Guitar ending at 19:40 and 19:52, one card with a line for each. `/friends`, `person:Jonas/checkins`, `activity:Jonas` | D-59 |
 | `colours` | Seven of the artboards' trackers in a colour of Alex's own (D-37), a hex in `color`: Water `#12A594`, Run `#C2267A` and Reading `#3E63DD` (drawn as picked, white words on them), Stretch `#FF66AA` (drawn a little lighter, ink words), Mood `#F7E36B` (pale: it wears a ring), Strength `#15161A` (near black) and Garden log `#EAF4EC` (near white), the two whose tint is held off the page. Kitchen reno has no emoji of its own, so it wears a project's. Nothing else changes: the trackers keep their rkeys, so its shots pair with the default's (`trackers-colours-…`, `tracker-mood-colours-…`). Shoot it in both themes: the roles are derived per theme (`src/utils/customColor.js`) | D-37 |
 | `tiles` | The board’s tiles as Alex has picked them (D-58), the tracker’s own `tile` field: Run and Stretch `calendar`, Water, Reading and Garden log `week`, Mood, Strength and Weight `year`, Meditate `figure`, Kitchen reno `progress`; with `pace` its Books `year`, Films `week` and Sketchbook `progress` too. Every picture at least once, on a tracker that doesn’t start with it. Nothing else changes, so its shots pair with the default’s (`trackers-board-tiles-…`) | D-58 |
-| `times` | yes or nos to do so many times a week or a month (D-73), all public, their days worked out from the week and the month of `--now`: **Out without my phone** (`slate`, 4 a month, none yet and one last month, so no streak; asked last in the evening check-in), **Call Mum** (`plum`, once a week, done on the week’s Wednesday, six weeks in a row), **Long walk** (`moss`, 3 a week, two done, four whole weeks behind it), **Cook something new** (`brick`, 3 a month, done for the month, three months in a row) and **Read before bed** (`kraft`, 15 a month, nine done: two rows of slots). `/trackers/board`, `/trackers/list`, `"detail:Out without my phone"`, `"settings:Out without my phone/goal"` | D-73 |
+| `times` | yes or nos to do so many times a week or a month (D-74), all public, their days worked out from the week and the month of `--now`: **Out without my phone** (`slate`, 4 a month, none yet and one last month, so no streak; asked last in the evening check-in), **Call Mum** (`plum`, once a week, done on the week’s Wednesday, six weeks in a row), **Long walk** (`moss`, 3 a week, two done, four whole weeks behind it), **Cook something new** (`brick`, 3 a month, done for the month, three months in a row) and **Read before bed** (`kraft`, 15 a month, nine done: two rows of slots). `/trackers/board`, `/trackers/list`, `"detail:Out without my phone"`, `"settings:Out without my phone/goal"` | D-74 |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
 `legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards`, `metrics`,
