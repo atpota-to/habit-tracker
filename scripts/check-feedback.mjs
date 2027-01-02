@@ -658,7 +658,8 @@ await group('the rules on the files', () => {
   ok(/Feedback: \(\) => import\('\.\.\/screens\/feedback\/Feedback\.jsx'\)/.test(read('src/app/screens.jsx')) && /FeedbackItem: \(\) => import\('\.\.\/screens\/feedback\/FeedbackItem\.jsx'\)/.test(read('src/app/screens.jsx')), 'and both screens are lazy')
   // The form leads to the board, and keeps what was typed only in memory and only for the account that typed it.
   const form = read('src/screens/feedback/FeedbackSheet.jsx')
-  ok(/!uri && pathname !== FEEDBACK_PATH && fb\.items\.length > 0/.test(form) && /go\(FEEDBACK_PATH, \{ state: fromHere\(\) \}\)/.test(form), 'the form leads to the board, but not from the board, an edit or an empty board')
+  ok(/!uri && pathname !== FEEDBACK_PATH && \(\s*<ListRow/.test(form) && /go\(FEEDBACK_PATH, \{ state: fromHere\(\) \}\)/.test(form), 'the form leads to the board by a row with a chevron, but not from the board or an edit')
+  ok(M.BOARD_TABS.some((t) => t.value === 'yours') && /What you sent/.test(M.FEEDBACK_COPY.form.boardLine), 'and the board has what its words promise: your own, under Yours')
   ok(/kept\.me === fb\.me/.test(form) && !/localStorage|sessionStorage/.test(form), 'and what was typed waits for the same account, in memory')
   // The harness's modes are the ones its help and README name.
   const help = read('scripts/preview/shoot.mjs')

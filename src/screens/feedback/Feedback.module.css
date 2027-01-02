@@ -370,12 +370,6 @@
   min-width: 0;
 }
 
-/* Its words start where the labels under it do. */
-.toBoard {
-  align-self: flex-start;
-  margin: calc(-1 * var(--s-2)) 0;
-}
-
 .sheetNote {
   margin: 0;
   padding: 0 6px;

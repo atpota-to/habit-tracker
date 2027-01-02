@@ -3537,7 +3537,7 @@ moderator's status select on each row, with Undo), `FeedbackItem.jsx` one
 piece of feedback at `/feedback/:did/:rkey` (its status and note, the vote,
 the replies, More: Edit, Delete, Report, and a moderator's Set status, Pin,
 Hide, Close replies), `FeedbackSheet.jsx` the form as an app overlay
-(`openFeedbackForm({ uri })`; its "See what others sent" opens the board and
+(`openFeedbackForm({ uri })`; its first row, "Open the feedback board", opens it and
 keeps what was typed, in memory), `ModeratorSheets.jsx` (Set status, the
 owner's Moderators), over `hooks/useFeedback.js` (`useFeedback`,
 `useFeedbackItem`, joined by `boardOf` and `threadOf`). Signed out it is the
