@@ -732,7 +732,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
-| The plus: log or start something | not drawn (§10.88) | sheet over the current route | From the middle of a phone's tab bar (D-76): your trackers as tiles, a simple one logged by the press itself, then New tracker, New challenge, New group or circle, Invite friends ("The plus" below) |
+| The plus: log or start something | not drawn (§10.88) | sheet over the current route | From the middle of a phone's tab bar (D-76): your trackers as tiles, a simple one logged by the press itself, then New tracker, New challenge, New group or circle, Invite friends, Send feedback ("The plus" below) |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
 | First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14), and one before them for someone who was invited (D-78); ends by offering the first check-in |
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
@@ -777,7 +777,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Keyboard shortcuts | not drawn (§10.53) | sheet over the current route | `screens/palette/ShortcutsSheet.jsx`: every key, by where it works; `?`, Search and commands, Settings' Keyboard shortcuts |
 | Feedback | not drawn (§10.71) | `/feedback` | `screens/feedback/Feedback.jsx` (D-61): the public board of bugs and suggestions, from Settings' Feedback row and Search and commands. Signed out it is the sign-in |
 | A piece of feedback | not drawn (§10.71) | `/feedback/:did/:rkey` | `screens/feedback/FeedbackItem.jsx`: its status, its words, the vote, the replies |
-| Send feedback, Edit feedback | not drawn (§10.71) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands opens it from anywhere |
+| Send feedback, Edit feedback | not drawn (§10.71) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands and a phone's plus open it from anywhere |
 | Community challenges | not drawn (§10.93) | `/community` | `screens/community/Community.jsx` (D-81): the challenges the app hosts for everyone, from Groups and challenges and Search and commands. Public signed out |
 | Updates | not drawn (§10.80) | `/updates` | `screens/news/News.jsx` (D-68): the news about the app, from Settings' Updates row, the landing's foot and Search and commands. Public signed out |
 | An update | not drawn (§10.80) | `/updates/:rkey` | `screens/news/NewsItem.jsx`: who it is from, its picture, its text. Public signed out |
@@ -2938,9 +2938,10 @@ Just you).
     "More trackers, or another day"), which opens the log sheet on its list.
   - **Start something** is a section under them: New tracker, New challenge,
     New group or circle (New circle where no group can be started; only where
-    spaces work for the account) and Invite friends, two
+    spaces work for the account), Invite friends and Send feedback, two
     to a row, 60px high on `--fill`, an odd one out across the whole row.
-    Invite friends opens the Invite sheet (D-78). With no tracker to log, it is the sheet's title and all it has.
+    Invite friends opens the Invite sheet (D-78), Send feedback the feedback
+    board's form (D-61, §10.101). With no tracker to log, it is the sheet's title and all it has.
   - **Closing comes first**: what a press opens comes over the page, never
     over this sheet.
   - **While the app loads** the plus is there and quiet (`--fill-on`, its plus
@@ -3344,7 +3345,8 @@ Just you).
   piece of feedback, vote and reply in the repo of whoever made it, the
   board itself in the repo of the app's own account. Reached from the
   Feedback row in Settings (beside Support the app) and from Search and
-  commands ("Feedback" under Go to, "Send feedback" under Actions). A page
+  commands ("Feedback" under Go to, "Send feedback" under Actions), and on a
+  phone through Send feedback behind the plus. A page
   under You, in `ui/SubColumn`, that goes back to where it was opened.
   - **The board** (`/feedback`). "Send feedback" first, the primary
     button. Then one row of controls: Top | New | Yours, and two bare
@@ -3380,7 +3382,10 @@ Just you).
     expected."), and one button whose words say what is missing ("Pick a
     kind", "Add a title", then "Send"). It says the public-record sentence
     above the button. Sending toasts "Sent. Thank you." with See it, and
-    the sender's own vote is cast with it. Edit feedback is the same sheet
+    the sender's own vote is cast with it. Over the fields, "See what others
+    sent" leads to the board, from anywhere but the board itself and only
+    where there is something on it; what was typed is there again when the
+    form is next opened. Edit feedback is the same sheet
     over your own. A draft holds an app update back, as every editor does.
   - **The first time** someone sends, votes or replies, a sheet says why
     the account's server will ask ("Allow feedback": "Feedback is saved in
@@ -5605,8 +5610,8 @@ accessibility, product and privacy, a first-time user) led to:
     - **The same board in userinput.app** shows whatever that app chooses
       to: its own statuses, bans and pictures aren't read here, and a
       duplicate doesn't name what it duplicates.
-    - **Not on a phone's tab bar or Home**: Settings' row and Search and
-      commands are the ways in.
+    - **Not on Home**: Settings' row, Search and commands and, on a phone,
+      the plus (§10.101) are the ways in.
     - **Signed out it is the sign-in**, though every record is public.
     - **Not in the iOS app** (iOS spec 00, I-161).
     - **Only its reads have met the real services.** The app's own read
@@ -6372,3 +6377,24 @@ accessibility, product and privacy, a first-time user) led to:
     - **Web only** (iOS spec 00, I-189). Written without a browser at hand: not yet
       looked at in the preview harness. Preview: `--social --pictures / /friends
       detail:Mira/Run`.
+101. **Feedback behind the plus** (the owner, 2027-01-02, on the feedback board: "add
+    feedback submission to action button", "surface feedback board so more people will
+    use it"). The board was two presses into Settings, or a search. Now:
+    - **Send feedback is the last thing the plus can start**, and opens the form over
+      the page. With a group or a circle on offer it is the fifth, so it has the whole
+      row; without, it is the fourth of four.
+    - **The form leads to the board.** "See what others sent" is the first thing in it,
+      so the plus brings people to the board and someone may find their bug there and
+      vote for it. One entry and not two: the sheet is for starting things, and a second
+      tile for a page would be the sixth.
+    - **Going to look costs nothing.** What was typed is kept in memory, for that account,
+      and is in the form when it is next opened; Send feedback is the board's first
+      button. A reload loses it, as it does any draft of this form.
+    What it leaves open:
+    - **No new way in from 1000px**, where there is no plus: Settings' row and Search and
+      commands, as before.
+    - **The plus is longer by one** and, with no trackers, its sheet too.
+    - **Web only** (iOS spec 00, I-191): the app has no feedback board.
+    - Written without a browser at hand: not yet looked at in the preview harness.
+      Preview: `/ --size phone --feedback --click "Log or start something" --click "Send
+      feedback"`.

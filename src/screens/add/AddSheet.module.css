@@ -111,7 +111,8 @@
   padding-bottom: var(--s-2);
 }
 
-/* Three of them (no groups on this account's host): the last takes the row. */
+/* Five of them (four where this account's host can hold no group): an odd one
+   out, the last, takes the row. */
 .starts > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }

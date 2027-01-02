@@ -19,10 +19,13 @@ import { trackerByUri, useCheckinConfig, useClock, useTrackers } from '../../sta
 import { ADD_WORDS, addTiles, logsAtOnce, opensSheet, shownTiles, startItems } from '../../utils/addSheet.js'
 import { loggableTrackers } from '../../utils/trackerPageLog.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
-import { openInvite, openLibrarySheet, openLogSheet } from '../../app/overlays.js'
+import { openFeedbackForm, openInvite, openLibrarySheet, openLogSheet } from '../../app/overlays.js'
 import { openCreate, openNewChallenge, openNewGroup, openTracker } from '../../app/nav.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import s from './AddSheet.module.css'
+
+// What can be started that opens a sheet over the page, where the rest are pages.
+const SHEETS = new Set(['invite', 'feedback'])
 
 function press(tile) {
   if (logsAtOnce(tile)) return void logNow(tile)
@@ -86,7 +89,7 @@ export default function AddSheet({ open, onClose }) {
 
   const byUri = new Map(trackers.map((t) => [t.uri, t]))
   const more = loggableTrackers(trackers).length > 0
-  const go = { tracker: openCreate, challenge: openNewChallenge, group: openNewGroup, invite: () => openInvite() }
+  const go = { tracker: openCreate, challenge: openNewChallenge, group: openNewGroup, invite: () => openInvite(), feedback: () => openFeedbackForm() }
   const then = (fn) => () => {
     onClose()
     fn()
@@ -97,7 +100,7 @@ export default function AddSheet({ open, onClose }) {
         const Icon = Icons[icon]
         return (
           <li key={id}>
-            <button type="button" className={s.start} aria-haspopup={id === 'invite' ? 'dialog' : undefined} onClick={then(go[id])}>
+            <button type="button" className={s.start} aria-haspopup={SHEETS.has(id) ? 'dialog' : undefined} onClick={then(go[id])}>
               <Icon size={20} />
               {label}
             </button>

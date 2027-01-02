@@ -1775,6 +1775,7 @@ async function addSheet(now, variants) {
     for (const before of [null, 0, 1, 250]) for (const at of [null, 0, 1, 2, 250, 251, 500]) undo.push({ tracker: key, before, now: at, undo: A.undoFor(tileOf(key), { before, now: at }) })
   }
 
+  const starts = (at) => A.startItems(at).filter(({ id }) => id !== 'feedback').map(({ id, label }) => [id, label])
   const accounts = {}
   for (const [key, { snapshot: s }] of Object.entries(variants)) {
     accounts[key] = A.addTiles({ trackers: s.trackers, entriesByTracker: s.entriesByTracker, config: s.checkins, running: s.runningTimer || null, now })
@@ -1785,7 +1786,8 @@ async function addSheet(now, variants) {
     zone: 'UTC',
     now: now.toISOString(),
     words: A.ADD_WORDS,
-    starts: { own: A.startItems({ groups: true, own: true }).map(({ id, label }) => [id, label]), groups: A.startItems({ groups: true }).map(({ id, label }) => [id, label]), none: A.startItems().map(({ id, label }) => [id, label]) },
+    // Send feedback is left out: the app has no feedback board (00, I-161, I-191).
+    starts: { own: starts({ groups: true, own: true }), groups: starts({ groups: true }), none: starts() },
     trackers,
     presses,
     orders: { trackers: list, config, entriesByTracker, rows: orders },

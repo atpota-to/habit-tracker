@@ -10,7 +10,7 @@
 //   undoFor(tile, ...)       what Undo writes
 //   startItems({ groups, own })
 //                            New tracker, New challenge, New group or circle,
-//                            Invite friends
+//                            Invite friends, Send feedback
 //
 // A press does what the tracker's own button does in a row (utils/oneTap.js),
 // so the same tracker never does one thing on Home and another here: a count
@@ -155,7 +155,8 @@ export function undoFor(tile, { before = null, now = null } = {}) {
 /**
  * What can be started from the sheet. A circle only where this account's host
  * can hold one (`groups`), a group beside it where one can be started (`own`),
- * as Groups and Search and commands offer them.
+ * as Groups and Search and commands offer them. Send feedback is last, so
+ * where the five of them are odd it is the one across the whole row.
  */
 export function startItems({ groups = false, own = false } = {}) {
   return [
@@ -163,5 +164,6 @@ export function startItems({ groups = false, own = false } = {}) {
     { id: 'challenge', label: 'New challenge', icon: 'flag' },
     groups && { id: 'group', label: newGroupLabel(own), icon: 'people' },
     { id: 'invite', label: 'Invite friends', icon: 'invite' },
+    { id: 'feedback', label: 'Send feedback', icon: 'bubble' },
   ].filter(Boolean)
 }

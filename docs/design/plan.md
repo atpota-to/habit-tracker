@@ -1941,7 +1941,7 @@ scopes the backend declares.
 - [ ] **P35.7** Left out, each a decision first (D-61's 12): pictures on
   feedback, banning, what a duplicate is a duplicate of, a notification when
   your feedback gets a status or a reply (nothing of ours indexes these
-  records), a way in from a phone's Home or You.
+  records), a way in from a phone's Home or You (the plus is one since P50.5).
 
 ## Phase 36 · What a friend logged, as a sheet (D-62)
 
@@ -2252,6 +2252,10 @@ No artboard: the owner picked from drawings. Nothing server side, no lexicon.
   in the system's bar in light, dark and at the largest text sizes.
 - [ ] **P50.4** The owner's look at the defaults (D-76), the order and the
   seven tiles first, on a phone.
+- [x] **P50.5** Send feedback among what the plus can start, and "See what
+  others sent" in the form, which leads to the board and keeps what was typed
+  (the owner, on the feedback board; spec §10.101; web, iOS spec 00's I-191).
+  `check-add-sheet`, `check-feedback`.
 
 ## Phase 51 · The emoji and colour follow the name (D-77)
 
@@ -2439,6 +2443,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #PRNUM, claude/feedback-in-plus | P50.5: feedback behind the plus (D-76, D-61; web) | **The owner, on the feedback board**: "add feedback submission to action button", "surface feedback board so more people will use it". **Built**: Send feedback is the last of what the plus can start and opens the form over the page; the form begins with See what others sent, which opens the board, so one entry does both. What was typed is kept in memory for that account and is there when the form is next opened. **Worth knowing**: the link isn't drawn over the board itself, over an edit or while the board is empty; the iOS exporter leaves the entry out of `add-sheet.json`, since the app has no board (I-191). **Checked**: a real build, every check script but the two that need the backend's packages or a browser, and the markup of both sheets rendered in each state. **Not checked**: nobody has seen it in a browser or on a phone. |
 | 2027-01-02 | #300, claude/names-and-avatars | P7.25: names and pictures where they were missing (web) | **The owner, on the feedback board, twice**: "Avatars and usernames aren't appearing" ("in some areas like replies, on the home page where it shows who else has checked in, etc") and "when opening someone else's tracker page it doesn't show their name and avatar". **Found**: nothing failed to load. The names and pictures were read and then not handed on: Home's phone strip gave `AvatarStack` the names alone, `FeedReplies` and `Standings` had no way to take a picture, New challenge's people search dropped its own, and a tracker's page wrote "Someone else's tracker" over a profile it had already read. **Built**: each is handed on; the strip says who under its count; a tracker's page has its owner's picture and name over its own, and by name in Whose it is; a circle's standings name a member who joined without one. **Worth knowing**: `hooks/useMyFace.js` is your own name and picture for a row among others (your reply was named by Bluesky's name even where you have one here). `check-home` now fails on a face given a name and no picture. **Not checked**: no browser here and the project's packages weren't installed, so the harness and `npm run build` were not run; see the PR. iOS has the same faults (I-189). |
 | 2027-01-02 | #298, claude/charming-wozniak-wghfdw | P58.1, P58.2: a group or a circle (D-84; web, and iOS on Linux) | **The owner, with a phone shot of New group**: "I think it's confusing that both of these things are called groups." **Built**: an Atmosphere Group is a group, a private group is a circle, on every screen that names one; words only. **Found on the way and mended**: Friends and Search listed the space an Atmosphere Group tracks in as a private group of its own; Delete account told its members that only an owner could remove them. **Worth knowing**: the code, the records and the addresses still say group and private group, and `utils/groupKind.js` is the one place that turns a space into a word. #291 (D-81) and #297 came in from main and clashed in nine files. **Checked**: every check script, real builds, the backend's, the changed screens in the harness. **Not checked**: a real account, and the iOS screens, which were only parsed (P58.3). |
 | 2027-01-02 | #301, claude/hygiene-ideas | P34.7: Personal care among the ideas (D-60; web) | **Someone on the feedback board**, marked planned by the owner: "some suggested trackers for personal hygiene things such as nail clipping, showering, brushing teeth, brushing hair, etc." **Found**: only Floss was there. **Built**: a 24th group, Personal care, with seven new ideas and Floss, and its area's template. **Worth knowing**: the new ideas sit near the end of the catalogue, so the first five New tracker lists under each kind are the ones it listed before; they aren't health by D-35's words, so they start Public as any tracker does. The iOS exporter leaves the group out (`isCare`), since a group more needs Swift. **Checked**: `check-presets`, `check-areas`, `check-glyphs`, `check-welcome`, `check-tracker-form`, `check-tracker-models`, `check-tracker-mark`, `check-trackers`, `check-whole-numbers`, `check-social-models` over stand-ins for the packages, and the exporter, which wrote only the new names' marks. **Not checked**: no browser here, so first run and New tracker were not looked at. |

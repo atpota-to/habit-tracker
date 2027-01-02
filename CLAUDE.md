@@ -1523,7 +1523,8 @@ bar, between Trackers and Friends, sits an action and not a place (`ui/shell/Tab
 `action`; quiet while the app loads), which opens one sheet over the page
 (`app/overlays.js#openAddSheet`, `screens/add/AddSheet.jsx`): your trackers as tiles,
 then New tracker, New challenge, New group or circle (only where spaces work; New circle
-where no group can be started) and Invite friends.
+where no group can be started), Invite friends and Send feedback (the feedback board's
+form; web only, iOS spec 00's I-191).
 `utils/addSheet.js` (pure; `check-add-sheet`) says which trackers, in what order
 (`homeModel.js#inCheckinOrder`; done for today last), what a press does, its corner mark
 and every word. A press does what the tracker's row button does (`oneTap.js`), so a
@@ -3528,14 +3529,15 @@ Ethogram data leaves feedback where it is, and its page says so
 (`accountDeletion.js#staysLines`).
 
 UI (`screens/feedback/`, a page under You in `ui/SubColumn`, reached from
-Settings' Feedback row and Search and commands' "Feedback" and "Send
-feedback"): `Feedback.jsx` the board (Top | New | Yours, Kind and Show on
+Settings' Feedback row, Search and commands' "Feedback" and "Send
+feedback", and a phone's plus, P50.5): `Feedback.jsx` the board (Top | New | Yours, Kind and Show on
 the address; Active leaves out Done, Declined, Duplicate and Closed; a
 moderator's status select on each row, with Undo), `FeedbackItem.jsx` one
 piece of feedback at `/feedback/:did/:rkey` (its status and note, the vote,
 the replies, More: Edit, Delete, Report, and a moderator's Set status, Pin,
 Hide, Close replies), `FeedbackSheet.jsx` the form as an app overlay
-(`openFeedbackForm({ uri })`), `ModeratorSheets.jsx` (Set status, the
+(`openFeedbackForm({ uri })`; its "See what others sent" opens the board and
+keeps what was typed, in memory), `ModeratorSheets.jsx` (Set status, the
 owner's Moderators), over `hooks/useFeedback.js` (`useFeedback`,
 `useFeedbackItem`, joined by `boardOf` and `threadOf`). Signed out it is the
 sign-in. The board exists since 2027-01-01 (plan P35.4): the owner made it

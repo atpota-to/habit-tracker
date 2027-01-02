@@ -2745,7 +2745,9 @@ userinput.app's records as they are.**
   one from anyone else is ignored.
 - **Reached from Settings and from Search and commands.** A Feedback row
   beside Support the app, a Go to row and a "Send feedback" action. Not a
-  fifth place, and not on a phone's tab bar.
+  fifth place, and not on a phone's tab bar. (Since later on 2027-01-02, by the
+  owner's ask on the board, Send feedback is behind the bar's plus, D-76, and the
+  form leads to the board: spec §10.101.)
 
 **Details that are defaults** (built this way; say if one should change):
 
@@ -3537,12 +3539,13 @@ away."
    sheet is up.
 5. **Seven trackers and More.** More opens the log sheet's own list: every
    tracker, and another day, so a phone still reaches both.
-6. **New tracker, New challenge, New group, Invite friends.** New group only
-   where the account's host can hold one. Invite friends is D-78's sheet.
+6. **New tracker, New challenge, New group, Invite friends, Send feedback.** New
+   group only where the account's host can hold one. Invite friends is D-78's
+   sheet, Send feedback D-61's form (added the same day, spec §10.101).
 7. **Undo takes back its own press** and nothing logged since, and a day with
    nothing before it is left empty again.
 8. **With nothing to log by hand** the sheet is titled Start something and has
-   only those four.
+   only those.
 9. **No plus where there is no tab bar**: a tracker's page has its own Log
    button there, and its History, its Settings, Groups and a challenge have no
    bar of places. From 1000px and on iPad the sidebar stays as it was, with
