@@ -29,6 +29,8 @@ import s from './Sidebar.module.css'
  *                "Evening check-in", text: "6 to go", startLabel: "Start",
  *                href | onClick, ariaLabel? }. The one dark thing in the
  *                sidebar.
+ *   invite       { label: "Invite friends", href | onClick, dialog? }: as
+ *                `support`, over it (D-71)
  *   support      { label: "Support the app", href | onClick, dialog? }: a
  *                quiet link with the heart, over the account (D-47).
  *                `dialog` when it opens a sheet (aria-haspopup)
@@ -55,6 +57,7 @@ export default function Sidebar({
   search,
   newTracker,
   checkin,
+  invite,
   support,
   account,
   sync,
@@ -153,13 +156,25 @@ export default function Sidebar({
         )}
 
         <div className={s.foot}>
-          {support && (
-            <NavLink href={support.href} linkAs={linkAs} className={s.support} onClick={support.onClick} aria-haspopup={support.dialog ? 'dialog' : undefined}>
-              <span className={s.icon}>
-                <Icons.heart size={18} />
-              </span>
-              <span className={s.word}>{support.label ?? 'Support the app'}</span>
-            </NavLink>
+          {(invite || support) && (
+            <div className={s.ways}>
+              {invite && (
+                <NavLink href={invite.href} linkAs={linkAs} className={s.way} onClick={invite.onClick} aria-haspopup={invite.dialog ? 'dialog' : undefined}>
+                  <span className={s.icon}>
+                    <Icons.invite size={18} />
+                  </span>
+                  <span className={s.word}>{invite.label ?? 'Invite friends'}</span>
+                </NavLink>
+              )}
+              {support && (
+                <NavLink href={support.href} linkAs={linkAs} className={s.way} onClick={support.onClick} aria-haspopup={support.dialog ? 'dialog' : undefined}>
+                  <span className={s.icon}>
+                    <Icons.heart size={18} />
+                  </span>
+                  <span className={s.word}>{support.label ?? 'Support the app'}</span>
+                </NavLink>
+              )}
+            </div>
           )}
           {account &&
             (account.name !== undefined ? (

@@ -2,7 +2,7 @@
 // check-ins, groups and challenges, and people to find.
 //
 // Phone (D11): the title with Find people and Invite (a word, and one press:
-// your invite link in the share sheet, else copied); the Following | All |
+// the Invite sheet, D-71); the Following | All |
 // Discover filter; "Groups and challenges" as a row of cards (See all); then
 // the feed, one card per person per check-in session, each reply thread a
 // page of its own (the activity screen).
@@ -47,6 +47,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Empty, IconButton, Icons, MainColumn, PageColumns, Presence, Rail, Segmented, Swap, usePresence } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
+import { openInvite } from '../../app/overlays.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -67,7 +68,7 @@ import FindPeople from './FindPeople.jsx'
 import { BlueskyCard, BlueskyNone, BlueskyRow } from './BlueskyCard.jsx'
 import Discover, { DISCOVER_DEFAULTS } from './Discover.jsx'
 import { FeaturedChallenge, GroupsCard, GroupsCarousel } from './GroupsStrip.jsx'
-import { canShare, shareInvite } from './share.js'
+import InviteCard from '../invite/InviteCard.jsx'
 import s from './Friends.module.css'
 
 const SCOPES = [
@@ -76,11 +77,10 @@ const SCOPES = [
   { value: 'discover', label: 'Discover' },
 ]
 
-/** Invite: the share sheet with your link, where Copy is too; without one, the link is copied and a toast says so. */
+/** Invite: the Invite sheet (D-71), where what it is to is picked. */
 function InviteButton({ variant = 'secondary' }) {
-  const { session } = useAuth()
   return (
-    <Button variant={variant} size="sm" pill icon={canShare() ? <Icons.share size={18} /> : undefined} aria-label="Invite friends" onClick={() => shareInvite(session)}>
+    <Button variant={variant} size="sm" pill icon={<Icons.invite size={18} />} aria-label="Invite friends" aria-haspopup="dialog" onClick={() => openInvite()}>
       Invite
     </Button>
   )
@@ -396,6 +396,7 @@ export default function Friends() {
             </MainColumn>
             {/* Named for all it holds, not the first card's heading (that card is a region of its own). */}
             <Rail label="Groups, challenges and people" className={s.rail}>
+              <InviteCard />
               <GroupsCard entries={groups.entries} groups={groups.groups} own={groups.own} />
               <FeaturedChallenge entry={groups.featured} />
               <BlueskyCard bluesky={bluesky} />
@@ -439,6 +440,7 @@ export default function Friends() {
       <ScreenBody className={s.body}>
         {filter}
         <GroupsCarousel entries={groups.entries} groups={groups.groups} own={groups.own} />
+        <InviteCard className={s.inviteCard} />
         {(scope === 'following' || standIn) && <BlueskyRow bluesky={bluesky} />}
         {body}
       </ScreenBody>

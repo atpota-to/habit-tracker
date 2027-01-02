@@ -220,17 +220,16 @@ await check('referralInvitePayload: the invite, the card and the ?ref link', () 
   eq(p.kind, 'invite', 'kind')
   eq(p.message, T.referralInviteText(), 'referralInviteText')
   ok(!/—/.test(p.message), 'no em dash')
-  eq(p.link, '/?ref=alexrivera.bsky.social', 'the app’s address and the referral code')
-  eq(p.link, buildAppLink({ ref: session.handle }), 'buildAppLink, built from the session')
+  eq(p.link, '/invite/alexrivera.bsky.social', 'an address of its own that says who is inviting (D-71)')
   eq(inviteLink(session), p.link, 'the same link Share gives')
-  eq(inviteLink({ did: PREVIEW_DID }), buildAppLink({ ref: PREVIEW_DID }), 'by DID where there is no handle')
+  eq(inviteLink({ did: PREVIEW_DID }), `/invite/${PREVIEW_DID}`, 'by DID where there is no handle')
   eq(inviteLink(null), '/', 'signed out it is the app’s address')
-  eq(p.ogImageUrl, ogImageUrl({ kind: 'referral', title: 'Join @alexrivera.bsky.social on Ethogram', subtitle: 'Track anything in your life, alone or with friends.', handle: 'alexrivera.bsky.social' }), 'the referral OG card')
+  eq(p.ogImageUrl, ogImageUrl({ path: p.link }), 'the picture is that address’s own card')
   ok(JSON.stringify(p.embed) === JSON.stringify(T.inviteCardEmbed({ link: p.link, handle: 'alexrivera.bsky.social' })), 'inviteCardEmbed')
   eq(p.embed.external.title, 'Join @alexrivera.bsky.social on Ethogram', 'the card title')
   eq(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).embed.external.title, 'Join on Ethogram', 'no handle: no stray space')
-  eq(params(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).link).get('ref'), PREVIEW_DID, 'the DID refers when there is no handle')
-  eq(params(T.referralInvitePayload({ session: { did: PREVIEW_DID, handle: '@alex.test' } }).link).get('ref'), 'alex.test', 'the "@" is dropped')
+  eq(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).link, `/invite/${PREVIEW_DID}`, 'the DID refers when there is no handle')
+  eq(T.referralInvitePayload({ session: { did: PREVIEW_DID, handle: '@alex.test' } }).link, '/invite/alex.test', 'the "@" is dropped')
   ok(T.referralInvitePayload({}) === null && T.referralInvitePayload({ session: null }) === null, 'no session, no code, nothing')
 })
 
@@ -248,9 +247,24 @@ await check('challengeInvitePayload: mentions cleaned; never for a challenge in 
   eq(p.subject, autumn.uri, 'names the challenge')
   ok(T.challengeInvitePayload({ challenge: { uri: `${SPACE.replace('personal/self', 'group/g1')}/${PREVIEW_DID}/app.ethogram.challenge/c1`, value: autumn.value }, session }) === null, 'a space-form uri: null')
   ok(T.challengeInvitePayload({ challenge: { ...autumn, space: SPACE }, session }) === null, 'a record with a space: null')
+  eq(p.link, `/invite/alexrivera.bsky.social/challenge/${PREVIEW_DID}/${autumn.uri.split('/').at(-1)}`, 'an invite to it, naming who asks (D-71)')
+  eq(p.ogImageUrl, ogImageUrl({ path: p.link }), 'with that address’s card')
+  ok(p.message.startsWith('I started a challenge on Ethogram'), 'made by the one inviting')
+  ok(T.challengeInvitePayload({ challenge: { ...autumn, uri: autumn.uri.replace(PREVIEW_DID, MIRA) }, session }).message.startsWith('I’m in a challenge on Ethogram'), 'or only joined')
+  eq(T.challengeInvitePayload({ challenge: autumn }).link, `/challenge/${PREVIEW_DID}/${autumn.uri.split('/').at(-1)}`, 'with nobody to credit, its page')
   // One won on days says how (D-67).
   const weeks = { ...autumn, value: { ...autumn.value, winBy: 'periods', goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } } } }
   ok(T.challengeInvitePayload({ challenge: weeks, session }).message.includes('the most 3-day weeks'), 'what wins, in words')
+})
+
+await check('groupInvitePayload: the group’s own invite, or nothing', () => {
+  const p = T.groupInvitePayload({ session, group: { did: MIRA, handle: 'longrun.ethogram.app', name: 'Long Run Club' } })
+  eq(p.link, '/invite/alexrivera.bsky.social/group/longrun.ethogram.app')
+  eq(inviteLink(session, { kind: 'group', actor: 'longrun.ethogram.app' }), p.link, 'the link Share gives')
+  eq(p.ogImageUrl, ogImageUrl({ path: p.link }))
+  ok(p.message.includes('Long Run Club') && p.embed.external.title === 'Join Long Run Club on Ethogram', 'its name')
+  eq(T.groupInvitePayload({ session, group: { did: MIRA, name: 'X' } }).link, `/invite/alexrivera.bsky.social/group/${MIRA}`, 'by DID where its handle isn’t known')
+  for (const bad of [{ session }, { session: null, group: { did: MIRA } }, { session, group: { handle: 'nope' } }, { session, group: { handle: SPACE } }]) ok(T.groupInvitePayload(bad) === null, 'nothing to link')
 })
 
 /* ---------------------------------------------------------- boards, charts */
@@ -1036,6 +1050,7 @@ await check('copy: no em dashes, no "league", in anything a builder writes', () 
     T.checkinSummaryPayload({ name: 'Evening check-in', answers, session }),
     T.referralInvitePayload({ session }),
     T.challengeInvitePayload({ challenge: autumn, session }),
+    T.groupInvitePayload({ session, group: { did: MIRA, handle: 'longrun.ethogram.app', name: 'Long Run Club' } }),
     T.widgetSharePayload({ heading: 'Run', headline: { value: '14.1', unit: 'km' }, session, tracker: run }),
     T.reportSharePayload({ title: 'Weekly review', widgetCount: 5, session }),
     B.boardSharePayload({ dashboard: st.dashboards.find((d) => d.value.title === 'Weekly review'), widgets: st.widgets, trackers: st.trackers, entriesByTracker: st.entriesByTracker, session }),

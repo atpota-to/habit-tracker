@@ -255,6 +255,62 @@ await check('one prompt, one lookup: Settings and first run share them', () => {
   ok(/inviterName/.test(hook) && /getProfiles/.test(hook) && /acceptReferral/.test(hook) && /declineReferral/.test(hook) && /followUser/.test(hook), 'the hook owns all of it')
   const first = code('src/screens/onboarding/FirstRun.jsx')
   ok(!/acceptReferral|declineReferral|followUser|getProfiles|inviterName|answerInvite|onInvite/.test(first), 'first run keeps only the latched referrer')
+  const asked = code('src/screens/onboarding/InvitedStep.jsx')
+  ok((first.match(/useReferralInvite\(/g) || []).length === 1 && !/useReferralInvite|acceptReferral|declineReferral|followUser|getProfiles/.test(asked), 'the step that asks first is the same hook, held by first run')
+  ok(/INVITE_PUBLIC/.test(asked) && /CREDIT/.test(asked) && /Also follow them/.test(asked), 'and says the same things')
+  ok((code('src/hooks/useReferralInvite.js').match(/useState\(true\)|setFollow\(true\)/g) || []).length === 2, 'Also follow them starts ticked (D-71)')
+})
+
+await check('the invite a link carries: kept until it is answered, and asked about once (D-71)', () => {
+  const kept = new Map()
+  globalThis.localStorage = { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) }
+  const open = (address, opts) => {
+    globalThis.window = { location: new URL(`https://ethogram.app${address}`) }
+    svc.captureRefFromUrl(opts)
+  }
+  const now = () => [kept.get('tracker-pending-ref') ?? null, svc.getPendingRef(), svc.getPendingInvite(), svc.getPendingVia()]
+  try {
+    eq(now(), [null, null, null, 'link'], 'nothing')
+    open('/?ref=mira.example.com')
+    eq(now(), ['mira.example.com', 'mira.example.com', null, 'link'], 'a shared link names who shared it, and invites nobody')
+    open('/invite/mira.example.com')
+    eq(now(), ['mira.example.com#app', 'mira.example.com', { ref: 'mira.example.com', to: 'app' }, 'link'], 'an invite to the app')
+    open('/invite/mira.example.com/challenge/did:plc:jonas/3kabc')
+    eq(now()[2], { ref: 'mira.example.com', to: 'challenge' }, 'to a challenge')
+    eq(svc.getPendingVia(), 'challenge', 'as the record says it')
+    open('/invite/did:plc:mira/group/longrun.example.com')
+    eq([now()[2], svc.getPendingVia()], [{ ref: 'did:plc:mira', to: 'group' }, 'group'], 'to a group, by someone’s DID')
+    eq(svc.pendingAsked(), false, 'not asked yet')
+    svc.markPendingAsked()
+    eq([svc.pendingAsked(), svc.getPendingInvite(), svc.getPendingVia()], [true, { ref: 'did:plc:mira', to: 'group' }, 'group'], 'asked, and the rest kept')
+    open('/trackers')
+    eq(svc.pendingAsked(), true, 'another page changes nothing')
+    open('/?ref=sam.example.com')
+    eq(svc.getPendingRef(), 'did:plc:mira', 'whoever invited them stands over a link shared by another')
+    svc.clearPendingRef()
+    open('/?ref=sam.example.com')
+    svc.markPendingAsked()
+    eq([now()[0], svc.getPendingRef(), svc.pendingAsked(), svc.getPendingInvite()], ['sam.example.com##asked', 'sam.example.com', true, null], 'asked about a plain link')
+    svc.clearPendingRef()
+    svc.markPendingAsked()
+    eq(now(), [null, null, null, 'link'], 'answered: nothing is left to ask about')
+  } finally {
+    delete globalThis.localStorage
+    delete globalThis.window
+  }
+})
+
+await check('being invited: who it was from, where a visitor and a new account see it (D-71)', () => {
+  for (const f of ['src/screens/landing/Landing.jsx', 'src/screens/auth/AuthFrame.jsx', 'src/app/PublicBar.jsx']) ok(/<InvitedBy/.test(code(f)), `${f} says who invited you`)
+  const line = code('src/screens/invite/InvitedBy.jsx') + code('src/hooks/useInviter.js')
+  ok(/getPendingInvite/.test(line) && !/getPendingRef/.test(line), 'only for an invite, never for a plain shared link')
+  ok(!/trackerStore|acceptReferral|oauthClient/.test(line), 'and it writes nothing')
+  const prompt = code('src/app/effects/InviterPrompt.jsx')
+  ok(/shouldAskInviter/.test(prompt) && prompt.indexOf('markPendingAsked()') < prompt.indexOf('openReferral('), 'asked once, by the one rule')
+  ok(/'referral'/.test(code('src/app/overlays.js').match(/OVERLAY_NEEDS_ACCOUNT = .*/)[0]), 'its sheet closes with the account')
+  const store = code('src/state/trackerStore.js')
+  const find = store.slice(store.indexOf('async function resolvePendingReferrer'))
+  ok(find.slice(0, 1400).indexOf('HTTP 400') > 0, 'an invite that couldn’t be looked up is kept')
 })
 
 await check('the invite’s yes: kept when it couldn’t be saved, follow only when it writes', () => {

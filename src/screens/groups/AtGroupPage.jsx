@@ -40,6 +40,7 @@ import {
   ChoiceGroup,
   Empty,
   Field,
+  IconButton,
   Icons,
   List,
   ListRow,
@@ -74,6 +75,7 @@ import {
   useGroupStore,
   withdrawRequest,
 } from '../../state/groupStore.js'
+import { openInvite } from '../../app/overlays.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -98,6 +100,7 @@ import {
 } from '../../utils/atgroups.js'
 import { seeAllLabel } from '../../utils/format.js'
 import { MEMBERS_SHOWN, REQUESTS_SHOWN, fewRequests, personName } from '../../utils/groupMembers.js'
+import { groupTakesLinks, groupTarget } from '../../utils/inviteTargets.js'
 import { ChallengesBlock } from './GroupPage.jsx'
 import { DeleteGroupSheet, InvitesSentSheet, ListingSheet, RoleListSheet, RulesSheet, TrackingSheet, VisibilitySheet } from './GroupAdminSheets.jsx'
 import { MemberRows, PeopleLoading, useAtMembers, useMemberRows } from './members.jsx'
@@ -805,6 +808,10 @@ export default function AtGroupPage({ groupRef }) {
 
   const report = canReportGroup({ did, loading: loadingProfile, mine, entry, manages }) ? reportItem({ type: 'account', did, handle, name: entry?.profile?.about?.displayName || undefined }, myDid, 'Report the group') : null
 
+  // A member can send a link to a group people can get into from one (D-71).
+  // One by invite only is invited to from Run the group.
+  const invites = state === 'member' && !!did && groupTakesLinks(policy)
+
   return (
     <Screen name="groups" labelledBy={titleId} data-tabbar={tabbar}>
       <ScreenHeader
@@ -812,7 +819,14 @@ export default function AtGroupPage({ groupRef }) {
         kicker={kicker}
         title={loadingProfile ? 'A group' : name}
         titleId={titleId}
-        backActions={report ? <Menu label="More: report the group" items={[report]} /> : undefined}
+        backActions={
+          invites || report ? (
+            <>
+              {invites && <IconButton label="Invite friends to this group" icon={<Icons.invite size={20} />} aria-haspopup="dialog" onClick={() => openInvite(groupTarget({ did, handle, name, policy }))} />}
+              {report && <Menu label="More: report the group" items={[report]} />}
+            </>
+          ) : undefined
+        }
       />
       <ScreenBody className={s.body}>
         <PageColumns>

@@ -7,6 +7,8 @@
 //   - a private group's challenge (you made the group): they become members
 //     of the group's space (spaceStore#addMember). Nothing is posted: a post
 //     would name the group in public.
+// A public one has another way in beside it: the Invite sheet, for a link to
+// send anyone (D-71).
 // Both need a connection (offline the people picker says so, and the
 // button stays in reach and says why when pressed). With nobody picked yet
 // the button stays in reach too, aria-disabled and described by why
@@ -19,13 +21,15 @@
 // field focused on open is blurred (utils/mobileAutofocus.js, so the keyboard
 // doesn't jump up): there the sheet's panel takes focus.
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, PrivacyNote, ResponsiveSheet } from '../../ui'
+import { Button, Icons, ListRow, PrivacyNote, ResponsiveSheet, RowIcon } from '../../ui'
 import { spaceOf, updateChallenge } from '../../state/trackerStore.js'
 import { addMember } from '../../state/spaceStore.js'
+import { openInvite } from '../../app/overlays.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
+import { challengeTarget } from '../../utils/inviteTargets.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { isTouchDevice } from '../../utils/device.js'
 import PeoplePicker from '../groups/PeoplePicker.jsx'
@@ -123,7 +127,21 @@ export default function InviteSheet({ open, onClose, challenge, session, mine = 
             Members can open the group and everything in it.
           </PrivacyNote>
         ) : (
-          <PrivacyNote kind="public">The post is public on Bluesky, like any post.</PrivacyNote>
+          <>
+            <PrivacyNote kind="public">The post is public on Bluesky, like any post.</PrivacyNote>
+            <ListRow
+              as="div"
+              variant="card"
+              title="Send a link instead"
+              subtitle="To anyone, on Bluesky or not"
+              leading={<RowIcon icon={<Icons.share size={20} />} />}
+              aria-haspopup="dialog"
+              onClick={() => {
+                onClose?.()
+                openInvite(challengeTarget(challenge))
+              }}
+            />
+          </>
         )}
       </div>
     </ResponsiveSheet>

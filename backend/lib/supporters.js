@@ -11,10 +11,12 @@
  * equal (scripts/check-appstore.mjs runs the vectors through the JS and
  * checks sql/027's rule text against these constants; it runs no SQL).
  *
- * Two kinds of row pay nothing and count all the same (sql/037, D-55): 'grant',
+ * Three kinds of row pay nothing and count all the same (D-55, D-71): 'grant',
  * full access given by hand (lib/access.js), and 'anisota', an active paid
  * membership of Anisota, which is no row of ours but one made here from the
- * view trackerapp_anisota_members as it is read.
+ * view trackerapp_anisota_members as it is read. And one is earned:
+ * 'invites' (sql/040, D-71, lib/invites.js), months for the friends someone
+ * brought, which end on their date.
  *
  * Payments are written through the SQL function trackerapp_apply_entitlement, which
  * applies an event only when it is at least as new as the stored one
@@ -44,7 +46,7 @@ const SIGNED_AT_SLACK_MS = 5 * 60 * 1000;
 const OVERDUE_MS = 60 * 24 * 60 * 60 * 1000;
 const PROVIDERS = ['apple', 'patreon', 'stripe'];
 // What counts and costs nothing here. Never written by a payment's event.
-const GIVEN = ['anisota', 'grant'];
+const GIVEN = ['anisota', 'grant', 'invites'];
 const STATES = ['active', 'grace', 'billing_retry', 'expired', 'refunded', 'revoked', 'inactive'];
 const SUPPORTER_READ_FAILED = 'SUPPORTER_READ_FAILED';
 const SUPPORTER_WRITE_FAILED = 'SUPPORTER_WRITE_FAILED';
@@ -94,6 +96,8 @@ function billingOf(rows, nowMs) {
 /** When a row that doesn't count now stopped counting (ms), or null when it can't be told. */
 function endOf(row) {
   const heard = ms(row.signed_at) ?? ms(row.updated_at);
+  // Months that were earned stop on their date, with nothing heard then.
+  if (row.provider === 'invites') return ms(row.expires_at) ?? heard;
   // Taken back (a refund, a family's revoke): when that was, whatever it had paid to.
   if (row.provider !== 'apple' || row.state === 'refunded' || row.state === 'revoked') return heard;
   return ms(row.grace_expires_at) ?? ms(row.expires_at) ?? heard;

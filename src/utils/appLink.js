@@ -1,8 +1,11 @@
 // Build links back into the app: a page's own address, carrying a referral code
-// (`?ref=`), so every shared post (accountability logs, challenge invites)
-// doubles as a referral driver. Share on a profile gives no code
+// (`?ref=`), so every shared post doubles as a referral driver; and an invite's
+// address (`/invite/…`, D-71, utils/inviteLink.js), which has a card of its
+// own. Share on a profile gives no code
 // (screens/friends/share.js#profileLink). The app reads `?ref=<handle-or-did>` on first load and attributes the
 // new user to that referrer (see services/referralService.js).
+
+import { invitePath } from './inviteLink.js'
 
 // The app's public origin. Uses the current origin at runtime; falls back to an
 // optional build-time override for contexts where window isn't available.
@@ -25,4 +28,13 @@ export function buildAppLink({ ref, path = '/', params = {} } = {}) {
   const qs = usp.toString()
   const p = path.startsWith('/') ? path : `/${path}`
   return `${origin}${p}${qs ? `?${qs}` : ''}`
+}
+
+/**
+ * The link that invites someone: to the app, or with `to` (inviteLink.js's) to
+ * a challenge or a group. Null with nobody to credit.
+ */
+export function buildInviteLink({ handle, did, to = null } = {}) {
+  const path = invitePath({ ref: handle || did, to })
+  return path ? `${appOrigin()}${path}` : null
 }

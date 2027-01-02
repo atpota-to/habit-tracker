@@ -2,15 +2,14 @@
 // drawn: built from the settings pages' sections, D16's rows, Button,
 // ProgressBar and PrivacyNote, as Private spaces is).
 //
-//   Your link        what the link does (it carries your handle, so whoever
-//                    signs up through it can say you invited them), the
-//                    primary: Share your link (the system share sheet) or
-//                    Copy your link where there is none (screens/friends/
-//                    share.js), and Post the invite on Bluesky (the composer
-//                    with utils/shareText.js#referralInvitePayload). The link
-//                    is the one the post carries: the app's address with
-//                    ?ref=<your handle> (utils/appLink.js#buildAppLink), which
-//                    lands on Home and unfurls as the app's own card.
+//   Invite friends   the primary opens the Invite sheet (D-71,
+//                    screens/invite/InviteSheet.jsx), where what the invite is
+//                    to is picked and it can be posted; Copy your link copies
+//                    the plain one, to the app.
+//   As a supporter   what bringing friends earns (utils/invites.js): what has
+//                    been earned, the places on the way to the next step, the
+//                    offer whole and who counts. Left out where the server
+//                    offers nothing.
 //   Joined through your link   the count (hooks/useReferralStats over
 //                    referralService.readReferralCount: AppView), as a figure
 //                    and a plain noun ("4 people"; the heading says the
@@ -24,8 +23,10 @@
 //                    counts, one line's shape: the common answer is a line.
 //                    Count again keeps its button, busy, while it counts
 //                    (the shape would take it, and focus, away); a count that
-//                    lands without one takes focus to what it reads.
-//   What it earns    the ladder (utils/referrals.js#invitesModel): the next
+//                    lands without one takes focus to what it reads. Under it,
+//                    each of them by name and whether they count toward the
+//                    above yet.
+//   Badges and XP    the ladder (utils/referrals.js#invitesModel): the next
 //                    step and a bar toward it (how far you are is the bar's
 //                    value, "4 of 10", for a screen reader: the figure above
 //                    already prints the count), then one row per step (the
@@ -33,44 +34,103 @@
 //                    highest reached marked as where you are), and the XP
 //                    each person earns you. Only rewards that exist: the
 //                    model leaves out referralService's premium colour
-//                    schemes (the app has System, Light and Dark only) and
-//                    free supporter perks (none exist yet).
+//                    schemes (the app has System, Light and Dark only) and its
+//                    supporter perk, which went by who joined: the time as a
+//                    supporter above goes by who uses the app.
 //   One privacy sentence: who joined through your link is public.
 // Opened from You or from Settings, its way back names which
 // (hooks/useYouBack).
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertIcon, Button, Card, Icons, List, ListRow, Loading, PrivacyNote, ProgressBar, Section, Skeleton, SubColumn } from '../../ui'
+import { AlertIcon, Avatar, Button, Card, Icons, List, ListRow, Loading, PrivacyNote, ProgressBar, Section, Skeleton, SubColumn } from '../../ui'
+import { Link } from 'react-router-dom'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { profilePath } from '../../app/nav.js'
+import { openInvite } from '../../app/overlays.js'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useInvites } from '../../hooks/useInvites.js'
+import { useProfiles } from '../../hooks/useProfiles.js'
 import { useReferralStats } from '../../hooks/useReferralStats.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
-import { openBskyCompose } from '../../state/uiStore.js'
-import { referralInvitePayload } from '../../utils/shareText.js'
+import { seeAllLabel } from '../../utils/format.js'
+import { earnedWords, friendStateWords, inviteCard, laterWords, ruleWords } from '../../utils/invites.js'
 import { INVITES_PUBLIC, invitesModel } from '../../utils/referrals.js'
-import { canShare, copyLink, inviteLink, shareLink } from '../friends/share.js'
+import { copyLink, inviteLink } from '../friends/share.js'
+import InviteSlots from '../invite/InviteSlots.jsx'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import s from './Invites.module.css'
 
-function YourLink({ session, payload }) {
-  const link = payload?.link || inviteLink(session)
-  const sharing = canShare()
-  const handle = session?.handle ? `@${String(session.handle).replace(/^@/, '')}` : ''
-  const share = () => (sharing ? shareLink({ url: link, title: 'Track with me', text: payload?.message }, 'Invite link') : copyLink(link, 'Invite link'))
+function YourLink({ session }) {
   return (
     <Section title="Your link" className={s.panel}>
-      <p className={s.line}>
-        {handle ? `It carries your handle, ${handle}, ` : 'It carries your account, '}
-        so anyone who signs up through it can say you invited them.
-      </p>
+      <p className={s.line}>It says you’re the one asking, to the app or to a challenge or a group of yours.</p>
       <div className={s.actions}>
-        <Button size="sm" icon={sharing ? <Icons.share size={18} /> : undefined} onClick={share}>
-          {sharing ? 'Share your link' : 'Copy your link'}
+        <Button size="sm" icon={<Icons.invite size={18} />} aria-haspopup="dialog" onClick={() => openInvite()}>
+          Invite friends
         </Button>
-        <Button variant="secondary" size="sm" onClick={() => payload && openBskyCompose(payload)} disabled={!payload}>
-          Post the invite on Bluesky
+        <Button variant="secondary" size="sm" onClick={() => copyLink(inviteLink(session), 'Invite link')}>
+          Copy your link
         </Button>
       </div>
     </Section>
+  )
+}
+
+/** What bringing friends earns (D-71): what you have, the way to the next step, and who counts. */
+function AsSupporter({ invites, kept }) {
+  const card = inviteCard(invites, { kept })
+  const earned = earnedWords(invites)
+  return (
+    <Section title="Free months as a supporter" className={s.panel}>
+      {earned && <p className={s.earned}>{earned}</p>}
+      {card && (
+        <Card tone="sunken" className={s.next}>
+          <p className={s.nextWords}>{[card.line, laterWords(invites)].filter(Boolean).join(' ')}</p>
+          <InviteSlots slots={card.slots} />
+          {card.count && <p className="sr">{card.count}</p>}
+        </Card>
+      )}
+      <p className={s.line}>{ruleWords(invites)}</p>
+    </Section>
+  )
+}
+
+const FRIENDS_SHOWN = 10
+/** Who joined, by name, and whether they count yet: those who do first. */
+function Friends({ invites }) {
+  const order = ['counted', 'started', 'before']
+  const friends = [...(invites?.friends || [])].sort((x, y) => order.indexOf(x.state) - order.indexOf(y.state))
+  const people = useProfiles(friends.map((f) => f.did))
+  const [all, setAll] = useState(false)
+  if (!friends.length) return null
+  const rows = all ? friends : friends.slice(0, FRIENDS_SHOWN)
+  const who = new Map(people.map((p) => [p.did, p]))
+  return (
+    <>
+      <List label="Who joined" className={s.steps}>
+        {rows.map(({ did, state }) => {
+          const p = who.get(did)
+          const name = p?.displayName || (p?.handle ? `@${p.handle}` : 'Someone new')
+          return (
+            <ListRow
+              key={did}
+              title={name}
+              subtitle={friendStateWords(state, invites)}
+              leading={<Avatar name={p?.displayName || p?.handle || ''} src={p?.avatar || undefined} size={40} />}
+              trailing={state === 'counted' ? <Icons.check size={18} /> : undefined}
+              href={profilePath(did)}
+              linkAs={Link}
+            />
+          )
+        })}
+      </List>
+      {friends.length > rows.length && (
+        <div className={s.actions}>
+          <Button variant="secondary" size="sm" onClick={() => setAll(true)}>
+            {seeAllLabel(friends.length)}
+          </Button>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -101,7 +161,7 @@ function useCountAgain(stats) {
   return { busy, press, reading }
 }
 
-function Joined({ m, stats, again }) {
+function Joined({ m, stats, again, invites }) {
   const { reading } = m
   const failed = stats.failed && stats.online && (!stats.loading || again.busy)
   let body = null
@@ -155,6 +215,7 @@ function Joined({ m, stats, again }) {
           </Button>
         </div>
       )}
+      <Friends invites={invites} />
     </Section>
   )
 }
@@ -170,7 +231,7 @@ function RankMark({ reached }) {
 
 function Ladder({ m }) {
   return (
-    <Section title="What it earns" className={s.panel}>
+    <Section title="Badges and XP" className={s.panel}>
       {m.next && (
         <Card tone="sunken" className={s.next}>
           {/* The bar is named by these words, so they are said once, by it. */}
@@ -207,15 +268,16 @@ export default function Invites() {
   const again = useCountAgain(stats)
   // A Count again keeps saying what the last count did until its own lands.
   const m = invitesModel({ count: stats.count, state: stats.state, online: stats.online, loading: stats.loading && !again.busy, failed: stats.failed })
-  const payload = referralInvitePayload({ session })
+  const { invites, kept } = useInvites()
   return (
     <Screen name="invites" labelledBy={titleId}>
       <SubColumn>
         <ScreenHeader title="Invite friends" back={back} titleId={titleId} />
         <ScreenBody>
           <div className={s.sections}>
-            <YourLink session={session} payload={payload} />
-            <Joined m={m} stats={stats} again={again} />
+            <YourLink session={session} />
+            {invites && <AsSupporter invites={invites} kept={kept} />}
+            <Joined m={m} stats={stats} again={again} invites={invites} />
             <Ladder m={m} />
             <PrivacyNote kind="public" className={s.note}>
               {INVITES_PUBLIC}

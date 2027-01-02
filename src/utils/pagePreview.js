@@ -5,6 +5,7 @@
 //
 //   previewTarget(path)        an address → what to look up for it
 //   homeCard() … groupCard()   the looked-up public records → a card
+//   inviteCard() …             an invite's (D-71): who is inviting, and to what
 //   shareCard(params)          a post's card, or an old /s link's: its params → a card
 //
 // A card is plain words and numbers, no colour but a tracker's own `color`
@@ -28,6 +29,7 @@
 import { APP_NAME, APP_TAGLINE, APP_DESCRIPTION } from '../constants/app.js'
 import { inputMethodOf } from '../constants/kinds.js'
 import { TRACKER_COLLECTIONS as C, TRACKER_SUBSTRATES } from '../services/trackerService.js'
+import { readInvitePath } from './inviteLink.js'
 import { parseRecordRoute } from './permalinks.js'
 import { isSpaceUri } from './spaceUri.js'
 import { fromStored } from './scale.js'
@@ -65,6 +67,8 @@ const decode = (seg) => {
  *   { kind: 'challenge', actor, rkey }
  *   { kind: 'entry', actor, rkey }                    /activity/:did/:rkey
  *   { kind: 'group', actor }                          /friends/groups?group=<handle or DID>
+ *   { kind: 'invite', actor, to }                     /invite/<actor>[/…] (utils/inviteLink.js): `to`
+ *                                                     the challenge or group as above, or null for the app
  *
  * `actor` is a DID or a handle, as the address has it. Everything that is
  * not one of these is `home`: a record in a space (never public), a private
@@ -84,6 +88,10 @@ export function previewTarget(address) {
     const rkey = decode(segs[2])
     if (!actor || !rkey) return home
     return { kind: first === 'challenge' ? 'challenge' : 'entry', actor, rkey }
+  }
+  if (first === 'invite') {
+    const invite = readInvitePath(pathname)
+    return invite ? { kind: 'invite', actor: invite.ref, to: invite.to } : home
   }
   if (first === 'friends') {
     if (segs.length !== 2 || segs[1] !== 'groups') return home
@@ -532,6 +540,47 @@ export function groupCard({ handle } = {}) {
     layout: 'words',
     words: { emoji: '👥', text: 'Sign in to see this group.', sub: '' },
   }
+}
+
+/* ==========================================================================
+   An invite's card (D-71)
+   ========================================================================== */
+
+const INVITER = 40
+// On the card the words stay on one line, so a long name gives way before they do.
+const INVITER_LINE = 15
+
+/** An invite to the app: who is asking you, beside a sample week, since what it opens is the app's own front page. */
+export function inviteCard({ person } = {}) {
+  const words = `${clip(person.name, INVITER)} invited you`
+  return {
+    kind: 'invite',
+    meta: { title: `${words} to ${APP_NAME}`, description: APP_DESCRIPTION },
+    panel: { person, title: words, sub: APP_TAGLINE },
+    layout: 'tiles',
+    tiles: SAMPLE_TILES,
+  }
+}
+
+/**
+ * An invite to a challenge: that challenge's own card, saying who is asking.
+ * `person` only for someone who made it or is in it, as its page says to
+ * anyone; with nobody to name it is the challenge's card as it is.
+ */
+export function challengeInviteCard({ card, person = null } = {}) {
+  if (!person) return card
+  return {
+    ...card,
+    kind: 'invite',
+    meta: { ...card.meta, title: `${clip(person.name, INVITER)} invited you to ${card.panel.title} on ${APP_NAME}` },
+    panel: { ...card.panel, person, eyebrow: `${clip(person.name, INVITER_LINE)} invited you to` },
+  }
+}
+
+/** An invite to a group: its card, as an invitation. It names nobody, since who is in a group isn't public. */
+export function groupInviteCard({ card } = {}) {
+  const words = 'You’re invited to'
+  return { ...card, kind: 'invite', meta: { ...card.meta, title: `${words} ${card.meta.title}` }, panel: { ...card.panel, eyebrow: words } }
 }
 
 /* ==========================================================================

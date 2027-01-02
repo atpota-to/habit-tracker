@@ -162,6 +162,20 @@
   color: var(--dim);
 }
 
+/* ---- who invited you (D-71): their face over the question ---- */
+
+.inviter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-4);
+}
+
+/* On the words' edge, as the heading under it. */
+.inviterFace {
+  margin-left: calc(var(--gutter-title) - var(--gutter));
+}
+
 /* ---- D0a: the ideas --------------------------------------------------- */
 
 .chips {

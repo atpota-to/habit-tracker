@@ -19,7 +19,9 @@ import { answerWords } from '../utils/referrals.js'
  *   inv.canFollow          "Also follow them" is offered only when they have a name
  *                          and you don't already follow them, or block them
  *                          (a follow would write nothing)
- *   inv.follow, setFollow  that box
+ *   inv.avatar             their face, where they have one
+ *   inv.follow, setFollow  that box, ticked until it is unticked: whoever brought you
+ *                          here is the first friend to have here (D-71)
  *   inv.yes()              (resolves { answer, words, error? }) acceptReferral (the public
  *                          referral record, once), then followUser when the box is ticked
  *                          and the referral was saved. Both ride the offline-first outbox,
@@ -74,12 +76,12 @@ export function useReferralInvite(referrer) {
   const did = referrer?.did || null
   const online = useOnline()
   const { graph } = useTrackers()
-  const [follow, setFollow] = useState(false)
+  const [follow, setFollow] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    setFollow(false)
+    setFollow(true)
     setError('')
   }, [did])
 
@@ -159,6 +161,7 @@ export function useReferralInvite(referrer) {
     did,
     name,
     handle: handle && handle !== name ? handle : null,
+    avatar: profile?.avatar || null,
     canFollow,
     follow,
     setFollow,

@@ -14,11 +14,13 @@
 //                 ("Sign in or create an account")
 //
 // PublicLayout draws both and CSS shows the one for the width, so the tab
-// order follows what shows. No sentence: the brand leads to the landing,
-// which says what the app is.
+// order follows what shows. One sentence at most, who invited you, where an
+// invite was opened (D-71, screens/invite/InvitedBy.jsx): the brand leads to the
+// landing, which says what the app is.
 import { Link, useLocation } from 'react-router-dom'
 import { Button, ScrollFoot } from '../ui'
 import Brand from '../screens/auth/Brand.jsx'
+import InvitedBy from '../screens/invite/InvitedBy.jsx'
 import { returnPathFor } from '../screens/auth/authWords.js'
 import s from './PublicLayout.module.css'
 
@@ -47,6 +49,7 @@ export default function PublicBar({ place = 'foot' }) {
           <Link to="/" state={{ from }} className={s.brand}>
             <Brand hidden={false} />
           </Link>
+          <InvitedBy className={s.invited} />
           {pair}
         </div>
       </header>
@@ -54,6 +57,7 @@ export default function PublicBar({ place = 'foot' }) {
   }
   return (
     <ScrollFoot as="nav" className={s.foot} aria-label="Sign in or create an account">
+      <InvitedBy className={s.invited} />
       {pair}
     </ScrollFoot>
   )

@@ -1,8 +1,8 @@
 /**
  * Supporter status for the signed-in user, across every provider (Stripe, the
  * App Store, Patreon; sql/027's entitlements, lib/supporters.js's union rule),
- * and the two ways to have all of it without paying (sql/037): given by hand, or
- * an active paid membership of Anisota.
+ * and the ways to have all of it without paying: given by hand, an active paid
+ * membership of Anisota (sql/037), or earned by inviting friends (sql/040).
  *
  * GET with the frontend session token (Bearer). Resolves the token → DID (same
  * store the OAuth session endpoint uses), then answers:
@@ -11,6 +11,7 @@
  *         admin: boolean,
  *         limits: { trackers, boards } | null,
  *         prices: { monthly, yearly } | null,
+ *         invites: { steps, days, joined, counted, given, until, waiting, granted, friends } | null,
  *         billing: [{ provider, renews, until }] }
  * `stripeConfigured` is whether someone can pay here and have it count.
  * `limits` is what the app allows without supporting it (lib/limits.js), the
@@ -25,7 +26,11 @@
  * `source` and `tier` are the most recently updated active entitlement's (or,
  * with none active, the latest one's), one that is paid for before one that
  * isn't; `sources` lists every provider that is active now ('apple', 'patreon',
- * 'stripe', then 'anisota', 'grant'), empty when none is.
+ * 'stripe', then 'anisota', 'grant', 'invites'), empty when none is.
+ * `invites` is how the friends this account invited stand, and what they earn
+ * (lib/invites.js): asking counts them and gives what is earned, so it is asked
+ * beside the rows and they are read again when it gave something. Null when it
+ * can't be said, and the apps then offer nothing for inviting.
  * `admin` is whether this account may change who has full access
  * (api/admin/access.js, which asks again for itself).
  * `billing` is what goes on, or may go on, billing them: every row not over, a
@@ -42,6 +47,7 @@ const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { getSupporter, isStripeReady, planPrices, SUPPORTER_READ_FAILED } = require('../../lib/stripe');
 const { isAppStoreConfigured } = require('../../lib/appstore');
 const { freeLimits } = require('../../lib/limits');
+const { readInvites } = require('../../lib/invites');
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -71,9 +77,13 @@ module.exports = async (req, res) => {
 
     // Asked beside the rows, and never the reason this fails.
     const pricesRead = planPrices().catch(() => null);
+    const invitesRead = readInvites(validation.userDid).catch(() => null);
     let row;
+    let invites;
     try {
-      row = await getSupporter(validation.userDid);
+      [row, invites] = await Promise.all([getSupporter(validation.userDid), invitesRead]);
+      // Just given: the rows read beside it are from before.
+      if (invites && invites.granted) row = await getSupporter(validation.userDid);
     } catch (error) {
       if (error && error.code === SUPPORTER_READ_FAILED) {
         return res.status(503).json({ success: false, authenticated: true, error: 'Supporter status unavailable' });
@@ -93,6 +103,7 @@ module.exports = async (req, res) => {
       admin: !!(row && row.admin),
       limits: freeLimits(),
       prices: await pricesRead,
+      invites,
       billing: row ? row.billing || [] : [],
     });
   } catch (error) {

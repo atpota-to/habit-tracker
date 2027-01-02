@@ -85,10 +85,11 @@ import { TIME_FORMATS } from '../../src/utils/timeOfDay.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
-import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath, ELSEWHERE } from './socialFixture.mjs'
+import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, invitedBy, referrerRef, socialNames, socialPath, ELSEWHERE } from './socialFixture.mjs'
 import { buildModeration, parseMarks } from './moderation.mjs'
 import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
 import { FEEDBACK_OWNER_MODES, buildFeedbackFixture, feedbackGrants, feedbackPath, makeFeedbackNet, parseFeedback, FEEDBACK_MODES } from './feedback.mjs'
+import { makeCards } from './cards.mjs'
 import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
 import { GROUP_PEOPLE, LONGRUN, WALKERS, addCrowd, addGroupDeclarations, addGroupFixture, makeGroupHost, requestCrowd } from './groups.mjs'
 import {
@@ -125,6 +126,7 @@ import {
   parseFirstLoad,
   parseLimits,
   parsePds,
+  parseInvites,
   parseReferrals,
   parseShare,
   parseSpaces,
@@ -419,9 +421,13 @@ Flags
                        the sign-in page opens on Welcome back with all three. The file name
                        says -accounts
   --referral <who>     a pending referral from one of the fixture people (key, name, handle or
-                       DID), as if the app was opened with ?ref=<handle>
+                       DID), as if the app was opened with ?ref=<handle>; mira:app, mira:challenge
+                       or mira:group as if it was opened by an invite of hers (D-71); nobody, one
+                       whose handle leads nowhere
   --referrals <n>      n people joined through the account's link (rows in trackerapp_referrals;
                        implies --social), so the invites page's count and ladder can be shot
+  --invites <c>[/<j>]  what bringing friends has earned (D-71): c of the j who joined count, as 1/3 or
+                       0 (brings --social and --referrals j; 3 or more, --stripe invites unless given)
   --share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log;
                        trig: cadence (default) | goal | record | streak) and preferences.
                        autoShareEnabled is true, so logging it opens the first post's preview
@@ -590,6 +596,7 @@ function parseArgs(argv) {
     unread: false,
     referral: null,
     referrals: 0,
+    invites: null, // --invites: { counted, joined }
     share: null,
     units: null, // --units: { system, device }
     timeFormat: null, // --time-format
@@ -733,6 +740,10 @@ function parseArgs(argv) {
     else if (a === '--referrals') {
       o.referrals = parseReferrals(val())
       o.social = true // the count is an AppView read: only the fake one answers it
+    } else if (a === '--invites') {
+      o.invites = parseInvites(val())
+      o.referrals = o.invites.joined
+      o.social = true // who they are is the fake people's
     } else if (a === '--share') o.share = parseShare(val())
     else if (a === '--units') o.units = parseUnits(val())
     else if (a === '--time-format') {
@@ -1263,7 +1274,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   if (extra?.deleting) return extra.deleting
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
-  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, query: searchParams, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, access: extra.access, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
+  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, query: searchParams, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, invites: extra.invites, friends: extra.friends, access: extra.access, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
   if (own) return own
   // --groups: the fake group host behind /groups/* (scripts/preview/groups.mjs).
   const grp = extra?.groups ? extra.groups.handle(route, { http: method.http, postData, query: searchParams }) : null
@@ -2012,6 +2023,8 @@ async function main() {
   if (opts.access && !opts.stripe) opts.stripe = 'granted' // whoever keeps the list is on it
   if (opts.limits && !opts.stripe) opts.stripe = 'configured' // limits come only where they can be lifted
   if (opts.prices && !opts.stripe) opts.stripe = 'configured' // and prices only where a payment can be taken
+  // What bringing friends earned (D-71) is support too, unless another kind is named.
+  if (opts.invites && !opts.stripe) opts.stripe = opts.invites.counted >= 3 ? 'invites' : 'configured'
   const baseSocial = opts.social || opts.loggedOut || opts.all ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
@@ -2022,7 +2035,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, feedback: opts.feedback, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, timeFormat: opts.timeFormat, terms: opts.terms, email: opts.email, moderator: opts.moderator, moderated: opts.moderated }
+  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, invites: !!opts.invites, access: opts.access, feedback: opts.feedback, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, timeFormat: opts.timeFormat, terms: opts.terms, email: opts.email, moderator: opts.moderator, moderated: opts.moderated }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -2465,7 +2478,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, moderation, feedback: feedbackMode, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, invites: opts.invites, friends: social ? invitedBy(social, fixture.did) : [], access: opts.access, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, moderation, feedback: feedbackMode, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
@@ -2478,6 +2491,20 @@ async function main() {
         // The page moved on (or the context closed) while a request was held.
       } finally {
         if (!held) activity.inflight--
+        activity.last = Date.now()
+      }
+    })
+    // A page's card (api/og.js), drawn over this run's people.
+    const cards = makeCards({ net, appview, now })
+    await context.route(`${origin}/api/og**`, async (route) => {
+      activity.inflight++
+      try {
+        await route.fulfill(await cards(new URL(route.request().url())))
+      } catch (e) {
+        notes.push(`${label} ${currentPath}: the card wasn't drawn (${e.message})`)
+        await route.fulfill({ status: 500, contentType: 'text/plain', body: 'og error' }).catch(() => {})
+      } finally {
+        activity.inflight--
         activity.last = Date.now()
       }
     })

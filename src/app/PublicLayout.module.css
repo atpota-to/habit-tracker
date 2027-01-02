@@ -71,6 +71,20 @@
   }
 }
 
+/* Who invited you (D-71), on a line of its own over the pair: 32px and the 10
+   under it. */
+.foot .invited {
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 999.98px) {
+  :global(html[data-app]):has(.hasInvite) {
+    --tabbar-h: calc(140px + var(--safe-bottom) / 2);
+    scroll-padding-bottom: calc(140px + var(--safe-bottom) / 2 + var(--s-4));
+  }
+}
+
 /* Below 360px the row can't hold both words: the two stack, Sign in under. */
 @media (max-width: 359.98px) {
   .foot .wayIn {
@@ -86,6 +100,11 @@
   :global(html[data-app]):has(.layout) {
     --tabbar-h: calc(162px + var(--safe-bottom) / 2);
     scroll-padding-bottom: calc(162px + var(--safe-bottom) / 2 + var(--s-4));
+  }
+
+  :global(html[data-app]):has(.hasInvite) {
+    --tabbar-h: calc(204px + var(--safe-bottom) / 2);
+    scroll-padding-bottom: calc(204px + var(--safe-bottom) / 2 + var(--s-4));
   }
 }
 
@@ -128,6 +147,11 @@
     border-radius: var(--r-field);
     color: var(--ink);
     text-decoration: none;
+  }
+
+  /* Beside the way in, at the far side of the bar from the brand. */
+  .bar .invited {
+    margin-left: auto;
   }
 
   .bar .wayIn {

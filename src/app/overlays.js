@@ -14,7 +14,9 @@
 // Popfeed, openLibrarySheet, D-31), 'support' (Support the app,
 // openSupport: the Support card, the sidebar's link and every place a free
 // limit is met, D-43, D-47) and 'moderate' (a moderator's confirm before an
-// account is kept off feeds or stopped showing, openModerate, D-66).
+// account is kept off feeds or stopped showing, openModerate, D-66) and
+// 'invite' (Invite friends, openInvite, D-71) and 'referral' (who invited a
+// new account, openReferral, D-71).
 // 'palette' (Search and commands, openPalette, D-49) and what it can make
 // without a page of its own: 'newArea' (openNewArea) and 'newBoard'
 // (openNewBoard). These act as the account
@@ -141,6 +143,21 @@ export function openSupport() {
 }
 
 /**
+ * Invite friends (D-71): to the app, or to a challenge or a group of yours.
+ * `to` opens it on one of those (utils/inviteTargets.js#challengeTarget or
+ * groupTarget; null for one in a space, which no link opens: the caller offers
+ * none). Drawn by screens/invite/InviteSheet.jsx.
+ */
+export function openInvite(to = null) {
+  return openOverlay('invite', { to: to?.id ? to : null })
+}
+
+/** Who invited you, asked of a new account (D-71). `referrer` is the store's pendingReferrer. Drawn by screens/settings/ReferralSheet.jsx. */
+export function openReferral(referrer) {
+  return findOverlay('referral') || openOverlay('referral', { referrer })
+}
+
+/**
  * What a supporter badge means, and whose it is (D-47): opened by a press on
  * the badge. `name` is the person's name as printed beside it, `own` your own
  * badge. It acts as nobody, so it opens signed out too (a public profile).
@@ -203,7 +220,7 @@ export function askWhoCanSee(record, { name, starts, action }) {
  * switch as you): signed out (a public page, D-22) OverlayHost closes one at
  * once.
  */
-export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'moderate', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard', 'feedback'])
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'moderate', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard', 'feedback', 'invite', 'referral'])
 
 /**
  * The newest open overlay of `kind` whose payload `same(payload)` accepts

@@ -3,7 +3,8 @@
  * check-link-previews — asserts what a pasted link shows (D-44, docs/OG.md):
  *
  *   utils/pagePreview.js  which card an address gets (a profile, a tracker,
- *                         a challenge, an entry, a group; the home card for
+ *                         a challenge, an entry, a group, an invite to the
+ *                         app, a challenge or a group; the home card for
  *                         everything else: an editor, a log, a space, an
  *                         address that is none); the cards' words from the
  *                         fixture; that a preview is a broadcast surface (a
@@ -48,14 +49,16 @@ if (process.env.CHECK_PREVIEWS_CHILD !== '1') {
   process.exit(r.status ?? 1)
 }
 
-const { readFileSync } = await import('node:fs')
+const { readFileSync, writeFileSync } = await import('node:fs')
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
 const S = await import('./preview/socialFixture.mjs')
 const A = await import('./preview/appview.mjs')
 const { makeSocialNet } = await import('./preview/socialNet.mjs')
+const { buildModeration, parseMarks } = await import('./preview/moderation.mjs')
 const P = await import('../src/utils/pagePreview.js')
 const { cardFor, mayAsk, drawable } = await import('../og/read.js')
 const Tags = await import('../og/tags.js')
+const L = await import('../src/utils/inviteLink.js')
 const { APP_NAME, APP_DESCRIPTION, APP_TAGLINE, APP_ORIGIN } = await import('../src/constants/app.js')
 
 let failed = 0
@@ -218,6 +221,29 @@ await check('previewTarget: everything else gets the home card', () => {
   }
 })
 
+await check('an invite’s address: who invites, and to what (D-71)', () => {
+  const challenge = { kind: 'challenge', actor: PREVIEW_DID, rkey: '3abc' }
+  const group = { kind: 'group', actor: 'longrun.sample.org' }
+  eq(L.invitePath({ ref: '@alex.sample.org' }), '/invite/alex.sample.org')
+  eq(L.invitePath({ ref: 'alex.sample.org', to: challenge }), `/invite/alex.sample.org/challenge/${PREVIEW_DID}/3abc`, 'a DID as it reads')
+  eq(L.invitePath({ ref: PREVIEW_DID, to: group }), `/invite/${PREVIEW_DID}/group/longrun.sample.org`)
+  for (const ref of ['', null, 'nobody', 'a/b.c', 'x y.z', '..', 'did:plc:']) eq(L.invitePath({ ref }), null, `no invite from ${JSON.stringify(ref)}`)
+  // A private group and its challenges have no address anyone may be given: the invite is to the app.
+  for (const actor of [SPACE, `at:space/${PREVIEW_DID}/${NS}.group/3abc`, 'a/b', '']) eq(L.invitePath({ ref: 'alex.sample.org', to: { kind: 'group', actor } }), '/invite/alex.sample.org', `never ${actor}`)
+  for (const [to, opens] of [[null, '/'], [challenge, `/challenge/${encodeURIComponent(PREVIEW_DID)}/3abc`], [group, '/friends/groups?group=longrun.sample.org']]) {
+    const address = L.invitePath({ ref: 'alex.sample.org', to })
+    eq(L.readInvitePath(address), { ref: 'alex.sample.org', to, path: decodeURIComponent(opens) }, 'read back, and what it opens')
+    eq(P.previewTarget(address), { kind: 'invite', actor: 'alex.sample.org', to }, 'and its card')
+    if (to) eq({ ...P.previewTarget(opens) }, to, 'which is that page’s own')
+  }
+  eq(P.previewTarget(`/invite/alex.sample.org/challenge/${PREVIEW_DID}`), { kind: 'invite', actor: 'alex.sample.org', to: null }, 'a part that reads as nothing is left out')
+  for (const a of ['/invite', '/invite/', '/invite/nobody', '/invited/alex.sample.org', '/invite/%E0%A4%A/group/x']) {
+    eq(L.readInvitePath(a), null, a)
+    eq(P.previewTarget(a).kind, 'home', `${a}: the home card`)
+  }
+  eq(L.readInvitePath('/invite/alex.sample.org/group//evil.sample.org').path, '/', 'nothing but the app’s own pages is opened')
+})
+
 await check('canonicalPath: the address less everything but a group', () => {
   eq(P.canonicalPath('/profile/alex.sample.org?ref=mira.sample.org&x=1#top'), '/profile/alex.sample.org')
   eq(P.canonicalPath('/friends/groups?ref=x&group=longrun.sample.org'), '/friends/groups?group=longrun.sample.org')
@@ -245,8 +271,13 @@ await check('every other link the app gives is a page’s own address too, with 
     checkin: [T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker: run, text: '5.9 km' }], session }).link, 'profile'],
     chart: [T.widgetSharePayload({ heading: 'Run', headline: { value: '14.1', unit: 'km' }, tracker: run, session }).link, 'tracker'],
     board: [T.reportSharePayload({ title: 'Weekly review', widgetCount: 3, session }).link, 'profile'],
-    challenge: [T.challengeInvitePayload({ challenge: AUTUMN, session }).link, 'challenge'],
-    invite: [T.referralInvitePayload({ session }).link, 'home'],
+  }
+  // An invite says who is asking in its address, and has a card of its own (D-71).
+  for (const p of [T.challengeInvitePayload({ challenge: AUTUMN, session }), T.referralInvitePayload({ session })]) {
+    const url = new URL(p.link, 'https://app.test')
+    ok(url.pathname.startsWith(`/invite/${H}`) && !url.search, `${p.link}: who is asking, and nothing else`)
+    eq(new URL(p.ogImageUrl, 'https://app.test').searchParams.get('path'), url.pathname, 'the post’s picture is the link’s card')
+    eq((await read(p.link)).card.kind, 'invite')
   }
   for (const [what, [link, kind]] of Object.entries(links)) {
     const url = new URL(link, 'https://app.test')
@@ -405,6 +436,51 @@ await check('an entry moved off the profile, one in a space, and a column that i
   for (const c of [tracker, profile]) ok(!/184|SECRETDOSE/.test(wordsOf(c)), 'no such value on a tracker’s or a profile’s tile')
 })
 
+await check('an invite’s card: who is asking, and the card of what they are asking you to (D-71)', async () => {
+  const to = (rel, who = H) => `/invite/${who}${rel}`
+  const november = social.challenges.find((c) => c.value.name === '100 km in November')
+  const autumn = `/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`
+  const general = await read(to(''))
+  eq([general.card.kind, general.settled, general.card.meta.title], ['invite', true, `Alex Rivera invited you to ${APP_NAME}`], 'to the app')
+  eq([general.card.panel.title, general.card.panel.sub, general.card.layout], ['Alex Rivera invited you', APP_TAGLINE, 'tiles'], 'beside the sample week')
+  ok(general.avatar?.startsWith('data:image/'), 'with their face')
+  const own = await read(autumn)
+  const made = await read(to(autumn))
+  eq([made.card.kind, made.card.panel.eyebrow, made.card.panel.title], ['invite', 'Alex Rivera invited you to', 'Autumn kilometres'], 'to a challenge they made')
+  eq([made.card.standings, made.card.meta.description], [own.card.standings, own.card.meta.description], 'the challenge’s own board and words')
+  ok(made.avatar && made.card.meta.title === `Alex Rivera invited you to Autumn kilometres on ${APP_NAME}`, `said so: ${made.card.meta.title}`)
+  // Anyone can type an address. Someone who isn't in it is never said to have invited you to it.
+  const members = new Set(base.records[`${NS}.challengeParticipant`].map((p) => p.value.challenge))
+  const notIn = social.challenges.find((c) => c.did !== PREVIEW_DID && !members.has(c.uri))
+  const plain = await read(`/challenge/${notIn.did}/${notIn.rkey}`)
+  const typed = await read(to(`/challenge/${notIn.did}/${notIn.rkey}`))
+  eq([JSON.stringify(typed.card), typed.avatar, typed.settled], [JSON.stringify(plain.card), null, true], 'one they aren’t in: its own card, naming nobody')
+  const joined = await read(to(`/challenge/${november.did}/${november.rkey}`, november.did))
+  eq(joined.card.panel.eyebrow.endsWith('invited you to'), true, 'its maker, by their DID')
+  // An account that isn't here, or that nobody is shown, names nobody either.
+  eq(JSON.stringify((await read(to(autumn, QUIET.handle))).card), JSON.stringify(own.card), 'an account with nothing of ours')
+  ok(isHome(await read(to('', QUIET.handle))) && isHome(await read(to('', 'nobody.sample.org'))), 'and to the app: the home card')
+  const moderation = buildModeration(social, { marks: parseMarks('stop:Jonas'), moderator: false, me: { did: PREVIEW_DID, handle: H }, now })
+  ok(!isHome(await read(to('', JONAS.handle))) && isHome(await read(to('', JONAS.handle), network({ moderation }))), 'nor one a moderator stopped')
+  const gone = await read(to('/challenge/' + PREVIEW_DID + '/3nothing'))
+  ok(isHome(gone) && gone.settled, 'a challenge that isn’t there: the home card')
+  const hidden = buildModeration(social, { marks: parseMarks('hide:challenge:100 km in November'), moderator: false, me: { did: PREVIEW_DID, handle: H }, now })
+  ok(isHome(await read(to(`/challenge/${november.did}/${november.rkey}`), network({ moderation: hidden }))), 'nor one that was hidden')
+  // A group: an invitation, by nobody, since who is in one isn't public.
+  const group = await read(to(`/group/${GROUP.handle}`))
+  eq([group.card.panel.eyebrow, group.card.panel.title, group.card.meta.title], ['You’re invited to', `@${GROUP.handle}`, `You’re invited to @${GROUP.handle} · a group on ${APP_NAME}`], 'a group')
+  ok(!wordsOf(group.card).includes('Alex') && !group.avatar, 'and never says who is in it')
+  ok(isHome(await read(to(`/group/${QUIET.handle}`))), 'one that hasn’t asked to be found: the home card')
+  // The index not answering is not "they aren't in it" for good: kept briefly, and nobody is named on a guess.
+  const dark = (url) => (url.origin === INDEX && url.pathname.endsWith('trackerapp_challenge_participant_records') ? json({ message: 'x' }, 500) : undefined)
+  const guess = await read(to(`/challenge/${notIn.did}/${notIn.rkey}`), network({ first: dark }))
+  eq([guess.settled, guess.card.panel.person], [false, undefined], 'the index didn’t say: nobody named, asked again in a minute')
+  const words = await read(to(autumn), network(), { depth: 'words' })
+  eq([words.card.meta.title, words.avatar], [made.card.meta.title, null], 'its page’s title is the same, with no picture read')
+  const tags = Tags.tagsFor(general, to(''), APP)
+  ok(tags.tags.includes(`content="${APP}/invite/${H}"`) && tags.tags.includes(encodeURIComponent(`/invite/${H}`)), 'the tags are the invite’s own address and picture')
+})
+
 /* ------------------------------------------------------------------- reads */
 
 await check('mayAsk: https to a name, and nothing else', () => {
@@ -419,7 +495,6 @@ await check('mayAsk: https to a name, and nothing else', () => {
 })
 
 await check('what a moderator took down gets the home card, byte for byte (D-66)', async () => {
-  const { buildModeration, parseMarks } = await import('./preview/moderation.mjs')
   const SAM = social.byKey.get('sam')
   const JONAS = social.byKey.get('jonas')
   const of = (did, coll) => social.repos[did]?.[`${NS}.${coll}`] || []
@@ -742,14 +817,14 @@ await check('vercel.json: link readers, and only they, get api/page.js, on the p
   eq(rewrites[0], { source: '/s', destination: '/api/share' }, 'the share page first')
   eq(rewrites[rewrites.length - 1].destination, '/index.html', 'the app last')
   const paged = rewrites.filter((r) => r.destination.startsWith('/api/page'))
-  eq(paged.map((r) => r.source), ['/profile/:tail*', '/challenge/:tail*', '/activity/:tail*', '/friends/groups'])
+  eq(paged.map((r) => r.source), ['/profile/:tail*', '/challenge/:tail*', '/activity/:tail*', '/friends/groups', '/invite/:tail*'])
   for (const r of paged) {
     eq(r.destination, `/api/page?path=${r.source}`, 'the address handed over as `path`')
     eq([r.has.length, r.has[0].type, r.has[0].key], [1, 'header', 'user-agent'], `${r.source}: by its reader`)
-    eq(r.has[0].value, paged[0].has[0].value, 'one rule for all four')
+    eq(r.has[0].value, paged[0].has[0].value, 'one rule for them all')
   }
   // Every kind of card has a way in, and nothing else is sent.
-  for (const [address, kind] of [['/profile/alex.sample.org', 'profile'], [`/profile/alex.sample.org/${NS}.number/3abc`, 'tracker'], [`/challenge/${PREVIEW_DID}/3abc`, 'challenge'], [`/activity/${PREVIEW_DID}/3abc`, 'entry'], ['/friends/groups?group=longrun.sample.org', 'group']]) {
+  for (const [address, kind] of [['/profile/alex.sample.org', 'profile'], [`/profile/alex.sample.org/${NS}.number/3abc`, 'tracker'], [`/challenge/${PREVIEW_DID}/3abc`, 'challenge'], [`/activity/${PREVIEW_DID}/3abc`, 'entry'], ['/friends/groups?group=longrun.sample.org', 'group'], ['/invite/alex.sample.org', 'invite'], ['/invite/alex.sample.org/group/longrun.sample.org', 'invite']]) {
     eq(P.previewTarget(address).kind, kind)
     ok(paged.some((r) => address.split('?')[0].startsWith(r.source.replace('/:tail*', ''))), `${address} is sent`)
   }
@@ -915,6 +990,32 @@ await check('api/og.js: a line turns before a handle, a tag or a dash, and nothi
     eq(strip(478, 488), null, 'between the panel and the tiles')
     eq(strip(1166, 1198), null, 'between the tiles and the edge')
     ok(px.at(60, 300) !== canvas && px.at(600, 300) !== canvas, 'and the panel and the tile are where they are taken to be')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+await check('api/og.js: an invite’s card, its face and its longest words inside the panel', async () => {
+  try {
+    use(network())
+    for (const [name, rel] of [['app', ''], ['challenge', `/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`], ['group', `/group/${GROUP.handle}`]]) {
+      const buf = await png(path(`/invite/${H}${rel}`), HOUR)
+      if (process.env.CARDS_OUT) writeFileSync(`${process.env.CARDS_OUT}/invite-${name}.png`, buf)
+      const px = pixelsOf(buf)
+      const canvas = px.at(2, 2)
+      for (let y = 0; y < px.h; y += 3) ok(px.at(483, y) === canvas && px.at(1182, y) === canvas, `${name}: nothing past a box at ${y}`)
+    }
+    // The longest it can be: a long name, a long challenge, a long rule, over the face.
+    const person = P.personOf({ profile: { displayName: 'Wilhelmina Montgomery-Featherstonehaugh of Ashby', handle: 'wilhelmina.sample.org' } })
+    const long = P.challengeCard({ challenge: { ...AUTUMN, value: { ...AUTUMN.value, name: 'A hundred and fifty kilometres before the snow comes', startDate: '2026-10-01', endDate: '2026-12-31' } }, standings: null, people: 1234 })
+    const card = P.challengeInviteCard({ card: { ...long, panel: { ...long.panel, sub: 'First to run a hundred and fifty kilometres in all', sub2: '1,234 people · 1 Oct to 31 Dec' } }, person })
+    const { drawCard } = await import('../og/board.js')
+    eq(card.panel.eyebrow, 'Wilhelmina… invited you to', 'the name gives way, never the words')
+    const { ImageResponse } = await import('@vercel/og')
+    const buf = Buffer.from(await new ImageResponse(drawCard(card, {}), { width: 1200, height: 630 }).arrayBuffer())
+    if (process.env.CARDS_OUT) writeFileSync(`${process.env.CARDS_OUT}/invite-long.png`, buf)
+    const px = pixelsOf(buf)
+    for (let x = 0; x < 478; x += 2) ok(px.at(x, 10) === px.at(2, 2) && px.at(x, 620) === px.at(2, 2), `nothing over or under the panel at ${x}`)
   } finally {
     globalThis.fetch = realFetch
   }

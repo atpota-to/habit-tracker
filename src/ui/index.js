@@ -54,6 +54,7 @@ export { default as SearchField } from './SearchField.jsx'
 
 // Lists, headers and states
 export { default as Avatar, AvatarStack, initialsOf } from './Avatar.jsx'
+export { default as DashedOutline } from './DashedOutline.jsx'
 export { default as Chip } from './Chip.jsx'
 export { default as ListRow, List, RowIcon } from './ListRow.jsx'
 export { default as Section } from './Section.jsx'

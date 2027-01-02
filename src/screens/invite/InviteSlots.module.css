@@ -1,0 +1,51 @@
+/*
+ * The places on the way to what inviting earns (D-71, not drawn): one row,
+ * each a face's size at most and round, so three sit at full size and ten
+ * shrink to fit a 304px card.
+ */
+.slots {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.slot {
+  position: relative;
+  aspect-ratio: 1;
+  min-width: 0;
+  border-radius: var(--r-full);
+  --dashes: var(--line-dash);
+}
+
+/* The slot's size, whatever the row leaves it, and raised: an avatar's own
+   grey is a hair off the sunken card these sit on. */
+.slot .face {
+  width: 100%;
+  height: 100%;
+  background: var(--raised);
+}
+
+.nobody {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--r-full);
+  background: var(--raised);
+}
+
+/* Counts: ChoiceCard's check badge, small, cut out of what is behind it. */
+.tick {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 14px on a whole face, less on one that has shrunk. */
+  width: 44%;
+  aspect-ratio: 1;
+  border-radius: var(--r-full);
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: 0 0 0 2px var(--slots-on, var(--sunken));
+}

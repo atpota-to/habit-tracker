@@ -1,0 +1,77 @@
+/*
+ * The Invite card (D-71): the Support card's shape (--sunken, 24px radius,
+ * 16px 20px), all of it one button, its icon in an ink disc.
+ */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 16px 20px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--sunken);
+  box-shadow: var(--sunken-ring);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+  .card:hover {
+    background: var(--fill);
+  }
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-full);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  font-weight: var(--fw-heavy);
+}
+
+.count {
+  flex: none;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--ink-3);
+}
+
+.chev {
+  flex: none;
+  display: inline-flex;
+  margin: 0 -4px 0 -4px;
+  color: var(--icon-dim);
+}
+
+.line {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-3);
+}

@@ -204,14 +204,28 @@ export function findPerson(directory, label) {
 /**
  * --referral <who>: what `?ref=` would carry for one of the named people
  * (their handle; a DID stays a DID), as `tracker-pending-ref` holds it.
+ * `nobody` is an invite whose handle no longer leads anywhere.
+ * `mira:app`, `mira:challenge` and `mira:group` are an invite's own address
+ * (D-71), which says who invited you on the public pages too.
  */
 export function referrerRef(value, base) {
+  // An invite from a handle that leads nowhere.
+  if (value === 'nobody') return 'nobody.example#app'
+  const [, who, to] = /^(.+?):(app|challenge|group)$/.exec(String(value)) || []
+  if (to) return `${referrerRef(who, base)}#${to}`
   const p = findPerson(buildDirectory(base), value)
   if (!p) {
     const have = [...buildDirectory(base).values()].filter((x) => !x.crowd && !x.you && !x.blocked).map((x) => x.key)
     throw new Error(`--referral ${value}: not one of the fixture people (${have.join(', ')}; a name, handle or DID works too)`)
   }
   return String(value).startsWith('did:') ? p.did : p.handle
+}
+
+/** Who joined through someone's link: the DIDs whose referral record names them. */
+export function invitedBy(social, did) {
+  return Object.entries(social.repos)
+    .filter(([, r]) => r[C.referral]?.[0]?.value.referrer === did)
+    .map(([who]) => who)
 }
 
 // ----------------------------------------------------------------- the repos

@@ -18,18 +18,22 @@
 // opened while an account is being deleted (app/gate.js#phaseHolds), where
 // neither of its buttons would lead anywhere. `data-shell="public"` marks it for the preview
 // harness (never "signin", which is the sign-in page).
+import { useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import SkipLink from './SkipLink.jsx'
 import PublicBar from './PublicBar.jsx'
 import { useRouteFocus } from './useRouteFocus.js'
 import { useHeadingTitle } from '../hooks/useDocumentTitle.js'
+import { getPendingInvite } from '../services/referralService.js'
 import s from './PublicLayout.module.css'
 
 export default function PublicLayout({ children, wayIn = true }) {
   useRouteFocus()
   useHeadingTitle()
+  // The foot is taller by the line that says who invited you (D-71).
+  const [invited] = useState(() => wayIn && !!getPendingInvite())
   return (
-    <div className={s.layout} data-shell="public">
+    <div className={invited ? `${s.layout} ${s.hasInvite}` : s.layout} data-shell="public">
       <SkipLink />
       {wayIn && <PublicBar place="top" />}
       <div className={s.content}>{children ?? <Outlet />}</div>

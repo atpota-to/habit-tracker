@@ -45,12 +45,14 @@ import {
  * undefined until a read has come back. `supporter` is `{ active, tier,
  * source, sources }` or null: `source` the provider of the newest support
  * counted ('stripe', 'apple' or 'patreon', else 'anisota' or 'grant', full
- * access without paying, D-55), `sources` every provider whose support counts
+ * access without paying, D-55, or 'invites', earned by bringing friends, D-71),
+ * `sources` every provider whose support counts
  * now (docs/SUPPORTERS.md). `admin`: this account keeps the list of people
- * with full access.
+ * with full access. `invites`: the friends this account invited and what they
+ * earn (utils/invites.js, D-71), null while unknown or not offered.
  */
 
-let shared = { did: null, supporter: null, stripeConfigured: null, billing: undefined, prices: null, admin: false }
+let shared = { did: null, supporter: null, stripeConfigured: null, billing: undefined, prices: null, admin: false, invites: null }
 let inflight = null
 let lastRead = 0
 let client = null
@@ -82,7 +84,7 @@ function readStatus(oauthClient, { force = false } = {}) {
   inflight = fetchSupportInfo(c)
     .then((info) => {
       const same = shared.did === did
-      if (info.ok) keepSupportReading(did, { limits: info.limits, active: !!info.supporter?.active, endedAt: info.supporter?.endedAt, via: info.supporter?.source })
+      if (info.ok) keepSupportReading(did, { limits: info.limits, active: !!info.supporter?.active, endedAt: info.supporter?.endedAt, via: info.supporter?.source, invites: info.invites })
       // A failed read (offline, a 503, a thrown fetch: `ok` false) is unknown,
       // not "not a supporter": it keeps what was known for this account, so a
       // supporter is never offered checkout again on a flaky connection. Only
@@ -96,6 +98,7 @@ function readStatus(oauthClient, { force = false } = {}) {
         // last prices heard; an answer without any (Stripe switched off) clears them.
         prices: info.ok ? info.prices : shared.prices,
         admin: info.ok ? info.admin : same && shared.admin,
+        invites: info.ok ? info.invites : same ? shared.invites : null,
       })
       return shared
     })
@@ -162,7 +165,8 @@ export function recheckSupportAfterCheckout(delays = [3000, 8000, 15000]) {
  * what is drawn on every page (the shell's Support link), which must not add a
  * request to each launch. app/effects/LimitsWatcher.jsx asks at sign-in, so
  * the reading arrives all the same. Returns `{ supporter, isSupporter,
- * stripeConfigured, showStripe, billing, prices, admin, patreonUrl }`.
+ * stripeConfigured, showStripe, billing, prices, admin, invites, heard,
+ * patreonUrl }`.
  */
 export function useSupportReading() {
   const { isAuthenticated, session } = useAuth()
@@ -180,6 +184,9 @@ export function useSupportReading() {
     billing: mine && state.did === did ? state.billing : undefined,
     prices: state.prices,
     admin: mine && state.did === did && state.admin === true,
+    invites: mine && state.did === did ? state.invites : null,
+    // An answer, or a read that failed, has come back for this account this launch.
+    heard: mine && state.did === did,
     patreonUrl: PATREON_URL,
   }
 }
@@ -191,7 +198,7 @@ export function useSupportInfo() {
 
   useEffect(() => {
     if (!isAuthenticated) {
-      if (shared.supporter || shared.admin) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured, billing: undefined, prices: shared.prices, admin: false })
+      if (shared.supporter || shared.admin) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured, billing: undefined, prices: shared.prices, admin: false, invites: null })
       return undefined
     }
     readStatus(oauthClient)
