@@ -1,6 +1,6 @@
 // Shell: the layout of the four places (spec §4; architecture.md). Under
 // 1000px a fixed TabBar at the bottom, the plus in its middle opening the
-// sheet to log or start something (D-71); from 1000px the Sidebar (brand, the
+// sheet to log or start something (D-72); from 1000px the Sidebar (brand, the
 // four places, New tracker with N, the next check-in on pages other than
 // Home, Support the app for someone who isn't a supporter, your account and
 // the sync status). Which one shows is CSS, so the

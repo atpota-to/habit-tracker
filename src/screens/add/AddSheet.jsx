@@ -1,4 +1,4 @@
-// The sheet behind the tab bar's plus (D-71; spec §6 "The plus", §10.83; no
+// The sheet behind the tab bar's plus (D-72; spec §6 "The plus", §10.84; no
 // artboard): your trackers as tiles, a press on one logging it there and then
 // where it needs nothing typed, and what can be started under them. An app
 // overlay (app/overlays.js#openAddSheet), so it opens over any page that has

@@ -788,7 +788,7 @@ keeps every place's pages.
 
 **Phone (`PlaceTabs`)**: a native `TabView` over `BarItem` (the router's
 `selectedTab`, and the plus) with four `Tab`s, each holding a
-`NavigationStack(path:)`, and the plus between Trackers and Friends (web D-71,
+`NavigationStack(path:)`, and the plus between Trackers and Friends (web D-72,
 C-335; its sheet is §2.20):
 
 | Tab | Title | SF Symbol (outline / filled when selected) | Root |
@@ -1168,7 +1168,7 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   'at://did:plc:me/buzz.bookhive.book/3k' })` opens one overlay of kind
   `library` with the payload `{ trackerUri: RUNS, uri:
   'at://did:plc:me/buzz.bookhive.book/3k', film: null }`.
-- `openAddSheet()` (web D-71) → kind `.add`, no payload: the sheet behind the tab
+- `openAddSheet()` (web D-72) → kind `.add`, no payload: the sheet behind the tab
   bar's plus (§2.20). One at a time: a second press answers the one that is open.
   It is in `OVERLAY_NEEDS_ACCOUNT` too.
 - `findOverlay(kind, same, taken:)` (web): the newest open overlay of a
@@ -2020,7 +2020,7 @@ about first, and before first run.
   opens over the step. Words: TrackerKit's `Terms.words`. Preview: `-terms due|accepted|fail`,
   `-email kept`.
 
-### 2.20 The sheet behind the plus (`screens/add/AddSheet.jsx`, `utils/addSheet.js`; web D-71, C-335)
+### 2.20 The sheet behind the plus (`screens/add/AddSheet.jsx`, `utils/addSheet.js`; web D-72, C-335)
 
 `AddSheetView`, presented by `OverlayHost` for `.add`, as tall as what is in it.
 What a tile is, its order and every word are TrackerKit's `AddSheet`
@@ -2127,7 +2127,7 @@ the one the snapshot was saved after, which knows the check-ins record:
 1. Header: kicker `dateLine(now)` (`Sunday 18 October`: weekday, day, month
    in the user's locale via `Date.FormatStyle().weekday(.wide).day().month(.wide)`),
    title `greetingFor(now)`: `Good morning` (before 12:00), `Good afternoon`
-   (before 18:00), `Good evening`. Action on the right, since web D-71 the
+   (before 18:00), `Good evening`. Action on the right, since web D-72 the
    bell alone (the tab bar's plus logs, §2.20): a 44 pt round `--fill` icon button → `/notifications`, a dot badge
    while anything is unread, accessibility label `Notifications, {n} new` /
    `Notifications`).

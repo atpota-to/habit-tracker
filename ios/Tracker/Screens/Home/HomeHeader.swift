@@ -1,7 +1,7 @@
 // The top of Home, and the column it stands in (docs/ios/port/
 // 11-screens-home-checkin.md §3.2, D1, DD1): the greeting over the date, with
 // the bell, and on iPad "+ Log something" before it. A phone logs from the plus
-// in its tab bar (web D-71). The loading page draws the same frame, so nothing moves
+// in its tab bar (web D-72). The loading page draws the same frame, so nothing moves
 // when the day arrives.
 
 import SwiftUI

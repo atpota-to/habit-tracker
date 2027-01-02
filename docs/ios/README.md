@@ -72,7 +72,7 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
-- **The plus in the tab bar (web D-71, C-335; `port/11` §2.20), on 2 January 2027, in a cloud
+- **The plus in the tab bar (web D-72, C-335; `port/11` §2.20), on 2 January 2027, in a cloud
   session with no Mac**: between Trackers and Friends, a disc that opens one sheet to log a
   tracker or start something. Its core is built and tested on Linux; **its screens were only
   parsed, never built, run or seen**.
@@ -147,7 +147,7 @@ an iPad:
    The tracker has it at the next opening, in airplane mode too. The account is read when
    the app comes into view, once.
 
-**Then the plus in the tab bar** (web D-71, C-335; `port/11` §2.20), written on Linux on
+**Then the plus in the tab bar** (web D-72, C-335; `port/11` §2.20), written on Linux on
 2 January 2027 and only parsed. Build it, run `WindowSizeTests`, `AppRouterTests` and
 `OverlayTests`, then `AddSheetUITests`, `HomeUITests` and `PhoneSideUITests`, and look at:
 
@@ -4330,7 +4330,7 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The exporters
     wrote the presets, their fields, the marks and the terms.
   - The next free numbers: C-335 and I-174.
-- 2027-01-02 (Linux cloud session, no Xcode), the plus in the tab bar (web D-71, its P45.1 and P45.2; C-335, 11 §2.20).
+- 2027-01-02 (Linux cloud session, no Xcode), the plus in the tab bar (web D-72, its P46.1 and P46.2; C-335, 11 §2.20).
   - **What it is**: a disc between Trackers and Friends that opens one sheet, your trackers as tiles and then New tracker,
     New challenge, New group and Invite friends. A count goes up by its step and a yes or no is done by the press itself, with
     Undo; anything else opens its own sheet, its clock or its page. Home's Log and Trackers' New are gone from a phone; an

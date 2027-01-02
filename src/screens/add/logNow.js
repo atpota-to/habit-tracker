@@ -1,5 +1,5 @@
 // A log made by the press itself, from the sheet behind the tab bar's plus
-// (D-71): a count goes up by its step, a yes or no is done. The sheet has
+// (D-72): a count goes up by its step, a yes or no is done. The sheet has
 // closed by then, so a toast says what was logged and where the day stands,
 // with Undo. What is said and what Undo writes are utils/addSheet.js's.
 import { clearDay, editDay, entriesFor, stepCounter, tapToggle, trackerByUri } from '../../state/trackerStore.js'

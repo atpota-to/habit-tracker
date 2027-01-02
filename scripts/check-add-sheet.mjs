@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * check-add-sheet: the tab bar's plus and the sheet behind it (D-71, spec
- * §6 "The plus", §10.83).
+ * check-add-sheet: the tab bar's plus and the sheet behind it (D-72, spec
+ * §6 "The plus", §10.84).
  *
  *   The model (utils/addSheet.js), over the preview fixture and made-up
  *   trackers: which trackers have a tile, what a press on each does and that

@@ -1,5 +1,5 @@
 // A log made by the press itself, from the sheet behind the tab bar's plus
-// (web D-71; docs/ios/port/11-screens-home-checkin.md §2.20;
+// (web D-72; docs/ios/port/11-screens-home-checkin.md §2.20;
 // `src/screens/add/logNow.js`): a count goes up by its step, a yes or no is
 // done. The sheet has closed by then, so a toast says what was logged and
 // where the day stands, with Undo. What is said and what Undo writes are

@@ -1,4 +1,4 @@
-// The sheet behind the tab bar's plus (pure; D-71, spec §6 "The plus", §10.83;
+// The sheet behind the tab bar's plus (pure; D-72, spec §6 "The plus", §10.84;
 // no artboard): your trackers as tiles, what a press on each does, the order
 // they come in, the words a log is confirmed with, what its Undo takes back,
 // and what can be started from it.

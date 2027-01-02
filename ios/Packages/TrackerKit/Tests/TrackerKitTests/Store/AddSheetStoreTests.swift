@@ -1,5 +1,5 @@
 // A log made by a press in the sheet behind the plus, over the store (web
-// D-71; docs/ios/port/11-screens-home-checkin.md §2.20; `scripts/check-add-sheet.mjs`,
+// D-72; docs/ios/port/11-screens-home-checkin.md §2.20; `scripts/check-add-sheet.mjs`,
 // "the log itself"): what it writes and says, and what its Undo takes back.
 
 import Foundation

@@ -25,7 +25,7 @@ src/
                         ones gate.js#screensAhead names, a few at a time,
                         once the first screen's code is here) and screenReady
     Shell.jsx           the four places: TabBar (phone), the plus in its middle
-                        (D-71), or Sidebar (desktop),
+                        (D-72), or Sidebar (desktop),
                         the outlet; signed out, PublicLayout instead
     PublicLayout.jsx    a public page's frame signed out (P6.19): the skip link,
                         the tab's title, the outlet and PublicBar, drawn twice
@@ -85,7 +85,7 @@ src/
                         Search and commands and its Keyboard shortcuts
                         (openPalette, openShortcuts), New area and New board
                         from anywhere (openNewArea, openNewBoard; D-49), the
-                        sheet behind the plus (openAddSheet, D-71)
+                        sheet behind the plus (openAddSheet, D-72)
     keyboard.js         the shortcut layer: single keys (their on/off setting
                         is state/checkinDevice.js), a chord ('Mod+k') and a
                         sequence (a binding that is a map of next keys)
@@ -149,7 +149,7 @@ src/
                         state/newsStore.js and newsWriter.js,
                         services/newsService.js and the pure utils/news.js
                         and newsEdit.js
-    add/                the sheet behind the tab bar's plus (P45, D-71):
+    add/                the sheet behind the tab bar's plus (P46, D-72):
                         AddSheet.jsx, an app overlay, and logNow.js (a log
                         made by the press itself, its toast and its Undo),
                         over the pure utils/addSheet.js
@@ -867,7 +867,7 @@ Sheets (phone) and dialogs (desktop) are real overlays rendered in a portal
 page with the log sheet. App-wide ones are held in `app/overlays.js` and drawn
 by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
 (`openLogSheet`, `screens/log/LogSheet.jsx`), the sheet behind the tab bar's
-plus (`openAddSheet`, `screens/add/AddSheet.jsx`, D-71), the report sheet (`openReport`,
+plus (`openAddSheet`, `screens/add/AddSheet.jsx`, D-72), the report sheet (`openReport`,
 `screens/moderation/ReportSheet.jsx`), a moderator's confirm (`openModerate`,
 `screens/moderation/ModerateSheet.jsx`, D-66), a workout's import sheet
 (`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6), the

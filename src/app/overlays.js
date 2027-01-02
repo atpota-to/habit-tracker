@@ -8,7 +8,7 @@
 //   const { open, held } = useOverlays()
 //
 // Kinds: 'compose' (the Bluesky composer, app/Composer.jsx), 'log' (the log
-// sheet), 'add' (the sheet behind the tab bar's plus, openAddSheet, D-71),
+// sheet), 'add' (the sheet behind the tab bar's plus, openAddSheet, D-72),
 // 'report' (openReport), 'import' (a workout's Import from a file,
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
 // openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
@@ -88,7 +88,7 @@ export function openLogSheet(trackerUri = null, { date = null } = {}) {
 }
 
 /**
- * The tab bar's plus (D-71): a press on a tracker logs it, and under them what
+ * The tab bar's plus (D-72): a press on a tracker logs it, and under them what
  * can be started. One at a time, so a second press while it opens returns the
  * one on its way. Drawn by screens/add/AddSheet.jsx.
  */

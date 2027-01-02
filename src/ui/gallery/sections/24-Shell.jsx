@@ -190,7 +190,7 @@ export function Section() {
         </div>
       </Group>
 
-      <Group title="TabBar" note="Phone only: four destinations, the current one on a pill with aria-current. A count rides on the icon and in the link's name. Between the second and the third, the plus, which opens a sheet and is never a place (D-71); quiet while the app loads.">
+      <Group title="TabBar" note="Phone only: four destinations, the current one on a pill with aria-current. A count rides on the icon and in the link's name. Between the second and the third, the plus, which opens a sheet and is never a place (D-72); quiet while the app loads.">
         <div className={s.phones}>
           <Spec caption="Home (D1)">
             <Tabs start="home" label="Main, Home example" action={PLUS} />

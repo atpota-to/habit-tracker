@@ -411,13 +411,13 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
   `--fill-on` shape (50px tall, at most 84px wide, 16px corners), label at
   800 (owner, 2026-12-29: D1 drew a 60×30 pill behind the icon alone, which
   read as half a button). The link's target is still its whole column.
-  In the middle, between Trackers and Friends, is **the plus** (D-71, not
+  In the middle, between Trackers and Friends, is **the plus** (D-72, not
   drawn): an action and not a place, a 24px plus on a solid `--ink` shape
   (56×44px, `--r-field`) inside the bar, with no word under it, never the
   current one. It opens the sheet to log or start something (§6 "The plus").
 - **Top of a tab:** page title (34px) with up to two 44px round icon buttons on
   the right (search, invite). Home's + Log and Trackers' + New, which D1 and
-  D4 draw there, are behind the plus (D-71). Content starts below the status bar (58px top
+  D4 draw there, are behind the plus (D-72). Content starts below the status bar (58px top
   padding in the artboards).
 - **Sub-page:** a "‹ Parent" back link (44px) at top left, title under it.
 - **Flow foot:** a bottom bar (12px 16px 30px padding, rule on top) with the
@@ -472,7 +472,7 @@ artboard.
 **Shell**
 - `TabBar` (phone) and `Sidebar` (desktop), driven by the same four
   destinations; the TabBar also takes an `action` for its middle, the plus
-  (D-71). `aria-current="page"` on the active one's own page,
+  (D-72). `aria-current="page"` on the active one's own page,
   `"true"` on its sub-pages. D1, DD1. The sidebar's Search (D-49, not
   drawn) is a button in the shape of the field it opens: `--fill`, 44px,
   the search icon, "Search" in `--dim`, the keys at its right.
@@ -720,7 +720,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
-| The plus: log or start something | not drawn (§10.83) | sheet over the current route | From the middle of a phone's tab bar (D-71): your trackers as tiles, a simple one logged by the press itself, then New tracker, New challenge, New group, Invite friends ("The plus" below) |
+| The plus: log or start something | not drawn (§10.84) | sheet over the current route | From the middle of a phone's tab bar (D-72): your trackers as tiles, a simple one logged by the press itself, then New tracker, New challenge, New group, Invite friends ("The plus" below) |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
 | First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14); ends by offering the first check-in |
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
@@ -2695,7 +2695,7 @@ Just you).
   There is no field to type an address in: it is the account's, from its
   host.
 
-- **The plus** (D-71, P45; not drawn; every word is `utils/addSheet.js`'s).
+- **The plus** (D-72, P46; not drawn; every word is `utils/addSheet.js`'s).
   The button in the middle of a phone's tab bar is named "Log or start
   something" and opens one sheet, over whatever page has the bar.
   - **Log something** is the sheet's title, over your trackers as tiles, four
@@ -5151,7 +5151,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **Every empty state has its icon.** Which button it offers is left as
       it was: Home's "Nothing to track yet" offers New tracker in ink, and
       Trackers' "No trackers yet" New tracker in ink and a secondary Show me
-      ideas (on a phone too since D-71 took New out of its header; §2.1: one
+      ideas (on a phone too since D-72 took New out of its header; §2.1: one
       ink button a screen).
     - **Outlines.** Everything outlined that you press wears the Button's
       outline, 1.5px of `--line-field` (an IconButton's and a Select's were
@@ -5640,7 +5640,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **Not in Search and commands**, like Moderation (plan P40.5).
     - **Web only** (iOS spec 00, I-173). Preview: `--hosted-groups list`, and
       `crowd`, `stale`, `unset`, `nocount`, `none`, `denied`, `fail`.
-83. **A plus in the middle of the tab bar** (D-71; the owner, 2027-01-02, from
+84. **A plus in the middle of the tab bar** (D-72; the owner, 2027-01-02, from
     drawings of it: "on the web it should sit inside in the middle, and then
     on the iPhone I think it should be in the middle as well. And yeah,
     tapping a simple tracker could log it right away."). On a phone, in both
