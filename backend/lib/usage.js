@@ -11,12 +11,14 @@
  *   readUsage()     everything the Usage page draws, from one SQL function.
  *
  * Days run in one time zone for everyone, or an account would be counted on
- * two days at once: USAGE_TIME_ZONE (an IANA name, as America/New_York), UTC
- * without it. The page names it.
+ * two days at once: the owner's, Eastern time (ZONE), or USAGE_TIME_ZONE's (an
+ * IANA name, as Europe/London). The page names it. sql/040 starts its counts
+ * in ZONE too.
  */
 
 const { TtlCache } = require('./ttl-cache');
 
+const ZONE = 'America/New_York';
 const SEEN_FN = 'trackerapp_seen';
 const USAGE_FN = 'trackerapp_usage';
 // The app's records took their names on this day: one dated before it was made
@@ -42,10 +44,10 @@ function client(getClient) {
   return (getClient || require('./supabase').getSupabaseClient)();
 }
 
-/** The zone the days run in. A name that isn't one is UTC, and the log says so. */
+/** The zone the days run in. A name that isn't one is ZONE, and the log says so. */
 function usageTimeZone(env = process.env) {
   const named = String(env.USAGE_TIME_ZONE || '').trim();
-  if (!named) return 'UTC';
+  if (!named) return ZONE;
   // An offset ("+05:00") is refused: Postgres reads its sign the other way.
   if (/^[A-Za-z]/.test(named)) {
     try {
@@ -53,8 +55,8 @@ function usageTimeZone(env = process.env) {
       return named;
     } catch { /* said below */ }
   }
-  console.warn(`⚠️ [Usage] USAGE_TIME_ZONE "${named}" isn't a time zone's name; days run in UTC`);
-  return 'UTC';
+  console.warn(`⚠️ [Usage] USAGE_TIME_ZONE "${named}" isn't a time zone's name; days run in ${ZONE}`);
+  return ZONE;
 }
 
 /** 'YYYY-MM-DD' in a zone. */
@@ -106,4 +108,4 @@ async function readUsage({ getClient = null, cache = lastRead, env = process.env
   return usage;
 }
 
-module.exports = { FIRST_DAY, TOP, UsageError, usageTimeZone, dayIn, noteSeen, readUsage };
+module.exports = { ZONE, FIRST_DAY, TOP, UsageError, usageTimeZone, dayIn, noteSeen, readUsage };

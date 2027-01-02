@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchRepoCollections, fetchSampleFields, previewConnection } from '../state/trackerStore.js'
+import { fetchOtherLinks, fetchRepoCollections, fetchSampleFields, previewConnection } from '../state/trackerStore.js'
 import { useOnline } from '../state/syncStore.js'
 import { looksLikeNsid } from '../utils/connection.js'
 import { previewFacts, readyConnection } from '../utils/connectionForm.js'
@@ -19,6 +19,10 @@ const PREVIEW_DELAY = 450
  *               when the device comes back online. "Type a collection name"
  *               is offered in every state.
  *   retryRepo() read the repo's collections again
+ *   links       { status: 'idle' | 'loading' | 'ready' | 'error', list }: what
+ *               else names you (D-69), asked of the public index only on
+ *   findLinks() (a stranger's server is told who you are, so opening the form
+ *               never asks)
  *   sample      { collection, status: 'idle' | 'loading' | 'ready' | 'error',
  *               fields, count }: a page of the chosen collection's records and
  *               the dot-paths they carry, read on suggest() ("Suggest fields")
@@ -74,6 +78,13 @@ export function useConnectionForm({ connection, scale = 0, connectedAt = null, e
   }, [online, enabled, repoTry])
   const retryRepo = useCallback(() => setRepoTry((n) => n + 1), [])
 
+  const [links, setLinks] = useState({ status: 'idle', list: [] })
+  const findLinks = useCallback(async () => {
+    setLinks({ status: 'loading', list: [] })
+    const list = await fetchOtherLinks()
+    if (alive.current) setLinks(list ? { status: 'ready', list } : { status: 'error', list: [] })
+  }, [])
+
   // A sample belongs to one collection: another one starts over.
   const collection = String(connection?.collection || '').trim()
   useEffect(() => {
@@ -127,8 +138,8 @@ export function useConnectionForm({ connection, scale = 0, connectedAt = null, e
   const retry = useCallback(() => setNonce((n) => n + 1), [])
 
   return useMemo(
-    () => ({ online, repo, retryRepo, sample: sample.collection === collection ? sample : { collection, status: 'idle', fields: [], count: 0 }, suggest, preview, retry }),
-    [online, repo, retryRepo, sample, collection, suggest, preview, retry],
+    () => ({ online, repo, retryRepo, links, findLinks, sample: sample.collection === collection ? sample : { collection, status: 'idle', fields: [], count: 0 }, suggest, preview, retry }),
+    [online, repo, retryRepo, links, findLinks, sample, collection, suggest, preview, retry],
   )
 }
 

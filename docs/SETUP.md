@@ -421,7 +421,7 @@ import the same repo twice.
 | `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in, and signing in as a group: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in (not a group's, which brings no session back) forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
 | `STRIPE_PORTAL_CONFIGURATION` | optional, the billing portal configuration for this app; the Stripe account is shared with Anisota, whose own is the default (`docs/SUPPORTERS.md`) |
-| `USAGE_TIME_ZONE` | optional, whose midnight a day starts at on the admins' Usage page (D-71, §9c): a name such as `America/New_York`. Unset or not a zone, UTC |
+| `USAGE_TIME_ZONE` | optional, whose midnight a day starts at on the admins' Usage page (D-71, §9c): a name such as `Europe/London`. Unset or not a zone, Eastern time (`America/New_York`) |
 | `FREE_TRACKERS`, `FREE_BOARDS` | optional, the free limits (D-43): active trackers and custom boards without supporting the app. Unset, no limit; neither applies until Stripe can take a payment |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `app.ethogram` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
 | `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, only on a backend with its own Supabase project, never one sharing production's `SUPABASE_URL`: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge, and production's session tokens work there too) |
@@ -937,8 +937,9 @@ without paying"). It needs one migration and nothing else.
    them. Opens from before it can't be known.
 2. **Deploy the backend** that has `api/admin/usage.js` (a push to `main` does).
    Either order is safe.
-3. Optional: set **`USAGE_TIME_ZONE`** (§3) and Redeploy, for days that start at
-   your own midnight. Set it once: a day already counted isn't counted again.
+3. Days start at midnight Eastern time (`America/New_York`, the owner's). To move
+   that, set **`USAGE_TIME_ZONE`** (§3) and Redeploy: a day already counted isn't
+   counted again.
 
 Check it: `select * from trackerapp.trackerapp_usage_opened order by start desc;`
 goes up by one the first time each account opens the app in a day.

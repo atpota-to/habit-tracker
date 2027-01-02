@@ -120,7 +120,8 @@ GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_seen(TEXT, TEXT) TO service_role
 -- Everyone who has signed in, from what signing in left: the day they accepted
 -- the terms and the days of their sign-ins. Without it everyone already here
 -- would be new on the day this is applied. The number of the day, week and
--- month it is applied in starts from the same days (UTC); earlier ones were
+-- month it is applied in starts from the same days, in Eastern time as the
+-- backend's are (lib/usage.js, ZONE); earlier ones were
 -- never counted and stay unknown. A re-run adds nobody twice and never touches
 -- a number.
 WITH signs AS (
@@ -130,17 +131,17 @@ WITH signs AS (
   UNION ALL SELECT sub, updated_at FROM trackerapp.trackerapp_oauth_sessions
 )
 INSERT INTO trackerapp.trackerapp_account_seen (did, first_day, last_day)
-SELECT did, MIN((at AT TIME ZONE 'UTC')::DATE), MAX((at AT TIME ZONE 'UTC')::DATE)
+SELECT did, MIN((at AT TIME ZONE 'America/New_York')::DATE), MAX((at AT TIME ZONE 'America/New_York')::DATE)
   FROM signs
  WHERE starts_with(did, 'did:') AND at IS NOT NULL AND at <= NOW()
  GROUP BY did
 ON CONFLICT (did) DO NOTHING;
 
 INSERT INTO trackerapp.trackerapp_usage_opened (unit, start, people)
-SELECT u.unit, date_trunc(u.unit, NOW() AT TIME ZONE 'UTC')::DATE, COUNT(*)
+SELECT u.unit, date_trunc(u.unit, NOW() AT TIME ZONE 'America/New_York')::DATE, COUNT(*)
   FROM trackerapp.trackerapp_account_seen s
  CROSS JOIN (VALUES ('day'), ('week'), ('month')) AS u(unit)
- WHERE s.last_day >= date_trunc(u.unit, NOW() AT TIME ZONE 'UTC')::DATE
+ WHERE s.last_day >= date_trunc(u.unit, NOW() AT TIME ZONE 'America/New_York')::DATE
    AND NOT EXISTS (SELECT 1 FROM trackerapp.trackerapp_usage_opened)
  GROUP BY u.unit;
 

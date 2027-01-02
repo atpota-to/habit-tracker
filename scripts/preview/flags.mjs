@@ -182,7 +182,7 @@ export function usageAnswer(route, { usage, me, people = {}, now = new Date() })
   const rows = (list) => list.filter(Boolean).reverse()
   return say({
     success: true,
-    usage: { timeZone: 'UTC', today: keyOfDay(now), first, counted, totals: usage === 'new' ? { people: 36, trackers: 118, logs: 164 } : { people: 412, trackers: 2086, logs: 31240 }, day: rows(day), week: rows(week), month: rows(month), top: { day: top(9), week: top(41), month: top(168) } },
+    usage: { timeZone: 'America/New_York', today: keyOfDay(now), first, counted, totals: usage === 'new' ? { people: 36, trackers: 118, logs: 164 } : { people: 412, trackers: 2086, logs: 31240 }, day: rows(day), week: rows(week), month: rows(month), top: { day: top(9), week: top(41), month: top(168) } },
   })
 }
 

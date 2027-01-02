@@ -35,6 +35,7 @@ import { connectionDefinition, knownSource } from './connection.js'
 import { NEED_MAX, PERIOD, periodsIn, streakRule, streakWords } from './challengeStreaks.js'
 import { challengeCountProblem } from './fieldPrivacy.js'
 import { libraryById, libraryOfConnection } from './library.js'
+import { isLinked } from './linkSources.js'
 import { spaceOfUri } from './spaceUri.js'
 import { DIMENSIONS, isDimension, measureFields } from './units.js'
 import { countWords, isMovingField, isWorkout, sportOf, storedSportOf } from './workout.js'
@@ -1039,13 +1040,13 @@ function countsWords(v, tracker) {
 // A group is private and the tracker isn't: what it logs stays where it is.
 const staysWords = (tracker) => (tracker?.value?.visibility === 'public' ? 'It stays public, not only the group’s.' : 'It stays off your profile, not only the group’s.')
 
-/** Where a template's connection counts from, as a place of yours: "your Bookhive", "your Bluesky posts", "your own records"; '' without one. */
+/** Where a template's connection counts from, as a place of yours: "your Bookhive", "your Bluesky posts", "your own records", "records that name you" (D-69); '' without one. */
 export function countsFrom(connection) {
   if (!connection?.collection) return ''
   const lib = libraryById(libraryOfConnection(connection))
   if (lib) return `your ${lib.app}`
-  const known = knownSource(connection.collection)
-  return known ? `your ${known.name}` : 'your own records'
+  const known = knownSource(connection)
+  return known ? `your ${known.name}` : isLinked(connection) ? 'records that name you' : 'your own records'
 }
 
 /**

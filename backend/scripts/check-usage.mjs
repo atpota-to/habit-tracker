@@ -56,11 +56,11 @@ function fake(answer) {
 }
 
 await group('the zone the days run in', async () => {
-  ok(U.usageTimeZone({}) === 'UTC' && U.usageTimeZone({ USAGE_TIME_ZONE: ' ' }) === 'UTC', 'UTC without one');
-  ok(U.usageTimeZone({ USAGE_TIME_ZONE: ' America/New_York ' }) === 'America/New_York', 'a zone by its name');
+  ok(U.usageTimeZone({}) === 'America/New_York' && U.usageTimeZone({ USAGE_TIME_ZONE: ' ' }) === U.ZONE, 'Eastern time without one');
+  ok(U.usageTimeZone({ USAGE_TIME_ZONE: ' Europe/London ' }) === 'Europe/London' && U.usageTimeZone({ USAGE_TIME_ZONE: 'UTC' }) === 'UTC', 'a zone by its name');
   for (const bad of ['Mars/Olympus', '+05:00', '-5', "UTC'; DROP"]) {
     const { out, said } = await quiet(() => U.usageTimeZone({ USAGE_TIME_ZONE: bad }));
-    ok(out === 'UTC' && said.length === 1, `${bad} isn't one: UTC, and the log says so`);
+    ok(out === U.ZONE && said.length === 1, `${bad} isn't one: Eastern time, and the log says so`);
   }
   const at = new Date('2027-01-02T03:30:00Z');
   same([U.dayIn('UTC', at), U.dayIn('America/New_York', at), U.dayIn('Asia/Tokyo', new Date('2027-01-02T20:00:00Z'))], ['2027-01-02', '2027-01-01', '2027-01-03'], 'a day in a zone');
@@ -102,9 +102,9 @@ await group('the read: one function, kept a minute, and what a failure is called
   const db = fake(() => ({ data: answer, error: null }));
   const cache = new TtlCache({ ttlMs: 1e9 });
   const got = await U.readUsage({ getClient: db.getClient, cache, env: {} });
-  same(got, { timeZone: 'UTC', ...answer }, 'the answer with its zone');
+  same(got, { timeZone: U.ZONE, ...answer }, 'the answer with its zone');
   await U.readUsage({ getClient: db.getClient, cache, env: {} });
-  same(db.asked, [['trackerapp_usage', { p_tz: 'UTC', p_from: U.FIRST_DAY, p_top: U.TOP }, true]], 'asked once in a minute');
+  same(db.asked, [['trackerapp_usage', { p_tz: U.ZONE, p_from: U.FIRST_DAY, p_top: U.TOP }, true]], 'asked once in a minute');
   const why = async (reply) => (await fails(U.readUsage({ getClient: typeof reply === 'function' ? fake(reply).getClient : () => null, cache: new TtlCache({ ttlMs: 1 }), env: {} })))?.code;
   same([await why(() => ({ error: { code: 'PGRST202' } })), await why(() => ({ error: { code: '42883' } }))], ['NOT_SET_UP', 'NOT_SET_UP'], 'before sql/040');
   same([await why(() => ({ error: { code: '57014' } })), await why(() => ({ data: null, error: null })), await why(() => ({ data: {}, error: null })), await why(null)], Array(4).fill('UNAVAILABLE'), 'anything else didn’t answer, and is never an empty dashboard');
@@ -179,11 +179,13 @@ else {
   `);
   for (const f of FILES) if (f < FILE_040) await db.exec(readFileSync(join(SQL, f), 'utf8'));
 
-  // Every day here is so many days before today, in UTC, since the functions
-  // ask the clock. Noon, so no zone moves one by accident.
-  const todayKey = await one(db, `SELECT (NOW() AT TIME ZONE 'UTC')::DATE::TEXT`);
+  // Every day here is so many days before today, in Eastern time, since the
+  // functions ask the clock. Noon, so no zone moves one by accident; today's are
+  // its first second, never later than now.
+  const todayKey = await one(db, `SELECT (NOW() AT TIME ZONE '${U.ZONE}')::DATE::TEXT`);
+  const midnight = await one(db, `SELECT to_char((((NOW() AT TIME ZONE '${U.ZONE}')::DATE + TIME '00:00:01') AT TIME ZONE '${U.ZONE}') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`);
   const day = (back) => new Date(Date.parse(`${todayKey}T12:00:00Z`) - back * 86400_000).toISOString().slice(0, 10);
-  const noon = (back) => `${day(back)}T${back ? '12:00:00' : '00:00:01'}Z`;
+  const noon = (back) => (back ? `${day(back)}T12:00:00Z` : midnight);
   const monday = (key) => { const d = new Date(`${key}T12:00:00Z`); return new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86400_000).toISOString().slice(0, 10); };
   const first = (key) => `${key.slice(0, 7)}-01`;
   const START = { day: (k) => k, week: monday, month: first };
@@ -199,6 +201,7 @@ else {
     await session(BEN, 70);
     await insert(db, 'trackerapp_frontend_sessions', { token: 'ended', user_did: '', expires_at: '2100-01-01T00:00:00Z' });
     await db.exec(sql040);
+    same([...new Set(sql040.slice(sql040.indexOf('-- ── 4.'), sql040.indexOf('-- ── 5.')).match(/TIME ZONE '[^']+'/g))], [`TIME ZONE '${U.ZONE}'`], 'its days are the backend’s');
     same(await seenRows(), [{ did: ANN, first_day: day(40), last_day: day(0) }, { did: BEN, first_day: day(70), last_day: day(70) }], 'the first and last day signing in left; no group, no ended session');
     const want = Object.fromEntries(UNITS.map((u) => [`${u} ${START[u](day(0))}`, 1]));
     same(await opened(), want, 'today’s day, week and month start from them, and nothing before');
@@ -209,7 +212,7 @@ else {
     await db.query(`UPDATE trackerapp.trackerapp_usage_opened SET people = 1 WHERE unit = 'day'`);
   });
 
-  const seen = (did, tz = 'UTC') => one(db, 'SELECT trackerapp.trackerapp_seen($1, $2)', [did, tz]);
+  const seen = (did, tz = U.ZONE) => one(db, 'SELECT trackerapp.trackerapp_seen($1, $2)', [did, tz]);
   await group('an open: once in the day, the week and the month', async () => {
     ok(await seen(ANN) === false, 'Ann is counted today already');
     ok(await seen(BEN) === true && await seen(BEN) === false && await seen(BEN) === false, 'Ben: once, whatever follows');
@@ -269,7 +272,7 @@ else {
     await insert(db, 'trackerapp_challenge_participant_records', { ...rec('challengeParticipant', ANN, 0), challenge_uri: C });
     await insert(db, 'trackerapp_challenge_participant_records', { ...rec('challengeParticipant', BEN, 0), challenge_uri: C });
 
-    const read = (from, tz = 'UTC', top = 20) => one(db, 'SELECT trackerapp.trackerapp_usage($1, $2, $3)', [tz, from, top]);
+    const read = (from, tz = U.ZONE, top = 20) => one(db, 'SELECT trackerapp.trackerapp_usage($1, $2, $3)', [tz, from, top]);
     const u = await read(day(60));
     same([u.today, u.counted, u.totals], [day(0), day(0), { people: 3, trackers: 2, logs: 8 }], 'today, when counting began, and the totals');
     const TODAY = { opened: 3, people: 1, logging: 2, logs: 4, auto: 1, trackers: 1, social: 2, challenges: 2 };
@@ -294,8 +297,8 @@ else {
     }
     same(u.top.day, [{ did: ANN, logs: 3, trackers: 2 }, { did: CAT, logs: 1, trackers: 1 }], 'who logged the most today, by hand, and not the one from 1999');
     same(u.top.month.map((p) => p.did).includes(BEN), first(day(8)) === first(day(0)), 'this month’s has Ben where eight days ago is in it');
-    same((await read(day(60), 'UTC', 1)).top.day.length, 1, 'as many as asked for');
-    same((await read(day(60), 'UTC', -1)).top.day, [], 'and none for less than none');
+    same((await read(day(60), U.ZONE, 1)).top.day.length, 1, 'as many as asked for');
+    same((await read(day(60), U.ZONE, -1)).top.day, [], 'and none for less than none');
 
     same((await read(day(5))).day.map((r) => r.d), [day(0)], 'nothing from before the first day it is told');
     // Fourteen hours ahead of UTC, noon eight days ago is the day after.

@@ -400,7 +400,7 @@ extension TrackerForm {
             tile = Tile(value: open, unit: over("this week"), chart: .bars)
         case .auto?, .books?, .films?:
             let collection = s.connection?.raw["collection"]?.stringValue ?? ""
-            card = Card(kind: .auto, source: collection.isEmpty ? "" : ConnectionForm.sourceOf(collection).name)
+            card = Card(kind: .auto, source: collection.isEmpty ? "" : ConnectionForm.sourceOf(connection: s.connection?.raw).name)
             // A library is logged through its sheet; its tile is the year's
             // count, no chart. One that counts records has nothing to show
             // until it is made and has read them.

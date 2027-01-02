@@ -50,9 +50,10 @@ const DAY = 864e5
  * Every variant fixture.mjs has, one file each, and the pairs the web's screens are shot with.
  * `only:<names>` is left out: it names trackers, so it is no one account, and what the web
  * draws with it (Home with none to log day by day) isn't carried (00's I-152).
+ * `followers` is too: only the web counts the records that name you (00's I-172).
  */
 export function previewVariants(F) {
-  const each = F.FIXTURE_VARIANTS.filter((v) => v !== 'artboard' && !v.startsWith('only:')).flatMap((v) => (v === 'evening:<0-6>' ? [0, 1, 2, 3, 4, 5, 6].map((k) => `evening:${k}`) : [v]))
+  const each = F.FIXTURE_VARIANTS.filter((v) => v !== 'artboard' && v !== 'followers' && !v.startsWith('only:')).flatMap((v) => (v === 'evening:<0-6>' ? [0, 1, 2, 3, 4, 5, 6].map((k) => `evening:${k}`) : [v]))
   const pairs = ['measured,metrics', 'legacy-extra,metrics', 'evening:6,workouts', 'evening:done,workouts', 'evening:6,private-fields', 'evening:done,private-fields', 'evening:done,routes', 'first-run,bluesky', 'first-run,other-apps']
   return [...each, ...pairs]
 }

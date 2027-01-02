@@ -242,8 +242,8 @@ group('ideas search', () => {
   // word of it that does, then a name that holds them, then its other words.
   // "li": three names start with it; Cycling, Replies and Job applications hold it.
   ok(typed('li') === 'Likes given, Links shared, Livestock check, Cycling, Replies, Job applications', `"li" (${typed('li')})`)
-  // "fo": two names start with it, two have a word that does, and Eggs' and Sweets' lines say "for".
-  ok(typed('fo') === 'Focus time, Focus hours, New follows, New foods tried, Eggs, Sweets', `"fo" (${typed('fo')})`)
+  // "fo": two names start with it, three have a word that does, and Eggs' line says "for".
+  ok(typed('fo') === 'Focus time, Focus hours, New follows, New followers, New foods tried, Eggs', `"fo" (${typed('fo')})`)
   // "ev": no name starts with it; "evening" is a word of one, and the rest hold the letters in their line ("every", "seven", "whatever").
   ok(typed('ev') === 'Phone-free evening, Books, Films, Floss, Sleep, Journal', `"ev" (${typed('ev')})`)
   // "pa": Pages read starts with it, "paper" and "party" are words, and Golf's "par" and the others' lines hold it.
