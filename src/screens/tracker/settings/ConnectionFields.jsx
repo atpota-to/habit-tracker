@@ -17,6 +17,11 @@
 //                          nothing to choose where there is one way
 //   (a unit and precision) a tracker's settings pass them in (`shapeFields`)
 //                          when the save also sets how it is counted
+//   Which publications     for articles (D-79): every publication, or the
+//                          ones picked from a list of yours and of any others
+//                          you've written in; one of the conditions below,
+//                          told apart. Never in a challenge's form, whose
+//                          people have publications of their own
 //   Conditions and dates   AND-ed conditions (field, test, value) and the
 //                          date that puts each record on a day (blank: the
 //                          source's usual one); not for records naming you
@@ -31,14 +36,16 @@
 // (hooks/useConnectionForm.js); nothing here writes. The root carries
 // `data-connection-form`, so a blocked Create can move focus into it.
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertIcon, Button, Checkbox, ChoiceCard, ChoiceGroup, Disclosure, Field, FieldLabel, Icons, Loading, MiniBars, PickGroup, RowIcon, SearchField, Select, Skeleton, SkeletonRow, SkeletonText } from '../../../ui'
+import { AlertIcon, Button, Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Disclosure, DotLine, Field, FieldLabel, Icons, Loading, MiniBars, PickGroup, RowIcon, SearchField, Select, Skeleton, SkeletonRow, SkeletonText } from '../../../ui'
 import { useConnectionForm } from '../../../hooks/useConnectionForm.js'
 import { useAppSuggestions } from '../../../hooks/useAppSuggestions.js'
+import { usePublications } from '../../../hooks/usePublications.js'
 import { SUGGESTIONS_TITLE, draftMatchesSuggestion, draftWithSuggestion, moreSuggestionsWords, shownSuggestions } from '../../../utils/appSuggestions.js'
 import { pickKind } from '../../../utils/trackerForm.js'
 import TrackerGlyph from '../../shared/TrackerGlyph.jsx'
 import { FILTER_OPS, looksLikeNsid, usualDateField, wordsOfCount } from '../../../utils/connection.js'
 import { LINK_SOURCES, isLinked, sourceFromKey, sourceKey } from '../../../utils/linkSources.js'
+import { PUBLICATION_COPY as P, choiceLine, isPicked, otherConditions, pickedPublications, publicationSource, withPublication } from '../../../utils/publications.js'
 import {
   addCondition,
   chooseMetric,
@@ -49,7 +56,9 @@ import {
   last7Label,
   linkChoices,
   metricOptions,
+  moreValuesWords,
   needsField,
+  pickPublications,
   previewWords,
   refineMeta,
   removeCondition,
@@ -434,6 +443,82 @@ function MetricPicker({ form, connection, source, onMetric, onChange, tried, lis
   )
 }
 
+/* --------------------------------------------------------- publications */
+
+/** Every publication, or the ones picked (D-79). What was picked comes back when the choice does. */
+function PublicationPicker({ connection, source, onChange, tried }) {
+  const publications = usePublications(connection)
+  const picked = pickedPublications(connection)
+  const missing = tried && !!picked && !picked.length
+  const last = useRef([])
+  if (picked) last.current = picked
+  return (
+    <ChoiceGroup legend={P.legend} value={picked ? 'some' : 'every'} onChange={(v) => onChange(pickPublications(connection, v === 'some' ? last.current : null))}>
+      <ChoiceCard value="every" title={P.every} description={P.everyNote} className={s.card} />
+      {/* With no list to pick from, a blocked Create has this to move focus to. */}
+      <ChoiceCard value="some" title={P.some} className={s.card} aria-invalid={(missing && !publications.choices.length) || undefined}>
+        {picked ? <PublicationList publications={publications} picked={picked} source={source} missing={missing} onPick={(next) => onChange(pickPublications(connection, next))} /> : null}
+      </ChoiceCard>
+    </ChoiceGroup>
+  )
+}
+
+function PublicationList({ publications, picked, source, missing, onPick }) {
+  const { status, choices, capped, retry } = publications
+  const baseId = useId()
+  if (status === 'offline') return <p className={f.note}>{P.offline}</p>
+  if (status === 'error') {
+    return (
+      <div className={s.suggestRow}>
+        <p className={f.error} role="status">
+          <AlertIcon />
+          <span>{P.failed}</span>
+        </p>
+        <Button variant="outline" size="sm" onClick={retry}>
+          Try again
+        </Button>
+      </div>
+    )
+  }
+  if (status !== 'ready') {
+    return (
+      <Loading label="Reading your publications">
+        <SkeletonRow />
+        <SkeletonRow />
+      </Loading>
+    )
+  }
+  if (!choices.length) return <p className={f.note}>{P.none}</p>
+  return (
+    <div className={f.params}>
+      <CheckboxList legend={P.list} hideLegend className={s.publications}>
+        {choices.map((c, i) => {
+          const line = choiceLine(c, source, { capped })
+          const id = `${baseId}-${i}`
+          return (
+            <Checkbox
+              key={c.key}
+              row
+              id={id}
+              label={c.name}
+              description={line ? <DotLine text={line} /> : undefined}
+              checked={isPicked(c, picked)}
+              onChange={(e) => onPick(withPublication(picked, c, e.target.checked))}
+              {...(missing ? { 'aria-invalid': true, 'aria-describedby': [`${baseId}-err`, line ? `${id}-d` : ''].filter(Boolean).join(' ') } : {})}
+            />
+          )
+        })}
+      </CheckboxList>
+      {missing && (
+        <p id={`${baseId}-err`} className={f.error}>
+          <AlertIcon />
+          <span>{P.pick}</span>
+        </p>
+      )}
+    </div>
+  )
+}
+
 /* ------------------------------------------------- conditions and dates */
 
 function Condition({ cond, index, connection, onChange, onRemoved, tried, listId, focusOnMount = false, headingLevel = 4 }) {
@@ -497,6 +582,7 @@ function Condition({ cond, index, connection, onChange, onRemoved, tried, listId
             autoCapitalize="none"
             spellCheck={false}
             error={err === 'Give it a value to match' ? err : undefined}
+            hint={moreValuesWords(cond) || undefined}
             onChange={(e) => set({ equals: e.target.value })}
           />
         )}
@@ -505,8 +591,7 @@ function Condition({ cond, index, connection, onChange, onRemoved, tried, listId
   )
 }
 
-function Refine({ form, connection, source, onChange, tried, listId, headingLevel }) {
-  const filters = connection?.filters || []
+function Refine({ form, connection, filters, source, onChange, tried, listId, headingLevel }) {
   const date = connection?.dateField ?? ''
   const usual = source.dateField || usualDateField(source.collection)
   const [open, setOpen] = useState(() => filters.some((x) => String(x.path || '').trim()) || (!!date && date !== usual))
@@ -519,7 +604,7 @@ function Refine({ form, connection, source, onChange, tried, listId, headingLeve
   return (
     <Disclosure
       title="Conditions and dates"
-      meta={refineMeta(connection, source)}
+      meta={refineMeta({ ...connection, filters }, source)}
       headingLevel={headingLevel}
       open={open || (tried && filters.some((x) => conditionError(x)))}
       onToggle={setOpen}
@@ -549,7 +634,7 @@ function Refine({ form, connection, source, onChange, tried, listId, headingLeve
             </ul>
           )}
           {filters.length > 1 && <p className={f.note}>Every condition has to match.</p>}
-          {!filters.length && <p className={f.note}>{`No conditions: every ${source.one} counts.`}</p>}
+          {!filters.length && <p className={f.note}>{`No conditions: every ${source.one}${pickedPublications(connection) ? ' in the publications you picked' : ''} counts.`}</p>}
           <Button
             ref={addRef}
             variant="secondary"
@@ -717,6 +802,7 @@ export default function ConnectionFields({
   const source = sourceOf(connection)
   const pickSource = onSource || ((c) => onChange(chooseSource(connection, c)))
   const pickMetric = onMetric || ((m) => onChange(chooseMetric(connection, m)))
+  const split = !shared && !!publicationSource(connection)
   const past = form.preview.facts?.past || 0
   const days = past === 1 ? 'the one day' : past ? `the ${past} days` : 'the days'
   const since = shortDate(connectedAt)
@@ -747,7 +833,19 @@ export default function ConnectionFields({
           )}
           <MetricPicker form={form} connection={connection} source={source} onMetric={pickMetric} onChange={onChange} tried={tried} listId={listId} />
           {shapeFields}
-          {!source.linked && <Refine form={form} connection={connection} source={source} onChange={onChange} tried={tried} listId={listId} headingLevel={headingLevel} />}
+          {split && <PublicationPicker connection={connection} source={source} onChange={onChange} tried={tried} />}
+          {!source.linked && (
+            <Refine
+              form={form}
+              connection={connection}
+              filters={split ? otherConditions(connection) : connection?.filters || []}
+              source={source}
+              onChange={onChange}
+              tried={tried}
+              listId={listId}
+              headingLevel={headingLevel}
+            />
+          )}
           <Preview
             form={form}
             connection={connection}

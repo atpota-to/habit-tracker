@@ -528,7 +528,7 @@ enum LensTables {
             ]),
             "connectionFilter": .of(ConnectionFilter.self, [
                 "path": LensProp(\ConnectionFilter.path), "op": LensProp(\ConnectionFilter.op),
-                "equals": LensProp(\ConnectionFilter.equals),
+                "equals": LensProp(\ConnectionFilter.equals), "orEquals": LensProp(\ConnectionFilter.orEquals),
             ]),
             "field": .of(FieldDef.self, [
                 "key": LensProp(\FieldDef.key), "label": LensProp(\FieldDef.label), "type": LensProp(\FieldDef.type),

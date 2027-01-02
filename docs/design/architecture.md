@@ -751,6 +751,13 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `app/overlays.js#openInvite`, so no second sheet or share button makes one.
     Who sent an invite is somebody's typing until their account is found: print
     a name only from `useInviter` (a visitor) or `useReferralInvite` (signed in).
+31. **A condition may have more than one value** (D-79): `orEquals`, any of which
+    will do. Read a filter's values through `connection.js#valuesOf`, never
+    `equals` alone, and keep `orEquals` through any edit. Which publications a
+    tracker counts is such a condition, built and read only by
+    `utils/publications.js`; whatever makes a tracker or a challenge for somebody
+    else takes it out (`withoutPublications`), since no article of theirs is in
+    the first owner's publications. `check-connection` holds both.
 
 ## Theme
 

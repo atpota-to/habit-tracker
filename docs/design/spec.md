@@ -2289,6 +2289,28 @@ Just you).
     Bluesky followers", and "records that name you" for one we can't name.
   - **The ideas** New followers (a goal for the year, 100) and Mentions are in
     Online, and under From another app in New tracker.
+- **Which publications** (D-79, P53; not drawn, §10.91). For standard.site's and
+  Leaflet's articles, From another app has one more question between What it
+  counts and Conditions and dates: two choice cards, **Every publication** ("One
+  you start later counts too.") and **Only the ones I pick**.
+  - The second opens, in its own card, a list of checkboxes: each publication's
+    name, and under it how many articles are in it and its web address ("9
+    records · notes.example.com", "No records yet · …"). The most written in is
+    first. An article with no publication is under its web address. One nobody can
+    name reads "Unnamed publication" with its key.
+  - On a phone the list is on the page's white inside the grey card; from 1000px
+    it is the grey one in the white card.
+  - Two rows of skeleton while it is read, "Couldn’t read your publications." with
+    Try again, "Your publications can’t be listed while you’re offline.", or
+    "There are no publications in your account yet." Saving with none ticked says
+    "Pick a publication" under the list, and as what stops Next or Save.
+  - Going back to Every publication and then to the other brings the ticks back.
+  - With a pick, the conditions' empty line is "No conditions: every record in the
+    publications you picked counts.", and a preview that finds none says "None are
+    in the publications you picked."
+  - A connected tracker's settings have a row, **Only in**, with the names ("Field
+    notes, The allotment"), or how many until every name is known ("2
+    publications"). Every publication has no row.
 - **Friends.** It opens on the view you last pressed, and on All where that is
   Following and nobody you follow has logged anything for three days, or you
   follow nobody (D-65, §10.76). One line over the feed then says why:
@@ -5952,3 +5974,23 @@ accessibility, product and privacy, a first-time user) led to:
     - **Not on Home**, where nothing asks for anything (D-47).
     - **Web only** (iOS spec 00, I-180). Preview: `--invites 1/2`, `--referral
       mira:challenge`.
+91. **Which publications** (§6; D-79, the owner, 2027-01-02). No artboard: choice
+    cards with a checkbox list in the second, as the workout's columns are listed.
+    What it leaves open:
+    - **No real account has used it.** The harness's has five publications, one of
+      them in someone else's account.
+    - **Only where the article names its publication**: standard.site's and
+      Leaflet's. Other blogging apps' own records can't be split (D-79).
+    - **The tracker's page doesn't say which.** Its head reads "articles" whichever
+      are counted, so two trackers over two publications are told apart by their
+      names.
+    - **Somebody with more than 4,000 articles** sees no figures beside the names,
+      since not every one was read, and one named only by older articles may be
+      missing from the list unless it is theirs.
+    - **A publication that moves** to another address keeps its record, so an
+      article that names the record still counts. One that names the old web
+      address stays under that.
+    - **At most 101 picked**, which is the lexicon's limit on one condition.
+    - **Picking is web only** (iOS spec 00, I-182). Preview: `--social --variant
+      publications "settings:Articles published/connection" --click "Change it"`,
+      and `/trackers/new/details?kind=auto --click "Articles published"`.
