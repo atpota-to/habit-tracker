@@ -363,6 +363,30 @@ await check('records: a confirmation, a membership that keeps `member`, an invit
   eq(A.trackerSpacePolicy(), { $type: 'org.atgrp.policy', grants: [{ role: 'member', read: true, write: true }] })
 })
 
+await check('the address field: a check, a cross, or nothing where nobody said (D-83)', () => {
+  const view = (label, answer, more) => {
+    const { status, words } = A.addressView(label, 'groups.test', answer, more)
+    return [status, words]
+  }
+  const free = { state: 'free', kept: false }
+  // Nothing to say yet: empty, too short to be one, or a hyphen on the way to the next word.
+  eq(view('', undefined), [null, 'Its handle: name.groups.test'])
+  eq([view('ru', undefined), view('ru', null)], [[null, 'Its handle: ru.groups.test'], [null, 'Its handle: ru.groups.test']])
+  eq(view('run-', undefined), [null, 'Its handle: run-.groups.test'])
+  eq(view('run-', null), ['no', 'Lowercase letters, numbers and hyphens only, not at either end.'], 'left like that')
+  eq(view('crew', undefined), ['checking', 'Its handle: crew.groups.test'])
+  eq(view('crew', undefined, { online: false }), [null, 'Its handle: crew.groups.test'], 'offline nobody is asked')
+  eq(view('crew', free), ['yes', 'crew.groups.test is available.'])
+  eq(view('support', { state: 'free', kept: true }), ['yes', 'support.groups.test is reserved. You can use it as an admin.'])
+  eq(view('crew', { state: 'taken', kept: false }), ['no', 'crew.groups.test is taken. Try another.'])
+  eq(view('support', { state: 'refused', kept: false }), ['no', 'That address can’t be used here. Try another.'])
+  eq(view('crew', null), [null, 'Its handle: crew.groups.test'], 'no answer is never a no')
+  eq(A.addressView('crew', '', free), { status: null, words: '' }, 'the host’s domain isn’t known yet')
+  // What the server answers, and what it refused a start with.
+  eq([A.cleanAddressAnswer({ state: 'free' }), A.cleanAddressAnswer({ state: 'free', kept: true }), A.cleanAddressAnswer({ state: 'x' }), A.cleanAddressAnswer(null)], [free, { state: 'free', kept: true }, null, null])
+  eq(['HandleTaken', 'InvalidHandle', 'NameNotAllowed', 'NotOperator', undefined].map((code) => A.addressAnswerOf(code)?.state ?? null), ['taken', 'refused', null, null, null])
+})
+
 await check('words: a group’s row, the join policy, the address New group asks for', () => {
   eq(A.groupRowLine({ roles: 'Admin', count: 12 }), 'Admin · 12 members')
   eq(A.groupRowLine({ roles: '', count: 1 }), '1 member')
@@ -375,6 +399,8 @@ await check('words: a group’s row, the join policy, the address New group asks
   eq(A.suggestAddress('Morning Run Crew! (Café)'), 'morning-run-crew-cafe')
   eq(A.groupErrorWords({ code: 'HandleTaken' }), 'That address is taken. Try another.')
   eq(A.groupErrorWords({ code: 'InvalidHandle' }), 'That address can’t be used here. Try another.')
+  // An admin of ours the group host doesn't know: the server says what to do there (D-83).
+  eq(A.groupErrorWords({ code: 'NotOperator', message: 'Add this account.' }), 'Add this account.')
   eq(A.groupErrorWords({ code: 'NameNotAllowed' }), 'That name can’t be used here. Try another.')
   // Who may start one is the server's rule, so its words say where they stand (D-73).
   eq(A.groupErrorWords({ code: 'NoGroupRoom', message: 'So far that’s 4.' }), 'So far that’s 4.')
@@ -1305,6 +1331,25 @@ else {
     may = null
     await d.S.loadRoom()
     eq(d.S.getGroupState().room, null, 'no answer is not a no')
+  })
+
+  await check('an address is asked about whole, and an answer nobody gave is none', async () => {
+    kept.clear()
+    const w = world({})
+    const asked = []
+    let said = { state: 'free' }
+    w.client.groupAddress = async (handle) => {
+      asked.push(handle)
+      if (!said) throw Object.assign(new Error('no'), { status: 502 })
+      return said
+    }
+    const d = await launch(w)
+    eq(asked, [], 'not at a launch')
+    eq(await d.S.askAddress('crew.groups.test'), { state: 'free', kept: false })
+    said = { state: 'free', kept: true }
+    eq(await d.S.askAddress('support.groups.test'), { state: 'free', kept: true })
+    for (said of [null, {}, { state: 'maybe' }]) eq(await d.S.askAddress('crew.groups.test'), null)
+    eq(asked.slice(0, 2), ['crew.groups.test', 'support.groups.test'])
   })
 
   await check('a launch that opens on Groups, or on a group’s page, asks for nothing twice; opened later, or after a read that failed, it asks', async () => {

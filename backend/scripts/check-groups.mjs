@@ -356,6 +356,7 @@ function loadGroups(native, { rows = new Map(), host = groupHost() } = {}) {
     return res
   }
   const h = {
+    ask,
     host,
     rows,
     sessions,
@@ -450,22 +451,122 @@ async function postAs(handler, action, body) {
   return [res.statusCode, res.body.code ?? res.body.data]
 }
 
-await checkAsync('names under our domain: refused before the host or the person’s server is asked, with a code for which', async () => {
-  const h = loadGroups(NATIVE)
-  const asked = []
-  require('../lib/oauth-client.js').restoreSession = async () => (asked.push('person'), null)
+/** The table of D-55 as lib/access.js asks it whether ME is an admin; an Error is a read that failed. */
+function adminList(admin, onAsked = () => {}) {
+  const list = {
+    select: () => list,
+    eq: () => list,
+    limit: async () => {
+      onAsked()
+      return admin instanceof Error ? { data: null, error: admin } : { data: admin ? [{ did: ME }] : [], error: null }
+    },
+  }
+  return list
+}
+
+/**
+ * The endpoint over the app's own host, for someone who may start a group there:
+ * `admin` is whether the list of D-55 has them (an Error where it can't be read),
+ * `host` what the host answers a method with, `start` what a start gets.
+ */
+function namesApp({ admin = false, host: says = {}, start = [200, { did: WALKERS }] } = {}) {
+  const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  const host = groupHost()
+  host.fetch = async (input) => {
+    const url = new URL(input)
+    const method = url.pathname.slice('/xrpc/'.length)
+    if (method === 'com.atproto.server.describeServer') return json(200, { did: 'did:web:groups.example' })
+    host.asked.push(`${method}?${decodeURIComponent(url.search.slice(1))}`)
+    if (!says[method]) throw new Error('no answer')
+    return json(...says[method])
+  }
+  const h = loadGroups(NATIVE, { host })
+  const asked = { host: host.asked, started: [], admins: 0 }
+  require('../lib/oauth-client.js').restoreSession = async () => ({
+    fetchHandler: async (path, init) => (asked.started.push(JSON.parse(init.body).handle), json(...start)),
+  })
   const handler = require('../api/groups/[action].js')
-  const config = require('../lib/config.js')
-  config.groupHostUrl = HOST
+  require('../lib/config.js').groupHostUrl = HOST
   // Who may start one is check-group-room.mjs's.
-  require('../lib/supabase.js').getSupabaseClient = () => ({ rpc: async () => ({ data: { days: 7, groups: [], stopped: false }, error: null }) })
+  const list = adminList(admin, () => asked.admins++)
+  require('../lib/supabase.js').getSupabaseClient = () => ({
+    rpc: async () => ({ data: { days: 7, groups: [], stopped: false }, error: null }),
+    from: (table) => (table === 'trackerapp_supporter_entitlements' ? list : { upsert: async () => ({ error: null }), insert: async () => ({ error: null }) }),
+  })
   require('../lib/supporters.js').readSupport = async () => ({ rows: [], supporter: null })
-  const create = (handle, displayName) => postAs(handler, 'rpc', { method: 'org.atgrp.internal.createGroup', input: { handle, displayName } })
-  eq(await create('paypal-login.groups.test', 'Crew'), [400, 'InvalidHandle'])
-  eq(await create('crew.groups.test', 'Ethogram Support'), [400, 'NameNotAllowed'])
-  eq([asked, h.host.asked.length], [[], 0], 'nobody asked')
-  await create('crew.groups.test', 'Crew')
-  ok(asked.length || h.host.asked.length, 'one the rules allow goes on')
+  return {
+    asked,
+    create: (label, displayName = 'Crew') => postAs(handler, 'rpc', { method: 'org.atgrp.internal.createGroup', input: { handle: `${label}.groups.example`, displayName } }),
+    address: async (label, token = TOKEN) => {
+      const res = await h.ask('address', { handle: `${label}.groups.example` }, token ? { authorization: `Bearer ${token}` } : {})
+      return res.statusCode === 200 ? res.body.data : [res.statusCode, res.body.code ?? null]
+    },
+  }
+}
+
+await checkAsync('names under our domain: refused before the host or the person’s server is asked, with a code for which', async () => {
+  const a = namesApp()
+  eq(await a.create('paypal-login'), [400, 'InvalidHandle'])
+  eq(await a.create('crew', 'Ethogram Support'), [400, 'NameNotAllowed'])
+  eq([a.asked.started, a.asked.host], [[], []], 'nobody asked')
+  eq((await a.create('crew'))[0], 200)
+  eq(a.asked.started, ['crew.groups.example'], 'one the rules allow goes on')
+})
+
+await checkAsync('names kept for us: an admin of ours may start a group with one, and with nothing else that is refused (D-83)', async () => {
+  const a = namesApp({ admin: true })
+  eq((await a.create('crew'))[0], 200)
+  eq(a.asked.admins, 0, 'the list is asked about only for a name that is kept')
+  eq([(await a.create('community'))[0], (await a.create('support', 'Ethogram Support'))[0]], [200, 200])
+  eq(a.asked.started, ['crew.groups.example', 'community.groups.example', 'support.groups.example'])
+  eq(await a.create('api'), [400, 'InvalidHandle'], 'somewhere of ours already')
+  eq(await a.create('xn--pypal-4ve'), [400, 'InvalidHandle'], 'another alphabet')
+  eq(await a.create('ethogram-nazis'), [400, 'InvalidHandle'])
+  eq(await a.create('community', 'Ethogram Nazis'), [400, 'NameNotAllowed'])
+  eq(a.asked.started.length, 3, 'none of those goes on')
+  const unread = namesApp({ admin: new Error('the database is away') })
+  eq(await unread.create('community'), [503, 'GROUP_ROOM_READ_FAILED'], 'not knowing is neither yes nor no')
+  eq(unread.asked.started, [])
+})
+
+await checkAsync('names kept for us: an admin of ours the host doesn’t know is told whose list to be on', async () => {
+  const refuses = (error, message) => [400, { error, message }]
+  const at = namesApp({ admin: true, start: refuses('InvalidHandle', 'That address can’t be used here.') })
+  eq(await at.create('community'), [403, 'NotOperator'])
+  eq((await at.create('crew'))[1], 'InvalidHandle', 'of a name anyone may use, the host’s own word')
+  const { message } = require('../lib/group-names.js').checkName('Ethogram Support')
+  eq(await namesApp({ admin: true, start: refuses('InvalidRequest', message) }).create('crew', 'Ethogram Support'), [403, 'NotOperator'])
+  eq((await namesApp({ admin: true, start: refuses('HandleTaken', 'Taken') }).create('community'))[1], 'HandleTaken', 'any other refusal as it is')
+})
+
+await checkAsync('GET /groups/address: free, taken or refused, and an address kept for us only for an admin of ours (D-83)', async () => {
+  const free = { 'org.atgrp.internal.checkAddress': [200, { available: true }], 'com.atproto.identity.resolveHandle': [400, { error: 'HandleNotFound' }] }
+  const taken = { 'org.atgrp.internal.checkAddress': [200, { available: false }], 'com.atproto.identity.resolveHandle': [200, { did: WALKERS }] }
+  const one = namesApp({ host: free })
+  eq(await one.address('crew'), { state: 'free' })
+  eq(one.asked.host, ['org.atgrp.internal.checkAddress?address=crew.groups.example'])
+  eq(await namesApp({ host: taken }).address('crew'), { state: 'taken' })
+  // Refused is said without the host, which nobody else is told has one of ours.
+  for (const label of ['community', 'api', 'ethogram-nazis']) eq(await one.address(label), { state: 'refused' }, label)
+  eq(one.asked.host.length, 1, 'the host isn’t asked')
+
+  const ours = namesApp({ admin: true, host: free })
+  eq(await ours.address('community'), { state: 'free', kept: true })
+  // The gate calls a kept address taken whoever asks, so that isn't who is asked.
+  eq(ours.asked.host, ['com.atproto.identity.resolveHandle?handle=community.groups.example'])
+  eq(await ours.address('crew'), { state: 'free' })
+  eq([await ours.address('api'), await ours.address('ethogram-nazis')], [{ state: 'refused' }, { state: 'refused' }])
+  eq(await namesApp({ admin: true, host: taken }).address('community'), { state: 'taken', kept: true })
+})
+
+await checkAsync('GET /groups/address: no answer is never a no, and only someone signed in may ask', async () => {
+  const silent = namesApp({ admin: true })
+  eq((await silent.address('crew'))[0] >= 500, true, 'the host said nothing')
+  eq((await silent.address('community'))[0] >= 500, true)
+  eq((await namesApp({ host: { 'org.atgrp.internal.checkAddress': [200, {}] } }).address('crew'))[0], 502, 'nor anything we can read')
+  eq(await namesApp({ admin: new Error('the database is away') }).address('community'), [503, 'GROUP_ROOM_READ_FAILED'])
+  eq(await silent.address('crew', null), [401, null])
+  eq(await silent.address('a b'), [400, 'InvalidHandle'])
 })
 
 await checkAsync('names under our domain: a group on our host is named again by the same rules, one elsewhere by its own host’s', async () => {
@@ -474,6 +575,8 @@ await checkAsync('names under our domain: a group on our host is named again by 
   const session = (issuer) => ({ serverMetadata: { issuer }, fetchHandler: async (path) => (sent.push(path), new Response('{"uri":"x"}', { headers: { 'content-type': 'application/json' } })) })
   let at = HOST
   require('../lib/group-oauth.js').restoreGroupSession = async () => session(at)
+  // An admin of ours (D-83) is held to them like anyone: the gate can't see who is asking here.
+  require('../lib/supabase.js').getSupabaseClient = () => ({ from: () => adminList(true) })
   const handler = require('../api/groups/[action].js')
   require('../lib/config.js').groupHostUrl = HOST
   const name = (displayName) =>

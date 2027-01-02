@@ -1434,6 +1434,11 @@ export class BackendOAuthClient {
     return this._groups('GET', 'room')
   }
 
+  /** Whether a new group there could have this address (a whole handle): { state: 'free' | 'taken' | 'refused', kept? }. */
+  groupAddress(handle) {
+    return this._groups('GET', 'address', { query: { handle } })
+  }
+
   /** A group named by handle or DID: { did, handle, host, hostDid }. */
   resolveGroup(group) {
     return this._groups('GET', 'resolve', { query: { group } })

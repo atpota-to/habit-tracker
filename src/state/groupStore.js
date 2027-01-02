@@ -39,6 +39,7 @@ import {
   abilitiesOf,
   aboutOf,
   buildRoster,
+  cleanAddressAnswer,
   configOf,
   confirmedOf,
   findGroupRows,
@@ -786,6 +787,17 @@ export async function loadRoom() {
     room = cleanRoom(await at.client.groupRoom())
   } catch {}
   if (holds(at)) set({ room })
+}
+
+/** Whether a new group there could have `handle` (utils/atgroups.js#cleanAddressAnswer), or null where nobody said. Kept nowhere. */
+export async function askAddress(handle) {
+  const at = bound()
+  if (!at) return null
+  try {
+    return cleanAddressAnswer(await at.client.groupAddress(handle))
+  } catch {
+    return null
+  }
 }
 
 /**
