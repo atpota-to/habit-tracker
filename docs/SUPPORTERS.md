@@ -101,6 +101,18 @@ limit nobody can lift is a wall.
 - **To turn them off:** unset both and redeploy the backend. Each app takes the
   new answer the next time it opens or comes back to the front.
 
+### Groups on our own host (D-73)
+
+Support also gives up to five groups at a time on `groups.ethogram.app`, with
+no wait, where anyone else has one, once they have logged on seven different
+days. Unlike the limits above, **the server enforces it**, in every app: nothing
+anyone wrote is lost by a refusal. `docs/GROUPS.md`, "Who may start a group",
+has the rule, and `/api/stripe/status` says the two numbers as `groups: { free,
+supporters }` (null with no host set), which is where the Support sheet's "Start
+up to 5 groups, with no wait" comes from. There are no 30 days here when
+support ends, and nothing to lose: their groups go on, and only a new one has to
+wait for room.
+
 ## Full access without paying (D-55)
 
 Everything a supporter has, for two kinds of people who don't pay (`sql/037`):
@@ -426,6 +438,7 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 STRIPE_PRICE_MONTHLY=price_...
 STRIPE_PRICE_YEARLY=price_...
 STRIPE_PORTAL_CONFIGURATION=bpc_...  (this app's own; unset, the account's default)
+FREE_GROUPS, SUPPORTER_GROUPS, GROUP_DAYS  (D-73; unset: 1, 5 and 7)
 FREE_TRACKERS=10                    (the free limits; unset, no limit)
 FREE_BOARDS=2
 

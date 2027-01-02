@@ -921,6 +921,10 @@ export function groupErrorWords(err, fallback = 'That didn’t work.') {
       return 'That’s too many for now. Try again later.'
     case 'NotAllowed':
       return 'This group host doesn’t let you start groups.'
+    case 'NoGroupRoom':
+      return err.message || 'You can’t start a group here.'
+    case 'GROUP_ROOM_READ_FAILED':
+      return 'Couldn’t check whether you can start a group. Try again in a minute.'
     case 'NoGroupHost':
       return 'This app has no group host to start groups on.'
     case 'GroupsDisabled':

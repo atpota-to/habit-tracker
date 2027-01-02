@@ -44,7 +44,10 @@ extension AtGroups {
 
     /// `groupErrorWords`: a refusal by the host or the backend, by its code.
     public static func errorWords(_ error: any Error, fallback: String = "That didn’t work.") -> String {
-        errorWords(code: XRPCError(error).code, fallback: fallback)
+        let error = XRPCError(error)
+        // Who may start a group is the server's rule, and its words say where they stand (D-73).
+        if error.code == "NoGroupRoom", !error.message.isEmpty { return error.message }
+        return errorWords(code: error.code, fallback: fallback)
     }
 
     /// The same, for a refusal known only by its code (the sign-in's return).
@@ -62,6 +65,8 @@ extension AtGroups {
         case "NameNotAllowed": "That name can’t be used here. Try another."
         case "RateLimitExceeded": "That’s too many for now. Try again later."
         case "NotAllowed": "This group host doesn’t let you start groups."
+        case "NoGroupRoom": "You can’t start a group here."
+        case "GROUP_ROOM_READ_FAILED": "Couldn’t check whether you can start a group. Try again in a minute."
         case "NoGroupHost": "This app has no group host to start groups on."
         case "GroupsDisabled": "Groups are off on this server."
         case "JoinRequestNotFound": requestGone

@@ -252,6 +252,8 @@ await group('what support gives, and the promise behind the first words', () => 
   eq(P.supportPoints(LIMITS).map((p) => p.id), ['room', 'badge'], 'room, then the badge')
   eq(P.supportPoints(LIMITS)[0].words, 'As many active trackers and custom boards as you like', 'both limits')
   eq(P.supportPoints({ trackers: 10, boards: null })[0].words, 'As many active trackers as you like', 'only what is limited')
+  eq(P.supportPoints(LIMITS, 5).map((p) => p.id), ['room', 'groups', 'badge'], 'and groups, where they can be started (D-73)')
+  eq(P.supportPoints(LIMITS, 5)[1].words, 'Start up to 5 groups, with no wait', 'how many')
   eq(P.supportPoints(null), [{ id: 'badge', words: 'A supporter badge beside your name' }], 'nothing limited: the badge alone')
   // One fact, one place: the points say what the old paragraph said, so the sheet no longer prints it.
   ok(supportWords(LIMITS).includes('as many active trackers and custom boards as you like'), 'the same promise the iOS sheet’s sentence makes')
@@ -411,6 +413,9 @@ if (esbuild) {
       const info = await S.fetchSupportInfo(client)
       eq(asked, { url: 'https://bff.test/api/stripe/status', auth: 'Bearer tok' }, 'one read of the status, with the session')
       eq(info.prices, USD, 'the prices come with it')
+      eq(info.groups, null, 'no group host: nothing about groups')
+      answer = json({ success: true, stripeConfigured: true, supporter: null, limits: LIMITS, groups: { free: 1, supporters: 5 }, prices: USD, billing: [] })
+      eq((await S.fetchSupportInfo(client)).groups, { free: 1, supporters: 5 }, 'how many groups each may have')
       ok(info.ok && info.stripeConfigured === true, 'an answered read')
       answer = json({ success: true, stripeConfigured: true, supporter: null, limits: LIMITS, billing: [] })
       eq((await S.fetchSupportInfo(client)).prices, null, 'a backend from before prices: none')

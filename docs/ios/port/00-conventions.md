@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-179; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-176 and I-179; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -44,8 +44,9 @@ that of a group's members on the web, I-170 that of the web's
 challenges won by the longest streak, I-171 that of the web's Updates,
 I-172 that of the web's trackers that count records naming you,
 I-173 that of its page of the groups on our own host, I-174 that of
-its Admin page, I-175 that of which Bluesky app things open in there and
-I-179 that of picking which publications count (all nine 2027-01-02).
+its Admin page, I-175 that of which Bluesky app things open in there,
+I-176 that of who may start a group on our own host and I-179 that of
+picking which publications count (all ten 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -5996,6 +5997,22 @@ group's members" at the end.
   their marks as assets. **Default: (a)**, until the web's list has been used and
   the owner has settled which apps are on it. Touches 06, 12, 13.
 
+**Who may start a group** (web D-73, web spec §10.85, 2027-01-02)
+
+- **I-176 How far along someone is toward a group on the app's host** (web D-73,
+  spec §10.85). On the app's own host someone who doesn't support the app may
+  have one group, after logging on seven different days, and a supporter five.
+  The server decides, in every app, so the iOS app is held to it with nothing
+  built: a start refused answers `NoGroupRoom`, and the app says the server's
+  own words, which give the days so far (`AtGroups.errorWords`). The web also
+  asks `GET /groups/room` as New group opens and shows "4 of 7 days" in place of
+  the form, and its Support sheet has the point "Start up to 5 groups, with no
+  wait". Options: (a) left so: the form is filled in before the refusal is
+  read; (b) the port: `GroupRoom.swift` over `groupRoom.js`, held by a fixture,
+  `NewAtGroupState` showing it in place of the form, and the point in the Support
+  sheet from the status's `groups`. **Default: (a)**, until it can be seen on a
+  Mac. Touches 03, 13 §6.7, 24.
+
 **Which publications count** (web D-77, web spec §10.89, 2027-01-02)
 
 - **I-179 Picking which publications count.** On the web since 2027-01-02 (the
@@ -6021,8 +6038,19 @@ group's members" at the end.
 
 **Which publications an articles tracker counts (2027-01-02; web D-77, plan P51.1 to
 P51.3).** §7: C-337 new; §8: I-179 new; 01 §2.2, 05 §2.21. The front matter says what
-the web changed. The next free numbers are 336 for a ruling and 177 for an owner
-question (164, 165 and 168 are free).
+the web changed. C-335, C-336, I-177 and I-178 are left to the branches that had taken
+them that day. The next free numbers are 338 for a ruling and 180 for an owner
+question.
+
+**Who may start a group (2027-01-02; web D-73, plan P47.1 to P47.4).** §8: I-176
+new; nothing of the web's screen is carried. One Swift file changed:
+`AtGroups.errorWords` says the server's own words for `NoGroupRoom`, and has words
+for `GROUP_ROOM_READ_FAILED`, `Couldn’t check whether you can start a group. Try
+again in a minute.`, as `atgroups.js#groupErrorWords` does (13 §6.7).
+The privacy policy and the terms say a line each; `POLICY_DATE` is January 4,
+2027 already. The exporter was run with Node 22 and wrote `fixture-catalogues.json`,
+for `sql/041`'s table and column. The next free numbers are 335 for a ruling and
+177 for an owner question (164, 165 and 168 are free).
 
 **Which Bluesky app things open in (2027-01-02; web D-72, plan P46.1 and P46.2).**
 The front matter says what the web changed and that none of it is carried. §8:
@@ -6320,8 +6348,9 @@ and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), so it is C-334, and the next
 owner's question I-171, in since too (Updates), I-173 (Groups we host; I-172 is
 #278's) and I-174 (the web's Admin page) and I-175 (which
-Bluesky app things open in there) and I-179 (picking which publications count), so it
-is I-180; C-334 and C-337 are in too, so the next ruling is C-338.
+Bluesky app things open in there), I-176 (who may start a group) and I-179 (picking
+which publications count), so it is I-180; C-334 and C-337 are in too, so the next
+ruling is C-338.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is
