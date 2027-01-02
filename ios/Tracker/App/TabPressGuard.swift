@@ -7,7 +7,7 @@
 // press goes to the router, which puts the question, and the bar stays where
 // it is; every other press is SwiftUI's own.
 //
-// The plus in the middle is answered here too (web D-73): it opens its sheet and
+// The plus in the middle is answered here too (web D-76): it opens its sheet and
 // is never the tab you are in, so the bar doesn't move for it.
 //
 // The same guard puts the bar away on an iPad before a frame is drawn with it:

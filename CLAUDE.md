@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-73, all
+- `docs/design/decisions.md`: product decisions D-1 to D-72 and D-76, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's and D-73's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's and D-76's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -70,10 +70,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61; `openAddSheet`, the sheet behind the tab bar's plus, D-73),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61; `openAddSheet`, the sheet behind the tab bar's plus, D-76),
     `commands.js` (what a row of Search and commands or a tracker page's key
     does; imported only by lazy chunks, never the shell),
-    `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
+    `Composer.jsx` (the Bluesky composer), `bluesky.js` (`openOnBluesky`: what opens on
+    Bluesky, in the app picked or through the list, D-72), `BootScreen.jsx` + `BootPlaces.jsx` (the
     loading screen in each page's own shape; `earlyReads.js`, the script `index.html`
     carries that begins a public page's first reads before the app's code is here;
     `splash.js`, the switch of the
@@ -105,8 +106,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
-    feedback board, P35; `news/` Updates, the news about the app, P42; `add/` the sheet
-    behind the tab bar's plus, P47), and `shared/` for what several draw
+    feedback board, P35; `news/` Updates, the news about the app, P42; `bluesky/` the list of
+    Bluesky apps and its setting, P46; `add/` the sheet behind the tab bar's plus, P50), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `TilePicture`, `OrderList`, a
     list while its order is changed, `rowAction`, a tracker's row button built
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
@@ -542,7 +543,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   fake hosts: a stranger's status counting for nothing, a vote put back when it didn't
   save, what only a moderator or the owner may write, a failed read never an empty
   board, nothing read or written signed out or for an account being deleted; which
-  files must not import any of it); the updates about the app `check-news`
+  files must not import any of it); the Bluesky apps `check-bsky-apps`
+  (`utils/bskyApps.js` and `bskyLinks.js`, D-72: each app on the list against
+  `@aturi.to/waypoints`, its name, mark and its three addresses; the pick and what reads as
+  Ask each time; every word; a draft as another app gets it; which files may load the
+  package, and no `bsky.app` page address written anywhere else); the updates about the app `check-news`
   (`utils/news.js`, `newsEdit.js`, `markdown.js`: every record they build against
   standard.site's lexicons, copies in `scripts/fixtures/standard/`; which records are
   updates and whose notifications they are; the Markdown, no HTML and no unsafe link out
@@ -1012,7 +1017,7 @@ collections in your repo, public there whatever the tracker's Who can see
 it says, so those trackers are never in a space and their sheets say where
 a book or film is saved. Their searches go to Bookhive and Wikidata.
 
-**What else the private space keeps** (D-50): the theme, the time format, haptics, what new trackers
+**What else the private space keeps** (D-50): the theme, the time format, haptics, the Bluesky app things open in, what new trackers
 start as, who can like and reply, Post to Bluesky as you log and the times set for
 check-ins (`…privateSettings`), private check-ins, a private tracker's running clock,
 boards, and photos on private entries. Moving one there deletes the public record;
@@ -1360,7 +1365,9 @@ Phase 44 is Groups we host (P44.1 to P44.3, D-70), on the group host, the
 server and the web: "Atmosphere Groups", below; its count waits for the owner (P44.4).
 Phase 45 is Admin, one page for the app's own side, and how much the app is used
 (P45.1 to P45.3, D-71), on the server and the web: "Admin and Usage", below.
-Phase 47 is a plus in the middle of a phone's tab bar (P47.1, P47.2, D-73), in both
+Phase 46 is which Bluesky app things open in (P46.1, P46.2, D-72), on the web only:
+"Which Bluesky app", below.
+Phase 50 is a plus in the middle of a phone's tab bar (P50.1, P50.2, D-76), in both
 apps, the iOS one written on Linux: "The plus", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -1418,7 +1425,7 @@ account and Sign in, the foot on a phone, a banner with the brand on desktop).
 `/` is the landing, `/create-account` Create an account, and every other address
 shows the sign-in there.
 
-**The plus** (P47, D-73; no artboard, spec §4.1, §6 "The plus", §10.85; in the iOS
+**The plus** (P50, D-76; no artboard, spec §4.1, §6 "The plus", §10.88; in the iOS
 app too, iOS spec 00's C-335, its screens only parsed). In the middle of a phone's tab
 bar, between Trackers and Friends, sits an action and not a place (`ui/shell/TabBar`'s
 `action`; quiet while the app loads), which opens one sheet over the page
@@ -2642,13 +2649,13 @@ field clears it; the blob is uploaded first, then the record rides the outbox),
 others' profiles through `hooks/useUserProfile.js`, and first run's profile step.
 
 **Settings and preferences.** A singleton `…preferences` record (rkey `self`;
-the consumer keeps only `bskyGraph` from it) holds `theme`, `timeFormat`, `haptics`, `units`, `defaultVisibility`,
+the consumer keeps only `bskyGraph` from it) holds `theme`, `timeFormat`, `haptics`, `bskyApp`, `units`, `defaultVisibility`,
 `defaultEngagement`, `showStreak`, `onboardedAt` and `autoShareEnabled` (the
 store writes it; the lexicon doesn't declare it yet), written through
 `trackerStore.savePreferences` (merge, outbox). Local storage is only the
 pre-paint copy of the theme (`index.html`'s inline script, `app/theme.js`); the
 record is the source of truth, applied by `app/effects/PreferencesSync.jsx`
-(theme, haptics). Six of them (`utils/privateSettings.js#PRIVATE_KEYS`) move to
+(theme, haptics). Seven of them (`utils/privateSettings.js#PRIVATE_KEYS`) move to
 `…privateSettings` in the personal space (D-50), leaving `inPrivateSpace: true`: read
 `state.settings`, never `state.preferences`, for one, and ask `settingsSettled()`
 before taking an absence for the default. `hand`, `scheme`, `uiStyle`, `quickLog` and `navOrder` stay in
@@ -2656,7 +2663,7 @@ the lexicon, but nothing in the UI reads or sets them (D-12): there is no
 handedness, tab-order or colour-scheme setting. Keyboard shortcuts are per device
 (D-17). UI: `/settings` (`screens/settings/SettingsRows.jsx`, under headings:
 Check-ins, Pause check-ins, New trackers start as, Who can like and reply, Show my
-streak on my profile, Private spaces, Post to Bluesky as you log, Theme, Units,
+streak on my profile, Private spaces, Post to Bluesky as you log, Bluesky app, Theme, Units,
 Time format, Keyboard shortcuts, Vibrate on a tap where the device can, Accounts, Notifications,
 Blocked accounts, Your data, Agent access, Delete account, Support the app, You were
 invited, Invite friends, Feedback, Updates, Admin (for whoever looks after the app, D-71), Replay first run, the version, Sign out; a row with nothing
@@ -2931,6 +2938,25 @@ mentions), the invites page, and a tracker's Sharing section (Preview a post,
 as a post's picture. The link in a post is a page's own address with `?ref=` and
 nothing else (`utils/appLink.js#buildAppLink`; Link previews, below). Posting rides the base
 scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scopes.js`).
+
+**Which Bluesky app** (P46, D-72; web only, iOS spec 00's I-175; no artboard, spec §6
+"Which Bluesky app", §10.84; architecture rule 29). What opens on Bluesky goes to the
+app the account picked (`bskyApp`, one of the private settings; absent or `ask` = Ask
+each time), or opens a list of the ones we offer. **The list is
+`constants/bskyApps.js`, ours to curate**: Bluesky, Anisota, Blacksky, Deer, Mu,
+Northsky, Witchsky, each an id in Aturi's `@aturi.to/waypoints`, which knows
+their addresses (`utils/bskyLinks.js`) and marks (`screens/bluesky/marks.js`);
+those two files alone import it, both lazily. `utils/bskyApps.js` (pure;
+`check-bsky-apps`) has the pick and every word. A screen calls
+`app/bluesky.js#openOnBluesky(target)` and takes its words from
+`hooks/useBskyApp.js`, which loads the addresses ahead: a browser opens a window
+only inside the press, so one that isn't ready opens the list. With an app picked
+no list shows anywhere but in Settings. Three places ask: a profile's More, View on a post just
+made, and the composer's Open in another app (never in a first auto-share's
+preview), which takes the words, the mentions and the link. Posting is still this
+app's own. UI: `screens/bluesky/AppSheet.jsx` (`overlays.js#openBskyApps`; with no target
+it is the setting), signed out too, without Always use the one I pick. None of the
+seven has been opened for real (P46.3).
 
 **Link previews** (P19.1, D-44; `docs/OG.md`, read it before touching any of
 this). A link pasted anywhere shows a card and a title, and there are three

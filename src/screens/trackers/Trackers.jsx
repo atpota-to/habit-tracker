@@ -74,7 +74,7 @@ export function GroupSelect({ phone, group, setGroup }) {
  * matches. An error is said in plain words (spec §10.5), never the
  * exception's: offline, it waits for the connection; online, Try again (busy
  * until the load answers). With nothing yet, the card offers both ways to
- * begin: no header has New any more (D-73), so its ink button is the page's
+ * begin: no header has New any more (D-76), so its ink button is the page's
  * one (spec §2.1).
  */
 export function ListState({ status, total, query, onClear, online = true }) {

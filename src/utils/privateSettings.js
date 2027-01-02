@@ -9,7 +9,7 @@
 // (first run is decided before any space is read).
 
 /** The preferences kept in app.ethogram.privateSettings where the account can. */
-export const PRIVATE_KEYS = ['theme', 'timeFormat', 'haptics', 'defaultVisibility', 'defaultEngagement', 'autoShareEnabled']
+export const PRIVATE_KEYS = ['theme', 'timeFormat', 'haptics', 'bskyApp', 'defaultVisibility', 'defaultEngagement', 'autoShareEnabled']
 
 /**
  * The public record's word that they are kept there: true once any is. A

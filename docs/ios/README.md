@@ -72,7 +72,7 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
-- **The plus in the tab bar (web D-73, C-335; `port/11` §2.20), on 2 January 2027, in a cloud
+- **The plus in the tab bar (web D-76, C-335; `port/11` §2.20), on 2 January 2027, in a cloud
   session with no Mac**: between Trackers and Friends, a disc that opens one sheet to log a
   tracker or start something. Its core is built and tested on Linux; **its screens were only
   parsed, never built, run or seen**.
@@ -147,7 +147,7 @@ an iPad:
    The tracker has it at the next opening, in airplane mode too. The account is read when
    the app comes into view, once.
 
-**Then the plus in the tab bar** (web D-73, C-335; `port/11` §2.20), written on Linux on
+**Then the plus in the tab bar** (web D-76, C-335; `port/11` §2.20), written on Linux on
 2 January 2027 and only parsed. Build it, run `WindowSizeTests`, `AppRouterTests` and
 `OverlayTests`, then `AddSheetUITests`, `HomeUITests` and `PhoneSideUITests`, and look at:
 
@@ -244,7 +244,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 335 rulings (§7, C-1 to C-335). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-175.
+   free number, C-336, and a new question I-176.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4335,7 +4335,13 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The exporters
     wrote the presets, their fields, the marks and the terms.
   - The next free numbers: C-335 and I-174.
-- 2027-01-02 (Linux cloud session, no Xcode), the plus in the tab bar (web D-73, its P47.1 and P47.2; C-335, 11 §2.20).
+- 2027-01-02 (Linux cloud session, no Xcode), the Bluesky app things open in on the web (web D-72, web plan P46).
+  - Not carried (I-175, new): the app still opens bsky.app. The model reads and keeps the account's pick, `bskyApp`, on
+    the preferences and the private settings, and nothing acts on it; 00's front matter says what the specs quote that changed.
+  - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
+  - No file of the app target changed.
+  - The next free numbers: C-335 and I-176.
+- 2027-01-02 (Linux cloud session, no Xcode), the plus in the tab bar (web D-76, its P50.1 and P50.2; C-335, 11 §2.20).
   - **What it is**: a disc between Trackers and Friends that opens one sheet, your trackers as tiles and then New tracker,
     New challenge, New group and Invite friends. A count goes up by its step and a yes or no is done by the press itself, with
     Undo; anything else opens its own sheet, its clock or its page. Home's Log and Trackers' New are gone from a phone; an
@@ -4352,4 +4358,4 @@ What the research could not confirm without Xcode, and what the build found:
     tab's symbol at its own size, and nobody has seen it there.
   - The package: 6,499 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing more on a second run (148 files).
-  - The next free numbers: C-336 and I-175.
+  - The next free numbers: C-336 and I-176.

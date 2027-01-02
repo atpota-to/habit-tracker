@@ -788,7 +788,8 @@ and `fieldKey` (dataset source).
 enum[`system`,`light`,`dark`] default `system`; `units`
 known[`metric`,`imperial`], no default (added at `ddecb23`, D-24: absent = the
 device's region decides; the read is 07's); `timeFormat` known[`12h`,`24h`]
-(since 2027-01-01, web D-64), read and kept here, not acted on (00 §8, I-163); `scheme`
+(since 2027-01-01, web D-64), read and kept here, not acted on (00 §8, I-163); `bskyApp`
+string(64), a Bluesky app's id or `ask` (since 2027-01-02, web D-72), the same (I-175); `scheme`
 enum[`sky`,`indigo`,`violet`,`ocean`,`emerald`,`rose`,`amber`,`slate`,`sunset`,`nebula`,`aurora`,`gold`]
 default `sky`; `uiStyle` enum[`default`,`anisota`] default `default`;
 `quickLog` `#quickLog`; `navOrder` array(8) of
@@ -2668,6 +2669,7 @@ public struct WidgetConfig: LexiconObject {
 public struct PreferencesValue: LexiconRecord {  // .preferences, rkey self
     hand: Hand?; theme: ThemePreference?; units: UnitSystem?; scheme: PaletteScheme?; uiStyle: UIStyle?   // units: ddecb23
     timeFormat: TimeFormat?                     // web D-64
+    bskyApp: String?                            // web D-72
     quickLog: QuickLogLayout?; navOrder: [NavTab]?; onboardedAt: String?
     defaultEngagement: Engagement?; defaultVisibility: TrackerVisibility?; showStreak: Bool?; haptics: Bool?
     autoShareEnabled: Bool?                     // off-lexicon
@@ -5014,6 +5016,14 @@ kept, and neither is acted on (00 §8, I-155 and I-159). Suites: `LexiconFixture
 Web D-67. §2.5, §4.5 and §4.7: `winBy`, on the challenge, is `ChallengeWinBy`;
 `ChallengeValue.winBy`. Read and kept, not acted on (00 §8, I-170). Suites:
 `LexiconFixtureTests`, `LensRoundTripTests`.
+
+## Update log (2027-01-02: which Bluesky app things open in)
+
+Web D-72. §2.7 and §4.7: `bskyApp`, on the preferences and on
+`app.ethogram.privateSettings`, is a plain `String?` (an app's id in the web's list, or
+`ask`; the lexicon names no values, since the list is the web's to change):
+`PreferencesValue.bskyApp` and `PrivateSettingsValue.bskyApp`. Read and kept, not acted on
+(00 §8, I-175). Suites: `LexiconFixtureTests`, `LensRoundTripTests`.
 
 ## Update log (2027-01-01: how a clock time reads)
 

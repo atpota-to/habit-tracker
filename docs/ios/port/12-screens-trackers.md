@@ -583,7 +583,7 @@ Top to bottom, 16 pt gutters:
    screen's one `h1`) with, on the right, a 44 pt round search `IconButton`
    named `Search trackers` (toggles the search field; `aria-expanded` →
    `.accessibilityValue("Expanded"/"Collapsed")`; closing it also clears the
-   query). No `+ New` there since web D-73: New tracker is behind the tab
+   query). No `+ New` there since web D-76: New tracker is behind the tab
    bar's plus (11 §2.20).
 2. **Search field** (only once opened), full width, label and placeholder
    `Search trackers`, a clear button, and focus moves into it when it opens.
@@ -923,7 +923,7 @@ first match wins (`ListState(status:, total:, query:, online:, phone:)`):
 - **No trackers yet**: title `No trackers yet`, message `Make one from
   scratch, or start from a few ideas.`; two buttons, `+ New tracker`
   (primary, `openCreate()`) and `Show me ideas` (secondary, replays first
-  run: `OnboardingState.show()`, file 11 §9). On a phone too since web D-73,
+  run: `OnboardingState.show()`, file 11 §9). On a phone too since web D-76,
   which took `+ New` out of its header.
 - **Nothing matches the search** (query set, no live match and no archived
   match): title `No trackers match` (announced), message `Nothing called

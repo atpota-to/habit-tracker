@@ -25,7 +25,7 @@ import s from './TabBar.module.css'
  *              (its link says aria-current="true", not "page")
  *   onNavigate(id, event)   called on a tap (a router can handle it)
  *   linkAs     the router's link component (gets `to`)
- *   action     { label, onClick? }: the button in the middle (D-73), a plus
+ *   action     { label, onClick? }: the button in the middle (D-76), a plus
  *              on solid ink and no word, which opens a sheet. It is never a
  *              place, so never current. With no onClick (the app is still
  *              loading) it is drawn quiet and aria-disabled, so the places

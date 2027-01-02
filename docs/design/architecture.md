@@ -25,7 +25,7 @@ src/
                         ones gate.js#screensAhead names, a few at a time,
                         once the first screen's code is here) and screenReady
     Shell.jsx           the four places: TabBar (phone), the plus in its middle
-                        (D-73), or Sidebar (desktop),
+                        (D-76), or Sidebar (desktop),
                         the outlet; signed out, PublicLayout instead
     PublicLayout.jsx    a public page's frame signed out (P6.19): the skip link,
                         the tab's title, the outlet and PublicBar, drawn twice
@@ -42,6 +42,8 @@ src/
                         commands, Keyboard shortcuts, New area and New board
                         (D-49), each in an error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
+    bluesky.js          openOnBluesky: a profile, a post or a draft in the
+                        Bluesky app picked, else the list of them (D-72)
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
     BootScreen.jsx      the boot screen and a route's loading fallback: a
@@ -85,7 +87,7 @@ src/
                         Search and commands and its Keyboard shortcuts
                         (openPalette, openShortcuts), New area and New board
                         from anywhere (openNewArea, openNewBoard; D-49), the
-                        sheet behind the plus (openAddSheet, D-73)
+                        sheet behind the plus (openAddSheet, D-76)
     keyboard.js         the shortcut layer: single keys (their on/off setting
                         is state/checkinDevice.js), a chord ('Mod+k') and a
                         sequence (a binding that is a map of next keys)
@@ -149,7 +151,7 @@ src/
                         state/newsStore.js and newsWriter.js,
                         services/newsService.js and the pure utils/news.js
                         and newsEdit.js
-    add/                the sheet behind the tab bar's plus (P47, D-73):
+    add/                the sheet behind the tab bar's plus (P50, D-76):
                         AddSheet.jsx, an app overlay, and logNow.js (a log
                         made by the press itself, its toast and its Undo),
                         over the pure utils/addSheet.js
@@ -718,6 +720,15 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     failure (rule 9), and only for what the person asked to count or to see:
     nothing asks it at a launch with no such tracker. A new question to it goes
     into the privacy policy first.
+29. **What opens on Bluesky opens through `app/bluesky.js#openOnBluesky`**
+    (D-72), never a `bsky.app` address written in a screen: it goes to the app
+    the account picked, or opens the list. A control that calls it reads
+    `hooks/useBskyApp.js` for its words, which also loads what makes the
+    address, since a browser opens a window only inside the press. The list is
+    `constants/bskyApps.js` alone, and `@aturi.to/waypoints` is imported only
+    by `utils/bskyLinks.js` and `screens/bluesky/marks.js`, both behind
+    `loadChunk`: together they are 60 kB nothing else needs.
+    `check-bsky-apps` holds all three.
 
 ## Theme
 
@@ -867,7 +878,7 @@ Sheets (phone) and dialogs (desktop) are real overlays rendered in a portal
 page with the log sheet. App-wide ones are held in `app/overlays.js` and drawn
 by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
 (`openLogSheet`, `screens/log/LogSheet.jsx`), the sheet behind the tab bar's
-plus (`openAddSheet`, `screens/add/AddSheet.jsx`, D-73), the report sheet (`openReport`,
+plus (`openAddSheet`, `screens/add/AddSheet.jsx`, D-76), the report sheet (`openReport`,
 `screens/moderation/ReportSheet.jsx`), a moderator's confirm (`openModerate`,
 `screens/moderation/ModerateSheet.jsx`, D-66), a workout's import sheet
 (`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6), the
@@ -881,7 +892,9 @@ Search and commands (`openPalette`, `screens/palette/Palette.jsx`), its
 Keyboard shortcuts (`openShortcuts`, `ShortcutsSheet.jsx`), New area and New
 board opened from anywhere (`openNewArea`, `openNewBoard`: the sheets
 Trackers and the board draw themselves, D-49), the feedback form
-(`openFeedbackForm({ uri })`, `screens/feedback/FeedbackSheet.jsx`, D-61)
+(`openFeedbackForm({ uri })`, `screens/feedback/FeedbackSheet.jsx`, D-61),
+the Bluesky apps (`openBskyApps(target)`, or with no target the setting,
+`screens/bluesky/AppSheet.jsx`, D-72)
 and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it

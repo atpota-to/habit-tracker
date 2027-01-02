@@ -76,7 +76,7 @@
  *       src/utils/boardGroups.js (D-53): how Trackers is grouped until you
  *       choose, what an address's `group` asks for, and the select's words.
  *   P/Tests/TrackerKitTests/Fixtures/add-sheet.json
- *       src/utils/addSheet.js (D-73): the sheet behind the tab bar's plus:
+ *       src/utils/addSheet.js (D-76): the sheet behind the tab bar's plus:
  *       what a press on each kind of tracker does, the tiles' order, the
  *       words, what Undo writes. UTC, the global Date pinned, en-US.
  *   P/Tests/TrackerKitTests/Fixtures/moderator.json
@@ -1646,7 +1646,7 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
 }
 
 /**
- * Fixtures/add-sheet.json: what src/utils/addSheet.js answers (D-73), for
+ * Fixtures/add-sheet.json: what src/utils/addSheet.js answers (D-76), for
  * AddSheetTests. In the utc part, since oneTap.js reads the clock.
  */
 async function addSheet(now, variants) {
@@ -1779,7 +1779,7 @@ async function utcPart() {
   const variants = {}
   for (const [key, opts] of rows) variants[key] = fixtureSlice(F.buildFixture(undefined, now, opts), opts)
   return {
-    // D-73: the tab bar's plus, over made-up trackers and these accounts.
+    // D-76: the tab bar's plus, over made-up trackers and these accounts.
     [`${FIXTURES}/add-sheet.json`]: await addSheet(now, variants),
     [`${FIXTURES}/preview-utc-${stamp(NOW_ISO)}.json`]: {
       generator: GENERATOR,
@@ -2369,7 +2369,7 @@ const FIXTURE_NOTES = {
   'first-run.json': 'Trackers suggested from the account\'s other apps and a private space on first run\'s last step, by the web\'s own code: what appSuggestions.js reads, suggests, folds away, words and fills in over made-up reads (check-app-suggestions\' moment, 31 December 2026 in London), which tracker already counts one, the idea index with the suggestions first, and firstRun.js\'s planCheckins, joinSentence, checkinsLine, libraryLockLine, whoChoices, visibilityFor and seedItemsFor with picks kept in a space.',
   'terms.json': 'D-40 and D-41: the terms step and the email rows, by the web\'s own code (src/utils/terms.js, src/utils/youSettings.js): the version and date of src/constants/legal.js, when the terms are due, every sentence of the step for each account and server, and the two sheets\' words.',
   'trackers-grouping.json': 'D-53: how Trackers is grouped until you choose, by the web\'s own code (src/utils/boardGroups.js): DEFAULT_GROUP, GROUP_CHOICES in the select\'s order with both sets of words, groupFrom over what an address\'s `group` may say, and groupQuery for each grouping.',
-  'add-sheet.json': 'D-73: the sheet behind the tab bar\'s plus, by the web\'s own code (src/utils/addSheet.js), at 2026-10-18 20:20 UTC, words in en-US: what a press on each kind of tracker does and says with nothing, something or yesterday\'s logged and a clock running here or elsewhere, the tiles\' order with and without check-ins and while the sheet is up, how many there is room for, what a log at once says, what its Undo writes, what can be started, and every tile of preview-utc\'s accounts.',
+  'add-sheet.json': 'D-76: the sheet behind the tab bar\'s plus, by the web\'s own code (src/utils/addSheet.js), at 2026-10-18 20:20 UTC, words in en-US: what a press on each kind of tracker does and says with nothing, something or yesterday\'s logged and a clock running here or elsewhere, the tiles\' order with and without check-ins and while the sheet is up, how many there is room for, what a log at once says, what its Undo writes, what can be started, and every tile of preview-utc\'s accounts.',
   'limits.json': 'D-43: what the app lets you use without supporting it, by the web\'s own code (src/utils/limits.js): cleanLimits and cleanReading over what a server may answer, the limits in force on either side of the 30 days with the Support sheet\'s line for each, whose a challenge is, applyLimits and roomOf over lists of trackers, boards and challenges joined (check-limits\' cases), and every sentence.',
   'moderator.json': 'D-66: the moderator\'s controls, by the web\'s own code (src/utils/moderator.js): recordOf over addresses, who may moderate what, what can be hidden (canHide) and what the backend is sent, what a page may ask the index (probeKeys, probeOwner), standingIndex, targetState and standingLists over lists of standing actions, moderatorChoices for every target under each, the confirm, toast (doneWords, and alreadyWords where it had been done already), standing and failure words, and the Moderation page\'s queue: reportGroups, the rows, the report lines, the excerpts and the log. No real account and no real report.',
   'custom-colours.json': 'D-37: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',

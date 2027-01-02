@@ -1,5 +1,5 @@
 // The sheet behind the tab bar's plus (docs/ios/port/11-screens-home-checkin.md
-// §2.20; `src/screens/add/AddSheet.jsx`, web D-73): your trackers as tiles, a
+// §2.20; `src/screens/add/AddSheet.jsx`, web D-76): your trackers as tiles, a
 // press on one logging it there and then where it needs nothing typed, and what
 // can be started under them. What a tile does, its order and its words are
 // TrackerKit's `AddSheet`.

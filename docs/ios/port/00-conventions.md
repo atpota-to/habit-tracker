@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-174; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-175; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -43,8 +43,9 @@ I-166 that of the web's You as your profile (all twenty-three
 that of a group's members on the web, I-170 that of the web's
 challenges won by the longest streak, I-171 that of the web's Updates,
 I-172 that of the web's trackers that count records naming you,
-I-173 that of its page of the groups on our own host and I-174 that of
-its Admin page (all seven 2027-01-02).
+I-173 that of its page of the groups on our own host, I-174 that of
+its Admin page and I-175 that of which Bluesky app things open in there
+(all eight 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -957,6 +958,21 @@ by the web's step-up and never at sign-in, so the app's sign-in is unchanged;
 (6) `utils/feedback.js`'s way of counting characters is `utils/graphemes.js`
 now. Everything else is new files. `scripts/check-news.mjs` asserts it. No
 Swift changed.
+
+**Which Bluesky app things open in (2027-01-02; web plan P46, web D-72, web spec
+§10.84).** Not carried (I-175). On the web a profile's Open on Bluesky, View on a
+post just made and the composer's new Open in another app go to the Bluesky app
+picked in Settings, or open a list of seven to pick from. What the specs quote that
+changed: (1) `utils/shareCompose.js#bskyPostUrl` is gone from the web (06), where
+an app's address is `utils/bskyLinks.js`'s, over Aturi's `@aturi.to/waypoints`;
+the app keeps `ShareCompose.bskyPostUrl` and goes to bsky.app; (2) a profile's
+More says `Open in Anisota` once an app is picked; (3) the composer has a
+second small button beside Copy link; (4) Settings' Sharing gains `Bluesky app`
+after Post to Bluesky as you log; (5) one optional field is new, `bskyApp`, on
+`app.ethogram.preferences` and `app.ethogram.privateSettings`: the model reads and
+keeps it (01 §2.7) and nothing acts on it; (6) the privacy policy's Bluesky posts
+line says what an app you take a post to gets, `POLICY_DATE` as it was. No
+exporter reads any of it. `scripts/check-bsky-apps.mjs` asserts it.
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -4171,7 +4187,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-332 | A launch waited for the session's check, 8 s at most, though the account and its copy are on the phone; the web opens ahead of it since `c8fe5884` (`useAuth.js#opensAhead`) | **The web's conditions and rules** (03 §2.2 "Opening ahead"), in one pure rule, `LaunchAhead` (`Util/Shell/`), that the app target knows nothing of: `AuthSession.start()` gives it what the client kept of the session, the deletion's notes and flags and `OnboardingFacts` of this device's copy. Every call waits for the answer in the one place the client hands out the token, so a call added later can't leave early; a token taken from the Keychain for a request of its own must be `settledToken(as:)` instead. A saved profile from before this has no terms in it, which is unknown, so **the first launch after the update that brings this still waits**. Widgets, intents and a Health wake in the app's process go through the same client and wait the same way. Owners 03, 02, 11, 12. (`LaunchAheadTests`, `LaunchAheadClientTests`, `LaunchAheadOnADeviceTests`) | the app is up as soon as its copy is read, and nothing is sent that wouldn't have been |
 | C-333 | A change in Apple Health may start the app in the background, for about thirty seconds, and each such start read the whole account, 100 rows a request: with years of entries it ends before they are in, the change is never done with, and the next wake starts over (20 §5.4; the web has nothing like it) | **A start for Apple Health binds the account and paints this phone's copy, and doesn't read it** (`TrackerStore.initialize(did:handle:reading:)`, `readIfUnread()`; 02 §3.9), nor does a scene made in the background, nor what its spaces answer. The app coming into view reads it, and so do a widget's or an intent's start and the background refreshes, as before. **A change that only goes on this phone is done with once the overlay's file holds it** (`healthNeedsAccount`), which is when no tracker of those types here is agreed to be copied from this phone, by its receipt. What is copied still waits for a whole load (rule 9), or a run logged by hand on another device would be copied beside it. Reading only the days that changed, for those, was left out: an account holds no other proof that a row isn't there, and a space's row has no swap to refuse a second one. Owners 20, 02. (`HealthWakeTests`) | the wake does what it was for, and the account's records aren't asked for when it has no use for them |
 | C-334 | The web counts records in other people's repos that name the tracker's owner, new Bluesky followers (web D-69): a connection with a `linkPath`, which the app doesn't count (I-172). New followers and New follows name the same collection, so an app that read the collection alone would write the accounts you follow over the people who follow you, in the account, and the web would write them back | **Such a tracker is left alone** (`Connections.isLinked`): no sync, no Bring in past history, no preview, no Change it; its days show as they are, and its settings say where it counts ("It catches up when you open Ethogram in a browser, not here."). It can be disconnected, renamed, given a goal, duplicated. `linkPath` is read and kept, its source and unit are worded as on the web (`sourceName(connection:)`, `knownSource(of:)`, `unitFor`), and the two ideas that make one aren't in the app's catalogue (`presetsHere()` in the exporter). A `linkPath` of any shape counts as one. Owners 01, 02, 05. (`LinkedConnectionTests`) | two apps never write the same day two ways |
-| C-335 | The web's tab bar has a plus in its middle (D-73; 11 §2.3, §2.20): a button in a bar the web draws itself. The system's bar holds tabs, and draws a tab's symbol at the size of the others' whatever size it is asked for | **The plus is a tab that is never selected.** The bar holds `BarItem`, the four places with `.add` between the second and the third; `TabPressGuard` answers a press on it before the bar moves, opens the sheet and says no, and the selection's own setter does the same where the guard isn't asked. Its disc is `plus.circle.fill` drawn once at 36 pt into a template picture, which the bar colours as it colours the symbols, with no word; VoiceOver reads `Log or start something`. While the app loads it is there and does nothing. The web draws it quiet then, and this app can't say that of one tab without the system's disabled look, which wasn't tried. What else differs from the web's sheet: a tracker Apple Health fills in is no tile, as one another app fills in isn't (C-8); Invite friends opens the system's share sheet over it, since a `ShareLink` needs its button; the tiles are two to a row and the starts one at the accessibility text sizes. iPad keeps its sidebar, New tracker in it and Home's `Log something`. Owner 11. (`AddSheetTests`, `AddSheetStoreTests`, `WindowSizeTests`, `AddSheetUITests`) | the system's bar, with the one thing it has no word for |
+| C-335 | The web's tab bar has a plus in its middle (D-76; 11 §2.3, §2.20): a button in a bar the web draws itself. The system's bar holds tabs, and draws a tab's symbol at the size of the others' whatever size it is asked for | **The plus is a tab that is never selected.** The bar holds `BarItem`, the four places with `.add` between the second and the third; `TabPressGuard` answers a press on it before the bar moves, opens the sheet and says no, and the selection's own setter does the same where the guard isn't asked. Its disc is `plus.circle.fill` drawn once at 36 pt into a template picture, which the bar colours as it colours the symbols, with no word; VoiceOver reads `Log or start something`. While the app loads it is there and does nothing. The web draws it quiet then, and this app can't say that of one tab without the system's disabled look, which wasn't tried. What else differs from the web's sheet: a tracker Apple Health fills in is no tile, as one another app fills in isn't (C-8); Invite friends opens the system's share sheet over it, since a `ShareLink` needs its button; the tiles are two to a row and the starts one at the accessibility text sizes. iPad keeps its sidebar, New tracker in it and Home's `Log something`. Owner 11. (`AddSheetTests`, `AddSheetStoreTests`, `WindowSizeTests`, `AddSheetUITests`) | the system's bar, with the one thing it has no word for |
 
 ---
 
@@ -5953,6 +5969,18 @@ group's members" at the end.
   **Default: (a)**: it is for a few people looking after the host, who have the
   web. The privacy policy's words the app opens are the web's. Touches 13.
 
+**Which Bluesky app things open in** (web D-72, web spec §10.84, 2027-01-02)
+
+- **I-175 A Bluesky app to open things in.** On the web since 2027-01-02 (the
+  owner: "a pre-built list of client options that we curate, as well as a setting
+  that would allow someone to choose their default"). The app opens bsky.app, which
+  the Bluesky app takes over where it is installed, and keeps the account's pick
+  (`bskyApp`) without acting on it. Options: (a) left so; (b) the web's: the list,
+  the row and the three places, with the seven apps' addresses for a profile, a
+  post and a draft written in TrackerKit and held to the package by a fixture, and
+  their marks as assets. **Default: (a)**, until the web's list has been used and
+  the owner has settled which apps are on it. Touches 06, 12, 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5965,12 +5993,19 @@ group's members" at the end.
 
 ## Review notes
 
-**The plus in the tab bar (2027-01-02; web D-73, plan P47.1 and P47.2).** Built
+**The plus in the tab bar (2027-01-02; web D-76, plan P50.1 and P50.2).** Built
 in both apps together, this one on Linux. §7: C-335 new. §8: nothing new. 11
 §2.3, §2.8 and §3.2 and 12 §2.2 were brought in line, and 11 §2.20 is the sheet's.
 `export-trackerkit-data.mjs` was run with Node 22 and wrote `Fixtures/add-sheet.json`
 and its line in the fixtures' `README.md`. The package was built and tested; the app
-was only parsed. The next free numbers are C-336 and I-175.
+was only parsed. The next free numbers are C-336 and I-176.
+
+**Which Bluesky app things open in (2027-01-02; web D-72, plan P46.1 and P46.2).**
+The front matter says what the web changed and that none of it is carried. §8:
+I-175 new. The model reads and keeps `bskyApp` (01 §2.7 and §4.7), which
+`LexiconFixtureTests` and `LensRoundTripTests` ask for. No exporter was run (none
+reads what changed). The next free numbers are 335 for a ruling and 176 for an
+owner question (164, 165 and 168 are free).
 
 **Trackers that count records naming you (2027-01-02; web D-69, plan P43.1 and
 P43.2).** §7: C-334 new; §8: I-172 new; 01 §2.2. The web's From another app counts
@@ -6260,7 +6295,8 @@ meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
 and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), so it is C-334, and the next
 owner's question I-171, in since too (Updates), I-173 (Groups we host; I-172 is
-#278's) and I-174 (the web's Admin page), so it is I-175.
+#278's) and I-174 (the web's Admin page) and I-175 (which
+Bluesky app things open in there), so it is I-176.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

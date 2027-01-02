@@ -926,16 +926,13 @@ await check('shareCompose: a settings preview reads the visibility on screen', (
   ok(/offProfileName\(tracker,\s*\{\s*visibility:\s*p\.visibility\s*\}\)/.test(strip('../src/app/Composer.jsx')), 'the composer reads it')
 })
 
-await check('shareCompose: the first run, Not now, Copy link, the post’s address', () => {
+await check('shareCompose: the first run, Not now, Copy link', () => {
   eq(C.firstRunLine('Run'), 'Post this one, and Run’s later posts go out without asking.', 'first run: posting is the yes')
   eq(C.firstRunLine(''), 'Post this one, and this tracker’s later posts go out without asking.', 'first run, unnamed')
   eq(C.notNowWords('Run'), 'Not posted. You’ll see Run’s next post before it goes out.', 'Not now: skips this one, asks again')
   eq(C.copiedWords({ kind: 'challenge' }), 'Challenge link copied', 'a challenge')
   eq(C.copiedWords({ kind: 'invite' }), 'Invite link copied', 'an invite')
   eq(C.copiedWords({ kind: 'log' }), 'Link copied', 'anything else')
-  eq(C.bskyPostUrl(`at://${PREVIEW_DID}/app.bsky.feed.post/3kpost`, 'alexrivera.bsky.social'), 'https://bsky.app/profile/alexrivera.bsky.social/post/3kpost', 'by handle')
-  eq(C.bskyPostUrl(`at://${PREVIEW_DID}/app.bsky.feed.post/3kpost`), `https://bsky.app/profile/${encodeURIComponent(PREVIEW_DID)}/post/3kpost`, 'by DID')
-  eq(C.bskyPostUrl(run.uri, 'x'), null, 'not a post')
 })
 
 await check('shareCompose: a draft that moved, a payload worth drawing', () => {

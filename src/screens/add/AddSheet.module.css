@@ -1,4 +1,4 @@
-/* The sheet behind the tab bar's plus (D-73, spec §10.85): four tiles to a
+/* The sheet behind the tab bar's plus (D-76, spec §10.88): four tiles to a
    row, then what can be started, two to a row. */
 .grid {
   display: grid;

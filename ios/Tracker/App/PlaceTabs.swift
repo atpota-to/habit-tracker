@@ -5,7 +5,7 @@
 // read stops, what was new is no longer).
 //
 // In the middle of the bar, between Trackers and Friends, is the plus (web
-// D-73): a tab to the system, and no place. A press on it opens the sheet to log
+// D-76): a tab to the system, and no place. A press on it opens the sheet to log
 // or start something (`AddSheetView`) over the page you are on, and the bar
 // stays where it was: `TabPressGuard` says no to it before it moves.
 
