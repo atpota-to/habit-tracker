@@ -833,7 +833,7 @@ function SuggestedSources({ draft, setDraft }) {
     setDraft((d) => {
       if (next.library) return pickKind(d, next.library)
       const made = draftWithSuggestion(d, next, before)
-      // Its emoji is the suggestion's while its name is (D-74).
+      // Its emoji is the suggestion's while its name is (D-77).
       return made ? { ...made, markName: made.name === next.preset.name ? made.name : d.markName } : d
     })
   }

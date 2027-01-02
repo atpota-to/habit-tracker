@@ -4952,7 +4952,7 @@ check-in's cards and queue; `boardTiles`; the summary), and a draft's is
 
 **First run** (`firstRun.js#seedItemsFor`, 2.20 amended): every tracker it
 makes has an emoji and a colour. Before `buildFields(draft, { now })`:
-`Object.assign(draft, ideaMark(idea))` (web D-74), where `ideaMark(idea)` is
+`Object.assign(draft, ideaMark(idea))` (web D-77), where `ideaMark(idea)` is
 `icon = preset.icon || wordMark(idea.label)?.emoji || emojiFor({ substrate:
 preset.substrate, value: preset })` and `color = preset.color ||
 colourForEmoji(icon)`. `firstRunIdeas.js`' ideas
@@ -7712,7 +7712,7 @@ parts.join(' ')
   (not null, not skipped, not a repeated id): `draft = draftFromPreset(idea.preset, { now })`;
   none → skip; `draft.name = idea.label`; `idea.prompt` → `draft.prompt`;
   `v` from a Map or an object; public/unlisted → `draft.visibility`;
-  the idea's emoji and colour (`ideaMark`, D-74, 2.7.5) into the draft;
+  the idea's emoji and colour (`ideaMark`, D-77, 2.7.5) into the draft;
   `fields = buildFields(draft, { now })`; push
   `{ id: idea.id, substrate: draft.substrate, fields }`.
   The fields carry no `$type`/`createdAt` (createTracker stamps them).
@@ -9105,7 +9105,7 @@ outputs.
 | `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`trackerCsv`, `trackerJson`, `trackerJsonDocument`, `exportDocument`, `accountPartsHold`, `accountExportNote`, `filename(for:)`), `ExportFile` (`name`, `mime`, `data`), `AccountPartsHold` |
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
 | `Util/Emoji/EmojiCatalog.swift` | `constants/emojis.js` | `EmojiCatalog` (`categories`, `all`, `suggested`, `isEmojiGlyph`), `EmojiCategory`, `EmojiEntry`; data in `Resources/emojis.json` |
-| `Util/Trackers/TrackerMark.swift` | `trackerMark.js` (`wordMark`, `colourForEmoji`; not `suggestFor` nor New tracker's `wornMark`, `wearMark` and `pickMark`, 00 I-177) | `TrackerMark` (`word(_:)`, `color(for:)`), `TrackerMark.Mark`; data in `Resources/tracker-words.json` |
+| `Util/Trackers/TrackerMark.swift` | `trackerMark.js` (`wordMark`, `colourForEmoji`; not `suggestFor` nor New tracker's `wornMark`, `wearMark` and `pickMark`, 00 I-179) | `TrackerMark` (`word(_:)`, `color(for:)`), `TrackerMark.Mark`; data in `Resources/tracker-words.json` |
 | `Util/FirstRun/FirstRun.swift` | `firstRun.js` | `FirstRun` (every export; `areaWrites` since `ddecb23`), `CheckinPlan`, `PlannedCheckin`, `SeedItem`, `CheckinWrite`, `FirstCheckin`, `StartTimes`, `AreaWrite` |
 | `Util/FirstRun/FirstRunIdeas.swift` | `firstRunIdeas.js` | `FirstRunIdeas` (`IDEAS` as `ideas`, `ideaGroups`, `customName`, `customIdea`, `findIdea`, `ideaIndex`), `TrackerIdea` (22 mirrors it as `IdeaShape`), `IdeaGroup` |
 | `Util/FirstRun/FirstRunProfile.swift` | `firstRunProfile.js` (pure half) | `FirstRunProfile` (`isRecordNotFound`, `inviterName`, `inviterHandle`, `profileWrite`), `ProfileProbe` (`found`/`absent`/`failed`); `probeBskyProfile` lives in `Services/ProfileProbe.swift` over `RepoClient` |

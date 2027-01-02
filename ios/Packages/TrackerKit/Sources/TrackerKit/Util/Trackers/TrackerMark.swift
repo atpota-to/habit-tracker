@@ -1,4 +1,4 @@
-// A tracker's mark, picked from its name (web D-74;
+// A tracker's mark, picked from its name (web D-77;
 // `src/utils/trackerMark.js`): the emoji its words mean and a label colour
 // that goes with it.
 //
@@ -11,7 +11,7 @@
 // name none of them know picks nothing.
 //
 // Only first run asks it here. The web's New tracker does as a name is typed
-// (`wornMark`), which is not carried (00 I-177).
+// (`wornMark`), which is not carried (00 I-179).
 
 import Foundation
 

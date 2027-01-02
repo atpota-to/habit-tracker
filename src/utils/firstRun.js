@@ -309,7 +309,7 @@ export function checkinsToPick(plan) {
 }
 
 /**
- * The emoji and colour an idea's tracker will wear (D-37, D-74), for the last
+ * The emoji and colour an idea's tracker will wear (D-37, D-77), for the last
  * step's rows: its own, else what its words ask for (utils/trackerMark.js, as
  * New tracker does while a name is typed), else its kind's emoji and the
  * colour that goes with it. seedItemsFor writes the same.

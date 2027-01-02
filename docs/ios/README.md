@@ -226,7 +226,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 334 rulings (§7, C-1 to C-334). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-335, and a new question I-178.
+   free number, C-335, and a new question I-180.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2316,7 +2316,7 @@ stands on its default until you answer. These matter most:
   web has a page of updates at `/updates` and a row for each in Notifications.
   This app has neither; its default is to wait until the web's has been used,
   then show them here, with writing left to the web.
-- **I-177 The emoji and colour follow the name** (web plan P48, web D-74,
+- **I-179 The emoji and colour follow the name** (web plan P51, web D-77,
   2027-01-02): on the web a new tracker takes its emoji and its colour from
   the words of its name as it is typed, until you pick either, and the
   emoji sheet takes one press. Here only first run's typed ideas do; New
@@ -4343,11 +4343,11 @@ What the research could not confirm without Xcode, and what the build found:
     merged in, the package was 6,482 tests in 537 suites, all passing but the four `TypedNumberTests` checks that fail on
     Linux only. The exporters wrote `fixture-catalogues.json` (`sql/041`).
   - The next free numbers: C-335 and I-177.
-- 2027-01-02 (Linux cloud session, no Xcode), a tracker's emoji and colour from its name (web plan P48, web D-74, web
-  spec §10.86):
+- 2027-01-02 (Linux cloud session, no Xcode), a tracker's emoji and colour from its name (web plan P51, web D-77, web
+  spec §10.89):
   - On the web a new tracker takes both from its name as it is typed. Carried here in the core alone, for first run's
     typed ideas, whose fixture is the web's own answer: `TrackerMark` over `Resources/tracker-words.json`, and
     `FirstRun.ideaMark`. A typed idea has a colour now, where it had none, and `SetupStepView` draws it (parsed, not
-    compiled). `EmojiSearch.emojiForWords` is gone with the web's. New tracker and the one-press sheet are I-177 (new).
+    compiled). `EmojiSearch.emojiForWords` is gone with the web's. New tracker and the one-press sheet are I-179 (new).
   - The package: 6,490 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
-  - The next free numbers: C-335 and I-178.
+  - The next free numbers: C-335 and I-180.

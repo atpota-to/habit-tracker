@@ -13,7 +13,7 @@
 //   spoken     leave it to be read out, by its own name (a picker's cell,
 //              whose button has no other words)
 //   changes    one that can change where it is (New tracker's, which follows
-//              the name as it is typed, D-74): the new one pops in over
+//              the name as it is typed, D-77): the new one pops in over
 //              --dur-card as the last fades out under it. Never on its first
 //              draw; fades alone under reduced motion
 //   className

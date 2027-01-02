@@ -83,7 +83,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-71 | Admin: one page for the app's own side, and how much the app is used | Settings, Moderation, People with full access, the server's database (`sql/040`), the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-72 | Bluesky things open in the Bluesky app you pick, from a list we keep | a profile's More, a post's View, the composer, Settings, the preferences and private settings lexicons, the privacy policy | asked for by the owner 2027-01-02; built on the web; which apps are listed and the other numbered details are defaults |
 | D-73 | One group on our own host after logging on seven days; five at a time for supporters | New group, the Support sheet, the backend, the group host's gate, `sql/041` | the rule and its numbers **decided** 2027-01-02; the numbered details are defaults |
-| D-74 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-77 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -157,7 +157,7 @@ D-72 (which Bluesky app things open in) is the owner's of 2027-01-02, in one
 message that named Aturi's waypoints package, a list we curate and a setting for a
 default; which apps are on the list and how it works are defaults chosen while
 building, none yet reviewed.
-D-74 (the emoji and colour follow the name) is the owner's of 2027-01-02, in one
+D-77 (the emoji and colour follow the name) is the owner's of 2027-01-02, in one
 message that said what it should feel like; its numbered details are defaults
 chosen while building.
 
@@ -1271,7 +1271,7 @@ owner: "you have to pick an emoji"). How that was built, and where it is
 looser than the words:
 
 - New tracker asks after the name; the step's button reads "Pick an emoji".
-  (Since D-74 it takes one from the name and never asks.)
+  (Since D-77 it takes one from the name and never asks.)
 - A workout, Books and Films start with their own, replaceable.
 - First run, where nobody is asked field by field, writes one for each idea.
 - A tracker made before this is not asked and nothing is written for it: it
@@ -3402,7 +3402,7 @@ start a group", has how it works; spec §10.85 what it leaves open.
 
 ---
 
-## D-74 · A new tracker's emoji and colour follow its name
+## D-77 · A new tracker's emoji and colour follow its name
 
 Since D-37 every new tracker needs an emoji, and New tracker stopped at Details
 until one was picked: a sheet of every emoji, a press, then another on "Use 🎸".
@@ -3445,6 +3445,6 @@ sensible other one.
    they are called.
 9. **First run's typed ideas** go by the same list, and get a colour as well,
    where every one of them was grey.
-10. **In the iOS app, only first run** (iOS spec 00, I-177).
+10. **In the iOS app, only first run** (iOS spec 00, I-179).
 
-Spec §10.86 has what it leaves open.
+Spec §10.89 has what it leaves open.

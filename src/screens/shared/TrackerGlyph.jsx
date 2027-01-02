@@ -9,7 +9,7 @@
 //   <TrackerGlyph tracker={t} kind="rating" size={22} />   a check-in card passes its kind
 //   <TrackerGlyph tracker={draftAsTracker(draft)} />        a draft, as it would save (New tracker's preview, an idea)
 //   <TrackerGlyph emoji="📚" />                             an emoji already worked out (a model's `emoji`)
-//   <TrackerGlyph tracker={…} changes />                    one that can change where it is (New tracker's preview, D-74)
+//   <TrackerGlyph tracker={…} changes />                    one that can change where it is (New tracker's preview, D-77)
 //
 // Decorative (the Emoji primitive is aria-hidden): the row or heading
 // beside it carries the tracker's name. Lives in screens/ rather than ui/
