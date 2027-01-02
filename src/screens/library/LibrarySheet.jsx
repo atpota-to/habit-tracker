@@ -1,18 +1,22 @@
-// The library sheet (D-31, P10): a book kept in Bookhive or a film in
-// Popfeed. Opened from a Books or Films tracker's foot (Add a book, Log a
-// film), a shelf row or a diary entry (`uri`), or a film on the watchlist
-// (`film`) by app/overlays.js#openLibrarySheet, and drawn by
-// app/OverlayHost.jsx (a sheet on a phone, a centred dialog from 1000px), as
-// the log sheet is. BookSheet.jsx and FilmSheet.jsx draw each; this file
-// holds what they share: the catalogue search, the grant line, and the sheet
-// for a tracker that is gone.
+// The library sheet (D-31, P10; D-82, P56): a book kept in Bookhive, a film in
+// Popfeed, or a brew, a bag of beans or a piece of gear in Arabica. Opened from
+// the tracker's foot (Add a book, Log a film, Log a brew), a row of its page
+// (`uri`, the record), a film on the watchlist (`film`) or a new bag (`add`)
+// by app/overlays.js#openLibrarySheet, and drawn by app/OverlayHost.jsx (a
+// sheet on a phone, a centred dialog from 1000px), as the log sheet is.
+// BookSheet.jsx, FilmSheet.jsx, BrewSheet.jsx, BeanSheet.jsx and GearSheet.jsx
+// draw each; this file holds the catalogue search the first two share, and the
+// sheet for a tracker that is gone.
 import { useId } from 'react'
 import { Button, List, ListRow, Loading, ResponsiveSheet, SearchField, SkeletonRow } from '../../ui'
-import { APP_NAME } from '../../constants/app.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { libraryOf } from '../../utils/library.js'
+import { gearOf, isBean } from '../../utils/coffeeEdit.js'
+import BeanSheet from './BeanSheet.jsx'
 import BookSheet from './BookSheet.jsx'
+import BrewSheet from './BrewSheet.jsx'
 import FilmSheet from './FilmSheet.jsx'
+import GearSheet from './GearSheet.jsx'
 import { isReadOnly, readOnlyWords } from '../../utils/limits.js'
 import c from './Library.module.css'
 
@@ -29,7 +33,7 @@ export function GoneSheet({ open, onClose, tracker }) {
         </Button>
       }
     >
-      <p className={c.status}>{!tracker ? 'This tracker is gone.' : tracker.value?.archivedAt ? 'This tracker is archived.' : tracker.overLimit ? readOnlyWords(tracker.overLimit) : 'Only a Books or Films tracker keeps these.'}</p>
+      <p className={c.status}>{!tracker ? 'This tracker is gone.' : tracker.value?.archivedAt ? 'This tracker is archived.' : tracker.overLimit ? readOnlyWords(tracker.overLimit) : 'Only a Books, Films or Coffee tracker keeps these.'}</p>
     </ResponsiveSheet>
   )
 }
@@ -87,29 +91,14 @@ export function CatalogSearch({ label, placeholder, query, onQuery, search, rows
   )
 }
 
-/** The line for a write this account hasn't granted yet, and why asking couldn't start. */
-export function AccessLine({ words, access }) {
-  return (
-    <p className={c.status} role="status">
-      {access.error || words}
-    </p>
-  )
-}
-
-/** The primary button while the grant is missing: "Let Ethogram save to Bookhive". */
-export function AccessButton({ app, access, disabled }) {
-  return (
-    <Button full busy={access.asking} busyLabel="Opening your account" disabled={disabled} onClick={() => access.ask()}>
-      {`Let ${APP_NAME} save to ${app}`}
-    </Button>
-  )
-}
-
-export default function LibrarySheet({ open, onClose, trackerUri = null, uri = null, film = null }) {
+export default function LibrarySheet({ open, onClose, trackerUri = null, uri = null, film = null, add = null }) {
   const { trackers } = useTrackers()
   const tracker = (trackerUri && trackers.find((t) => t.uri === trackerUri)) || null
   const id = libraryOf(tracker)
   if (!tracker || !id || isReadOnly(tracker)) return <GoneSheet open={open} onClose={onClose} tracker={tracker} />
-  if (id === 'books') return <BookSheet open={open} onClose={onClose} trackerUri={trackerUri} uri={uri} />
-  return <FilmSheet open={open} onClose={onClose} trackerUri={trackerUri} uri={uri} film={film} />
+  const props = { open, onClose, trackerUri, uri }
+  if (id === 'books') return <BookSheet {...props} />
+  if (id === 'films') return <FilmSheet {...props} film={film} />
+  if (gearOf(uri)) return <GearSheet {...props} />
+  return add === 'bean' || isBean(uri) ? <BeanSheet {...props} /> : <BrewSheet {...props} />
 }

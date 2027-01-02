@@ -51,8 +51,8 @@ export default function NewTracker() {
   const location = useLocation()
   const isMobile = useIsMobile()
   // ?kind=<id>: that kind, already chosen. ?kind=auto is From another app (a
-  // tracker's settings point here to count records), books or films Books or
-  // Films (D-31), and any of the ten kinds is the one Search and commands'
+  // tracker's settings point here to count records), books, films or
+  // coffee Books, Films or Coffee (D-31, D-82), and any of the ten kinds is the one Search and commands'
   // "New tracker: A count" opens (D-49, nav.js#newTrackerKindPath). A kind
   // that names nothing starts the flow as it always does.
   const [initial] = useState(() => {

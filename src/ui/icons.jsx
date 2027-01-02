@@ -12,7 +12,7 @@
 //
 // Tracker glyphs: run, water, mood, stretch, strength, garden, book, meditate,
 // weight, sleep, trophy, plus the kind icons (yesNo, count, amount, rating,
-// time, notes, form, project, film, plug). UI glyphs: the rest (the last
+// time, notes, form, project, film, cup, plug). UI glyphs: the rest (the last
 // four, sliders, keyboard, contrast and folder, are Search and commands', P24).
 import { forwardRef } from 'react'
 
@@ -183,6 +183,16 @@ export const Icons = {
       <path d="M6 20.5V4" />
       <path d="M6 4.5h11l-2.2 4 2.2 4H6" />
     </>,
+  ),
+  // A cup of coffee (D-82: Coffee, kept in Arabica): a cup with its handle, and steam over it.
+  cup: makeIcon(
+    'cup',
+    <>
+      <path d="M4.5 10h12v5.5a4.5 4.5 0 0 1-4.5 4.5H9a4.5 4.5 0 0 1-4.5-4.5z" />
+      <path d="M16.5 11.5h1a2.75 2.75 0 0 1 0 5.5h-1.2" />
+      <path d="M8.5 6.8V4M12.5 6.8V4" />
+    </>,
+    { sw: 1.9 },
   ),
   // A film (D-31: Films, kept in Popfeed): a frame of film with its sprocket holes.
   film: makeIcon(

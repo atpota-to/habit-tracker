@@ -44,7 +44,7 @@ import { countFromDay, deriveGoalStatus } from './goals.js'
 import { countNouns, goalClause } from './goalText.js'
 import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
 import { countsRecords, hasConnection, sourceName, unitFor } from './connection.js'
-import { LIBRARY_WORDS, libraryHero, libraryOf, underWayWords } from './library.js'
+import { LIBRARY_WORDS, libraryHero, libraryOf, underWayWords, yearlyLibraryOf } from './library.js'
 import { isSpaceUri } from './spaceUri.js'
 import { goalPartsHold, resolveMilestones, stepsInOrder } from './project.js'
 import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from './dataset.js'
@@ -576,7 +576,7 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   const todayReal = byDate[today] == null ? null : fromStored(Number(byDate[today]) || 0, scale)
   const auto = hasConnection(tracker)
   // Books and Films (D-31) with no goal: this year's count, this month's in the note.
-  if (!g && libraryOf(tracker)) return libraryHero(tracker, entries, now, { underWay: ctx?.underWay })
+  if (!g && yearlyLibraryOf(tracker)) return libraryHero(tracker, entries, now, { underWay: ctx?.underWay })
 
   if (g?.type === 'reach' && g.targetValue != null) {
     const target = fromStored(Number(g.targetValue) || 0, scale)
@@ -1633,7 +1633,7 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
     if (substrate === 'time' && running && running.trackerUri === tracker.uri) return { main: { kind: 'stop', label: 'Stop' }, quick: null, reason: '' }
     return { main: { kind: 'support', label: 'Support the app' }, quick: null, reason: readOnlyWords(tracker.overLimit) }
   }
-  // Books and Films (D-31): kept in their app, added from the page (the library sheet).
+  // Books, Films (D-31) and Coffee (D-82): kept in their app, added from the page (the library sheet).
   const library = libraryOf(tracker)
   if (library) return { main: { kind: 'library', label: LIBRARY_WORDS[library].add }, quick: null, reason: '' }
   if (substrate === 'number' && hasConnection(tracker)) {

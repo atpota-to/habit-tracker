@@ -813,7 +813,7 @@ export function ConnectionDraftFields({ form, tried = false, headingLevel = 2 })
  * suggestions first run offers, hooks/useAppSuggestions.js). Pressing one
  * fills the form below with its source and conditions, and the name, the
  * unit and the emoji where none was given (appSuggestions.draftWithSuggestion);
- * Books and Films turn the draft to their own kind (trackerForm.pickKind),
+ * Books, Films and Coffee turn the draft to their own kind (trackerForm.pickKind),
  * whose page and sheet they need. Nothing when nothing is suggested, or when
  * a tracker already counts it. No line of its own: the one over your own
  * records (CONNECTION_HONESTY) says where the counts come from.

@@ -660,7 +660,8 @@ async function landingFeatures() {
     heroLines: L.HERO_SUB_LINES,
     title: L.FEATURES_TITLE,
     cards: L.FEATURE_CARDS,
-    notes: L.FEATURE_NOTES,
+    // The web's says coffee too, which isn't kept in Arabica here (I-184).
+    notes: L.FEATURE_NOTES.map((n) => (n.id === 'library' ? { ...n, word: 'Books and films', text: 'Kept in Bookhive and Popfeed, so your shelf and your diary are there too.' } : n)),
     data,
   }
 }
@@ -794,7 +795,8 @@ async function ideasCatalogue() {
     ])
   )
   const chipLines = Object.fromEntries(I.IDEAS.map((i) => [i.id, both(() => F.ideaLine(i.preset, { now: built[0], kind: false }))]))
-  const kinds = [...F.KINDS.map((k) => k.id), 'auto'].map((id) => ({
+  // Coffee is the web's alone (I-184).
+  const kinds = [...F.KINDS.map((k) => k.id).filter((id) => id !== 'coffee'), 'auto'].map((id) => ({
     id,
     // The web's names new followers, which aren't counted here (I-172).
     sub: id === 'auto' ? 'Logs itself from Bluesky posts or teal.fm plays' : F.kindById(id).sub,
@@ -851,8 +853,10 @@ async function ideasCatalogue() {
 }
 
 // The ideas the app can make: not the ones that count records naming you
-// (D-69, a connection with a `linkPath`), which only the web counts (00, I-172).
-const onWebOnly = (preset) => !!preset?.connection?.linkPath
+// (D-69, a connection with a `linkPath`), which only the web counts (00, I-172),
+// nor Coffee, which only the web keeps in Arabica (D-82; 00, I-184).
+const inArabica = (preset) => String(preset?.connection?.collection || '').startsWith('social.arabica.')
+const onWebOnly = (preset) => !!preset?.connection?.linkPath || inArabica(preset)
 async function presetsHere() {
   const P = await mod('src/constants/onboardingPresets.js')
   const PRESETS = Object.fromEntries(Object.entries(P.PRESETS).filter(([, p]) => !onWebOnly(p)))
@@ -1552,8 +1556,8 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
           subjects.push({ from: 'workout', ...row(substrate, value) })
           subjects.push({ from: 'workout', ...row(substrate, value, 'workout') })
         }
-  // Books and Films, and anything else that logs itself.
-  for (const id of L.LIBRARY_IDS)
+  // Books and Films, and anything else that logs itself. Coffee is the web's alone (I-184).
+  for (const id of L.LIBRARY_IDS.filter((x) => x !== 'coffee'))
     for (const name of [L.libraryById(id).name, gridName, 'Evening jog'])
       for (const icon of [undefined, '🎸']) {
         const value = { name, inputMethod: 'value', connection: L.libraryConnection(id) }
@@ -1657,7 +1661,8 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
       'src/utils/trackerGlyph.js (GLYPH_EMOJI, SPORT_EMOJI, TROPHY_EMOJI, emojiOf, emojiFor, glyphNameFor), emojiSearch.js (suggestEmojis), ' +
       'trackerForm.js (EMOJI_BLOCKER, createBlocker, settingsBlocker, pickKind, pickSport), firstRun.js#seedItemsFor over firstRunIdeas.js, ' +
       'trackerMark.js (wordMark, colourForEmoji), groups.js#challengeEmoji',
-    glyphEmoji: G.GLYPH_EMOJI,
+    // The cup is Coffee's (I-184).
+    glyphEmoji: Object.fromEntries(Object.entries(G.GLYPH_EMOJI).filter(([glyph]) => glyph !== 'cup')),
     sportEmoji: G.SPORT_EMOJI,
     trophyEmoji: G.TROPHY_EMOJI,
     emojiOf: icons.map((icon) => [icon, G.emojiOf(icon)]),

@@ -8,7 +8,7 @@ import { hasConnection } from './connection.js'
 import { todayValueScaled } from './metrics.js'
 import { toStored } from './scale.js'
 import { formatNum } from './format.js'
-import { libraryOf } from './library.js'
+import { LIBRARY_WORDS, libraryOf } from './library.js'
 import { isReadOnly } from './limits.js'
 
 /**
@@ -57,10 +57,9 @@ export function oneTapFor(tracker, entries = [], running = null) {
   if (isReadOnly(tracker) && !stoppable) return null
 
   if (substrate === 'number') {
-    // Books and Films (D-31) take another app's record, through their own sheet.
-    const library = libraryOf(tracker)
-    if (library === 'books') return { action: 'library', label: 'Add', ariaLabel: `Add a book to ${name}`, done: false, pressed: null, step: null }
-    if (library === 'films') return { action: 'library', label: 'Log', ariaLabel: `Log a film in ${name}`, done: false, pressed: null, step: null }
+    // Books, Films (D-31) and Coffee (D-82) take another app's record, through their own sheet.
+    const library = LIBRARY_WORDS[libraryOf(tracker)]
+    if (library) return { action: 'library', label: library.tap, ariaLabel: library.addTo(name), done: false, pressed: null, step: null }
     if (hasConnection(tracker)) return null
     const input = inputMethodOf(tracker) || 'value'
     const today = todayValueScaled(entries)

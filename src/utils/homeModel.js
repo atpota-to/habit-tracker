@@ -69,7 +69,7 @@ import { itemTracker } from './figureHelpers.js'
 import { paceClause, workoutRowWords, workoutWeek } from './trackerPage.js'
 import { timesInWeek, timesReading, timesWords } from './timesGoal.js'
 import { isWorkout } from './workout.js'
-import { libraryOf, libraryRowWords } from './library.js'
+import { libraryOf, libraryRowWords, yearlyLibraryOf } from './library.js'
 import { broadcastFields, privateFieldKeys, privatePartsHold } from './fieldPrivacy.js'
 import { isReadOnly } from './limits.js'
 import { SOON_MINUTES, dateLine, dueSoon, greetingFor, partOfDay } from './homeWords.js'
@@ -684,7 +684,7 @@ export function todayTrackers({ trackers = [], entriesByTracker = {}, config = n
 }
 
 // A tracker Home can list as "to log": live, logged from a row (a game's row
-// opens its page), not one that counts itself or is Books or Films, not a
+// opens its page), not one that counts itself or is Books, Films or Coffee, not a
 // project, not one past the free limit. todayTrackers' own rule, said once.
 const byHand = (t) => live(t) && substrateOf(t) !== 'project' && !hasConnection(t) && !isReadOnly(t)
 
@@ -699,7 +699,7 @@ export const NOTHING_BY_HAND = Object.freeze({
 /**
  * Home with trackers and none it asks about (spec §6 Home, §10.57; owner,
  * 2027-01-01: one tracker, Books, and a blank page): every live tracker
- * counts itself from another app, is Books or Films, is a project, or is past
+ * counts itself from another app, is Books, Films or Coffee, is a project, or is past
  * the free limit, so "Still to log today" is empty day after day and no
  * check-in has anything to ask. Home then lists them all, each with its own
  * button (Books' Add, a project's Open, none for one that counts itself), in
@@ -743,7 +743,7 @@ export function rowReading(tracker, entries, now, ctx) {
   // Here, never in readings.js: boardTiles imports readings (a cycle).
   if (isWorkout(tracker)) return zeroOf(workoutRowWords(tracker, list, { now, ctx }))
   // Books and Films (D-31) with no goal: "5 books this year", as their head reads.
-  if (!goalOf(tracker) && libraryOf(tracker)) return libraryRowWords(tracker, list, now)
+  if (!goalOf(tracker) && yearlyLibraryOf(tracker)) return libraryRowWords(tracker, list, now)
   const sub = substrateOf(tracker)
   const key = dayKey(now)
   const today = onDay(list, key)
@@ -781,7 +781,7 @@ export function rowReading(tracker, entries, now, ctx) {
  * the screen already says it (the desktop ledger's footnote).
  */
 export function trackerSubtitle(tracker, entries, now, ctx, { offProfile = true } = {}) {
-  // Books and Films are logged by hand through their sheet: never "automatic".
+  // Books, Films and Coffee are logged by hand through their sheet: never "automatic".
   const connected = hasConnection(tracker)
   const auto = connected && !libraryOf(tracker)
   let reading = rowReading(tracker, entries, now, ctx)

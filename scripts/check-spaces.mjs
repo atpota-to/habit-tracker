@@ -4382,7 +4382,7 @@ if (!storeSkipped) {
     check('quiet: left out without a word', () => eq([at(A.areaQuiet, F).record.members, A.areaQuiet.said], [[RUN], []]))
     check('a description, trimmed', () => eq([at(A.areaDescribed, F).record.description, ops(A.areaDescribed).length], ['Lengths', 1]))
     check('seedArea: the new trackers, then the area in the template’s order, the one you had joining', () => {
-      // Tasting lists five; its first three start ticked (D-60), and the
+      // Tasting lists six; its first three start ticked (D-60), and the
       // Coffee you have joins in its place.
       eq(A.seedDraft, [
         ['coffee-cups', A.seedCoffee],
@@ -4390,6 +4390,7 @@ if (!storeSkipped) {
         ['wine-journal', null],
         ['taste-restaurants', null],
         ['taste-new', null],
+        ['coffee-brews', null],
       ])
       const made = A.seed.got.created.map((t) => t.uri)
       eq(A.seed.got.created.map((t) => t.value.name), ['Coffee log', 'Wine journal'])

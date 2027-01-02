@@ -1608,8 +1608,8 @@ const sameConnection = (a, b) => connectionDefinition(a) === connectionDefinitio
 // history=true  → whole collection (the opt-in "Backfill history" button); days
 //                 before connectedAt are tagged backfill:true so feeds can hide them.
 // `records` (with `capped`, and `began`, when its read did): the source's
-// record values when the caller has just read the whole collection (a Books or
-// Films page, D-31), so it isn't read twice.
+// record values when the caller has just read the whole collection (a Books,
+// Films or Coffee page, D-31), so it isn't read twice.
 // `was`: those records as they were before a save here changed them. They may
 // have been read hours ago, and a load have counted since what the other app
 // added, so only the days the save changed are counted, and of those only the
@@ -1980,7 +1980,7 @@ export async function backfillWithFeedback(tracker) {
 }
 
 /**
- * A Books or Films tracker's count (D-31), from the records its page just
+ * A Books, Films or Coffee tracker's count (D-31), from the records its page just
  * read (`began`: when that read did), or from those held with what a save wrote
  * over them (`was`: as they were before it): the whole collection when its
  * history was brought in, else from the day it was connected, as every load's
@@ -6584,7 +6584,7 @@ export async function joinChallengeByClone(challenge, displayName) {
   return tracker
 }
 
-// Books or Films in a group (D-57): never kept in a space (D-31), so the new
+// Books, Films or Coffee in a group (D-57): never kept in a space (D-31), so the new
 // tracker is an ordinary one of yours, Off your profile, which the group's
 // record names. It says nothing of the group: not the challenge's name, its
 // goal, its icon, nor where it was copied from.

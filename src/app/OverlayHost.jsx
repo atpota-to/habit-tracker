@@ -126,7 +126,7 @@ const KINDS = {
   ),
   library: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
-      <LibrarySheet open={open} trackerUri={payload?.trackerUri ?? null} uri={payload?.uri ?? null} film={payload?.film ?? null} onClose={onClose} />
+      <LibrarySheet open={open} trackerUri={payload?.trackerUri ?? null} uri={payload?.uri ?? null} film={payload?.film ?? null} add={payload?.add ?? null} onClose={onClose} />
     </Suspense>
   ),
   palette: ({ open, payload, onClose }) => (

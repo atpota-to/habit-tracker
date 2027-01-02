@@ -1,5 +1,5 @@
-/* Books and films (D-31): the shelf and the diary on a tracker's page, and
-   the book and film sheets. Built from the list, section and field
+/* Books, films and coffee (D-31, D-82): the shelf, the diary and the brews on
+   a tracker's page, and their sheets. Built from the list, section and field
    primitives; only the cover, a row's lines and the sheet's head are drawn
    here. */
 
@@ -148,6 +148,48 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-3);
+}
+
+/* ---- the coffee sheets (D-82) ---- */
+
+/* The finished bags, under the open ones. */
+.folded {
+  margin-top: var(--s-3);
+}
+
+/* A select under its label, at a Field's own distance. */
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* A choice over the fields of a new one, a dose over its ratio, and what More
+   details folds: closer together than the sheet's own parts. */
+.added,
+.details,
+.pours {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+/* A pour's water and time, and its way out beside them. */
+.pour {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: var(--s-2);
+}
+
+/* 44px beside a 52px field, on its middle. */
+.pourOut {
+  margin-bottom: 4px;
+}
+
+.details {
+  padding-top: var(--s-2);
 }
 
 /* Your place in a book (P10.4): the choice over its stepper or its fields. */
