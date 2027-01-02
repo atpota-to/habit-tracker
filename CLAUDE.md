@@ -1049,8 +1049,10 @@ boards, and photos on private entries. Moving one there deletes the public recor
 what was public before was public.
 
 **The legal pages** (`/privacy`, `/terms`, `/contact`) say all of this to
-people. Their words are in `src/constants/legal.js` (with `POLICY_DATE`, the
-effective date), drawn by `src/screens/legal/LegalPage.jsx`, public signed out
+people. Their words are in `src/constants/legal.js`, and `POLICY_DATE` (the
+effective date), `TERMS_VERSION` and the three addresses in
+`constants/legalFacts.js`, which is what the shell reads, so the words stay out of
+the app's first file (`check-terms`); they are drawn by `src/screens/legal/LegalPage.jsx`, public signed out
 (`nav.js#publicPageOf: 'legal'`), linked from the landing's foot and Settings'
 About section, and named in the OAuth client metadata as `policy_uri` and
 `tos_uri` (`backend/lib/config.js#legalUris`). A change to what the app or the
@@ -1387,7 +1389,8 @@ on the web only: "Updates", below; the owner has still to set it up (P42.4).
 Phase 43 is trackers that count records naming you, new Bluesky followers first
 (P43.1, P43.2, D-69), on the web only: "Records that name you", below.
 Phase 44 is Groups we host (P44.1 to P44.3, D-70), on the group host, the
-server and the web: "Atmosphere Groups", below; its count waits for the owner (P44.4).
+server and the web: "Atmosphere Groups", below; counting since 2027-01-02, its page not yet
+seen signed in (P44.4).
 Phase 45 is Admin, one page for the app's own side, and how much the app is used
 (P45.1 to P45.3, D-71), on the server and the web: "Admin and Usage", below.
 Phase 46 is which Bluesky app things open in (P46.1, P46.2, D-72), on the web only:
@@ -2438,7 +2441,7 @@ metric tiles) the range's figures, the range switch, the chart and the picked
 bar in words, with Keep on a board (`KeepOnBoard.jsx`: the trend as a chart
 on one of your boards, the one step that writes; never for a tracker in a
 space); the month shaded by how much each day held
-(`TrackerBody.jsx#MonthSection`; a yes or no and the inspector keep the
+(`MonthSection.jsx`; a yes or no and the inspector keep the
 ticked month); By day of the week. Someone else's tracker and the signed-out
 page have the same three (`RemoteTracker.jsx`, which reads the entries of
 any tracker with days to chart). Insights (`screens/trackers/Insights.jsx`,
@@ -2748,11 +2751,12 @@ the host's own page: no permission lets an app do that. Records in other apps
 The app does it, with the person watching, and never begins or goes on by
 itself: closed half way, it asks at the next launch. The order is fixed, since
 the server's tokens are the only way to write to the account:
-`services/accountDeletionService.js` sends the records
+`services/accountDeletionRunner.js`, loaded with the pages that draw it, sends the records
 (`utils/accountDeletion.js#DELETION_STEPS`' order, 200 at a time), then the
 spaces (a group they made goes for everyone in it, and is named first), then
 `POST /account/delete` (`backend/api/account/delete.js`: tokens revoked, Stripe
-cancelled, `trackerapp_delete_account`), then `eraseAccountOnDevice`. It says
+cancelled, `trackerapp_delete_account`), then `eraseAccountOnDevice`
+(`accountDeletionService.js`, always in the first file). It says
 "Your data is deleted" only when nothing is left, and names what is. Meanwhile
 the gate holds the app (`app/gate.js`' `deleting` and `deleted`,
 `DeletingAccount.jsx`), on a flag kept on the device (`state/deletionStore.js`).
@@ -3662,8 +3666,8 @@ container of its own, for every app and the host's console, with five new groups
 a day for one person) and by `/groups/rpc` and `/groups/act`, which refuse with
 `InvalidHandle` or `NameNotAllowed`. A host's new call that names a group goes
 into `names.cjs#CALLS` and the Caddyfile's list. `check-group-names` holds all of
-it together; given names, it prints what each gets. The gate is not on the
-droplet yet (`docs/SETUP.md`'s status).
+it together; given names, it prints what each gets. The gate is on the droplet
+since 2027-01-02 (`docs/SETUP.md`'s status).
 
 **Who may start one on our own host** (D-73; `docs/GROUPS.md`, "Who may start a
 group"): one, after logs of theirs first reached our index on 7 different days (by
@@ -3694,7 +3698,7 @@ without a count gives the host's public list with every figure null, never 0;
 `utils/hostedGroups.js` (pure; `check-group-census`); a name and a picture are
 read from the group itself as the person looking, and only where it lets
 anyone. Anything more it says goes into the privacy policy's "Groups we host"
-first. Not on yet: the gate, the key and the count are the owner's to put in
+first. The host counts since 2027-01-02; nobody has opened the page signed in yet
 (`group-host/README.md`, "Counting the groups"). Preview: `--hosted-groups`.
 
 State is `state/groupStore.js` over `services/groupService.js`, all over the

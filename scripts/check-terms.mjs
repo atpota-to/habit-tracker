@@ -50,6 +50,10 @@ const gate = await load('src/app/gate.js')
 const Y = await load('src/utils/youSettings.js')
 const { APP_NAME } = await load('src/constants/app.js')
 
+await group('terms · the words stay out of the app’s first file', () => {
+  for (const f of ['src/app/nav.js', 'src/hooks/useAuth.js', 'src/utils/terms.js', 'src/utils/pagePreview.js']) ok(!/from '[^']*constants\/legal\.js'/.test(read(f)), `${f} asks constants/legalFacts.js, not every word of the legal pages`)
+})
+
 await group('terms · when they are due', () => {
   ok(Number.isInteger(LG.TERMS_VERSION) && LG.TERMS_VERSION >= 1 && LG.TERMS_VERSION <= 1000, 'the version is a whole number the server takes')
   ok(T.termsDue(0) === true, 'never accepted: due')

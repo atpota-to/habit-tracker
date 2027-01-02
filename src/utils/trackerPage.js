@@ -43,8 +43,7 @@ import { valuesByDate, PERIOD_LABEL } from './metrics.js'
 import { countFromDay, deriveGoalStatus } from './goals.js'
 import { countNouns, goalClause } from './goalText.js'
 import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
-import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
-import { isLinked } from './linkSources.js'
+import { countsRecords, hasConnection, sourceName, unitFor } from './connection.js'
 import { LIBRARY_WORDS, libraryHero, libraryOf, underWayWords } from './library.js'
 import { isSpaceUri } from './spaceUri.js'
 import { goalPartsHold, resolveMilestones, stepsInOrder } from './project.js'
@@ -57,9 +56,13 @@ import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerM
 import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
 import { routeDayWords } from './dates.js'
-import { isRecordNotFound } from './recordNotFound.js'
 import { readOnlyWords } from './limits.js'
 import { timesFigure, timesGoalOf, timesNote, timesReading, timesSlots } from './timesGoal.js'
+
+// Why a record isn't here, and a connected tracker's source in words, for the
+// page's own readers; both live apart from it (utils/whyMissing.js).
+export { missingState, remoteReadFailure } from './whyMissing.js'
+export { sourceName }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -73,66 +76,8 @@ const realOf = (e, scale) => {
 }
 
 /* ==========================================================================
-   A record of yours the store doesn't hold
-   ========================================================================== */
-
-/**
- * Why one of your own records (a tracker at its link, a board in `?board=`)
- * isn't in the store, from the store's `status`, `loadedAt` and `settledAt`
- * and whether the device is online:
- *
- *   'wait'     this session's load hasn't come back yet
- *   'offline'  nothing whole has loaded on this device, and it's offline
- *   'failed'   the load came back failed or partial, so its absence proves
- *              nothing (Try again)
- *   'gone'     a whole load came back without it
- *
- * A snapshot makes the store 'ready' at once with `loadedAt` null; only a
- * load whose every read answered sets `loadedAt` (a failed or partial one
- * sets only `settledAt`). A first load that fails with no snapshot is
- * `status: 'error'`.
- */
-export function missingState({ status, loadedAt = null, settledAt = null } = {}, online = true) {
-  if (status === 'error') return online === false ? 'offline' : 'failed'
-  if (status !== 'ready') return 'wait'
-  if (loadedAt) return 'gone'
-  if (online === false) return 'offline'
-  return settledAt ? 'failed' : 'wait'
-}
-
-/**
- * Someone else's record whose public read threw: 'missing' when something
- * answered no (its PDS has no such record; the PLC directory has no such
- * account or a tombstone, 404 or 410; a handle that no longer resolves; a DID
- * this app can't resolve or one with no PDS), 'failed' when nothing answered
- * (a network error, a server error, a timeout, a page that isn't JSON, a
- * PDS's 404 that doesn't say the record isn't there), so Try again can help.
- * The resolver's own errors carry the HTTP status only in their message
- * ("…: HTTP 404"), so it is read from there.
- */
-export function remoteReadFailure(e) {
-  if (e?.status === 404 && !isRecordNotFound(e)) return 'failed'
-  const status = Number(e?.status) || Number(/HTTP (\d{3})\b/.exec(String(e?.message || ''))?.[1]) || 0
-  if (status) return status >= 500 || status === 408 || status === 429 ? 'failed' : 'missing'
-  const name = e?.name || ''
-  if (name === 'TypeError' || name === 'AbortError' || name === 'TimeoutError' || name === 'SyntaxError') return 'failed'
-  return 'missing'
-}
-
-/* ==========================================================================
    Who can see it, the goal, the check-ins that ask
    ========================================================================== */
-
-/**
- * Where a connected tracker's numbers come from, in plain words (spec §2.6:
- * never an NSID): "your Bluesky posts" or "your Bluesky followers" for one we
- * know (connection.js#knownSource, the names the connection form uses), else
- * "another app", or "records that name you" (D-69).
- */
-export function sourceName(connection) {
-  const k = knownSource(connection)
-  return k ? `your ${k.name}` : isLinked(connection) ? 'records that name you' : 'another app'
-}
 
 /** Is the tracker in a space (a permissioned repo)? */
 export function inSpace(tracker) {

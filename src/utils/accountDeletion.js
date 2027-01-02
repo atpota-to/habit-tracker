@@ -2,7 +2,7 @@
 // records are deleted in, the table of what this device keeps, the flag and
 // the done page's note as they are stored, what follows each failure, and
 // every word the feature says. The runner over it is
-// services/accountDeletionService.js, the flag's storage
+// services/accountDeletionRunner.js, the flag's storage
 // state/deletionStore.js, the pages screens/settings/DeleteAccount.jsx and
 // DeletingAccount.jsx. No store, no network, no DOM; asserted by
 // scripts/check-account-deletion.mjs, and copied word for word by the iOS

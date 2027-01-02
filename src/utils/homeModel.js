@@ -72,9 +72,11 @@ import { isWorkout } from './workout.js'
 import { libraryOf, libraryRowWords } from './library.js'
 import { broadcastFields, privateFieldKeys, privatePartsHold } from './fieldPrivacy.js'
 import { isReadOnly } from './limits.js'
+import { SOON_MINUTES, dateLine, dueSoon, greetingFor, partOfDay } from './homeWords.js'
 
-/** An upcoming check-in this close (minutes) reads as the hero's "6 to go" (D1 at 20:20, asking at 20:30). */
-export const SOON_MINUTES = 60
+// The few of its words the shell says too, in a file of their own
+// (utils/homeWords.js); Home's screens read them from here.
+export { SOON_MINUTES, dateLine, dueSoon, greetingFor, partOfDay }
 
 // The states of a slot today that will still ask (utils/checkin.js#OCCURRENCE_STATES).
 const STILL_TO_COME = new Set(['upcoming', 'due', 'waiting', 'open', 'in-progress'])
@@ -86,18 +88,6 @@ const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const validDate = (d) => d instanceof Date && !Number.isNaN(d.getTime())
 
-/**
- * Does an upcoming occurrence read as due now? A set time later today
- * within SOON_MINUTES (D1 at 8:20 PM, asking at 8:30 PM: "6 to go", "It asks at
- * 8:30 PM, or start now"); a random moment never does. `next` is
- * utils/checkin.js#nextOccurrence's. Home's hero and the sidebar's chip
- * (hooks/useNextCheckin) both ask this, so they say the same at 20:20.
- */
-export function dueSoon(checkin, next, now) {
-  if (next?.state !== 'upcoming' || !validDate(now) || !validDate(next.at)) return false
-  if (normalizeSchedule(checkin?.schedule).kind === 'random') return false
-  return next.date === dayKey(now) && (next.at.getTime() - now.getTime()) / 60000 <= SOON_MINUTES
-}
 const msOf = (x) => (validDate(x) ? x.getTime() : typeof x === 'string' ? Date.parse(x) : NaN)
 const lowerFirst = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s)
 const live = (t) => t && !t.value?.archivedAt
@@ -106,14 +96,6 @@ const entriesOf = (byTracker, uri) => (Array.isArray(byTracker?.[uri]) ? byTrack
 /* ==========================================================================
    Words
    ========================================================================== */
-
-/** 'morning' before noon, 'afternoon' before six, then 'evening' (local time). */
-export function partOfDay(now) {
-  const h = validDate(now) ? now.getHours() : 12
-  if (h < 12) return 'morning'
-  if (h < 18) return 'afternoon'
-  return 'evening'
-}
 
 /**
  * Does this device remind you about this check-in (plan P6.3)? Its switch
@@ -127,17 +109,6 @@ export function partOfDay(now) {
  */
 export function remindsHere(checkin, device, live = true) {
   return live === true && device?.remind === true && reminderEligibility(checkin, device) === 'ok'
-}
-
-/** "Good morning", "Good afternoon", "Good evening" by local time. */
-export function greetingFor(now) {
-  return `Good ${partOfDay(now)}`
-}
-
-/** "Sunday 18 October" in the viewer's locale (en-GB draws the artboards'). */
-export function dateLine(now, locale) {
-  if (!validDate(now)) return ''
-  return now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })
 }
 
 /** A check-in's name as the hero says it: "Evening check-in". */
