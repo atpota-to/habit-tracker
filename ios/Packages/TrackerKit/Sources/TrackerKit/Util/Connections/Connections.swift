@@ -231,7 +231,7 @@ public enum Connections {
     /// followers, and not the owner's own of that collection. True for a
     /// `linkPath` of any shape.
     ///
-    /// This app doesn't count one (00, I-171): the web does, and its days are
+    /// This app doesn't count one (00, I-172): the web does, and its days are
     /// read here as they are. Whatever reads a source asks this first. To take
     /// one for the owner's own records would write the accounts they follow
     /// over the people who follow them.

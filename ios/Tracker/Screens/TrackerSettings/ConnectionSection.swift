@@ -107,7 +107,7 @@ struct ConnectionSection: View {
 
     @ViewBuilder private func connected(_ at: ConnectionStanding) -> some View {
         let editor = model.connection, online = sync.online
-        // The web's to count, and to change (00's I-171): here it can be read, and stopped.
+        // The web's to count, and to change (00's I-172): here it can be read, and stopped.
         let isOnWeb = Connections.isLinked(at.connection?.raw)
         let rows = ConnectionForm.summaryRows(
             at.connection, pastFrom: ConnectionForm.pastFrom(at.connection, model.entries), cal: clock.cal, locale: clock.locale)

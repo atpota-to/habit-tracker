@@ -3174,8 +3174,6 @@
     {"id":"preset:games-chess","label":"Chess rating","presetIcon":"♟️","icon":"♟️"},
     {"id":"preset:online-photos","label":"Photos posted","presetIcon":"📷","icon":"📷"},
     {"id":"preset:online-likes","label":"Likes given","presetIcon":"💙","icon":"💙"},
-    {"id":"preset:online-followers","label":"New followers","presetIcon":"🎉","icon":"🎉"},
-    {"id":"preset:online-mentions","label":"Mentions","presetIcon":"📣","icon":"📣"},
     {"id":"preset:online-links","label":"Links shared","presetIcon":"🔗","icon":"🔗"},
     {"id":"preset:online-replies","label":"Replies","presetIcon":"💬","icon":"💬"},
     {"id":"preset:online-follows","label":"New follows","presetIcon":"👥","icon":"👥"},

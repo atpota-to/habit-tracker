@@ -1602,7 +1602,7 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
 
   // First run: the emoji every idea's tracker starts with.
   const index = FI.ideaIndex()
-  const ideaRows = [...index.values()].map((idea) => {
+  const ideaRows = [...index.values()].filter((idea) => !onWebOnly(idea.preset)).map((idea) => {
     const [item] = FR.seedItemsFor([idea], {}, { now: presetNow })
     return { id: idea.id, label: idea.label, presetIcon: idea.preset?.icon ?? null, icon: item?.fields?.icon ?? null }
   })

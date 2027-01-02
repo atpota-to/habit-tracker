@@ -1,6 +1,6 @@
 // Trackers that count other people's records naming their owner, new Bluesky
-// followers (D-68). Only the web counts them (docs/ios/port/00-conventions.md
-// §8, I-171): here their days are read as they are, and nothing takes the
+// followers (D-69). Only the web counts them (docs/ios/port/00-conventions.md
+// §8, I-172): here their days are read as they are, and nothing takes the
 // collection for the owner's own records.
 
 import Foundation
