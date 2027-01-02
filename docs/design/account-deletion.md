@@ -570,7 +570,7 @@ again."
 | report drafts (`reportDraftKey`, session storage; `by` names who wrote it) | an unsent report | the tab's life | removed, theirs only |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |
-| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-news-v1` and `tracker-news-draft` (the news about the app, and an update being written; D-68), `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, `tracker-group-setup:*` (names a group, for as long as its sign-in takes), and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
+| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-news-v1` and `tracker-news-draft` (the news about the app, and an update being written; D-68), `tracker-community-v1` (the community challenges; D-81), `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, `tracker-group-setup:*` (names a group, for as long as its sign-in takes), and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
 
 When it was the account in use, it ends as `signOutEverywhere` does: the
 stores reset, the next account if one is signed in here, and

@@ -138,7 +138,7 @@ export function indexRepos(social) {
   let notifId = 0
   const nowMs = Date.parse(social.now)
   for (const [did, collections] of Object.entries(social.repos)) {
-    const handle = social.directory.get(did)?.handle || 'unknown'
+    const handle = social.directory.get(did)?.handle || social.names?.[did] || 'unknown'
     for (const [nsid, rows] of Object.entries(collections)) {
       const def = BY_NSID.get(nsid)
       if (!def) continue // consumer-ignored (profile, check-ins, boards …)

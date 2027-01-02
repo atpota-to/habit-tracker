@@ -26,7 +26,7 @@
 
 import { fromStored, toStored, typedNumber } from './scale.js'
 import { dayKey } from './dates.js'
-import { WHOLE_TARGET, dayIso, dayOf, hasTarget, phaseOf, tooShort } from './groups.js'
+import { ABOUT_MAX, WHOLE_TARGET, dayIso, dayOf, hasTarget, phaseOf, tooShort } from './groups.js'
 import { displayToStoredNumber, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay, storedToDisplayNumber } from './figures.js'
 import { goalFigureOpts, goalStoredScale, goalTyped } from './figureHelpers.js'
 import { isMovingField, sportOf } from './workout.js'
@@ -164,7 +164,6 @@ export function editModel(challenge, { now = new Date(), others = null } = {}) {
 }
 
 const NAME_MAX = 100
-const ABOUT_MAX = 1500
 const clip = (s, n) => Array.from(String(s || '').trim()).slice(0, n).join('')
 
 /**

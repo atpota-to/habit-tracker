@@ -755,7 +755,7 @@ export function parseLimits(spec) {
  * -limits-<trackers>-<boards> (`no` for no limit), -prices-<set>, -access-<mode>,
  * -hosted-groups-<mode>, -usage-<mode>,
  * -moderator, -moderated-<marks>,
- * -terms-<mode>, -feedback[-<mode>] and -news[-<mode>] (bare for `open`), -email-<mode>, -bsky-profile,
+ * -terms-<mode>, -feedback[-<mode>], -news[-<mode>] and -community[-<mode>] (bare for `open`), -email-<mode>, -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
  * the default, sent), -share-<tracker>[-<trigger>], and last
@@ -788,6 +788,7 @@ export function flagSuffix(sc = {}) {
     sc.terms && `terms-${sc.terms}`,
     sc.feedback && (sc.feedback === 'open' ? 'feedback' : `feedback-${sc.feedback}`),
     sc.news && (sc.news === 'open' ? 'news' : `news-${sc.news}`),
+    sc.community && (sc.community === 'open' ? 'community' : `community-${sc.community}`),
     sc.email && `email-${sc.email}`,
     sc.moderator && 'moderator',
     sc.moderated && `moderated-${words(sc.moderated)}`,
@@ -1393,7 +1394,7 @@ export async function serverEnv(origin) {
  * exactly when --social is on (without it, that origin's requests would go
  * to Vite unanswered). `env` null (unreadable) gives no reasons.
  */
-export function serverEnvProblems(env, { origin, bffPath, appviewPath, social, feedbackOwner = '', newsOwner = '' }) {
+export function serverEnvProblems(env, { origin, bffPath, appviewPath, social, feedbackOwner = '', newsOwner = '', communityOwner = '' }) {
   if (!env) return []
   const out = []
   if (env.VITE_BACKEND_URL !== `${origin}${bffPath}`) out.push(`VITE_BACKEND_URL is ${JSON.stringify(env.VITE_BACKEND_URL || '')}, want ${origin}${bffPath}`)
@@ -1403,6 +1404,8 @@ export function serverEnvProblems(env, { origin, bffPath, appviewPath, social, f
   // --feedback owner | setup: the build names the sample account as the board's owner, and no other run's does.
   // --news owner | setup | ask: and as the one that publishes the updates.
   if ((env.VITE_NEWS_OWNER_DID || '') !== newsOwner) out.push(newsOwner ? `--news owner, setup and ask need VITE_NEWS_OWNER_DID=${newsOwner} (it has ${JSON.stringify(env.VITE_NEWS_OWNER_DID || '')})` : `VITE_NEWS_OWNER_DID is set (${env.VITE_NEWS_OWNER_DID}) but this run doesn't publish the updates: restart the server without it`)
+  // --community host: and as the one that hosts the community challenges.
+  if ((env.VITE_COMMUNITY_OWNER_DID || '') !== communityOwner) out.push(communityOwner ? `--community host needs VITE_COMMUNITY_OWNER_DID=${communityOwner} (it has ${JSON.stringify(env.VITE_COMMUNITY_OWNER_DID || '')})` : `VITE_COMMUNITY_OWNER_DID is set (${env.VITE_COMMUNITY_OWNER_DID}) but this run doesn't host the community challenges: restart the server without it`)
   if ((env.VITE_FEEDBACK_OWNER_DID || '') !== feedbackOwner) out.push(feedbackOwner ? `--feedback owner and setup need VITE_FEEDBACK_OWNER_DID=${feedbackOwner} (it has ${JSON.stringify(env.VITE_FEEDBACK_OWNER_DID || '')})` : `VITE_FEEDBACK_OWNER_DID is set (${env.VITE_FEEDBACK_OWNER_DID}) but this run doesn't own the feedback board: restart the server without it`)
   return out
 }

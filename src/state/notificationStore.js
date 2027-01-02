@@ -10,20 +10,26 @@
 //
 // So do the updates about the app (D-68: utils/news.js#newsRows), read from
 // the account that publishes them (newsStore.js), from when they are news to
-// this account on (`setNewsSince`: app/effects/NewsSync.jsx).
+// this account on (`setNewsSince`: app/effects/NewsSync.jsx). And the
+// community challenges the same account hosts (D-81: utils/community.js
+// #communityRows over communityStore.js), from the same moment on.
 import { useSyncExternalStore } from 'react'
+import { COMMUNITY_OWNER_DID } from '../constants/community.js'
 import { loadNotificationsResult } from '../services/notificationService.js'
 import { supabase } from '../services/supabase.js'
 import { groupNotifications } from '../utils/atgroups.js'
+import { communityRows } from '../utils/community.js'
 import { newsRows } from '../utils/news.js'
-import { blockedDids } from './trackerStore.js'
+import { blockedDids, isBlocked } from './trackerStore.js'
 import { getGroupState, subscribeGroups } from './groupStore.js'
+import { getCommunity, subscribeCommunity } from './communityStore.js'
 import { getNews, subscribeNews } from './newsStore.js'
 
 // `items` is every row, newest first: the AppView's (`appItems`), the
-// groups' (`groupItems`) and the updates' (`newsItems`). `failed`: the last AppView read didn't answer
-// (offline, an error), so its rows are what an earlier read returned, not a
-// fresh "nothing".
+// groups' (`groupItems`), and the updates' and community challenges', which
+// are the app's own (`newsItems`). `failed`: the last AppView read didn't
+// answer (offline, an error), so its rows are what an earlier read returned,
+// not a fresh "nothing".
 let state = { items: [], appItems: [], groupItems: [], newsItems: [], lastSeen: 0, loading: false, failed: false }
 let _did = null
 const listeners = new Set()
@@ -50,19 +56,21 @@ subscribeGroups(() => {
   emit()
 })
 
-// The updates' rows follow their store, the account and when it joined.
+// The app's own rows follow their two stores, the account and when it joined.
 let _newsSince = null
 let newsKeys = ''
 function newsChanged() {
-  const rows = newsRows(getNews().updates, { since: _did ? _newsSince : null, me: _did })
-  const keys = rows.map((r) => `${r.key}|${r.record.title}|${r.created_at}`).join(',')
+  const since = _did ? _newsSince : null
+  const rows = [...newsRows(getNews().updates, { since, me: _did }), ...(isBlocked(COMMUNITY_OWNER_DID) ? [] : communityRows(getCommunity().challenges, { since, me: _did }))]
+  const keys = rows.map((r) => `${r.key}|${r.record.title || r.record.name}|${r.created_at}`).join(',')
   if (keys === newsKeys) return
   newsKeys = keys
   state = withItems({ newsItems: rows })
   emit()
 }
 subscribeNews(newsChanged)
-/** From when an update is a notification to the account in use, in ms; null for not known yet. */
+subscribeCommunity(newsChanged)
+/** From when what the app posts is a notification to the account in use, in ms; null for not known yet. */
 export function setNewsSince(since) {
   _newsSince = since
   newsChanged()

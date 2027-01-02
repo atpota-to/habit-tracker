@@ -439,7 +439,7 @@ export default function Friends() {
       </div>
       <ScreenBody className={s.body}>
         {filter}
-        <GroupsCarousel entries={groups.entries} groups={groups.groups} own={groups.own} />
+        <GroupsCarousel entries={groups.entries} offer={groups.community} groups={groups.groups} own={groups.own} />
         <InviteCard className={s.inviteCard} />
         {(scope === 'following' || standIn) && <BlueskyRow bluesky={bluesky} />}
         {body}

@@ -32,6 +32,7 @@ import { useOnline } from '../../state/syncStore.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
 import { paceLine, readingFormat } from '../../utils/challengeView.js'
 import { boardRows, challengeColor, challengeMeasured, challengeUnit, phaseOf, streakNote } from '../../utils/groups.js'
+import { isCommunity } from '../../utils/community.js'
 import { challengeMeta, ownFigure, rankLine, whenAsked } from '../../utils/homeModel.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
@@ -87,7 +88,7 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const { session } = useAuth()
   const appView = useFriendsAppView()
   const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, now })
-  const meta = challengeMeta(v, { space: !!space, now })
+  const meta = challengeMeta(v, { space: !!space, community: isCommunity(challenge), now })
   // Stopped (its column went private): no figure, and the note says why.
   const stopped = challengeStoppedWords(status, tracker?.value?.name)
   const mine = stopped ? '' : ownFigure(status, { fmt: f.fmt, unit })

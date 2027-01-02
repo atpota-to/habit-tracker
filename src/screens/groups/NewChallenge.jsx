@@ -43,6 +43,11 @@
 // leave the space (a public challenge, another group) the privacy sentence
 // says so (setupLeaves).
 //
+// In the account that hosts the community challenges (D-81,
+// constants/community.js) a public one is one of those, unless someone is
+// invited: the same flow in those words, with what it is about beside its
+// name, and Take part off until it is asked for.
+//
 // Units (D-24, P8.1; no artboard, built from Select and Button): an amount
 // from scratch can measure (Measures: Something else, or a distance, a
 // weight…). Measured, its template names the dimension in the base unit and
@@ -72,6 +77,7 @@ import {
   Select,
   StepList,
   Stepper,
+  TextArea,
 } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
 import { GROUPS_PATH, challengePath, isPushed } from '../../app/nav.js'
@@ -82,11 +88,14 @@ import { openInvite } from '../../app/overlays.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
+import { COMMUNITY_OWNER_DID } from '../../constants/community.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useStartGroups } from '../../hooks/useStartGroups.js'
+import { isCommunity } from '../../utils/community.js'
+import { COMMUNITY_COPY } from '../../utils/communityView.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { challengeTarget } from '../../utils/inviteTargets.js'
 import { groupMaker, unfinished } from '../../utils/groupMaking.js'
@@ -103,6 +112,7 @@ import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
 import { figureUnit, isMeasured } from '../../utils/figures.js'
 import { isWorkout, sportOf } from '../../utils/workout.js'
 import {
+  ABOUT_MAX,
   SCRATCH_KINDS,
   STREAK_EVERY,
   cardOf,
@@ -334,7 +344,7 @@ function DaysFields({ draft, patchWin }) {
   )
 }
 
-function RulesStep({ draft, patch, source, metric, problem, refs, now }) {
+function RulesStep({ draft, patch, source, metric, problem, refs, now, hosting }) {
   const uid = useId()
   // The dates move to whole weeks or months with how it's won, until someone picks others.
   const patchWin = (p) => patch(winPatch(draft, p, now))
@@ -406,6 +416,17 @@ function RulesStep({ draft, patch, source, metric, problem, refs, now }) {
         onChange={(e) => patch({ name: e.target.value })}
         error={errorOf('name')}
       />
+      {hosting && (
+        <TextArea
+          label={COMMUNITY_COPY.make.about}
+          note={COMMUNITY_COPY.make.aboutNote}
+          hint={COMMUNITY_COPY.make.aboutHint}
+          rows={3}
+          maxLength={ABOUT_MAX}
+          value={draft.about}
+          onChange={(e) => patch({ about: e.target.value })}
+        />
+      )}
       <div className={s.pair}>
         <Field ref={refs.start} label="Starts" type="date" value={draft.start} onChange={(e) => patch({ start: e.target.value })} error={errorOf('start')} className={s.grow} />
         <Field ref={refs.end} label="Ends" type="date" value={draft.end} min={draft.start || undefined} onChange={(e) => patch({ end: e.target.value })} error={errorOf('end')} className={s.grow} />
@@ -415,7 +436,7 @@ function RulesStep({ draft, patch, source, metric, problem, refs, now }) {
   )
 }
 
-function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, problem, refs, inside, stopped }) {
+function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, problem, refs, inside, stopped, hosting }) {
   const group = draft.where === 'group'
   const atgrp = group && myGroups.some((g) => g.uri === draft.group && g.atgrp)
   const leaves = setupLeaves(tracker, draft, spaceOf)
@@ -426,11 +447,13 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
   const taking = draft.takePart && !noWay
   // Who is in the group already isn't asked for in it again.
   const isIn = (p) => inside.includes(p.did)
+  const host = hosting ? COMMUNITY_COPY.make : null
+  const open = host ? host.kind : 'A public challenge'
   return (
     <>
       {spaces.supported ? (
         <ChoiceGroup legend="Where it runs" value={draft.where} onChange={(w) => patch({ where: w })}>
-          <ChoiceCard value="public" title="A public challenge" description="Anyone with the link can join. Names and totals show on the board." />
+          <ChoiceCard value="public" title={open} description={host ? host.kindLine : 'Anyone with the link can join. Names and totals show on the board.'} />
           <ChoiceCard value="group" title="A private group" description="Only the people you add can open it.">
             {group && (
               <div className={s.inner}>
@@ -466,7 +489,7 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
         </ChoiceGroup>
       ) : (
         // One place it can run: a line, not a choice of one.
-        <p className={s.whereLine}>A public challenge</p>
+        <p className={s.whereLine}>{open}</p>
       )}
       {group ? (
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
@@ -486,7 +509,7 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
           exclude={inside}
           label={group ? 'Add people' : 'Invite people'}
           verb={group ? 'Add' : 'Invite'}
-          hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
+          hint={group ? 'They become members of the group.' : host ? host.people : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
         />
       )}
       <Checkbox
@@ -555,13 +578,14 @@ export default function NewChallenge() {
   const titleId = useId()
   const refs = { make: useRef(null), win: useRef(null), target: useRef(null), name: useRef(null), start: useRef(null), end: useRef(null), group: useRef(null), countWith: useRef(null) }
   const { session } = useAuth()
+  const hosting = session?.did === COMMUNITY_OWNER_DID
   const { trackers, room } = useTrackers()
   const spaces = useSpaces()
   const online = useOnline()
   const cameFromApp = useRef(isPushed(location))
   // From a group's page: start in that group. From a profile: with them invited.
   const [held, setDraft] = useState(() => {
-    const d = { ...emptyDraft(new Date()), invitees: seedInvitees(location.state?.invite, session?.did || null) }
+    const d = { ...emptyDraft(new Date(), { hosting }), invitees: seedInvitees(location.state?.invite, session?.did || null) }
     const g = location.state?.group
     return typeof g === 'string' && g ? { ...d, where: 'group', group: g } : d
   })
@@ -803,6 +827,8 @@ export default function NewChallenge() {
               <p className={s.lede}>
                 {group
                   ? 'The group’s members can open it now.'
+                  : isCommunity(made)
+                  ? COMMUNITY_COPY.make.made
                   : people.length
                     ? 'Post the invite so they hear about it. It mentions them on Bluesky.'
                     : 'Now it needs people. Send them its link, or post it.'}
@@ -871,8 +897,8 @@ export default function NewChallenge() {
               {TITLES[step]}
             </h1>
             {step === 'what' && <WhatStep draft={draft} patch={patch} onMake={onMake} trackers={trackers} tried={tried} phone={phone} online={online} makeRef={refs.make} now={now} />}
-            {step === 'rules' && <RulesStep draft={draft} patch={patch} source={source} metric={metric} problem={shown} refs={refs} now={now} />}
-            {step === 'who' && <WhoStep draft={draft} patch={patch} full={full} counting={counting} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} refs={refs} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} />}
+            {step === 'rules' && <RulesStep draft={draft} patch={patch} source={source} metric={metric} problem={shown} refs={refs} now={now} hosting={hosting} />}
+            {step === 'who' && <WhoStep draft={draft} patch={patch} full={full} counting={counting} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} refs={refs} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} hosting={hosting} />}
           </div>
           {/* On each step, while a lot is hidden under it, an arrow says so. */}
           <ScrollFoot className={s.foot} hint={step}>

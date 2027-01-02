@@ -1207,10 +1207,11 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
 
 /**
  * The line under a challenge's name on Home's card: "Group challenge · 13
- * days left", its days counted as Groups counts them (`space` when it is in one).
+ * days left", its days counted as Groups counts them (`space` when it is in
+ * one, `community` when it is one of the app's own, D-81).
  */
-export function challengeMeta(v, { space = false, now = new Date() } = {}) {
-  const kind = space ? 'Group challenge' : v?.visibility === 'public' ? 'Public challenge' : 'Challenge'
+export function challengeMeta(v, { space = false, community = false, now = new Date() } = {}) {
+  const kind = space ? 'Group challenge' : community ? 'Community challenge' : v?.visibility === 'public' ? 'Public challenge' : 'Challenge'
   return [kind, whenWords(v, now)].filter(Boolean).join(' · ')
 }
 

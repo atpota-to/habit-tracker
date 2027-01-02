@@ -239,7 +239,7 @@ await check('previewTarget: the pages a visitor can open get their card', () => 
   eq(P.previewTarget('/feedback'), { kind: 'feedback' })
   eq(P.previewTarget('/feedback?tab=new&kind=bug'), { kind: 'feedback' }, 'the board, whatever it is showing')
   eq(P.previewTarget(`/feedback/${encodeURIComponent(PREVIEW_DID)}/3abc`), { kind: 'feedbackItem', actor: PREVIEW_DID, rkey: '3abc' })
-  for (const page of ['/privacy', '/terms', '/contact', '/create-account']) eq(P.previewTarget(page), { kind: 'plain', page })
+  for (const page of ['/privacy', '/terms', '/contact', '/create-account', '/community']) eq(P.previewTarget(page), { kind: 'plain', page })
   const nav = repo('../src/app/nav.js')
   ok(/FEEDBACK_PATH = '\/feedback'/.test(nav), 'the board’s address is the app’s')
 })
@@ -995,7 +995,7 @@ await check('vercel.json: link readers, and only they, get api/page.js, on the p
   eq(rewrites[0], { source: '/s', destination: '/api/share' }, 'the share page first')
   eq(rewrites[rewrites.length - 1].destination, '/index.html', 'the app last')
   const paged = rewrites.filter((r) => r.destination.startsWith('/api/page'))
-  eq(paged.map((r) => r.source), ['/profile/:tail*', '/challenge/:tail*', '/activity/:tail*', '/friends/groups', '/invite/:tail*', '/updates/:tail*', '/updates/:tail*', '/feedback/:tail*', '/:tail(privacy|terms|contact|create-account)'])
+  eq(paged.map((r) => r.source), ['/profile/:tail*', '/challenge/:tail*', '/activity/:tail*', '/friends/groups', '/invite/:tail*', '/updates/:tail*', '/updates/:tail*', '/feedback/:tail*', '/:tail(privacy|terms|contact|create-account|community)'])
   // The news about the app (D-68) is also asked for by what checks that a
   // page and a record are the same thing, under any name: whatever isn't a
   // browser opening a page (they all say `sec-fetch-dest`) gets its tags.
@@ -1008,11 +1008,11 @@ await check('vercel.json: link readers, and only they, get api/page.js, on the p
   }
   // Every kind of card has a way in, and nothing else is sent.
   const sent = (address) => paged.some((r) => new RegExp(`^${r.source.replace('/:tail*', '(?:/.*)?').replace(':tail(', '(')}$`).test(address.split('?')[0]))
-  for (const [address, kind] of [['/profile/alex.sample.org', 'profile'], [`/profile/alex.sample.org/${NS}.number/3abc`, 'tracker'], [`/challenge/${PREVIEW_DID}/3abc`, 'challenge'], [`/activity/${PREVIEW_DID}/3abc`, 'entry'], ['/friends/groups?group=longrun.sample.org', 'group'], ['/invite/alex.sample.org', 'invite'], ['/invite/alex.sample.org/group/longrun.sample.org', 'invite'], ['/updates', 'news'], ['/updates/3my3pe4rh2223', 'update'], ['/feedback', 'feedback'], [`/feedback/${PREVIEW_DID}/3abc`, 'feedbackItem'], ['/privacy', 'plain'], ['/terms', 'plain'], ['/contact', 'plain'], ['/create-account', 'plain']]) {
+  for (const [address, kind] of [['/profile/alex.sample.org', 'profile'], [`/profile/alex.sample.org/${NS}.number/3abc`, 'tracker'], [`/challenge/${PREVIEW_DID}/3abc`, 'challenge'], [`/activity/${PREVIEW_DID}/3abc`, 'entry'], ['/friends/groups?group=longrun.sample.org', 'group'], ['/invite/alex.sample.org', 'invite'], ['/invite/alex.sample.org/group/longrun.sample.org', 'invite'], ['/updates', 'news'], ['/updates/3my3pe4rh2223', 'update'], ['/feedback', 'feedback'], [`/feedback/${PREVIEW_DID}/3abc`, 'feedbackItem'], ['/privacy', 'plain'], ['/terms', 'plain'], ['/contact', 'plain'], ['/create-account', 'plain'], ['/community', 'plain']]) {
     eq(P.previewTarget(address).kind, kind)
     ok(sent(address), `${address} is sent`)
   }
-  for (const address of ['/', '/sign-in', '/settings', '/feedbacks', '/privacy/x', '/create-accounts', '/friends', '/trackers']) ok(!sent(address), `${address} is the app’s`)
+  for (const address of ['/', '/sign-in', '/settings', '/feedbacks', '/privacy/x', '/create-accounts', '/community/x', '/friends', '/trackers']) ok(!sent(address), `${address} is the app’s`)
   // Vercel matches the whole header: the rule says so itself.
   const rule = new RegExp(`^${paged[0].has[0].value}$`)
   const readers = [
@@ -1339,7 +1339,7 @@ await check('og/board.js: the two faces’ widths are their font files’', asyn
 
 await check('copy: no em dashes in anything a card says', async () => {
   const cards = [P.homeCard(), P.groupCard({ handle: GROUP.handle }), P.shareCard({ kind: 'streak', title: 'Meditate', value: '21', unit: 'days' })]
-  for (const a of [`/profile/${H}`, pageOf('number', 'Run'), pageOf('time', 'Reading'), pageOf('project', 'Kitchen reno'), `/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`, activity('number', 'Run'), '/privacy', '/terms', '/contact', '/create-account']) cards.push((await read(a)).card)
+  for (const a of [`/profile/${H}`, pageOf('number', 'Run'), pageOf('time', 'Reading'), pageOf('project', 'Kitchen reno'), `/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`, activity('number', 'Run'), '/privacy', '/terms', '/contact', '/create-account', '/community']) cards.push((await read(a)).card)
   const b = feedbackNetwork()
   for (const a of ['/feedback', b.page('sunday'), b.page('picture')]) cards.push((await read(a, b.net)).card)
   cards.push(P.feedbackCard())

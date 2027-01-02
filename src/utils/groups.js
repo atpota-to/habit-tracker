@@ -838,9 +838,9 @@ export function boardValue(v, status) {
   return fmtFor(v, measure(v) && status?.unit === 'days' ? 'days' : status?.type)(cur)
 }
 
-/** D13's eyebrow: "Public challenge · 6 people", "Private group · 3 people". */
-export function eyebrowFor({ space = false, visibility, count = null } = {}) {
-  const what = space ? 'Private group' : visibility === 'unlisted' ? 'Challenge by link' : 'Public challenge'
+/** D13's eyebrow: "Public challenge · 6 people", "Private group · 3 people", "Community challenge · 214 people" (`community`: community.js#isCommunity). */
+export function eyebrowFor({ space = false, community = false, visibility, count = null } = {}) {
+  const what = space ? 'Private group' : community ? 'Community challenge' : visibility === 'unlisted' ? 'Challenge by link' : 'Public challenge'
   return count ? `${what} · ${peopleWords(count)}` : what
 }
 
@@ -1493,16 +1493,21 @@ export function defaultDates(now = new Date()) {
 
 const graphemes = (s) => Array.from(String(s || ''))
 export const NAME_MAX = 100
+/** What a challenge is about, in characters: the lexicon's. */
+export const ABOUT_MAX = 1500
 
 /**
  * An empty draft for Start something together. `every` and `need` are what one
  * won on days runs over and how many days a week or a month takes (`draftStreak`
  * says what they stand for until they are picked); `countWith` is the tracker
  * you count it with (a uri, or 'copy'), null while it is the one offered.
+ * `about` is what it is about, in words, asked for only where it is a
+ * community challenge (D-81). `hosting`: it is made in the account that hosts
+ * those, which isn't in one of its own unless it says so.
  */
-export function emptyDraft(now = new Date()) {
+export function emptyDraft(now = new Date(), { hosting = false } = {}) {
   const { start, end } = defaultDates(now)
-  return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, count: null, win: null, every: null, need: {}, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true, countWith: null }
+  return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, count: null, win: null, every: null, need: {}, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], about: '', takePart: !hosting, countWith: null }
 }
 
 /** What a target counted in entries, or in a number with no decimals, has to be. */
@@ -1687,6 +1692,8 @@ export function challengeFields(draft, { trackers = [], myDid = null, locale } =
     fields.template = templateFromTracker(from)
     if (from.value?.icon) fields.icon = from.value.icon
   } else fields.template = scratchTemplate(m)
+  const about = graphemes(String(d.about || '').trim()).slice(0, ABOUT_MAX).join('')
+  if (about) fields.description = about
   // An allowlist makes the board count only the people on it (the AppView
   // enforces it), so the one who made it is on it too.
   const dids = [...new Set((d.invitees || []).map((p) => p?.did).filter(Boolean))]

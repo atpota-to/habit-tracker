@@ -104,7 +104,7 @@ import {
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { usePageFoot } from '../../app/usePageFoot.js'
-import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
+import { COMMUNITY_PATH, GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
 import { openInvite, openLibrarySheet, openLogSheet, openSupport } from '../../app/overlays.js'
 import {
   deleteChallenge,
@@ -152,6 +152,8 @@ import { useStartGroups } from '../../hooks/useStartGroups.js'
 import { challengeStoppedWords, compatibleTrackers, dayTrackers } from '../../utils/challenge.js'
 import { paceLine } from '../../utils/challengeView.js'
 import { paceStandings } from '../../utils/challengeLines.js'
+import { isCommunity } from '../../utils/community.js'
+import { COMMUNITY_COPY } from '../../utils/communityView.js'
 import { canInviteToChallenge } from '../../utils/atgroups.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
@@ -162,6 +164,7 @@ import { viewerLocale } from '../../utils/format.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
+  ABOUT_MAX,
   actionWords,
   boardFormat,
   boardNote,
@@ -527,7 +530,7 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
     >
       <div className={s.sheetBody}>
         <Field ref={nameRef} label="Name" value={draft.name} maxLength={200} onChange={set('name')} error={err('name')} />
-        <TextArea label="About it" note="optional" rows={3} maxLength={3000} value={draft.about} onChange={set('about')} />
+        <TextArea label="About it" note="optional" rows={3} maxLength={ABOUT_MAX} value={draft.about} onChange={set('about')} />
         <Field
           ref={refs.start}
           label="Starts"
@@ -568,6 +571,9 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
   )
 }
 
+/** The list it was opened from, for the way back: the community's page (D-81) says so, else Groups and challenges. */
+const listOf = (location) => (location.state?.from === COMMUNITY_PATH ? [COMMUNITY_PATH, COMMUNITY_COPY.title] : [GROUPS_PATH, 'Groups and challenges'])
+
 function Page({ challenge }) {
   const titleId = useId()
   const invitedId = useId()
@@ -583,7 +589,7 @@ function Page({ challenge }) {
   const { participations, trackers } = store
   const { running } = useClock()
   const signedOut = useSignedOut()
-  const appBack = useBack(GROUPS_PATH, 'Groups and challenges')
+  const appBack = useBack(...listOf(location))
   const leavePage = useGoBack(GROUPS_PATH)
   const publicBack = usePublicBack(null)
   const v = challenge.value || {}
@@ -904,6 +910,10 @@ function Page({ challenge }) {
   ) : reason ? (
     <p className={s.reason}>{reason}</p>
   ) : null
+  // What it is about, in its maker's words (their edit's About it): under the
+  // head, which says the rule.
+  const aboutText = String(v.description || '').trim()
+  const about = aboutText ? <p className={s.about}>{aboutText}</p> : null
   // The people in it (and whoever made it) leave notes; anyone else reads
   // them (a visitor with no line: the public bar is the way in).
   const canNote = !signedOut && (joined || owner)
@@ -917,7 +927,7 @@ function Page({ challenge }) {
           color={color}
           back={signedOut ? publicBack : appBack}
           backActions={backActions}
-          eyebrow={eyebrowFor({ space: !!space, visibility: v.visibility, count: peopleIn })}
+          eyebrow={eyebrowFor({ space: !!space, community: isCommunity(challenge), visibility: v.visibility, count: peopleIn })}
           eyebrowIcon={space ? <Icons.lock size={14} /> : <Icons.globe size={14} />}
           title={v.name || 'Challenge'}
           titleId={titleId}
@@ -934,6 +944,7 @@ function Page({ challenge }) {
           {phone ? (
             <>
               {reasonNote}
+              {about}
               {showLines && <HowItsGoing challenge={challenge} lines={lines} color={color} now={now} space={!!space} />}
               <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} stopped={stopped} again={join === 'again'} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} measure={lines.measure} />
               <Invited challenge={challenge} myDid={myDid} />
@@ -943,6 +954,7 @@ function Page({ challenge }) {
           ) : (
             <PageColumns>
               <MainColumn>
+                {about}
                 {showLines && <HowItsGoing challenge={challenge} lines={lines} color={color} now={now} space={!!space} desk />}
                 <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} stopped={stopped} again={join === 'again'} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} measure={lines.measure} desk />
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
@@ -1162,7 +1174,7 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const { did, rkey } = useParams()
   const location = useLocation()
   const signedOut = useSignedOut()
-  const appBack = useBack(GROUPS_PATH, 'Groups and challenges')
+  const appBack = useBack(...listOf(location))
   const publicBack = usePublicBack(null)
   const back = signedOut ? publicBack : appBack
   // The route hands over the record's address, its handle resolved

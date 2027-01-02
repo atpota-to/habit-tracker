@@ -12,6 +12,7 @@
 // subject_collection, record, indexed_at, created_at }`.
 
 import { APP_NAME } from '../constants/app.js'
+import { COMMUNITY_TITLE } from './community.js'
 import { clockTime } from './timeOfDay.js'
 
 // The two collections a row's subject can name. Literal NSIDs, as the legacy
@@ -25,7 +26,10 @@ const NEWS = 'news'
 /** The row's title, for an update: what it says is under it. */
 export const NEWS_TITLE = `${APP_NAME} posted an update`
 
-/** The type as one word: Invite, Join, Follow, Like, Reply, Referral, Group, Update. */
+// A community challenge (utils/community.js#communityRows): the app's own too.
+const COMMUNITY = 'community'
+
+/** The type as one word: Invite, Join, Follow, Like, Reply, Referral, Group, Update, Challenge. */
 export const TYPE_WORD = {
   challenge_invite: 'Invite',
   challenge_join: 'Join',
@@ -37,6 +41,7 @@ export const TYPE_WORD = {
   group_admitted: 'Group',
   group_requests: 'Group',
   news: 'Update',
+  community: 'Challenge',
 }
 
 // The group rows (utils/atgroups.js#groupNotifications): their actor is the
@@ -61,6 +66,7 @@ export function notificationTime(n) {
 /** The row's sentence: "@mira invited you to “Autumn kilometres”". */
 export function textFor(n) {
   if (n?.type === NEWS) return `${NEWS_TITLE}: ${n.record?.title || ''}`
+  if (n?.type === COMMUNITY) return `${COMMUNITY_TITLE}: ${n.record?.name || ''}`
   const who = n?.actor_handle ? `@${n.actor_handle}` : 'Someone'
   if (n?.type === 'challenge_invite') return `${who} invited you to “${n.record?.name || 'a challenge'}”`
   if (n?.type === 'challenge_join') return `${who} joined your challenge`
@@ -79,8 +85,8 @@ export function textFor(n) {
  *
  * - `{ kind: 'profile', did, handle }` for a follow or a referral (a person,
  *   not a record);
- * - `{ kind: 'challenge', uri }` for an invite, a join, or any challenge
- *   subject;
+ * - `{ kind: 'challenge', uri }` for an invite, a join, a community
+ *   challenge, or any challenge subject;
  * - `{ kind: 'activity', uri }` for a like or any entry subject (the thread);
  * - `{ kind: 'group', ref }` for a group's row (its handle, else its DID);
  * - `{ kind: 'news', uri }` for an update about the app;

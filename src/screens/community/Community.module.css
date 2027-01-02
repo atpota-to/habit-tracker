@@ -1,0 +1,181 @@
+/*
+ * Community challenges (D-81; spec §6 "Community challenges", no artboard):
+ * the page, in Settings' 680px column, and its card, which Groups and
+ * challenges draws too. A card is DD5's featured challenge, wider: the
+ * challenge's tint, display names, and Join on its own colour.
+ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-width: 0;
+}
+
+.stack,
+.pair {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
+}
+
+/* On Groups and challenges: side by side where two fit, alone across. */
+.pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+
+/* The card is its name's link, all but Join. */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 18px;
+  border-radius: var(--r-card);
+  background: var(--l-tint);
+  color: var(--ink);
+}
+
+.card[data-tone='waiting'] {
+  gap: var(--s-3);
+  background: var(--sunken);
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.when {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: 28px;
+  font-weight: var(--fw-bold);
+  color: var(--l-ink-deep);
+}
+
+.name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: var(--fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+.name a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.name a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-card);
+}
+
+.name a:focus-visible {
+  outline: none;
+}
+
+.name a:focus-visible::after {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+@media (hover: hover) {
+  .name a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
+.rule {
+  margin: 2px 0 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  color: var(--l-ink-deep);
+}
+
+.about {
+  margin: var(--s-2) 0 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Whole on the page, and on the challenge's own; an offer elsewhere is short. */
+.pair .about {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+/* At the card's foot where two stand side by side. */
+.foot {
+  margin-top: auto;
+  padding-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+}
+
+.people,
+.standing,
+.in {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--l-ink-deep);
+}
+
+.standing strong {
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.in {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+
+.join {
+  position: relative;
+}
+
+/* ---- whoever may start one ---- */
+
+.host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.hostLine {
+  margin: 0 6px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.more {
+  display: flex;
+  padding: var(--s-3) 0;
+}

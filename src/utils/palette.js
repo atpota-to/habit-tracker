@@ -112,6 +112,8 @@ const PLACES = Object.freeze([
   { key: 'areas', title: 'Areas', nav: 'trackers', keywords: 'folders trackers by area' },
   // Trackers' third view (D-51), found as the list is: it has no key.
   { key: 'insights', title: 'Insights', icon: 'trend', keywords: 'trends charts stats analytics changed week trackers' },
+  // The challenges the app hosts (D-81).
+  { key: 'community', title: 'Community challenges', icon: 'trophy', keywords: 'everyone public join event' },
   { key: 'achievements', title: 'Achievements', icon: 'star', keywords: 'badges level xp' },
   { key: 'leaderboard', title: 'Leaderboard', icon: 'trophy', keywords: 'levels ranking' },
   { key: 'editProfile', title: 'Edit profile', icon: 'pencil', keywords: 'name bio avatar picture banner' },
