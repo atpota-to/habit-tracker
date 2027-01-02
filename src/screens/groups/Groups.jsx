@@ -3,7 +3,10 @@
 //   - Your challenges: each one you made or joined, its icon on its colour,
 //     its rule in words ("Most km in October · 13 days left") and your
 //     standing: your rank on a board ("3rd of 6": a private group's board
-//     works today), else your own figure ("47.6 km", "17 of 18 days").
+//     works today), else your own figure ("47.6 km", "17 of 18 days")
+//     (ChallengeRow.jsx).
+//   - Community (D-81): the community challenges you could join, as cards,
+//     else the way to their page (screens/community/CommunitySection.jsx).
 //   - Private groups (only where spaces work): each group space, its members
 //     and what it is doing together, as a combined total without a target
 //     (decision D-9: "268 km together"), then the not-encrypted sentence,
@@ -12,8 +15,8 @@
 //     address): its challenges and their standings, its members (add,
 //     remove), delete. New group (the section's action) makes one without a
 //     challenge (NewGroup.jsx).
-//   - Starting soon: public challenges you could join, from the AppView;
-//     hidden while it has none (never sample data), and until the store has
+//   - Starting soon: public challenges you could join, from the AppView,
+//     less the community ones, which have a section of their own; hidden while it has none (never sample data), and until the store has
 //     loaded your own (it would offer ones you are in).
 //   - Start something together, the one primary: the phone's foot, the
 //     rail on desktop.
@@ -27,10 +30,10 @@
 // rail language), so Starting soon landing never moves the primary.
 import { useId } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Button, Card, DotLine, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, ScrollFoot, Section, Skeleton, SkeletonRow } from '../../ui'
+import { Button, Card, DotLine, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, ScrollFoot, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { usePageFoot } from '../../app/usePageFoot.js'
-import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
+import { FRIENDS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
 import { spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -40,7 +43,6 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { useChallengeList } from '../../hooks/useChallengeList.js'
 import { useChallengeDiscovery } from '../../hooks/useChallengeDiscovery.js'
 import { useGroupBoard, useGroupRows } from '../../hooks/useGroups.js'
-import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import {
   challengeColor,
@@ -50,86 +52,17 @@ import {
   longDay,
   phaseOf,
   saidDay,
-  standingFor,
   togetherWords,
   whenWords,
 } from '../../utils/groups.js'
-import ChallengeIcon from './ChallengeIcon.jsx'
-import ChallengeLine from './ChallengeLine.jsx'
+import { ChallengeRow, UnreadRow } from './ChallengeRow.jsx'
+import CommunitySection from '../community/CommunitySection.jsx'
 import GroupPage from './GroupPage.jsx'
 import AtGroupPage from './AtGroupPage.jsx'
 import AtGroupsSection from './AtGroupsSection.jsx'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import OwnUnknown from './OwnUnknown.jsx'
 import s from './Groups.module.css'
-
-/**
- * A challenge as a row: its name, its line and your standing on the right.
- * `compact`: drawn to ui/TrackerRow's measure (a 36px tile, its name's
- * weight, 58px), for a row among an area's trackers (screens/area/).
- */
-export function ChallengeRow({ item, now, myDid, compact = false }) {
-  const { challenge, tracker, participation } = item
-  const v = challenge.value || {}
-  // The same board the challenge's page draws, so the row and the hero agree ("3rd of 6").
-  const board = useChallengeBoard(challenge, { myDid, joined: !!participation, active: !!participation, now })
-  const standing = participation
-    ? standingFor({ v, status: board.status, board: board.ranked.length > 1 ? board.ranked : null })
-    : null
-  const { trackers } = useTrackers()
-  const color = challengeColor(challenge, colorTrackerFor(challenge, tracker, trackers, spaceOf))
-  return (
-    <ListRow
-      title={v.name || 'Challenge'}
-      subtitle={<ChallengeLine value={v} now={now} />}
-      leading={<RowIcon color={color} size={compact ? 36 : 40} icon={<ChallengeIcon challenge={challenge} tracker={tracker} />} />}
-      density={compact ? 'tracker' : undefined}
-      value={
-        // The board is still being read: no figure yet, rather than your own
-        // that turns into a rank a moment later.
-        participation && board.loading ? (
-          <Skeleton width={56} height={14} />
-        ) : standing ? (
-          <>
-            <strong>{standing.strong}</strong> {standing.rest}
-          </>
-        ) : participation ? undefined : (
-          'Not joined'
-        )
-      }
-      chevron={!standing && !!participation && !board.loading}
-      href={challengePath(challenge.uri)}
-      linkAs={Link}
-    />
-  )
-}
-
-// A challenge you joined whose record isn't here: gone (open it to take it
-// off your list), hidden by a moderator (D-66: nothing of it is drawn, its
-// name neither), or not reachable just now (open it to try again).
-// `compact` as ChallengeRow's.
-export function UnreadRow({ item, online, compact = false }) {
-  const gone = item.state === 'missing'
-  const down = item.state === 'down'
-  return (
-    <ListRow
-      title={down ? 'A challenge that isn’t shown' : gone ? 'A challenge that’s gone' : 'A challenge you joined'}
-      subtitle={
-        down
-          ? 'It was hidden by a moderator. Open it to take it off your list.'
-          : gone
-            ? 'It was deleted. Open it to take it off your list.'
-            : online
-              ? 'Its host didn’t answer. Open it to try again or remove it.'
-              : 'It needs a connection to load. Open it to remove it.'
-      }
-      leading={<RowIcon tone="neutral" size={compact ? 36 : 40} icon={<Icons.trophy size={20} />} />}
-      density={compact ? 'tracker' : undefined}
-      href={challengePath(item.uri)}
-      linkAs={Link}
-    />
-  )
-}
 
 function YourChallenges({ items, now, myDid, online, own, desk }) {
   const body = !items.length && own !== 'known' ? (
@@ -292,6 +225,7 @@ function GroupsList() {
         <PageColumns>
           <MainColumn className={s.main}>
             <YourChallenges items={listed} now={now} myDid={myDid} online={online} own={own} desk={desk} />
+            <CommunitySection now={now} className={s.section} />
             <AtGroupsSection desk={desk} />
             {showGroups && <PrivateGroups groups={groupState.groups} myDid={myDid} now={now} desk={desk} />}
             {phone && discovery.items.length > 0 && <StartingSoon items={discovery.items} now={now} />}

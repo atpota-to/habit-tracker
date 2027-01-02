@@ -72,7 +72,7 @@ import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
 import { isInviteStreak } from '../../utils/inviteTargets.js'
 import { nextWords } from '../../utils/invites.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
-import { phaseOf } from '../../utils/groups.js'
+import { hasShared, phaseOf } from '../../utils/groups.js'
 import { readingFormat, readingText } from '../../utils/challengeView.js'
 import {
   answerReading,
@@ -314,7 +314,7 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
   const challenge = picked?.challenge || null
   const active = !!challenge && phaseOf(challenge.value, now) === 'active'
   const board = useChallengeBoard(active ? challenge : null, { myDid: session?.did || null, joined: true, active, now })
-  const race = active ? challengeLine(challenge, part, st, raceRank(board.ranked)) : null
+  const race = active ? challengeLine(challenge, part, st, hasShared(challenge.value) ? null : raceRank(board.ranked)) : null
 
   return (
     <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>

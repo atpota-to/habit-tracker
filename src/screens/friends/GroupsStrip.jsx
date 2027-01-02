@@ -5,7 +5,8 @@
 // utils/groups.js#standingFor): a group's members' board (works without the
 // AppView) or a public challenge's AppView board, so it can print your rank,
 // "3rd of 6", a rank, never a name; with no board, your own figure
-// ("12 days in a row", "47.6 km"). A challenge wears the colour every surface
+// ("12 days in a row", "47.6 km"). A community challenge you aren't in (D-81)
+// is the rail's featured one, and a phone's first tile. A challenge wears the colour every surface
 // gives it (utils/groups.js#challengeColor: its own, its template's, then
 // the tracker you count it with), and its icon the counted tracker's glyph
 // when it is a streak (ChallengeIcon).
@@ -24,10 +25,13 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
+import { useSharedTotal } from '../../hooks/useSharedTotal.js'
 import { challengeColor, colorTrackerFor, standingFor } from '../../utils/groups.js'
+import { COMMUNITY_COPY } from '../../utils/communityView.js'
 import { featuredKicker, featuredLine, membersText } from '../../utils/friendsGroups.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import OwnUnknown from '../groups/OwnUnknown.jsx'
+import SharedTotal from '../shared/SharedTotal.jsx'
 import s from './Friends.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -56,7 +60,9 @@ function useFigure(entry) {
 function ChallengeTile({ entry }) {
   const fig = useFigure(entry)
   const color = useColorOf(entry)
-  const kicker = [entry.space ? 'Group' : entry.kind, entry.when].filter(Boolean).join(' · ')
+  // One offered has no standing: its time goes where the figure would be.
+  const offered = entry.community && !entry.joined
+  const kicker = [entry.space ? 'Group' : entry.community ? COMMUNITY_COPY.short : entry.kind, offered ? '' : entry.when].filter(Boolean).join(' · ')
   return (
     <li className={s.gcItem}>
       {/* No data-surface here: the card is the link, and its focus ring sits
@@ -64,6 +70,7 @@ function ChallengeTile({ entry }) {
       <Link to={challengePath(entry.uri)} className={s.gcCard} data-tone="solid" data-label={color}>
         <span className={s.gcKicker}>{kicker}</span>
         <span className={s.gcName}>{entry.name}</span>
+        {offered && entry.when && <span className={s.gcWhen}>{entry.when}</span>}
         {fig?.loading ? (
           <span className={s.gcFigure} aria-hidden="true">
             <Skeleton width={72} height={28} radius={8} />
@@ -106,9 +113,10 @@ function SpaceNote({ entries, groups, className }) {
   )
 }
 
-/** D11: the swipeable row of cards, with See all. */
-export function GroupsCarousel({ entries, groups, own = 'known' }) {
+/** D11: the swipeable row of cards, with See all. `offer`: a community challenge you aren't in, its first card. */
+export function GroupsCarousel({ entries: yours, offer = null, groups, own = 'known' }) {
   const titleId = useId()
+  const entries = offer ? [offer, ...yours.filter((e) => e.uri !== offer.uri)] : yours
   // Each side fades while more cards are hidden there (base.css).
   const rowEdges = useScrollEdges('x')
   const empty = !entries.length && !groups.length
@@ -152,8 +160,8 @@ function ChallengeRow({ entry }) {
   return (
     <ListRow
       title={entry.name}
-      // DD5's rows: the name and your standing; a group's says it is one.
-      subtitle={entry.space ? 'Group challenge' : undefined}
+      // DD5's rows: the name and your standing; a group's or a community one says it is.
+      subtitle={entry.space || entry.community ? entry.kind : undefined}
       leading={<RowIcon size={32} color={color} icon={<ChallengeIcon challenge={entry.challenge} tracker={entry.participation ? trackerByUri(entry.participation.value?.tracker) : null} size={18} />} />}
       value={
         fig?.loading ? (
@@ -226,6 +234,8 @@ function Featured({ entry, titleId }) {
   const v = entry.challenge.value || {}
   const color = useColorOf(entry)
   const line = featuredLine(entry)
+  const now = useMinute()
+  const shared = useSharedTotal(entry.challenge, undefined, { now })
   return (
     <Card tone="tint" color={color} as="section" aria-labelledby={titleId} className={s.featured}>
       <p className={s.featuredKicker}>{featuredKicker(entry)}</p>
@@ -233,6 +243,7 @@ function Featured({ entry, titleId }) {
         {entry.name}
       </h2>
       {line && <p className={s.featuredLine}>{line}</p>}
+      <SharedTotal shared={shared} value={v} color={color} now={now} className={s.featuredShared} />
       <Button variant="label" color={color} size="sm" href={challengePath(entry.uri)} linkAs={Link} state={{ join: true, hint: { value: v } }} className={s.featuredJoin}>
         Join
       </Button>

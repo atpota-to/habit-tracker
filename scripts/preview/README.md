@@ -35,6 +35,7 @@ PNG.
 | `cards.mjs` | `/api/og?path=…` on every run: a link's card drawn as the edge function draws it (`og/read.js`, `og/board.js`), over the run's own fakes (D-78's Invite sheet shows one). |
 | `feedback.mjs` | `--feedback` (D-61): `buildFeedbackFixture(base, now, mode)` → the board's records in its owner's, the moderators' and five people's repos, and the account's own (each built by `src/utils/feedback.js`, as the app writes them); `makeFeedbackNet({ fb, liveRepo, did, under })` answers the link index, the record cache, those people's PDS and identity, and hands anything else to the social net; `feedbackGrants` is what the fake sign-in may write. `scripts/check-feedback.mjs` runs the app's own store over the same fakes. |
 | `news.mjs` | `--news` (D-68): `buildNewsFixture({ me, mira, now, mode })` → the app's own account with its publication and five updates (built by `src/utils/newsEdit.js`, as the app writes them); `makeNewsNet` answers that account's host and identity and hands anything else on. Every run has it, with a publication and nothing in it, since the app asks about updates a few seconds after a launch. |
+| `community.mjs` | `--community` (D-81): `buildCommunityFixture({ now, mode, owner })` → the app's own account's five challenges (two on now, one to come, two over), as New challenge writes them; `COMMUNITY_PEOPLE` who of the social fixture is in each and how many the index counts; `communityPath` serves the targets. The reads are `news.mjs#makeNewsNet`'s, the same account on the same host. Every run has that account with no challenge in it. |
 | `links.mjs` | On every run: a made-up answer for the public index of which records link to which (D-69): `sampleLinks(now)`, who follows and mentions Alex over the last months, and `makeLinkNet({ rows, did, mode, under })`, which answers `/links` and `/links/all` about Alex and hands anything else on (to `--feedback`'s fake, whose index is the same host). `--links error` and `--links none` are its modes (`LINK_MODES`). |
 | `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `routeParse.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
@@ -427,6 +428,8 @@ accessibility tree).
                      moderator | owner | setup | closed | empty | ask | partial | error
 --news [mode]        the updates about the app over a fake host (D-68, below): open (the bare flag) |
                      writer | switch | owner | setup | ask | empty | error
+--community [mode]   community challenges over a fake host (D-81, below): open (the bare flag) |
+                     switch | host | empty | error
 --links <mode>       what the public index of links answers about Alex (D-69): without the
                      flag, followers, mentions and a few other records; error (it fails)
                      or none (nothing names Alex)
@@ -556,6 +559,8 @@ feedback:clock               one piece of feedback, /feedback/<did>/<rkey> (with
                              spam) or its title
 news:files                   one update, /updates/<rkey> (with --news; edit-news:files is its
                              editor): an id (challenges, insights, files, colours, welcome)
+community:outside            one community challenge, /challenge/<did>/<rkey> (with --community): an id
+                             (outside, together, pages, stretch, pushups, notes)
 "/trackers/insights?scope=private&period=week"
                              Insights (D-51): ?scope= is area:<rkey>, checkin:<id> or private
                              (with --spaces), ?period= week, month or year, ?at= a period gone by
@@ -1549,6 +1554,32 @@ node scripts/preview/shoot.mjs /updates/new --news writer --size both
 node scripts/preview/shoot.mjs /notifications --news --social
 node scripts/preview/shoot.mjs /updates --news ask --click "Set up updates" --tag allow
 node scripts/preview/shoot.mjs news:files --news writer --click "sel:main [aria-haspopup=menu]" --click "Delete" --tag delete
+```
+
+## `--community [open|switch|host|empty|error]` (D-81)
+
+The challenges the app itself hosts, over a fake of the one thing they are read
+from: the host of the app's own account, `ethogram.app`, with six challenges, one
+of them (`together`) a target everyone reaches together (D-81 §14).
+Add `--social` for the boards, how many are in, who, and what they have added up.
+
+| Mode | What it shows |
+|---|---|
+| `open` (the bare flag) | them as anyone reads them, a visitor too (`--logged-out`) |
+| `switch` | `@ethogram.app` is signed in on this device beside Alex: Start a community challenge, which switches to it |
+| `host` | Alex is the account that hosts them (the dev server is started with `VITE_COMMUNITY_OWNER_DID`): starting one, New challenge's words in that account |
+| `empty` | none yet |
+| `error` | the host doesn't answer: "The community challenges didn’t load" |
+
+The file name ends `-community` or `-community-<mode>`. `--all` lights it for its
+own rows: the page and one challenge, and the page signed out.
+
+```
+node scripts/preview/shoot.mjs /community /friends/groups /friends --community --social --size both --theme both
+node scripts/preview/shoot.mjs community:outside --community --social --click "Join"
+node scripts/preview/shoot.mjs community:together --community --social --size both --theme both
+node scripts/preview/shoot.mjs /community --community host --click "Start a community challenge"
+node scripts/preview/shoot.mjs /notifications --community --social
 ```
 
 ## `--limits <trackers>[/<boards>]`

@@ -115,7 +115,7 @@
       "destination": "/api/page?path=/feedback/:tail*"
     },
     {
-      "source": "/:tail(privacy|terms|contact|create-account)",
+      "source": "/:tail(privacy|terms|contact|create-account|community)",
       "has": [
         {
           "type": "header",

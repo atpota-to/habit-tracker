@@ -25,6 +25,7 @@
 
 import { NEWS_OWNER_DID, NEWS_PUBLICATION_RKEY, NEWS_WRITES, STANDARD } from '../../src/constants/news.js'
 import { documentRecord, publicationRecord } from '../../src/utils/newsEdit.js'
+import { TRACKER_COLLECTIONS } from '../../src/services/trackerService.js'
 import { tidFrom } from '../../src/utils/tid.js'
 import { FEEDBACK_PDS } from './feedback.mjs'
 import { OWN_PDS, didDoc, repoAnswer } from './socialNet.mjs'
@@ -49,6 +50,7 @@ export const NEWS_PDS = 'https://news.preview.test'
 const NEWS_HOST = new URL(NEWS_PDS).host
 const FEEDBACK_HOST = new URL(FEEDBACK_PDS).host
 
+const CHALLENGE = TRACKER_COLLECTIONS.challenge
 const DAY = 24 * 3600 * 1000
 const COVER = { $type: 'blob', ref: { $link: 'bafkreipreviewnewscover' }, mimeType: 'image/jpeg', size: 48210 }
 
@@ -162,16 +164,19 @@ function picture() {
 /**
  * The account's host over `repo` (shoot.mjs#makeRepo, live: what is written is
  * read back), for `owner` its DID. `under`: the run's other fakes, asked for
- * everything that isn't this account's news.
+ * everything that isn't this account's news. The same account hosts the
+ * community challenges, from the same repo: `community` is their mode
+ * (community.mjs), `error` for reads of them that fail.
  */
-export function makeNewsNet({ mode, repo, owner, under = null }) {
+export function makeNewsNet({ mode, repo, owner, community = null, under = null }) {
   const own = owner !== NEWS_OWNER_DID
   function handle(url, resourceType) {
     const xrpc = url.pathname.startsWith('/xrpc/') ? url.pathname.slice('/xrpc/'.length) : null
     const q = url.searchParams
     const ours = (url.host === NEWS_HOST || url.host === FEEDBACK_HOST) && xrpc
     if (ours && q.get('repo') === owner && (url.host === NEWS_HOST || String(q.get('collection')).startsWith('site.standard.'))) {
-      if (mode === 'error') return answer({ error: 'InternalServerError', message: 'The host did not answer (preview --news error)' }, 502)
+      if (mode === 'error' && q.get('collection') !== CHALLENGE) return answer({ error: 'InternalServerError', message: 'The host did not answer (preview --news error)' }, 502)
+      if (community === 'error' && q.get('collection') === CHALLENGE) return answer({ error: 'InternalServerError', message: 'The host did not answer (preview --community error)' }, 502)
       const said = repoAnswer(xrpc, q, { did: owner, rows: (c) => repo.list(c), afterAll: true })
       if (said) return said
     }

@@ -89,7 +89,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-78 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
 | D-79 | A tracker of your articles can count only the publications you pick, one or several | From another app in New tracker and a tracker's settings, the number and challenge lexicons, the iOS app's core | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-80 | Trackers are dragged into your own order on the board | Trackers' board and list, an area, a check-in, the six tracker lexicons | asked for by the owner 2027-01-02; built on the web; the numbered details are defaults |
-| D-82 | Coffee kept in Arabica: brews with their beans, recipe and rating | New tracker, a tracker's page, new sheets, suggestions, the ideas, the sign-in's scopes, the privacy policy | asked for by the owner 2027-01-02, as Books and Films are; built on the web; the numbered details are defaults (D-81 is an open pull request's) |
+| D-81 | Community challenges: ones the app itself hosts, that anyone on it can join, on a page of their own, with a section on Groups and challenges, a place on Friends and a line in everyone's notifications; and a target everyone in a challenge reaches together | The community page, Groups and challenges, Friends, Notifications, making a challenge, a challenge's page, the challenge lexicon, SQL, link cards, the privacy policy | asked for by the owner 2027-01-02, the design left open; the shared target decided by the owner the same day; built on the web; the numbered details are defaults |
+| D-82 | Coffee kept in Arabica: brews with their beans, recipe and rating | New tracker, a tracker's page, new sheets, suggestions, the ideas, the sign-in's scopes, the privacy policy | asked for by the owner 2027-01-02, as Books and Films are; built on the web; the numbered details are defaults |
 | D-83 | New group says as you type whether an address can be had, with a check or a cross, and an admin may use a name kept for us | New group, the fields, the server's groups endpoints | asked for by the owner 2027-01-02, with a phone shot; built on the server and the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -179,6 +180,11 @@ reviewed.
 D-80 (dragging trackers into your own order) is the owner's of 2027-01-02, and so is
 the word "displayed"; where an order is kept and how the drag feels are defaults
 chosen while building, none yet reviewed.
+D-81 (community challenges) is the owner's of 2027-01-02, in one message that said
+what it should be and left how open ("maybe there's like a community section or
+something"); its numbered details are defaults chosen while building. Asked the
+same day whether everyone should be able to reach one target together, the
+owner said "yes!" (§14).
 D-82 (coffee) is the owner's of 2027-01-02, in one sentence that named Arabica
 and Books as the model; its numbered details are defaults chosen while building.
 D-83 (an address checked as it is typed, and reserved names for admins) is the
@@ -341,7 +347,8 @@ server that hosts your account, and any app you sign in to, can still read it."
 
 **Decision (2026-10-19, decided).** Show a group's combined total without a
 target ("268 km together") for now. Add an optional shared-target field on
-challenges later if groups use it.
+challenges later if groups use it. (It was added on 2027-01-02, for every
+challenge, a group's too: D-81 §14.)
 
 ## D-10 · Hiding the check-in streak
 
@@ -3752,6 +3759,93 @@ it is dragged to another place among the tiles of its group.
    has arrows.
 
 Spec §10.92 has what it leaves open.
+
+## D-81 · Community challenges: ones the app hosts, for everyone
+
+**The owner, 2027-01-02:** "I kind of like to be able to have a special kind of
+challenge that is like a challenge that is app-wide that the entire community
+could participate in and join if they want. So we would be able to have specific
+challenges that we curate and host, and any of our users can join them and
+participate. So maybe there's like a community section or something."
+
+**What was there.** Any public challenge can be joined by anyone, and Groups and
+challenges listed the public ones about to start, whoever made them. Nothing said
+which were ours, nothing told people about one, and what a challenge is about was
+never shown on its page, though its record could hold it.
+
+**Decided by the owner:** the app hosts challenges of its own choosing; anyone on
+it can join; they have a place of their own.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **What makes one a community challenge is whose it is**: a public challenge,
+   open to anyone, in the repo of the app's own account (`@ethogram.app`, which
+   holds the updates too, D-68). Nothing in the record says it, so nobody else's
+   can claim to be one, and there is no list for us to keep.
+2. **Nothing new under it** but the shared target's one field and one function
+   (§14): no table, consumer or backend change. Joining, counting with a
+   tracker you have, the standings, notes, who won and doing it again are any
+   public challenge's (D-3, D-57, D-67).
+3. **Starting one is for whoever has the app's account signed in on the device**,
+   from it or from another account there, as for the updates. Nobody else sees
+   that there is such a button, and being a moderator or an admin has nothing to
+   do with it.
+4. **A page, Community challenges** (`/community`): On now and Coming up as
+   cards, Ended as rows. Anyone can open it, signed in or not, and a pasted link
+   to it has a card.
+5. **A Community section on Groups and challenges**, under your own challenges:
+   the newest two you aren't in, then See all. The ones you are in
+   are among your challenges.
+6. **On Friends** the featured card offers the newest one you aren't in, before a
+   stranger's public challenge, and on a phone it is the strip's first tile. A
+   challenge of yours that is about to start still comes first.
+7. **A line in everyone's Notifications** when one is made, for accounts that
+   were here by then, until the challenge is over. No push and no email.
+8. **What it's about** can be written as a challenge is made, up to 1,500
+   characters, and is shown on its page and on its card. Every challenge gets
+   this, not only ours.
+9. **The host isn't on the board** unless it says so: Take part starts off in the
+   app's account.
+10. **Everyone counts on their own, or toward one target together**, as the
+    challenge says. The second is §14, which the owner asked for when this
+    first stood here as the thing to add.
+11. **Blocking `@ethogram.app` hides them**, and the page says why.
+12. **The privacy policy says it**, with `POLICY_DATE` moved on. Nobody is asked
+    to agree again (`TERMS_VERSION` stands).
+13. **Web first.** The iOS app opens one as the public challenge it is, and has
+    no page or line for them (iOS spec 00, I-183).
+14. **A target everyone reaches together** ("Reach 10,000 km together"). Asked
+    "do you want a shared total, like 'run 10,000 km together'?", the owner said
+    "yes!" (2027-01-02); how is a default, each of these:
+    - **For every challenge, not only ours**: a fifth way to win one, Reach a
+      target together, for whatever adds up (an amount, a count, time, days of
+      a yes or no, entries, a form's rows or one of its columns), in a group's
+      challenge too. Not for a rating, an average, a streak or a project.
+    - **One new field on the challenge record, `sharedTarget`.** Its goal stays
+      the plain one of a challenge for the most of something, so an app that
+      doesn't know the field shows it as that, "Most km", and never as a target
+      each person has to reach alone.
+    - **The page opens on the total**: "340 of 1,000 km", a bar with a mark where
+      an even pace would be, and "On pace" or "Behind the pace". Your own part
+      is under it. The total never says who is ahead and nobody wins: once it is
+      over the page says "Reached together." or how far short it ended.
+    - **The list under it is who added what**, most first, with no "12 km behind
+      Mira". Cards (the community page, Friends, Home) say the total first and
+      your part after it.
+    - **It counts everyone who joined publicly**, someone you blocked too: it
+      names nobody, as the number of people in it doesn't. Whoever a moderator
+      stopped isn't in it.
+    - **Never ahead of the truth**: a total is cut, not rounded up, so 9,999.96
+      km never reads as 10,000. What you have just logged is in it at once.
+    - **Its sum is the index's** (`sql/043`, one function over the board sql/038
+      lets the app read), since a board shows only its first two hundred people.
+      A group's is worked out on the device from everyone in it. Where the
+      index can't say, the page says it is coming online and draws no figure.
+    - **The target can change only until someone joins**, like any other.
+
+`docs/COMMUNITY.md` is the how-to for whoever runs them, and spec §10.93 what it
+leaves open. There is no community challenge yet: the first one is the owner's to
+start.
 
 ## D-82 · Coffee kept in Arabica
 

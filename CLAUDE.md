@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-83 (there is no D-75, and D-81 is in an open pull request), all
+- `docs/design/decisions.md`: product decisions D-1 to D-83 (there is no D-75), all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's, D-80's, D-82's and D-83's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's, D-80's, D-81's, D-82's and D-83's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -106,7 +106,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book, film and coffee sheets and a library tracker's page parts, P10, P56; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
-    feedback board, P35; `news/` Updates, the news about the app, P42; `bluesky/` the list of
+    feedback board, P35; `news/` Updates, the news about the app, P42; `community/` the challenges the app hosts, P55; `bluesky/` the list of
     Bluesky apps and its setting, P46; `invite/` Invite friends, its card, and who
     invited a visitor, P52; `add/` the sheet behind the tab bar's plus, P50), and
     `shared/` for what several draw
@@ -134,7 +134,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `countedSources.js`, what was last counted from a connected
     tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
-    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js`, `newsStore.js` (the updates, read), `newsWriter.js` (written) and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, `news.js`, `links.js`, the
+    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js`, `newsStore.js` (the updates, read), `newsWriter.js` (written), `communityStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, `news.js`, `community.js`, `links.js`, the
     presets, `areaTemplates.js`, `emojis.js`, `trackerWords.js`, what a tracker's name means as an emoji, and `emojiColours.js`, a colour for each, D-77), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
@@ -256,7 +256,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   BEFORE the backend that reads it is deployed), `042` supporter status earned by
   inviting friends (D-78: a private table, the `invites` provider, and `041`'s two
   functions again: after any re-run of `028`, `031`, `032`, `034`, `038`, `040` or
-  `041`, run `042` again; applied 2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
+  `041`, run `042` again; applied 2027-01-02), `043` what everyone in a challenge has
+  added up, for one target reached together (D-81 §14: one function over `038`'s
+  `…_challenge_standings`, never to be run again after an older file; applied
+  2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -289,6 +292,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   P10: writing Bookhive's and Popfeed's records from a tracker);
   `FEEDBACK.md` the feedback board: its records, setting it up, moderating
   it (D-61);
+  `COMMUNITY.md` community challenges, for whoever runs them (D-81);
   `UPDATES.md` the news about the app: its records, setting it up, writing
   one, and what nobody has seen working yet (D-68).
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
@@ -575,7 +579,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (`utils/bskyApps.js` and `bskyLinks.js`, D-72: each app on the list against
   `@aturi.to/waypoints`, its name, mark and its three addresses; the pick and what reads as
   Ask each time; every word; a draft as another app gets it; which files may load the
-  package, and no `bsky.app` page address written anywhere else); the updates about the app `check-news`
+  package, and no `bsky.app` page address written anywhere else); community challenges `check-community`
+  (`utils/community.js`, `communityView.js`, D-81: which challenges are one, their rows in
+  Notifications, the page and its words, what Friends and Groups offer, what makes one, the
+  address and its card, the store over a fake host, what the app's first file may load); the updates about the app `check-news`
   (`utils/news.js`, `newsEdit.js`, `markdown.js`: every record they build against
   standard.site's lexicons, copies in `scripts/fixtures/standard/`; which records are
   updates and whose notifications they are; the Markdown, no HTML and no unsafe link out
@@ -715,6 +722,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   D-69; every run has the fake),
   `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]`
   (the feedback board over fake hosts, D-61; `/feedback`, `feedback:clock`),
+  `--community [open|switch|host|empty|error]` (the challenges the app hosts, over a fake host,
+  D-81; `/community`, `community:outside`; `--social` for their boards),
   `--news [open|writer|switch|owner|setup|ask|empty|error]` (the updates about the
   app over a fake host, D-68; `/updates`, `news:files`, `edit-news:files`; `--social`
   for a signer's name),
@@ -1434,6 +1443,9 @@ Phase 53 is which publications an articles tracker counts (P53.1 to P53.3, D-79)
 the web, the iOS app counting by it with no picker: "Which publications", below.
 Phase 54 is trackers dragged into your own order on the board (P54.1, P54.2, D-80),
 on the web only: Trackers, below.
+Phase 55 is community challenges (P55.1, P55.2, D-81) and a target everyone in a
+challenge reaches together (P55.6), on the web only: "Community challenges", below; the
+owner has still to start the first one (P55.3).
 Phase 56 is Coffee, kept in Arabica (P56.1 to P56.3, D-82), on the web only:
 "Coffee", below; no real account has used it yet.
 Phase 57 is a check or a cross by a group's address as it is typed, and names kept
@@ -1483,12 +1495,12 @@ and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an e
 and your own folder's permalink as its area's page, `screens/area/`; someone
 else's opens their profile);
 `/settings` with `/blocked`, `/spaces`, `/invites`, `/admin` and `/admin/usage/:measure`, `/moderation`, `/access` (an admin's), `/groups` (Groups we host) and `/delete-account`; `/notifications`,
-`/achievements`, `/leaderboard`, `/feedback[/:did/:rkey]`, `/updates[/:rkey[/edit]]` and `/updates/new`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
+`/achievements`, `/leaderboard`, `/feedback[/:did/:rkey]`, `/updates[/:rkey[/edit]]` and `/updates/new`, `/community`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
 `/create-account`, which go to `/` once signed in. The legacy paths redirect
 (`/feed`, `/insights` (to Insights since D-51), `/challenges`, `/folder/*`, `/log`, `/quick-log`, `/record`).
 Signed out (`app/gate.js#signedOutView`) a profile and its tabs, a tracker and its
-`/history`, a challenge, a check-in and the updates are public pages (`app/nav.js#publicPageOf`):
+`/history`, a challenge, a check-in, the updates and Community challenges are public pages (`app/nav.js#publicPageOf`):
 the route renders as signed in and `Shell` draws it in `app/PublicLayout.jsx`, no
 places, no account, no shortcuts, under one bar (`app/PublicBar.jsx`: Create an
 account and Sign in, the foot on a phone, a banner with the brand on desktop).
@@ -2730,6 +2742,41 @@ made it can do it again (`AgainSheet.jsx` over `utils/challengeAgain.js`): a new
 challenge of theirs, the same length, for the same people. Preview:
 `--social --variant streaks`.
 
+**Community challenges** (P55, D-81; web only, iOS spec 00's I-183; no artboard, spec
+§6 "Community challenges", §10.93; `docs/COMMUNITY.md` is the how-to for whoever runs
+them). The challenges the app itself hosts, for everyone on it. **One is a public,
+listed challenge with nobody invited, in the app's own account's repo**
+(`constants/community.js#COMMUNITY_OWNER_DID`, `ethogram.app`, the account of Updates;
+a build's `VITE_COMMUNITY_OWNER_DID` names another): ask
+`utils/community.js#isCommunity`, never anything in the record, which a stranger's
+could say too. No table, consumer or server change: joining, the board, notes
+and Do it again are any public challenge's. They are read straight from that account's
+host with no session (`services/communityService.js`, `state/communityStore.js`, kept on
+the device, the same for every account; a failed read is never none), beside the
+updates an hour apart (`app/effects/NewsSync.jsx`), and how many are in each comes from
+the index. Starting one is for whoever has that account signed in on the device
+(`useCommunityHost`, a switch from any other). UI (`screens/community/`): `Community.jsx`
+at `/community` (On now, Coming up, Ended; public signed out), `CommunitySection.jsx` on
+Groups and challenges (the newest two you aren't in), `CommunityCard.jsx`; Friends'
+featured card and strip (`friendsGroups.js#featuredFromCommunity`, `joinableCommunity`);
+a row in everyone's Notifications worked out on the device (`communityRows`), none for
+the app's own account nor for whoever blocked it. Every word is
+`utils/communityView.js`'s `COMMUNITY_COPY`, which comes with the screens; `community.js`
+alone is in the app's first file. New challenge asks what any challenge is about
+(`description`), and its page shows it. There is none yet. Preview: `--community [mode]`; `check-community`.
+
+**One target everyone reaches together** (P55.6, D-81 §14; web only, iOS spec 00's
+I-183; spec §6, §10.93): "Reach 10,000 km together", for any challenge, a group's too, that
+counts something that adds up. The record has an optional `sharedTarget` beside a goal
+that stays a plain total with no target of its own, which is how a build that doesn't
+know the field reads it: ask `groups.js#hasShared(v)`, never the field alone, and take
+words about a target or a pace from `asOne(v)`. Nobody is ahead and nobody wins: the
+page's head says the total (`sharedFigure`, `challengeView.js#sharedNote`), the
+standings who added what. The total is `hooks/useSharedTotal.js`'s: a public one's from
+the index (`sql/043` through `challengeService.loadChallengeTotal`, plus what this
+device logged since), a group's its board's sum; not known is said, never 0
+(`screens/shared/SharedTotal.jsx` draws it on cards). Preview: `community:together`.
+
 **Notifications.** The consumer's `notify()` hooks derive `trackerapp_notifications`
 rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
 `referral` (never for a block). UI: `/notifications`
@@ -3914,8 +3961,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/042` is applied; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
-038 to 042 on 2027-01-02;
+through `sql/043` is applied; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
+038 to 043 on 2027-01-02;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
 admin made, the same day; `sql/038` is applied and `MODERATOR_DIDS` set since

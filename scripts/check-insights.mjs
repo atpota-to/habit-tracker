@@ -380,6 +380,11 @@ group('challenge lines · a group’s week together', () => {
   // Midweek, the days to come are not yet days.
   const wed = L.togetherModel(KM, three, { now: new Date(2026, 9, 14, 9) })
   eq(wed.rows[0].cells.map((c) => c.step), [4, 0, 4, null, null, null, null], 'a day that hasn’t come is neither')
+  // One everyone reaches together opens on its total (D-81 §14): not said again here.
+  const { targetValue, ...most } = KM.goal
+  const one = { ...KM, goal: most, sharedTarget: 5000 }
+  eq([L.togetherModel(one, three, { now: NOW }).total, L.togetherModel(one, three, { now: NOW }).rows.length], ['', 3], 'who logged, no second total')
+  eq(L.togetherModel(one, three, { now: new Date(2027, 1, 1) }), null, 'over, nothing is left to say')
 })
 
 group('challenge lines · won on weeks or months, a square for each', () => {

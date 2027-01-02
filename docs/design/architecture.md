@@ -142,7 +142,7 @@ src/
     home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
-    library/ palette/ feedback/ news/ invite/ add/
+    library/ palette/ feedback/ news/ invite/ community/ add/
     invite/             Invite friends (P52, D-78; rule 30): InviteSheet.jsx (an
                         app overlay), InviteCard.jsx (Friends and You),
                         InviteSlots.jsx (a place for each friend) and
@@ -150,6 +150,13 @@ src/
                         hooks/useInvites.js, useInviteTargets.js and
                         useInviter.js and the pure utils/invites.js,
                         inviteTargets.js and inviteLink.js
+    community/          Community challenges (P55, D-81): Community.jsx (the
+                        page), CommunitySection.jsx (on Groups and challenges)
+                        and CommunityCard.jsx, over hooks/useCommunity.js,
+                        state/communityStore.js, services/communityService.js
+                        and the pure utils/community.js and communityView.js.
+                        What makes a challenge one is the account it is in:
+                        ask utils/community.js#isCommunity, never the record
     news/               Updates, the news about the app (P42, D-68; rule 27):
                         News.jsx (the page, and setting it up), NewsItem.jsx
                         (one), NewsEditor.jsx (writing and editing one),
@@ -218,6 +225,8 @@ src/
                         TilePicture (a board tile's one picture, wherever a
                         tile is drawn from a model, D-58),
                         OrderList (a list while its order is changed),
+                        SharedTotal (what everyone in a challenge has added
+                        up toward one target, on a card, D-81),
                         rowAction (a tracker's row button, built once for
                         Home and Trackers over utils/oneTap.js), LimitNote
                         (a free limit's sentence with Support the app),

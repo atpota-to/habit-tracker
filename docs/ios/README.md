@@ -244,7 +244,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 337 rulings (§7, C-1 to C-339, 336 and 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-188 (I-183 is in an open pull request).
+   free number, C-336, and a new question I-188.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2323,6 +2323,11 @@ stands on its default until you answer. These matter most:
   to do 4 times a month says "0 of 4 this month" on the web, over a slot for each time.
   This app says "0 month streak" over the week's days, as both did; the web's is to
   be carried here once it can be built and seen on a Mac.
+- **I-183 Community challenges** (web plan P55, web D-81, 2027-01-02): on the web
+  the challenges the app itself hosts have a page, a section on Groups and
+  challenges, a place on Friends and a line in Notifications. This app opens and
+  joins one as the public challenge it is; its default is to wait until the
+  web's first one has been run.
 - **I-180 Inviting friends** (web plan P52, web D-78, 2027-01-02): one sheet for
   invites to the app, a challenge or a group, and months as a supporter for
   bringing friends. Default: the app keeps its `?ref=` links and its question,
@@ -4445,7 +4450,14 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,510 tests in 541 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing. No file of the app target changed.
   - The next free numbers: C-336 (338 and 339 are taken) and I-183.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's community challenges (web plan P55, web D-81, web spec §10.93).
+  - Not carried (I-183, new): a community challenge is an ordinary public one, which the app already opens, joins and ranks.
+  - `Terms.policyDate` is January 6, 2027, and the exporter wrote `terms.json`. `ChallengeValue` keeps the new `sharedTarget`
+    (a target everyone reaches together, web D-81 §14), with its lens in the tests' table (`Support/Lexicons.swift`).
+  - The package: 6,510 tests in 541 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. No file
+    of the app target changed.
+  - The next free numbers: C-336 (338 and 339 are taken) and I-186.
 - 2027-01-02 (Linux cloud session, no Xcode), the web's Coffee, kept in Arabica (web plan P56, web D-82, web spec §10.94).
   - Not carried (I-184, new). The exporters leave it out (`ios/Tools/export-trackerkit-data.mjs`, `preview-fixtures.mjs`), and were
     run: one more name in `tracker-marks.json`, whose mark comes from a word the list had. No Swift changed or was compiled.
-  - The next free numbers: C-336 (338 and 339 are taken) and I-186 (183 is in an open pull request).
+  - The next free numbers: C-336 (338 and 339 are taken) and I-186.

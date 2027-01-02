@@ -778,6 +778,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Feedback | not drawn (§10.71) | `/feedback` | `screens/feedback/Feedback.jsx` (D-61): the public board of bugs and suggestions, from Settings' Feedback row and Search and commands. Signed out it is the sign-in |
 | A piece of feedback | not drawn (§10.71) | `/feedback/:did/:rkey` | `screens/feedback/FeedbackItem.jsx`: its status, its words, the vote, the replies |
 | Send feedback, Edit feedback | not drawn (§10.71) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands opens it from anywhere |
+| Community challenges | not drawn (§10.93) | `/community` | `screens/community/Community.jsx` (D-81): the challenges the app hosts for everyone, from Groups and challenges and Search and commands. Public signed out |
 | Updates | not drawn (§10.80) | `/updates` | `screens/news/News.jsx` (D-68): the news about the app, from Settings' Updates row, the landing's foot and Search and commands. Public signed out |
 | An update | not drawn (§10.80) | `/updates/:rkey` | `screens/news/NewsItem.jsx`: who it is from, its picture, its text. Public signed out |
 | Write an update, Edit update | not drawn (§10.80) | `/updates/new`, `/updates/:rkey/edit` | `screens/news/NewsEditor.jsx`: for whoever has the app's account signed in on the device; signed out the sign-in |
@@ -3243,6 +3244,53 @@ Just you).
     While single-key shortcuts are off on this device it says so, with
     "Turn them on", and the keys that are off read as secondary text.
   - What it leaves open is §10.53.
+- **Community challenges** (D-81, P55; not drawn; every word is
+  `utils/communityView.js`'s `COMMUNITY_COPY`). The challenges the app itself
+  hosts, for everyone on it: public ones in the app's own account, which is the
+  one thing that makes them so. Each opens as any challenge does.
+  - **The page** (`/community`). In `ui/SubColumn`, going back to Groups and
+    challenges. One line under the title, "Run by Ethogram, open to everyone.",
+    then On now (the one to end first at the top) and Coming up as cards, and
+    Ended as rows, six then Show more. With nothing on it says "No community
+    challenges yet", or "Nothing on right now" over the ended ones, and where
+    the next one will show. A visitor reads it on `PublicLayout`.
+  - **A card**: its mark and, on the same line, "25 days left" or "Starts
+    Saturday 24 October"; its name, which opens it and whose press covers the
+    whole card; how it is won; what it's about; the people ("214 people in,
+    including Jonas", nothing at all while the index can't say); and Join, which
+    opens the sheet a challenge's own page does. Once you are in, your own
+    figure is there instead of the button.
+  - **On Groups and challenges**, a Community section under your challenges:
+    cards of the newest two you aren't in, side by side from 1000px, and See
+    all. With none left to join it is one row that leads to the page; with none
+    there has ever been it isn't there.
+  - **On Friends**, the featured card offers the newest one you aren't in
+    ("Community challenge · 25 days left"), after a challenge of yours about to
+    start and before anyone else's; on a phone it is the strip's first tile, its
+    day where a figure would be.
+  - **On a challenge's page** its line reads "Community challenge · 214 people",
+    and Back says "Community challenges" when it was opened there. What a
+    challenge is about, ours or anyone's, is shown under its head.
+  - **In Notifications**: the app's mark, "**Ethogram** started a community
+    challenge", its name; a press opens it. It goes once the challenge is over.
+  - **For whoever has the app's account signed in on the device**, "Start a
+    community challenge" under the page's line, which opens New challenge; from
+    another account it switches first and says so. In that account New
+    challenge's who step calls it "A community challenge", and Take part starts
+    off.
+  - **One everyone reaches together** (D-81 §14), ours or anyone's. Its rule
+    reads "Reach 1,000 km together". Its page opens on the total in place of
+    your figure: "Together", "340 of 1,000 km", a bar with a mark where an even
+    pace would be as today began, and "On pace." or "Behind the pace." with what
+    it takes a day; then your part ("You added 12.4 km"). The standings are who
+    added what, with no gap to the next and nobody the winner; over, it says
+    "Reached together." or "It ended 660 km short." A card on the community
+    page, on Friends and on Home has the same bar with the total in words ("340
+    km so far") and your part after it. While the index can't say, one line
+    says the total shows once it's online, and there is no bar. In New
+    challenge it is the fifth way to win, "Reach a target together", with the
+    target asked for under it.
+  - What it leaves open is §10.93.
 - **Updates** (D-68, P42; not drawn; every word is `utils/newsEdit.js`'s
   `NEWS_COPY`). The news about the app: a page of what is new, written in the
   app and kept as public records in the app's own account. Reached from the
@@ -5797,8 +5845,8 @@ accessibility, product and privacy, a first-time user) led to:
     What it leaves open:
     - **No rest days.** One missed day ends a run of days. Runs of weeks are
       the gentler choice, so a rule for a day off wasn't added.
-    - **No shared target for a group** ("Reach 500 km together"): D-9's later
-      step, still to ask for.
+    - ~~No shared target for a group~~ ("Reach 500 km together", D-9's later
+      step): built since, for every challenge (D-81 §14; §10.93).
     - **Nobody is told** that a challenge ended or who won: the result is
       there when they look.
     - **No real public board seen.** `sql/039` is applied (2027-01-02), and no
@@ -6109,8 +6157,24 @@ accessibility, product and privacy, a first-time user) led to:
       area with the last edited first.
     - Tried in Chromium with a mouse and with touch events, not on a real phone.
       Preview: `/trackers/board --click Edit --drag "li:has-text('Run')=0,260"`.
-94. **Coffee** (§6; D-82, the owner, 2027-01-02; 93 is an open pull
-    request's). No artboard: the page is a count's with Books' lists in it, the
+93. **Community challenges** (§6; D-81, the owner, 2027-01-02). No artboard:
+    the card is built from Friends' featured challenge, the page from Updates'.
+    Every numbered detail of D-81 is a default. What it leaves open:
+    - **There is none yet**, and it was built over fakes: a pretend host with six
+      challenges. The first real one is the owner's to start (plan P55.3).
+    - **The shared total has met no real challenge.** Its sum (`sql/043`) is held
+      to the app's own figures in a check, over made-up people. A link's card
+      says the rule ("Reach 10,000 km together") and who leads, not the total so
+      far; Ended rows, Friends' strip and the rows on Groups and challenges
+      show your own figure. Nobody is told that a target was reached.
+    - **The line in Notifications comes when one is made**, which may be days
+      before it starts. Nothing says that one begins today or is nearly over,
+      and nothing is pushed.
+    - **Only the app's own.** One that somebody else made can't be featured.
+    - **Not on Home before you join**, nor in first run, nor on the landing.
+    - **A very large board** shows its leaders and you, as any public one does.
+    - **Web only** (iOS spec 00, I-183). Preview: `--community [mode]`.
+94. **Coffee** (§6; D-82, the owner, 2027-01-02). No artboard: the page is a count's with Books' lists in it, the
     sheets Books' and a form's. What it leaves open:
     - **No real account has used it.** Nothing has been written to a real host,
       and nobody has looked at a brew logged here inside Arabica.

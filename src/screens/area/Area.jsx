@@ -49,7 +49,7 @@ import { challengeColor, colorTrackerFor } from '../../utils/groups.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { isMine } from '../tracker/Tracker.jsx'
 import TrackerListRow from '../trackers/TrackerListRow.jsx'
-import { ChallengeRow, UnreadRow } from '../groups/Groups.jsx'
+import { ChallengeRow, UnreadRow } from '../groups/ChallengeRow.jsx'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord from '../shared/MissingRecord.jsx'
@@ -328,7 +328,7 @@ function AreaPage({ uri, did, back }) {
           }
           const it = itemsByUri.get(m.uri)
           // `compact`: drawn to TrackerRow's measure (its 36px tile, its name's
-          // weight), so the card's rows line up (Groups.jsx draws the variant).
+          // weight), so the card's rows line up (ChallengeRow.jsx draws the variant).
           if (it.challenge) return <ChallengeRow key={m.uri} item={it} now={now} myDid={did} compact />
           if (it.state === 'loading') {
             return (

@@ -42,6 +42,8 @@ import { decorateOwnItem, itemReading, rowWords } from './friendsFeed.js'
 import { itemTracker } from './figureHelpers.js'
 import { boardFigure, boardMeasure, boardRows, boardSays, challengeColor, peopleWords, rankRows, saidDay, whatWords } from './groups.js'
 import { isWorkout } from './workout.js'
+import { COMMUNITY_PATH } from '../constants/community.js'
+import { isCommunity } from './community.js'
 import { NEWS_PATH, NEWS_PUBLICATION_URI } from '../constants/news.js'
 import { NEWS_COPY, excerpt } from './newsEdit.js'
 import { FEEDBACK_SPACE_DEFAULTS } from '../constants/feedback.js'
@@ -68,6 +70,8 @@ const PLAIN_PAGES = {
   [PRIVACY_PATH]: { emoji: '📄', title: 'Privacy policy', line: `What ${APP_NAME} keeps, who can see it and which services it uses.` },
   [TERMS_PATH]: { emoji: '📄', title: 'Terms of use', line: `The terms you agree to when you use ${APP_NAME}.` },
   [CONTACT_PATH]: { emoji: '✉️', title: 'Contact', line: `Questions about ${APP_NAME} or your privacy? We’d like to hear from you.` },
+  // The challenges the app hosts (D-81). Which they are is on the page.
+  [COMMUNITY_PATH]: { emoji: '🏆', title: 'Community challenges', line: `Run by ${APP_NAME}, open to everyone.` },
   '/create-account': { emoji: '👋', title: 'Create an account', line: 'The same account works in Bluesky and other Atmosphere apps.' },
 }
 
@@ -90,7 +94,8 @@ const FEEDBACK = '/feedback'
  *   { kind: 'update', rkey }                          /updates/:rkey
  *   { kind: 'feedback' }                              /feedback (D-61)
  *   { kind: 'feedbackItem', actor, rkey }             /feedback/:did/:rkey
- *   { kind: 'plain', page }                           /privacy, /terms, /contact, /create-account
+ *   { kind: 'plain', page }                           /privacy, /terms, /contact, /create-account,
+ *                                                     /community (D-81)
  *
  * `actor` is a DID or a handle, as the address has it. Everything that is
  * not one of these is `home`: a record in a space (never public), a private
@@ -486,6 +491,7 @@ export function challengeLeaders(challenge, standings) {
 export function challengeCard({ challenge, standings = null, names = new Map(), people = null } = {}) {
   const v = challenge.value || {}
   const name = clip(v.name || 'A challenge', 60)
+  const community = isCommunity(challenge)
   const what = whatWords(v)
   const who = people != null && people > 0 ? peopleWords(people) : ''
   const line = [who, windowWords(v)].filter(Boolean).join(' · ')
@@ -498,9 +504,9 @@ export function challengeCard({ challenge, standings = null, names = new Map(), 
   }
   return {
     kind: 'challenge',
-    meta: { title: `${name} · a challenge on ${APP_NAME}`, description: [what, line].filter(Boolean).join('. ') || APP_TAGLINE },
+    meta: { title: `${name} · a ${community ? 'community ' : ''}challenge on ${APP_NAME}`, description: [what, line].filter(Boolean).join('. ') || APP_TAGLINE },
     // With a board, the panel says the rule and who is in; with none, the tile does.
-    panel: { eyebrow: 'Challenge', title: name, ...(rows.length ? { sub: what, sub2: line } : {}) },
+    panel: { eyebrow: community ? 'Community challenge' : 'Challenge', title: name, ...(rows.length ? { sub: what, sub2: line } : {}) },
     layout: rows.length ? 'standings' : 'words',
     color: challengeColor(challenge),
     standings: rows,

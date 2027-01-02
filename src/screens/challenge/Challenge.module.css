@@ -103,6 +103,17 @@
   margin: var(--s-3) 6px 0;
 }
 
+/* What it is about, in its maker's words, paragraphs as they typed them. */
+.about {
+  margin: 0 6px var(--s-4);
+  max-width: 62ch;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 /* Why there is nothing to do here (archived, tracked automatically, invite only). */
 .reason {
   margin: 0 6px var(--s-4);

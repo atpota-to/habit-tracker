@@ -35,6 +35,7 @@ const LOADERS = {
   NewChallenge: () => import('../screens/groups/NewChallenge.jsx'),
   NewGroup: () => import('../screens/groups/NewGroup.jsx'),
   Challenge: () => import('../screens/challenge/Challenge.jsx'),
+  Community: () => import('../screens/community/Community.jsx'),
   Profile: () => import('../screens/profile/Profile.jsx'),
   You: () => import('../screens/you/You.jsx'),
   EditProfile: () => import('../screens/you/EditProfile.jsx'),

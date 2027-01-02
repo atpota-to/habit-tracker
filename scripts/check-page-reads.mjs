@@ -524,6 +524,67 @@ await check('on an index without the board’s view the early read falls back to
   eq(asked.slice(3), ['challenge_leaderboard'], 'and inside five minutes Try again asks the older name alone')
 })
 
+await check('what everyone has added up: asked once for every card, said as unknown where it is, and your own log counts at once (D-81 §14)', async () => {
+  const other = `at://${MIRA}/app.ethogram.challenge/2`
+  const calls = []
+  let answer = (uris) => ({ data: uris.map((u) => ({ challenge_uri: u, total: u === CHALLENGE ? 34120 : 50 })), error: null })
+  globalThis.__index = { rpc: async (name, { p_uris }, o) => (calls.push([name, p_uris, o]), answer(p_uris)) }
+  const world = (globalThis.__world = { online: true })
+  const modules = { C: 'src/services/challengeService.js', Total: 'src/hooks/useSharedTotal.js', AV: 'src/hooks/useFriendsAppView.js', React: 'react' }
+  const stubs = { ...INDEX, react: MINI_REACT, 'syncStore.js': 'export const useOnline = () => globalThis.__world.online', 'trackerStore.js': "export const spaceOf = (c) => (String(c?.uri || '').startsWith('at:space/') ? 'space' : null)" }
+  const M = await load(modules, stubs)
+  const both = await Promise.all([M.C.loadChallengeTotal(CHALLENGE), M.C.loadChallengeTotal(other), M.C.loadChallengeTotal(CHALLENGE), M.C.loadChallengeTotal(IN_SPACE)])
+  eq(both.map((r) => [r.total, r.answered]), [[34120, true], [50, true], [34120, true], [null, false]])
+  eq(calls, [['trackerapp_challenge_together', [CHALLENGE, other], { get: true }]], 'one request, and never for one in a space')
+  await Promise.all(Array.from({ length: 130 }, (_, i) => M.C.loadChallengeTotal(`at://${MIRA}/app.ethogram.challenge/n${i}`)))
+  eq(calls.slice(1).map((c) => [c[1].length, c[2].get]), [[100, false], [30, false]], 'a hundred at a time, past an address’s length as a POST')
+
+  const now = new Date('2026-10-18T20:20:00')
+  const v = { substrate: 'number', goal: { type: 'reach', aggregation: 'sum' }, sharedTarget: 100000, template: { inputMethod: 'value', unit: 'km', scale: 1 }, startDate: '2026-10-09T12:00:00.000Z', endDate: '2026-11-07T12:00:00.000Z' }
+  const NO_BOARD = { ranked: [], loading: false, error: null, status: null, ahead: 0 }
+  const draw = async (m, challenge, board = NO_BOARD) => {
+    const h = m.React.renderHook(() => m.Total.useSharedTotal(challenge, board, { now }))
+    h.render()
+    const first = h.result
+    await tick(20)
+    return { h, first }
+  }
+  const { h, first } = await draw(M, { uri: CHALLENGE, value: v })
+  eq([first.loading, first.figure, h.result.loading, h.result.figure.strong, h.result.figure.rest], [true, null, false, '3,412', 'of 10,000 km'], 'read, then said')
+  const mine = await draw(M, { uri: CHALLENGE, value: v }, { ...NO_BOARD, status: { type: 'reach', current: 12 }, ahead: 8 })
+  eq(mine.h.result.figure.value, 3420, 'what this device has logged that the index hasn’t heard of')
+  const waits = await draw(M, { uri: CHALLENGE, value: v }, { ...NO_BOARD, status: { type: 'reach', current: 12 }, loading: true })
+  eq([waits.h.result.loading, waits.h.result.figure], [true, null], 'it waits for your own part, and never moves under you')
+  // A group's is its board's sum, and nothing is asked.
+  const before = calls.length
+  const group = await draw(M, { uri: IN_SPACE, value: v }, { ...NO_BOARD, ranked: [{ id: 'a', current: 120 }, { id: 'b', current: null }, { id: 'c', current: 30.5 }] })
+  eq([group.h.result.figure.value, calls.length - before], [150.5, 0])
+  const shut = await draw(M, { uri: IN_SPACE, value: v }, { ...NO_BOARD, error: new Error('x'), retry: () => {} })
+  eq([shut.h.result.failed, shut.h.result.figure], [true, null])
+  // Any other challenge, and one still to start, ask for nothing.
+  eq([(await draw(M, { uri: CHALLENGE, value: { ...v, sharedTarget: undefined } })).h.result, (await draw(M, { uri: CHALLENGE, value: { ...v, startDate: '2026-10-24T12:00:00.000Z' } })).h.result.figure, calls.length - before], [null, null, 0])
+
+  // A read that failed is never 0, and one that comes back is read again.
+  answer = () => ({ data: null, error: { code: '503', message: 'down' } })
+  const down = await draw(M, { uri: CHALLENGE, value: v })
+  eq([down.h.result.failed, down.h.result.figure], [true, null])
+  answer = (uris) => ({ data: uris.map((u) => ({ challenge_uri: u, total: 500 })), error: null })
+  down.h.result.retry()
+  await tick(20)
+  eq(down.h.result.figure.strong, '50')
+  // An index from before sql/043 isn't online yet; nor does an empty answer from one never seen answering prove a thing.
+  const F = await load(modules, stubs)
+  answer = () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } })
+  const old = await draw(F, { uri: CHALLENGE, value: v })
+  eq([old.h.result.online, old.h.result.failed, old.h.result.figure], [false, false, null])
+  answer = () => ({ data: [], error: null })
+  const quiet = await draw(F, { uri: CHALLENGE, value: v })
+  eq([quiet.h.result.online, quiet.h.result.figure], [false, null])
+  F.AV.markAppViewLive()
+  eq((await draw(F, { uri: CHALLENGE, value: v })).h.result.figure.strong, '0', 'from one that is there, nobody has logged for it')
+  eq(world.online, true)
+})
+
 await check('a group’s board reads a member’s public tracker from the index, else at their own host, and never anyone else’s (D-57)', async () => {
   const NUM = 'app.ethogram.number'
   const books = (did) => `at://${did}/${NUM}/books`

@@ -18,6 +18,7 @@
 //
 //   loadChallengeStandings(uri, { … })   → { rows, of, place, answered, failed }
 //   countChallengePeople(uri)            → { count, answered, failed }
+//   loadChallengeTotal(uri)              → { total, answered, failed }
 //   beginChallengeReads(uri, viewerDid)  those two, and who is on the board,
 //                                        begun from a page's address while
 //                                        its record is read (headStart.js)
@@ -131,6 +132,46 @@ export async function countChallengePeople(uri) {
   } catch {
     return { count: null, answered: false, failed: true }
   }
+}
+
+const TOGETHER = 'trackerapp_challenge_together'
+const TOGETHER_MOST = 100
+// As many addresses as a GET carries (moderationService.js' probe has the same limit).
+const IN_ADDRESS = 20
+const noFunction = (error) => ['PGRST202', '42883'].includes(error?.code)
+
+async function loadTotals(uris) {
+  try {
+    const { data, error } = await supabase.rpc(TOGETHER, { p_uris: uris }, { get: uris.length <= IN_ADDRESS })
+    if (noFunction(error)) return () => ({ total: null, answered: false, failed: false })
+    if (error || !Array.isArray(data)) return () => ({ total: null, answered: false, failed: true })
+    const by = new Map(data.map((r) => [r.challenge_uri, Number(r.total) || 0]))
+    return (uri) => ({ total: by.get(uri) ?? 0, answered: true, failed: false })
+  } catch {
+    return () => ({ total: null, answered: false, failed: true })
+  }
+}
+
+let asked = null
+/**
+ * What everyone in a public challenge has added up (sql/043), for one they
+ * reach a target in together (D-81 §14): `total` as the board's own are stored
+ * (a scaled integer, seconds, a count), 0 where nobody has logged for it. An
+ * index from before that file reads as dark: not online yet. Every card on a
+ * page asks for its own, and those asked for at once go in one request.
+ */
+export function loadChallengeTotal(uri) {
+  if (dark(uri)) return Promise.resolve({ total: null, answered: false, failed: false })
+  if (!asked || asked.uris.size >= TOGETHER_MOST) {
+    const batch = { uris: new Set() }
+    batch.read = Promise.resolve().then(() => {
+      if (asked === batch) asked = null
+      return loadTotals([...batch.uris])
+    })
+    asked = batch
+  }
+  asked.uris.add(uri)
+  return asked.read.then((of) => of(uri))
 }
 
 /** The names a challenge's two reads are begun and picked up under. */
