@@ -59,6 +59,7 @@ import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as w
 import { routeDayWords } from './dates.js'
 import { isRecordNotFound } from './recordNotFound.js'
 import { readOnlyWords } from './limits.js'
+import { timesFigure, timesGoalOf, timesNote, timesReading, timesSlots } from './timesGoal.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -680,6 +681,20 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     }
   }
 
+  // So many times a week, a month or a year (D-74): this period, a slot for
+  // each time it asks for (`slots`, ui/charts/DayBoxes), a bar past twenty.
+  const times = timesReading(tracker, entries, { now })
+  if (times) {
+    const slots = timesSlots(times)
+    return {
+      label: SCOPE_LABEL[times.scope],
+      ...timesFigure(times, { when: false }),
+      progress: slots ? null : { value: Math.min(times.done, times.of), max: times.of },
+      ...(slots ? { slots } : {}),
+      note: timesNote(times),
+    }
+  }
+
   if (g?.type === 'streak') {
     const status = deriveGoalStatus(tracker, entries || [], { now })
     const freq = g.cadence?.frequency || 'daily'
@@ -1130,10 +1145,12 @@ export function shiftMonth(key, delta) {
 /**
  * A number tracker's week in figures, as `[{ label, value }]` rows: what the
  * Number section prints. Ratings average, yes/no counts the days done, an
- * amount or a count totals, with its best day. [] for any other tracker.
+ * amount or a count totals, with its best day. [] for any other tracker, and
+ * for a yes/no to do so many times a week, a month or a year (D-74): its head
+ * counts the times, and no day of the week was asked of it, or missed.
  */
 export function weekStats(tracker, entries = [], now = new Date()) {
-  if (substrateOf(tracker) !== 'number') return []
+  if (substrateOf(tracker) !== 'number' || timesGoalOf(tracker)) return []
   const win = weekWindow(now, now)
   const f = weekNumberFigures(tracker, entries, win, now)
   const input = inputMethodOf(tracker) || 'value'
