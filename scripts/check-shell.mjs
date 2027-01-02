@@ -396,6 +396,7 @@ await group('nav · tabForPath', () => {
     ['/check-ins/evening', 'you'],
     ['/friends', 'friends'],
     ['/friends/groups', 'friends'],
+    ['/friends/groups/members', 'friends'],
     ['/challenge/did:plc:jonas/c1', 'friends'],
     ['/activity/did:plc:mira/e1', 'friends'],
     ['/profile', 'you'],
@@ -507,6 +508,7 @@ await group('nav · flowOf (the boot screen of a flow)', () => {
     ['/trackers', null],
     ['/trackers/newer', null],
     ['/friends/groups', null],
+    ['/friends/groups/members', null],
     ['/profile/edit', null],
   ]
   for (const [p, want] of cases) ok(nav.flowOf(p) === want, `${p} → ${want}`)
@@ -543,6 +545,8 @@ await group('pageTransition · which way a route change moves', async () => {
     [run, '/trackers/board', 'PUSH', 'back'],
     [run, '/trackers/board', 'POP', 'back'],
     ['/friends/groups', '/friends', 'PUSH', 'back'],
+    ['/friends/groups', '/friends/groups/members', 'PUSH', 'forward'],
+    ['/friends/groups/members', '/friends/groups', 'POP', 'back'],
     // Flows rise and fall; one flow to another is further in.
     ['/', '/check-in/evening', 'PUSH', 'present'],
     ['/trackers', '/trackers/new', 'PUSH', 'present'],
@@ -761,6 +765,7 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
     ['/profile/%E0%A4%A', 'sign-in'],
     ['/friends', 'sign-in'],
     ['/friends/groups', 'sign-in'],
+    ['/friends/groups/members', 'sign-in'],
     ['/trackers/board', 'sign-in'],
     ['/trackers/insights', 'sign-in'],
     ['/check-in/evening', 'sign-in'],

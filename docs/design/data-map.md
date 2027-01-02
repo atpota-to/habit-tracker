@@ -1462,8 +1462,15 @@ which `state/notificationStore.js` merges (`subscribeGroups`); at sign-in,
 (`{ state, list }`, the AppView's declarations), then `loadFound(blocked)`, the
 profiles of the newest twenty, in order and four at a time, until there are as
 many rows as Find a group draws (`FOUND_SHOWN`). Hooks:
-`hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref)`, `useFindGroups`,
-`useGroupAvatar`, `useTrackerSpaceGroup`). Screens: Groups'
+`hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref, { held })`, `useFindGroups`,
+`useGroupAvatar`, `useTrackerSpaceGroup`). `useAtGroup` reads the group again
+as its page opens, but not on Back to one read whole in the last two minutes,
+nor with `held` (the members page), which reads only what isn't held: a read
+asks every member's host. Members, in both kinds of group:
+`utils/groupMembers.js` (pure: the order, the five a group's page shows, a
+row's words, the search), `screens/groups/members.jsx` (the rows, their menu and
+its two sheets) and `GroupMembers.jsx` (the whole list, over `useAtGroup` or
+`useGroup(uri, now, { challenges: false })`). Screens: Groups'
 `AtGroupsSection.jsx` (with Find a group), `AtGroupPage.jsx` and
 `GroupAdminSheets.jsx`, New group's `NewAtGroupForm.jsx`, Notifications;
 NewChallenge offers a group's tracker space; `useGroupRows` leaves those
@@ -3054,6 +3061,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/trackers/new/*` | New tracker (`/details`, `/goal`, `/who`, `/all`) | FocusLayout |
 | `/friends` | Friends | Shell |
 | `/friends/groups` | Groups and challenges (a group's page is `?group=`) | Shell |
+| `/friends/groups/members?group=` | Everyone in a group (`nav.js#groupMembersPath`) | Shell |
 | `/friends/groups/new`, `/friends/groups/new-group` | New challenge, New group | FocusLayout |
 | `/challenge/:did/:rkey` | a challenge | Shell |
 | `/activity/:did/:rkey` | one logged entry with its thread | Shell |
@@ -3633,7 +3641,7 @@ before.
 | Report a challenge | `openReport` | BFF |
 | Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; `createChallenge`; `useActorSearch` | OFF |
 | Units: a scratch amount's Measures (no Unit, no precision; the target typed in your unit); a template carries `dimension` (copied from a measured tracker), never a pin; every figure in the viewer's units | `groups.js#challengeUnit`, `metricTarget`, `challengeView.js#readingFormat`; `units.recogniseUnit` for the offer; `compatibleTrackers` matches on dimension (§2.14) | OFF |
-| Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
+| Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` (the whole list in `GroupMembers.jsx`) over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
 | Bound tracker not public: making it public doesn't publish its past entries | §2.3 note | |
 | Signed out (a public page, both addresses): the hero, Standings (honest while the AppView is dark), the people it invites and the invite-only line, the notes read only (no field, no per-note More, no line under them). No Share, More, sync words, foot, Invite or "Join it to add a note.", and none of its sheets. On a phone the page no longer fills the screen (the public foot follows it); on desktop a rail holding only Invited takes that card's heading as its name. A challenge that can't be shown offers "What is Ethogram?" (left out where the back slot is that link) in a visitor's words, never Remove; one in a space says it can't be shown. The tab: "<name> · Ethogram" ("Challenge · Ethogram" until it shows) | `useChallengeBoard`; `Notes` (`poster` false); `JoinSheet`, `InviteSheet`, `EditSheet` and the confirm sheet not mounted; the maker's `useProfiles` read (only for Report's words) skipped, and the loading test doesn't wait on the store; `.screen` dropped; `usePublicBack(null)` handed to `SolidHero` as it comes; `Unavailable`, `UnresolvedLink`; `useChallengeRecord`'s `members`; `useDocumentTitle` | PDS, AV |
 

@@ -192,7 +192,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 323 rulings (§7, C-1 to C-323). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-325, and a new question I-168.
+   free number, C-325, and a new question I-170.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4108,4 +4108,4 @@ What the research could not confirm without Xcode, and what the build found:
     you follow has logged anything for three days, or you follow nobody, and says so in a line over the feed.
   - Not carried: I-167 is the owner's question, and `00-conventions.md`'s front matter says what 13 §2 quotes that
     changed. No Swift changed; the three exporters were run and wrote nothing.
-  - The next free numbers: C-325 and I-168.
+  - The next free numbers: C-325 and I-170 (I-164, I-165 and I-168 are the open branches' to take).

@@ -919,6 +919,12 @@ both gates from `docs/SPACES.md`:
   with Swimmers alone (Walkers invited you; Rowing's profile can't be read).
   The Notifications page lists the Walkers invite and, with `--group-session`,
   Jo waiting to join Long Run. Shortcuts: `group:longrun`, `group:walkers`.
+  `--group-members <n>` (3 to 1000; brings `--groups`) gives Long Run and the
+  private group Morning run crew that many members, made-up people with an
+  admin and two pace setters among them and some with no name: the page's five
+  and See all (`group:longrun --group-members 168 --click "See all, Members"
+  --expect group-members`), and the whole list by its address,
+  `"/friends/groups/members?group=longrun.groups.test"`.
 - **Profiles.** `app.bsky.actor.getProfiles` answers for the fixture account and
   the two group members, so the member list reads as people, not DIDs.
 
