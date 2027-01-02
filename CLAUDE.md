@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-68, all
+- `docs/design/decisions.md`: product decisions D-1 to D-70, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's and D-68's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's and D-70's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -163,7 +163,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `api/moderation/review.js` (a moderator's queue and actions, D-66), `api/stripe/*`
   and `api/appstore/*` (supporters through Stripe and the App Store),
   `api/admin/access.js` (who has full access without paying, for an admin; D-55)
-  and `api/admin/groups.js` (Groups we host, D-68),
+  and `api/admin/groups.js` (Groups we host, D-70),
   `api/account/delete.js` (Delete account), `api/account/terms.js` and
   `api/account/email.js` (accepting the terms, the account's email choices),
   `api/email/*` (sending through Resend), `api/groups/*` (Atmosphere
@@ -190,7 +190,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   else: nothing of ours sets a cookie for `.ethogram.app`. `names.cjs` is what a
   group there may not be called and `gate.cjs` holds every app to it (D-48;
   Status, "Atmosphere Groups"); `census.sql` counts the people in each group
-  for Groups we host (D-68).
+  for Groups we host (D-70).
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`, which takes every record of the day; number, time, list and dataset trackers; `log` and `log_row` take
@@ -344,7 +344,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `utils/listPresence.js`; also when All stands in for Following, D-65),
   `check-group-names` (what a group may not be called under our domain, the
   gate's calls and limit, the backend's copy, the Caddyfile's and
-  `env.example`'s lists), `check-group-census` (Groups we host, D-68:
+  `env.example`'s lists), `check-group-census` (Groups we host, D-70:
   `group-host/census.sql` over the tables of the release pinned
   (`scripts/fixtures/group-host/`, to be written again when
   `GROUP_HOST_VERSION` moves), nobody in its answer, the gate's key, the
@@ -626,7 +626,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--stripe` (`anisota`, `granted` and `anisota-ended` for someone who doesn't
   pay), `--access list|alone|denied|fail` (an admin's list of people with full
   access, D-55), `--hosted-groups list|crowd|stale|unset|nocount|none|denied|fail`
-  (Groups we host, D-68; brings `--groups`, and an admin unless `--moderator`), `--limits <trackers>[/<boards>]` (the free limits, D-43),
+  (Groups we host, D-70; brings `--groups`, and an admin unless `--moderator`), `--limits <trackers>[/<boards>]` (the free limits, D-43),
   `--prices usd|cents|jpy|monthly|failed|none` (what the plans cost in that
   answer, D-47: made-up figures, the real ones are Stripe's), `--pictures`
   (faces and covers as flat colours; an address the real servers wouldn't
@@ -1312,8 +1312,8 @@ web and the iOS app, on since 2027-01-02: "Moderation", below.
 Phase 41 is challenges won by the longest streak or by the weeks that count,
 who won, and doing one again (P41.1 to P41.4, D-67), on the web only: "Won on
 days", below.
-Phase 42 is Groups we host (P42.1 to P42.3, D-68), on the group host, the
-server and the web: "Atmosphere Groups", below; its count waits for the owner (P42.4).
+Phase 44 is Groups we host (P44.1 to P44.3, D-70), on the group host, the
+server and the web: "Atmosphere Groups", below; its count waits for the owner (P44.4).
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -2573,7 +2573,7 @@ handedness, tab-order or colour-scheme setting. Keyboard shortcuts are per devic
 Check-ins, Pause check-ins, New trackers start as, Who can like and reply, Show my
 streak on my profile, Private spaces, Post to Bluesky as you log, Theme, Units,
 Time format, Keyboard shortcuts, Vibrate on a tap where the device can, Accounts, Notifications,
-Blocked accounts, Groups we host (whoever looks after the host, D-68), Your data, Agent
+Blocked accounts, Groups we host (whoever looks after the host, D-70), Your data, Agent
 access, Delete account, Support the app, You were
 invited, Invite friends, Feedback, Replay first run, the version, Sign out; a row with nothing
 behind it is left out; every row is one line, its title and its value, never a line
@@ -3379,7 +3379,7 @@ into `names.cjs#CALLS` and the Caddyfile's list. `check-group-names` holds all o
 it together; given names, it prints what each gets. The gate is not on the
 droplet yet (`docs/SETUP.md`'s status).
 
-**Groups we host** (D-68; web only, iOS spec 00's I-171; spec §6, §10.80).
+**Groups we host** (D-70; web only, iOS spec 00's I-173; spec §6, §10.82).
 `/settings/groups`, its row in Settings, for a moderator (D-66) or an admin
 (D-55) where the host is ours (`capabilities.hostsGroups`): the groups on our
 host and how many people are in each. **It never says who**, nor who runs a

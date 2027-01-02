@@ -437,7 +437,7 @@ Flags
   --access <mode>      this account keeps the list of people with full access (D-55; brings --stripe
                        granted unless it is given): list | alone (the only admin) | denied | fail.
                        With --social the people have faces and names: /settings/access
-  --hosted-groups <mode>  the groups on our own group host (D-68; brings --groups, and --access list
+  --hosted-groups <mode>  the groups on our own group host (D-70; brings --groups, and --access list
                        unless --moderator is given): list | crowd (159 of them) | stale (last
                        counted five hours ago) | unset (no key: no counts) | nocount (the count
                        didn't come) | none | denied | fail. /settings/groups
@@ -603,7 +603,7 @@ function parseArgs(argv) {
     prices: null,
     report: null,
     access: null,
-    hostedGroups: null, // --hosted-groups: the groups on our own host (D-68)
+    hostedGroups: null, // --hosted-groups: the groups on our own host (D-70)
     moderator: false, // --moderator: the account is a moderator (D-66)
     moderated: null, // --moderated: the marks as given, parsed when the fixture is built
     terms: null,

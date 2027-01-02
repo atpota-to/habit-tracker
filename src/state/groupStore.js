@@ -460,7 +460,7 @@ export async function loadFound(blocked) {
 
 /**
  * The names and pictures of these groups, four at a time, for a list of groups
- * that are mostly nobody's here (Groups we host, D-68). What is held, being
+ * that are mostly nobody's here (Groups we host, D-70). What is held, being
  * read or was refused isn't asked again. Each is read as this person, so a
  * group that lets only its members read it stays closed.
  */

@@ -403,7 +403,7 @@ accessibility tree).
                      admin) or anisota-ended (a membership over ten days ago)
 --access <mode>      an admin's list of people with full access (D-55): list, alone (the only
                      admin, and nobody through Anisota), denied or fail; brings --stripe granted
---hosted-groups <mode>  the groups on our own group host (D-68): list, crowd, stale, unset,
+--hosted-groups <mode>  the groups on our own group host (D-70): list, crowd, stale, unset,
                      nocount, none, denied or fail; brings --groups, and --access list unless
                      --moderator is given
 --feedback [mode]    the feedback board over fake hosts (D-61, below): open (the bare flag) |
@@ -1393,7 +1393,7 @@ node scripts/preview/shoot.mjs --social --access alone /settings/access --click 
 
 ## `--hosted-groups <list|crowd|stale|unset|nocount|none|denied|fail>`
 
-The groups on the group host we run (D-68), for an admin (or, with
+The groups on the group host we run (D-70), for an admin (or, with
 `--moderator`, a moderator): Settings has the row, and `/settings/groups`
 answers nine groups with how many people are in each, one each switched off,
 taken down and moving here (`list`), 150 more (`crowd`), a count that stopped

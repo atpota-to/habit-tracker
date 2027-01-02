@@ -1,5 +1,5 @@
 /**
- * The groups on the group host we run (lib/group-census.js, D-68), for the
+ * The groups on the group host we run (lib/group-census.js, D-70), for the
  * people who look after it: a moderator (lib/moderators.js, D-66) or an admin
  * (lib/access.js, D-55), asked afresh at every call.
  *

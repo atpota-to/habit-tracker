@@ -28,7 +28,7 @@
 //                                 can be turned on at the terms step too;
 //                                 hooks/useEmailChoices)
 //   Groups we host                (for a moderator or an admin,
-//                                 D-68: its page, HostedGroups.jsx)
+//                                 D-70: its page, HostedGroups.jsx)
 //   Bluesky follows and blocks · On   (D-36: whether they count
 //                                 here, BskyGraphSheet; once the AppView can)
 //   Your data · Download          (P6.17: the account as one JSON file)
@@ -221,7 +221,7 @@ function useRows({ open, theme, referrerName, email }) {
     staff.moderator
       ? { id: 'moderation', group: 'account', title: MOD_ROW, value: staff.state?.loadedAt ? (staff.state.reports.length ? reportsCount(staff.state.reports.length) : 'No reports') : '', href: MODERATION_PATH }
       : null,
-    // How many people are in each group on our own host (D-68). No figure here: it would ask the host each time Settings opens.
+    // How many people are in each group on our own host (D-70). No figure here: it would ask the host each time Settings opens.
     hostedRowShown({ moderator: staff.moderator, admin: supportPlaces.admin, hosts: hostsGroups }) ? { id: 'hostedGroups', group: 'account', title: HOSTED_ROW, href: HOSTED_GROUPS_PATH } : null,
     graphOffered ? { id: 'bskyGraph', group: 'account', title: GRAPH_ROW, value: when(graphWord(bsky)), ...opens('bskyGraph') } : null,
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },

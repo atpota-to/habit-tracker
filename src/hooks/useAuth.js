@@ -155,7 +155,7 @@ const termsOf = (client) => ({
   // only decides what is drawn; the server checks every action itself.
   moderator: client.capabilities?.moderator === true,
   // The groups started here are on a host we run, so whoever looks after it
-  // has Groups we host in Settings (D-68).
+  // has Groups we host in Settings (D-70).
   hostsGroups: client.capabilities?.hostsGroups === true,
 })
 

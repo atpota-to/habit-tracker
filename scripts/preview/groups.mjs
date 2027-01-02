@@ -558,7 +558,7 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), 
 
 /**
  * --hosted-groups <mode>: what /api/admin/groups answers about the groups on
- * the host we run (D-68; backend/api/admin/groups.js), the fake host's own
+ * the host we run (D-70; backend/api/admin/groups.js), the fake host's own
  * five among them.
  *   list     counted: nine groups, one each switched off, taken down and
  *            moving here, and two that keep their profile to their members

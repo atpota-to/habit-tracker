@@ -1990,7 +1990,7 @@ the order, the only admin and every word. Which of the two someone who doesn't p
 has is `utils/supportPitch.js#supportVia`, kept in the limits' reading as `via` so
 the words survive a launch with no answer.
 
-`services/hostedGroupsService.js` (BFF; D-68): `fetchHostedGroups(oauthClient)` →
+`services/hostedGroupsService.js` (BFF; D-70): `fetchHostedGroups(oauthClient)` →
 `{ ok: true, counts: 'ready' | 'unset' | 'failed', at, people, groups: [{ did, address,
 since, members, state, named }] }` or `{ ok: false, error }` (`NOT_STAFF`, `NO_HOST`,
 `SIGNED_OUT`, `NETWORK`, …), over `GET /api/admin/groups`. A figure that wasn't counted is

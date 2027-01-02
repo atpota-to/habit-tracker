@@ -1,4 +1,4 @@
-// Groups we host (D-68): how many people are in each group on the group host
+// Groups we host (D-70): how many people are in each group on the group host
 // we run, for a moderator or an admin. Every step of it, each as it runs:
 //
 //   the count      group-host/census.sql over the host's own tables

@@ -6,7 +6,7 @@ import { fetchHostedGroups } from '../services/hostedGroupsService.js'
 const NOTHING = { counts: 'unset', at: null, people: null, groups: [] }
 
 /**
- * The groups on the group host we run (D-68), for the page a moderator or an
+ * The groups on the group host we run (D-70), for the page a moderator or an
  * admin reads them on.
  *
  * Returns `{ status, view, reload }`. `status` is 'wait' until the first

@@ -1,6 +1,6 @@
 /**
  * The groups on the group host we run, and how many people are in each
- * (D-68, group-host/README.md "Counting the groups"), for the people who look
+ * (D-70, group-host/README.md "Counting the groups"), for the people who look
  * after it (api/admin/groups.js).
  *
  * Two ways to ask, and never more than they say:

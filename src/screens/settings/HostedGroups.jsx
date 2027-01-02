@@ -1,4 +1,4 @@
-// Groups we host (/settings/groups; D-68): the groups on the group host we
+// Groups we host (/settings/groups; D-70): the groups on the group host we
 // run, and how many people are in each, for whoever looks after it. Its row is
 // drawn in Settings for a moderator or an admin alone, and the server answers
 // nobody else: an address typed by hand says so.

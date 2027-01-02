@@ -178,13 +178,13 @@ challenge says who won and can be done again. Built on the web (P41.1 to
 P41.3), and `sql/039`, its public board, applied the same day (P41.4). Not in
 the iOS app (P41.5, iOS spec 00, I-170). What it leaves open is spec §10.79.
 
-**Phase 42** (2027-01-02) is D-68: Groups we host, a page in Settings for a
+**Phase 44** (2027-01-02) is D-70: Groups we host, a page in Settings for a
 moderator or an admin, with the groups on our own group host and how many
-people are in each, never who. Built on the host, the server and the web (P42.1
-to P42.3). **The count needs the owner**, on the droplet and the backend
-(P42.4), and goes in with the gate (P23.2); until then the page lists the groups with
-no figures. Not in the iOS app (P42.5, iOS spec 00, I-171). What it leaves
-open is spec §10.80.
+people are in each, never who. Built on the host, the server and the web (P44.1
+to P44.3). **The count needs the owner**, on the droplet and the backend
+(P44.4), and goes in with the gate (P23.2); until then the page lists the groups with
+no figures. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
+open is spec §10.82.
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -1929,25 +1929,25 @@ view made again; no table, no consumer or backend change.
 - [ ] **P41.6** To ask for: one target a group reaches together (D-9), a day
   off that doesn't break a run, a notification when a challenge ends.
 
-## Phase 42 · Groups we host (D-68)
+## Phase 44 · Groups we host (D-70)
 
 No artboard. No lexicon, SQL or consumer change, and nothing kept anywhere.
 
-- [x] **P42.1** The count, on the droplet. `group-host/census.sql` and
+- [x] **P44.1** The count, on the droplet. `group-host/census.sql` and
   `census.sh` with their timer, `gate.cjs`'s `GET /gate/census` behind
   `GROUP_HOST_CENSUS_KEY`, and the setup, upgrade, compose and Caddy files that
   carry it (`group-host/README.md`, "Counting the groups").
-- [x] **P42.2** The server: `backend/lib/group-census.js`, `GET
+- [x] **P44.2** The server: `backend/lib/group-census.js`, `GET
   /api/admin/groups` for a moderator or an admin, `capabilities.hostsGroups`,
   and the host's public list where there is no count.
-- [x] **P42.3** The web: `/settings/groups` (`screens/settings/HostedGroups.jsx`,
+- [x] **P44.3** The web: `/settings/groups` (`screens/settings/HostedGroups.jsx`,
   `hooks/useHostedGroups.js`, `services/hostedGroupsService.js`,
   `utils/hostedGroups.js`), its row in Settings, the policy's line;
   `scripts/check-group-census.mjs` and the harness's `--hosted-groups`.
-- [ ] **P42.4** The owner's: put the gate in and turn the count on
+- [ ] **P44.4** The owner's: put the gate in and turn the count on
   (`docs/SETUP.md`'s status), then look at the page signed in.
-- [ ] **P42.5** iOS: the page and its row (iOS spec 00, I-171).
-- [ ] **P42.6** To ask for: taking a group down from the page, how the figures
+- [ ] **P44.5** iOS: the page and its row (iOS spec 00, I-173).
+- [ ] **P44.6** To ask for: taking a group down from the page, how the figures
   change over time, a group nobody has used in a while, the page in Search and
   commands (with P40.5's).
 
@@ -1958,7 +1958,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-02 | #276, claude/upbeat-wozniak-91rxtn | P42.1 to P42.3: Groups we host (D-68; the group host, the server and the web) | **The owner: "I need to have some sort of way to monitor atmosphere groups that are created and hosted on our host … within the admin side of the app for the brand account and any moderators or admins maybe … how many people are in the groups, while still respecting their privacy, obviously."** Built as a page in Settings for a moderator or an admin: each group on our host, how many people are in it, when it came and whether it is running; People in them, each counted once. **Never who**: the host counts for itself with one query and only its answer leaves the droplet, so there is no key of ours that opens a group, and a group that keeps its profile to its members is listed by its address. Which groups there are was public already (`listRepos`). **Found while building**: `census.sql` gave its list of groups as a string in a newer sqlite than Ubuntu 24.04's; it is right in both now, and the check runs it in Node's own. **Checked**: `check-group-census` (new, 25: the query over the release's own tables, the gate, the backend over fakes, the words, the policy), every other web check, the backend's `npm run check` (without the SQL ones that need PGlite; no SQL changed), `npm run build`; the page's eight states in the harness, the list in both sizes and themes with axe and a Tab walk; `--all` on a phone; the gate's route through a real Caddy with this Caddyfile; the two public questions asked of the real host, which named its one group. **Not checked**: the count over the real host's file; `setup.sh` and the timer, for want of systemd; the page signed in. **Next**: P42.4, the owner's, with P23.2: the droplet has neither the gate nor the count yet. |
+| 2027-01-02 | #276, claude/upbeat-wozniak-91rxtn | P44.1 to P44.3: Groups we host (D-70; the group host, the server and the web) | **The owner: "I need to have some sort of way to monitor atmosphere groups that are created and hosted on our host … within the admin side of the app for the brand account and any moderators or admins maybe … how many people are in the groups, while still respecting their privacy, obviously."** Built as a page in Settings for a moderator or an admin: each group on our host, how many people are in it, when it came and whether it is running; People in them, each counted once. **Never who**: the host counts for itself with one query and only its answer leaves the droplet, so there is no key of ours that opens a group, and a group that keeps its profile to its members is listed by its address. Which groups there are was public already (`listRepos`). **Found while building**: `census.sql` gave its list of groups as a string in a newer sqlite than Ubuntu 24.04's; it is right in both now, and the check runs it in Node's own. **Checked**: `check-group-census` (new, 25: the query over the release's own tables, the gate, the backend over fakes, the words, the policy), every other web check, the backend's `npm run check` (without the SQL ones that need PGlite; no SQL changed), `npm run build`; the page's eight states in the harness, the list in both sizes and themes with axe and a Tab walk; `--all` on a phone; the gate's route through a real Caddy with this Caddyfile; the two public questions asked of the real host, which named its one group. **Not checked**: the count over the real host's file; `setup.sh` and the timer, for want of systemd; the page signed in. **Next**: P44.4, the owner's, with P23.2: the droplet has neither the gate nor the count yet. |
 | 2027-01-02 | claude/lucid-ptolemy-bng4ke, after #271 | P41.5, its first step only: the iOS model keeps `winBy` | #271 put `winBy` on the challenge lexicon and nothing in Swift read it, so three of the iOS core's tests failed on `main` (`LexiconFixtureTests`' items 11 and 13, `LensRoundTripTests`' item 14). `ChallengeValue.winBy` is `ChallengeWinBy` now, read and kept as `tile` and `precision` are. No screen and no rule changed: the app still ranks these challenges by days logged (I-170). |
 | 2027-01-02 | #271, claude/lucid-ptolemy-bng4ke | P41.1 to P41.4: challenges won by the longest streak, or by the weeks that count (D-67; web) | **The owner, with a reply to the launch post on Bluesky ("Yes/No but longest streak/number of weeks wins - so you answer every day but the week(/month?) is what gets counted. Could also work nicely with existing trackers"): "can we do this and other engancements to challenges and groups?"** Built: Longest streak and Most weeks or months (a week counts with 3 days, say), counted with any tracker you have; the grid of who made which week; who won, once it is over; Do it again. **Two faults found in what was there**: "Every day" said the longest run wins while the public board ranked by days logged, a No among them; and a private group's streak board fell to 0 for everyone the day after it ended. Both are mended by the same rules. **Checked**: every check script (`check-groups`, `check-insights`, `check-social-models`, `check-sharing` and `check-challenge-board` with new cases, the last holding `sql/039` to the app's figures in PGlite), `check-controls`, the lexicon lint and the build; every screen read in the harness in both themes and sizes, axe and a Tab walk on the new ones, and what New challenge, Do it again and Join write. A second reader scored 401 made-up challenges three ways (the app, `sql/039`, the harness) with no difference, and found eight smaller faults. Six are mended, most with a check of their own: a far end date or a half-typed year froze the page (periods were listed to be counted), dates left behind by a way to win no longer picked, a winner where nobody had logged, and three more. Two are written down instead: an empty board before `sql/039` is in, and someone you blocked left out when a winner is named (D-67, detail 9). **Not checked**: a real account, a real index, a phone. **The owner then: "do the sql and get this live".** `sql/039` applied to production after `038` and before the merge (P41.4; `docs/SETUP.md` has what was checked). **With #227** (merged meanwhile): its `sql/038` closes the board to the app's key and reads it through a view, so `sql/039` puts that view back word for word and keeps the board closed; either may be applied first (`check-challenge-board`, both orders and with a challenge hidden). iOS: only the sample account's board changed (I-170). |
 | 2027-01-02 | #272, claude/sleepy-cannon-xqt8ql | P40.4: moderators' controls are on | **The owner: "two separate lists, go ahead and merge and run the sql and do all the other things to get this live".** #227 merged and deployed, `sql/038` applied as one migration, `MODERATOR_DIDS` set to the brand account and the owner's, the backend redeployed. The people with full access (D-55) stay a list of their own. **Checked** (`docs/SETUP.md` §9b): the project's functions, read rules and views are the repo's, by hash; the app's key reads what it read before and can't see or change the moderators' list; hide, limit, stop and undo each did what they say, in a transaction rolled back; profile previews still draw; no new kind of runtime error on either project. **Not done**: nobody has used it signed in (P40.6), and the iOS screens have never been built. **Found**: the project's `trackerapp_referrals` view leaves out someone who named themselves their own inviter, as `sql/035` does, and `sql/018`'s text doesn't: a re-run of `018` would lose that. |

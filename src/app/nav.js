@@ -413,7 +413,7 @@ export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
 export const ACCESS_PATH = '/settings/access'
 /** The moderators' page (D-66): its row is drawn for a moderator alone. */
 export const MODERATION_PATH = '/settings/moderation'
-/** The groups on our group host (D-68): its row is drawn for a moderator or an admin. */
+/** The groups on our group host (D-70): its row is drawn for a moderator or an admin. */
 export const HOSTED_GROUPS_PATH = '/settings/groups'
 export const NOTIFICATIONS_PATH = '/notifications'
 export const ACHIEVEMENTS_PATH = '/achievements'

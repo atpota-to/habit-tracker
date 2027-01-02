@@ -188,7 +188,7 @@ module.exports = async (req, res) => {
       // `groups` is the same for Atmosphere Groups, and `groupHost` names where
       // New group starts one (null: joining only). `hostsGroups`: that host is
       // one we run, so a moderator or an admin has Groups we host in Settings
-      // (D-68; /api/admin/groups asks who is asking). `groupGrant` says whether
+      // (D-70; /api/admin/groups asks who is asking). `groupGrant` says whether
       // THIS sign-in holds the group scopes: one made before groups were on
       // doesn't, and needs signing out and in again. `groupNotify`: a group's
       // invite can reach this person's browsers as a push (lib/space-notify.js).

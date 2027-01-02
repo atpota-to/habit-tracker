@@ -262,7 +262,7 @@ class Config {
       ? withHttps(process.env.GROUP_HOST_URL).replace(/\/+$/, '')
       : null;
     // What that host, where we run it, lets our server read its count of
-    // groups with (lib/group-census.js, D-68). The same as in its own .env.
+    // groups with (lib/group-census.js, D-70). The same as in its own .env.
     this.groupCensusKey = (this.groupHostUrl && (process.env.GROUP_HOST_CENSUS_KEY || '').trim()) || null;
 
     // OAuth configuration (default a missing scheme to https://)

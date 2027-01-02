@@ -1,4 +1,4 @@
-// The groups on the group host we run (D-68), for a moderator or an admin
+// The groups on the group host we run (D-70), for a moderator or an admin
 // (backend/api/admin/groups.js, which asks who is one on every call). Answers
 // `{ ok, counts, at, people, groups, error? }`; `ok: false` means they couldn't
 // be read, and never that there are none.

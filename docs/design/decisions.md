@@ -77,7 +77,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-65 | Friends opens on All when Following has nothing new | Friends | asked for by the owner 2027-01-02; built on the web; what counts as nothing new and the other numbered details are defaults |
 | D-66 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 | D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
-| D-68 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
+| D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -137,7 +137,7 @@ numbered details are defaults, the three days first.
 D-66 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
 server, the person not told in this first pass, the controls on the web and in
 the iOS app. Its numbered details are defaults chosen while building.
-D-68 (Groups we host) is the owner's of 2027-01-02, in one message that named what
+D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
 they want to see and that it not go too far; its numbered details are defaults
 chosen while building.
 
@@ -2997,7 +2997,7 @@ its days are done.
 **Not built:** one target a whole group reaches together (D-9's later step),
 and days off that don't break a run. Spec §10.79 has what it leaves open.
 
-## D-68 · Groups we host: how many people, never who
+## D-70 · Groups we host: how many people, never who
 
 **The owner, 2027-01-02:** "I think I need to have some sort of way to monitor
 atmosphere groups that are created and hosted on our host … somewhere within
@@ -3048,8 +3048,8 @@ people are in each, and how many people that is in all.
    host each time. So there is no history, and no chart of growth.
 9. **The privacy policy says it**, under Groups we host, with `POLICY_DATE` moved
    on. Nobody is asked to agree again (`TERMS_VERSION` stands).
-10. **Not in the iOS app** (iOS spec 00, I-171).
+10. **Not in the iOS app** (iOS spec 00, I-173).
 
 Until the count is turned on, on the droplet and the backend
 (`group-host/README.md`, "Counting the groups"), the page lists the groups with no
-figures and says so. Spec §10.80 has what it leaves open.
+figures and says so. Spec §10.82 has what it leaves open.

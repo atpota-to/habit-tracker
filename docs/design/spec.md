@@ -736,7 +736,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
 | People with full access | not drawn (§10.62) | `/settings/access` | For an admin alone (D-55): who has everything a supporter has without paying, and adding, changing and removing them |
 | Blocked accounts | not drawn | `/settings/blocked` | |
-| Groups we host | not drawn (§10.80) | `/settings/groups` | For a moderator or an admin (D-68): the groups on our own group host and how many people are in each, never who |
+| Groups we host | not drawn (§10.82) | `/settings/groups` | For a moderator or an admin (D-70): the groups on our own group host and how many people are in each, never who |
 | Moderation | not drawn (§10.78) | `/settings/moderation` | For a moderator alone (D-66): reports, what is hidden, the log |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -2779,7 +2779,7 @@ Just you).
     name, and they aren't told. A list that didn't load says so with Try again;
     someone who isn't an admin, or has just taken themselves off, is told so and
     shown none of it.
-- **Groups we host** (D-68, §10.80; `/settings/groups`), a row in Settings'
+- **Groups we host** (D-70, §10.82; `/settings/groups`), a row in Settings'
   Your account after Moderation, for a moderator or an admin and nobody else,
   and only where the groups started in this app are on a host we run.
   - **The figures**, drawn as Insights draws its three: Groups, People in them
@@ -5464,10 +5464,10 @@ accessibility, product and privacy, a first-time user) led to:
       with real accounts. Preview: `--social --variant streaks`
       (`"challenge:Move three days a week"`, `"challenge:Three weeks of
       stretching"`), and with `--spaces` Morning run crew's two.
-80. **Groups we host** (D-68; the owner, 2027-01-02). Not drawn; built from
+82. **Groups we host** (D-70; the owner, 2027-01-02). Not drawn; built from
     Moderation's page, Insights' figures and the rows Groups has. §6 "Groups we
     host" says what is on it. What it leaves open:
-    - **The count isn't on yet** (plan P42.4): the host's gate and the key are
+    - **The count isn't on yet** (plan P44.4): the host's gate and the key are
       the owner's to put in. Until then the page is the groups and their
       addresses, and says why.
     - **Seen in the preview harness, and the count run over the host's own
@@ -5485,5 +5485,5 @@ accessibility, product and privacy, a first-time user) led to:
       first, each from the group itself. With many hundreds of groups the
       names would arrive slowly as it is scrolled.
     - **Not in Search and commands**, like Moderation (plan P40.5).
-    - **Web only** (iOS spec 00, I-171). Preview: `--hosted-groups list`, and
+    - **Web only** (iOS spec 00, I-173). Preview: `--hosted-groups list`, and
       `crowd`, `stale`, `unset`, `nocount`, `none`, `denied`, `fail`.

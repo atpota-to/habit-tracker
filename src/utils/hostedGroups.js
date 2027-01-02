@@ -1,4 +1,4 @@
-// The groups on the group host we run (D-68): what the page that lists them
+// The groups on the group host we run (D-70): what the page that lists them
 // says, and what the server's answer reads as. Pure: the service
 // (services/hostedGroupsService.js), the page (screens/settings/HostedGroups.jsx),
 // its row in Settings and scripts/check-group-census.mjs all go by it.
