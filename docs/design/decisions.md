@@ -80,7 +80,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-68 | Updates: the news about the app, written in it, in standard.site's records | `/updates`, Notifications, Settings, the landing's foot, the backend's scopes, link previews, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-69 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
-| D-71 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
+| D-72 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -150,7 +150,7 @@ chosen while building, none yet reviewed.
 D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
 they want to see and that it not go too far; its numbered details are defaults
 chosen while building.
-D-71 (inviting friends) is the owner's of 2027-01-02: what is earned, that only a
+D-72 (inviting friends) is the owner's of 2027-01-02: what is earned, that only a
 friend who uses the app counts, that it be easier to find, and that an invite
 may be to a challenge or a group with a card of its own. How each works is a
 default chosen while building, put to them before it was built.
@@ -3225,7 +3225,7 @@ Until the count is turned on, on the droplet and the backend
 (`group-host/README.md`, "Counting the groups"), the page lists the groups with no
 figures and says so. Spec §10.82 has what it leaves open.
 
-## D-71 · Inviting friends: what an invite is to, and what it earns
+## D-72 · Inviting friends: what an invite is to, and what it earns
 
 **The owner, 2027-01-02:** "I think I'd like to figure out a way to make the
 invite, like referring and inviting friends loop more successful and front and
@@ -3294,9 +3294,9 @@ find; an invite can be to the app, a challenge or a group, each with its card.
     counted twice; accepted.
 12. **The privacy policy says it**, with `POLICY_DATE` moved on. Nobody is asked
     to agree again (`TERMS_VERSION` stands).
-13. **Web first.** Not in the iOS app (iOS spec 00, I-174).
+13. **Web first.** Not in the iOS app (iOS spec 00, I-175).
 
 `sql/040` turns it on; until it is applied the sheet, the cards and the links
 all work, and nothing about earning is said. `docs/SUPPORTERS.md`, "Earned by
-inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.83
+inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.84
 what it leaves open.

@@ -1,4 +1,4 @@
-// Who invited you, for a visitor who opened an invite (D-71): a face and
+// Who invited you, for a visitor who opened an invite (D-72): a face and
 // "Mira Okafor invited you to a challenge", beside the way in, on the landing,
 // the sign-in pages and the public pages (app/PublicBar.jsx). It stays while
 // the invite is unanswered, whatever page they go on to, and first run asks

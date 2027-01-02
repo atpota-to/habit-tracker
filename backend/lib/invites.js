@@ -1,5 +1,5 @@
 /**
- * Supporter status earned by inviting friends (D-71; docs/SUPPORTERS.md "Earned
+ * Supporter status earned by inviting friends (D-72; docs/SUPPORTERS.md "Earned
  * by inviting friends"; sql/040_invite_rewards.sql has who counts).
  *
  * The numbers live here, on the server, so they can change with no release of

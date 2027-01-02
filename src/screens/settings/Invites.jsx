@@ -2,7 +2,7 @@
 // drawn: built from the settings pages' sections, D16's rows, Button,
 // ProgressBar and PrivacyNote, as Private spaces is).
 //
-//   Invite friends   the primary opens the Invite sheet (D-71,
+//   Invite friends   the primary opens the Invite sheet (D-72,
 //                    screens/invite/InviteSheet.jsx), where what the invite is
 //                    to is picked and it can be posted; Copy your link copies
 //                    the plain one, to the app.
@@ -75,7 +75,7 @@ function YourLink({ session }) {
   )
 }
 
-/** What bringing friends earns (D-71): what you have, the way to the next step, and who counts. */
+/** What bringing friends earns (D-72): what you have, the way to the next step, and who counts. */
 function AsSupporter({ invites, kept }) {
   const card = inviteCard(invites, { kept })
   const earned = earnedWords(invites)

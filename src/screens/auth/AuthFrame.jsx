@@ -5,7 +5,7 @@
 // 3.5), and as the host rows' text does; fields, buttons and the alert boxes
 // keep the 16px gutter. The landing at / has its own frame
 // (screens/landing). Under the mark, who invited you, where an invite was
-// opened (D-71). `data-shell="signin"` marks a signed-out page for the
+// opened (D-72). `data-shell="signin"` marks a signed-out page for the
 // preview harness (data-map §10.2). The browser tab reads "<title> ·
 // Ethogram".
 //

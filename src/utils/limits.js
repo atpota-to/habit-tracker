@@ -37,7 +37,7 @@ export function cleanLimits(raw) {
  * What this device keeps of the server's answer, or null for one it can't read.
  * `via` is there only for what a supporter has without paying: 'anisota', an
  * Anisota membership, or 'grant', given by an admin (D-55), or 'invites',
- * earned by bringing friends (D-71). `invited` is how those friends stood at
+ * earned by bringing friends (D-72). `invited` is how those friends stood at
  * the last answer (utils/invites.js#inviteMark), so the next one that moved
  * can be told from it; `invites` what they earn, for the Invite card to be
  * there from the first frame, without who they are.
@@ -57,7 +57,7 @@ export function cleanReading(raw) {
 const VIA = ['anisota', 'grant', 'invites']
 
 const ENDED = { anisota: 'Your Anisota membership has ended.', grant: 'Your full access has ended.', invites: 'The time you earned as a supporter has ended.' }
-/** What ended, in words: support, or what stood for it without paying (`via`, D-55, D-71). */
+/** What ended, in words: support, or what stood for it without paying (`via`, D-55, D-72). */
 export const endedWords = (via) => ENDED[via] || 'Your support has ended.'
 
 /** When limits come back after support that ended (ms), or null. */

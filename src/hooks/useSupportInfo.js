@@ -45,11 +45,11 @@ import {
  * undefined until a read has come back. `supporter` is `{ active, tier,
  * source, sources }` or null: `source` the provider of the newest support
  * counted ('stripe', 'apple' or 'patreon', else 'anisota' or 'grant', full
- * access without paying, D-55, or 'invites', earned by bringing friends, D-71),
+ * access without paying, D-55, or 'invites', earned by bringing friends, D-72),
  * `sources` every provider whose support counts
  * now (docs/SUPPORTERS.md). `admin`: this account keeps the list of people
  * with full access. `invites`: the friends this account invited and what they
- * earn (utils/invites.js, D-71), null while unknown or not offered.
+ * earn (utils/invites.js, D-72), null while unknown or not offered.
  */
 
 let shared = { did: null, supporter: null, stripeConfigured: null, billing: undefined, prices: null, admin: false, invites: null }

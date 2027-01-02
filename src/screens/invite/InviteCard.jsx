@@ -1,4 +1,4 @@
-// Invite friends, as a card (D-71): first in Friends' rail, under the filter
+// Invite friends, as a card (D-72): first in Friends' rail, under the filter
 // on a phone, and over the tabs on You. One button that opens the Invite sheet
 // (app/overlays.js#openInvite): what the next friend earns, the places on the
 // way there and how many are taken. Its words are utils/invites.js's.

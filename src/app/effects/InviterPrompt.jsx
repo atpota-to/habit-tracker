@@ -1,5 +1,5 @@
 // InviterPrompt: asks an account that is new here who invited it, where first
-// run didn't (D-71): one that had set up already, on another device or a few
+// run didn't (D-72): one that had set up already, on another device or a few
 // days before, when it opened an invite. Once, over nothing else, while the
 // answer could still count (utils/inviteTargets.js#shouldAskInviter); after
 // that the question waits in Settings, as it does for an older account.

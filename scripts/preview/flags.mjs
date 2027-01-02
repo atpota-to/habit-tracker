@@ -80,7 +80,7 @@ export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags 
 /**
  * --stripe <mode>: what the fake BFF's /api/stripe/status says. 'anisota' and
  * 'granted' have full access without paying (D-55), and 'anisota-ended' had it
- * until ten days ago; 'invites' earned it by bringing friends (D-71), and
+ * until ten days ago; 'invites' earned it by bringing friends (D-72), and
  * 'invites-ended' had.
  */
 export const STRIPE_MODES = ['off', 'configured', 'supporter', 'ended', 'appstore', 'appstore-ending', 'patreon', 'anisota', 'granted', 'anisota-ended', 'invites', 'invites-ended']
@@ -270,7 +270,7 @@ export function parseReferrals(spec) {
 
 /**
  * --invites <counted>[/<joined>]: what the same status answers about bringing
- * friends (D-71), as backend/lib/invites.js#invitesOf words it: so many count
+ * friends (D-72), as backend/lib/invites.js#invitesOf words it: so many count
  * of so many who joined (as many as count, without the second). Whoever
  * supports the app another way has what they earned waiting. Without the flag
  * the answer is a backend's with no sql/040: nothing is offered.

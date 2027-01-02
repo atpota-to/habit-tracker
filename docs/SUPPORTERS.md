@@ -156,7 +156,7 @@ one admin).
 - **Checks**: `cd backend && npm run check` runs `check-access` (the SQL for real,
   over PGlite, and the endpoint); `node scripts/check-full-access.mjs` the web.
 
-## Earned by inviting friends (D-71)
+## Earned by inviting friends (D-72)
 
 Three friends give three months of everything a supporter has, ten give a year
 (`sql/040`). Asked for and decided by the owner on 2027-01-02.

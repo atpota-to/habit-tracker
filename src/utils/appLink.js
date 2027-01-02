@@ -1,6 +1,6 @@
 // Build links back into the app: a page's own address, carrying a referral code
 // (`?ref=`), so every shared post doubles as a referral driver; and an invite's
-// address (`/invite/…`, D-71, utils/inviteLink.js), which has a card of its
+// address (`/invite/…`, D-72, utils/inviteLink.js), which has a card of its
 // own. Share on a profile gives no code
 // (screens/friends/share.js#profileLink). The app reads `?ref=<handle-or-did>` on first load and attributes the
 // new user to that referrer (see services/referralService.js).

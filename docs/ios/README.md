@@ -224,9 +224,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 335 rulings (§7, C-1 to C-335). §4 says where
+   concurrency rules (§6) and 335 rulings (§7, C-1 to C-336, C-335 being #281's). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-175.
+   free number, C-337, and a new question I-176.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2301,10 +2301,10 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
-- **I-174 Inviting friends** (web plan P45, web D-71, 2027-01-02): one sheet for
+- **I-175 Inviting friends** (web plan P46, web D-72, 2027-01-02): one sheet for
   invites to the app, a challenge or a group, and months as a supporter for
   bringing friends. Default: the app keeps its `?ref=` links and its question,
-  and only says rightly how someone earned their support (C-335).
+  and only says rightly how someone earned their support (C-336).
 - **I-171 The news about the app** (web plan P42, web D-68, 2027-01-02): the
   web has a page of updates at `/updates` and a row for each in Notifications.
   This app has neither; its default is to wait until the web's has been used,
@@ -4316,9 +4316,9 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The exporters
     wrote the presets, their fields, the marks and the terms.
   - The next free numbers: C-335 and I-174.
-- 2027-01-02 (Linux cloud session, no Xcode), the web's inviting friends (web plan P45, web D-71, web spec §10.83).
-  - Not carried (I-174, new) but for one thing: whoever earned what supporters have by bringing friends was told "You support
-    the app on the web. You can change it there." `SupportReading.Via.invites` has the web's words for it (C-335, new).
+- 2027-01-02 (Linux cloud session, no Xcode), the web's inviting friends (web plan P46, web D-72, web spec §10.84).
+  - Not carried (I-175, new) but for one thing: whoever earned what supporters have by bringing friends was told "You support
+    the app on the web. You can change it there." `SupportReading.Via.invites` has the web's words for it (C-336, new).
   - `Terms.policyDate` is January 5, 2027. The exporters wrote `limits.json`, `terms.json` and the preview's table catalogue.
   - The core alone changed, and no app file.
-  - The next free numbers: C-336 and I-175.
+  - The next free numbers: C-337 and I-176 (C-335 and I-174 are #281's).

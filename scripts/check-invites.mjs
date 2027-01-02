@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-invites: inviting friends, as the app says it (D-71).
+ * check-invites: inviting friends, as the app says it (D-72).
  *
  *   the answer      what the supporter status's `invites` may be read as, and
  *                   that the numbers in it are the server's (backend/lib/invites.js)
@@ -53,7 +53,7 @@ const answer = (counted, more = {}) => ({ steps: SERVER.STEPS, days: SERVER.DAYS
 const at = (counted, more) => I.cleanInvites(answer(counted, more))
 
 await group('the answer: the server’s numbers, and nothing promised without one', () => {
-  eq(SERVER.STEPS, [{ friends: 3, months: 3 }, { friends: 10, months: 12 }], 'the owner’s decision (D-71)')
+  eq(SERVER.STEPS, [{ friends: 3, months: 3 }, { friends: 10, months: 12 }], 'the owner’s decision (D-72)')
   eq(at(0), { steps: SERVER.STEPS, days: 3, joined: 0, counted: 0, given: null, waiting: null, granted: false, until: null, friends: [] }, 'nobody yet')
   for (const bad of [null, undefined, 'x', {}, answer(0, { steps: [] }), answer(0, { steps: null }), answer(-1), answer(1.5), answer(0, { days: 0 }), answer(0, { steps: [{ friends: 0, months: 3 }] })]) eq(I.cleanInvites(bad), null, `no offer: ${JSON.stringify(bad)}`)
   eq(at(2, { joined: 1 }).joined, 2, 'whoever counts has joined')

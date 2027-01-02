@@ -8,7 +8,7 @@
 //     of the group's space (spaceStore#addMember). Nothing is posted: a post
 //     would name the group in public.
 // A public one has another way in beside it: the Invite sheet, for a link to
-// send anyone (D-71).
+// send anyone (D-72).
 // Both need a connection (offline the people picker says so, and the
 // button stays in reach and says why when pressed). With nobody picked yet
 // the button stays in reach too, aria-disabled and described by why

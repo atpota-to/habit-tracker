@@ -21,7 +21,7 @@ import { answerWords } from '../utils/referrals.js'
  *                          (a follow would write nothing)
  *   inv.avatar             their face, where they have one
  *   inv.follow, setFollow  that box, ticked until it is unticked: whoever brought you
- *                          here is the first friend to have here (D-71)
+ *                          here is the first friend to have here (D-72)
  *   inv.yes()              (resolves { answer, words, error? }) acceptReferral (the public
  *                          referral record, once), then followUser when the box is ticked
  *                          and the referral was saved. Both ride the offline-first outbox,

@@ -5,7 +5,7 @@
 // out from under the person while it seeds trackers.
 //
 // Steps, in this screen's state (Back and the count move between them):
-//   0 invited only for someone who came by an invite (D-71): whether the
+//   0 invited only for someone who came by an invite (D-72): whether the
 //             person who sent it is who invited them (InvitedStep). First,
 //             while they remember, and asked nowhere else once it was
 //   1 ideas   D0a: what to keep track of (IdeasStep), with what the
