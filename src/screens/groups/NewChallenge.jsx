@@ -78,6 +78,7 @@ import { GROUPS_PATH, challengePath, isPushed } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
 import { addMember, createGroupSteps, getSpaceState, loadSpaceLabel, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
+import { openInvite } from '../../app/overlays.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
@@ -87,6 +88,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useStartGroups } from '../../hooks/useStartGroups.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
+import { challengeTarget } from '../../utils/inviteTargets.js'
 import { groupMaker, unfinished } from '../../utils/groupMaking.js'
 import { newGroupWhy, stoppedGroup } from '../../utils/spacesView.js'
 import { trackersFullWords } from '../../utils/limits.js'
@@ -803,11 +805,11 @@ export default function NewChallenge() {
                   ? 'The group’s members can open it now.'
                   : people.length
                     ? 'Post the invite so they hear about it. It mentions them on Bluesky.'
-                    : 'Share it to Bluesky so people can find it.'}
+                    : 'Now it needs people. Send them its link, or post it.'}
               </p>
             </div>
             <ScrollFoot className={s.foot}>
-              {!group && (
+              {!group && people.length > 0 && (
                 <p id={`${titleId}-net`} className={s.footNote} role="status">
                   {online ? null : 'Sharing to Bluesky needs a connection.'}
                 </p>
@@ -822,6 +824,10 @@ export default function NewChallenge() {
                   <Button full onClick={open}>
                     Open the challenge
                   </Button>
+                ) : !people.length ? (
+                  <Button full aria-haspopup="dialog" onClick={() => openInvite(challengeTarget(made))}>
+                    Invite friends
+                  </Button>
                 ) : (
                   <Button
                     full
@@ -832,7 +838,7 @@ export default function NewChallenge() {
                       if (online) openBskyCompose(challengeInvitePayload({ challenge: made, mentions: people, session }))
                     }}
                   >
-                    {people.length ? 'Write the invite post' : 'Share to Bluesky'}
+                    Write the invite post
                   </Button>
                 )}
               </div>

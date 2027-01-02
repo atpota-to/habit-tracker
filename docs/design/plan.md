@@ -230,8 +230,15 @@ leaves open is spec §10.89. D-75, D-76, Phases 49 and 50, §10.87,
 your own order, each in its own group, and the sheet's words say displayed. Built
 on the web (P53.1, P53.2), its lexicon field published by the push to `main`. Not in
 the iOS app (P53.3, iOS spec 00, I-181), and not tried on a real phone (P53.4). What
-it leaves open is spec §10.91. D-78, Phase 52, §10.90 and I-180 were left to a
-branch open that day (#285).
+it leaves open is spec §10.91.
+
+**Phase 52** (2027-01-02) is D-78: inviting friends. An invite is to the app, a
+challenge or a group, with a card of its own; Invite friends is on Friends, You
+and the sidebar; whoever was invited is told by whom and asked first; and
+friends who use the app earn months as a supporter, 3 for 3 and a year for 10.
+Built on the server and the web (P52.1 to P52.4), with `sql/042` applied on
+2027-01-02; nobody has looked at it signed in yet (P52.5). Not in
+the iOS app (P52.7, iOS spec 00, I-180). What it leaves open is spec §10.90.
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -2166,6 +2173,37 @@ is written is the `icon` and `color` there always were.
 - [ ] **P51.5** To ask for: word lists in other languages; picking a colour your
   other trackers don't wear.
 
+## Phase 52 · Inviting friends (D-78)
+
+No artboard. No lexicon or consumer change: who invited whom is the
+`…referral` record there has been since `sql/018`.
+
+- [x] **P52.1** The server: `sql/042_invite_rewards.sql` (who counts, kept once
+  they do; the months as a row of the supporter entitlements, provider
+  `invites`; what deleting your data does to both), `backend/lib/invites.js`
+  (the steps and the days), the supporter status's `invites`, and
+  `check-invites` in the backend's checks.
+- [x] **P52.2** Links and cards: `/invite/<handle>[/challenge/…|/group/…]`
+  (`utils/inviteLink.js`), a card for each (`docs/OG.md`, "Invites"), and the
+  address remembered on the device until it is answered.
+- [x] **P52.3** Inviting: the sheet (`screens/invite/InviteSheet.jsx`,
+  `app/overlays.js#openInvite`), the card on Friends and You, the sidebar's
+  link, Share on a challenge, a group's Invite, after making a challenge, the
+  check-in's summary, the Support sheet and the invites page; the words in
+  `utils/invites.js` and `utils/inviteTargets.js`.
+- [x] **P52.4** Being invited: who it was, on the public pages, the landing and
+  the sign-in; first run's first question; the one later asking
+  (`app/effects/InviterPrompt.jsx`).
+- [ ] **P52.5** Look at Invite friends signed in, and open a real invite link
+  signed out (`sql/042` applied 2027-01-02, with the owner's OK).
+- [ ] **P52.6** Look at it after a month: how many links are opened, how many
+  say who invited them, how many count. The index has the last two.
+- [ ] **P52.7** iOS: the sheet, the card, the question, the words for support
+  earned this way (iOS spec 00, I-180).
+- [ ] **P52.8** To ask for: telling a friend's inviter as a notification when
+  they count; an invite to a tracker ("track this with me"); a leaderboard of
+  who brought whom (`loadReferralLeaderboard` has no screen).
+
 ## Phase 53 · Trackers dragged into your own order (D-79)
 
 No artboard (spec §10.91). One lexicon field, `position`, on the six trackers;
@@ -2189,6 +2227,7 @@ session should know.
 | Date | PR | Items | Notes |
 |---|---|---|---|
 | 2027-01-02 | claude/wonderful-knuth-7mzqwv | P53.1, P53.2: trackers dragged into your own order on the board, and "displayed" (D-79; web) | **The owner, with a phone shot of the sheet "How Books is drawn"**: "This should read “displayed” instead of drawn", and "I'd like to be able to drag trackers to reorder on there also". With Edit on, a tile is held and dragged to another place in its group, and its sheet has Move earlier and Move later; the sheet, its tiles' names and the line over the board say displayed. **Worth knowing**: a move is written where that group keeps its order, so by check-in it changes the order that check-in asks in, and the line says so; the trackers in no area or check-in had no order of their own (the last edited came first) and get a `position` on their record, one lexicon field published by the push to `main`; a tile isn't dragged from one area to another (D-79.1). **Found on the way**: a tile held against the right edge of a 320px screen made the page 2px wider, so a held tile keeps inside its grid. **Checked**: `check-tile-order` (new), `check-tracker-models` with a move in each kind of group, every check over what it touched, and the places it works out against Chromium's own grid (728 of 728); dragged in Chromium with a mouse and with touch events through the harness's new `--drag`: both themes, phone, desktop and 320px, offline, over the Esc key, a swipe, two in a row, an area with a private part, and against a production build; axe and the focus walk clean. **Not seen**: a real phone, Safari, a screen reader, a real account. Not in the iOS app (I-181), whose model keeps the field |
+| 2027-01-02 | #285, claude/laughing-wozniak-w6tlqr | P52.1 to P52.4: inviting friends (D-78; SQL, the server and the web) | **The owner: "figure out a way to make the invite … loop more successful and front and center, and make it so that you can unlock paid supporter status by inviting a certain number of friends", then "3 months for 3 friends, or a year if they can get to 10 … only counts as a friend … if the person uses the app … let's make it easier to find, and … there's like different invites".** **Found first**: in the index, no referral record at all, from anyone: one link, hard to come by, whose card didn't say who was asking, and a question asked late. **Built**: an invite is an address of its own, to the app, a challenge or a group, each with its card (`/invite/…`); one sheet makes every one; Invite friends is on Friends, You, the sidebar, challenges, groups and a good streak's summary; whoever was invited is told by whom, and asked first in first run. Three friends who use the app give three months as a supporter, ten a year, counted and given by the server with nobody claiming anything. **Live**: `sql/042` was applied that day, with the owner's OK. Nobody has looked at it signed in yet (P52.5). **Two faults found on the way**, mended: a handle that leads nowhere was printed as whoever invited you, for anyone who typed one; and one failed lookup threw a pending invite away, where now only an address nobody has does. **iOS**: only how someone who earned their support is spoken to (C-338); it would have said they support the app on the web. |
 | 2027-01-02 | #286, claude/serene-davinci-2j9lfp | P48.1: a yes or no to do so many times a month shows this month (D-74; web) | **The owner, with three phone shots of a yes or no at "0 months" with the goal 4 times a month**: "the default visualization of the tracker, should be better like reflect the current state of it." Its tile said "0 month streak" over the week's days. Now it says "0 of 4 this month" over four empty slots that fill, and its page, row, Home and the check-in's card say the same count (`utils/timesGoal.js`). **Worth knowing**: the streak is said only once a whole period is behind this one; once a period reads Done or Not yet; the week's days are still a pick in Edit on the board; a daily goal is untouched, and so are counts, amounts, journals, forms and clocks (P48.3). **Checked**: `check-tile-views` (five groups new) and the other checks over what it touched, every route shot with `--variant times`, the board, page, Home, inspector, tile sheet, settings preview and check-in card read in the harness. **Not checked**: a real account. iOS unchanged (I-177). |
 | 2027-01-02 | #284, claude/dreamy-davinci-slpzl8 | P47.1 to P47.3: who may start a group on our own host (D-73) | **The owner: free people should have to earn a group on our host, and supporters have up to five; "we just need to make sure that, yeah, someone can't easily generate groups arbitrarily on the host."** Built as days and not XP: a made-up year of logs reaches any level in a minute, and its logs all first reach the index on one day. **Found**: group-host's invite codes can't count, so its gate asks our server instead; a group can get onto the host five ways, not one; and the host checks a token before it reads what came with it, so it can say who is calling before anyone is asked about. **Checked**: `check-group-room` (new, 324, `sql/041` run for real), `check-group-names` with the gate between a host and a server in memory (42), every other web and backend check, the SQL ones with PGlite, `npm run build`; the gate's settings in a real `docker compose config`; New group's states shot in both themes and sizes with axe; asked of the live host: a forged token is refused before its body is read, and `getRepoStatus` names an account that isn't there. At the owner's word, `sql/041` was then applied and read back, and `GROUP_GATE_SECRET` set on the backend, before the merge. **Not done**: the gate isn't on the droplet, so it has never stood before the real host, and no real account has met the rule. |
 | 2027-01-02 | #282, claude/adoring-johnson-mpw7jm | P46.1, P46.2: which Bluesky app things open in (D-72; web) | **The owner: "Can we add the Aturi waypoints package … when you tap to share something to Blue Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a pre-built list of client options that we curate, as well as a setting that would allow someone to choose their default."** Built: a list of seven apps (`constants/bskyApps.js`, ours to change), opened from a profile's More, View on a post just made, and a new Open in another app in the composer; each row copies that app's link; Always use the one I pick, and a Bluesky app row in Settings, kept with the account. **Worth knowing**: with an app picked no list shows; posting still happens in this app's own composer; the address is made before the press, or a browser blocks the window; the package's addresses and marks are 60 kB in chunks of their own, and `/app.js` holds neither. **Checked**: `check-bsky-apps` (new), the other checks over what it touched, the build, and the whole path in the harness (the list, the tick, the setting, and the address each press opened, for a profile, a post and a draft), in both themes and sizes with axe and a Tab walk. The iOS model reads and keeps the field (I-175). **Not checked**: the seven apps themselves, most of which this container can't reach (P46.3 is the owner's), and a phone with one of them installed. |

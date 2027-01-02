@@ -80,9 +80,10 @@ export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags 
 /**
  * --stripe <mode>: what the fake BFF's /api/stripe/status says. 'anisota' and
  * 'granted' have full access without paying (D-55), and 'anisota-ended' had it
- * until ten days ago.
+ * until ten days ago; 'invites' earned it by bringing friends (D-78), and
+ * 'invites-ended' had.
  */
-export const STRIPE_MODES = ['off', 'configured', 'supporter', 'ended', 'appstore', 'appstore-ending', 'patreon', 'anisota', 'granted', 'anisota-ended']
+export const STRIPE_MODES = ['off', 'configured', 'supporter', 'ended', 'appstore', 'appstore-ending', 'patreon', 'anisota', 'granted', 'anisota-ended', 'invites', 'invites-ended']
 /** What each says of this account's support, as backend/lib/supporters.js#supporterUnion words it. */
 const SUPPORT_OF = {
   supporter: { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] },
@@ -93,6 +94,8 @@ const SUPPORT_OF = {
   anisota: { active: true, tier: 'cocoon', source: 'anisota', sources: ['anisota'] },
   granted: { active: true, tier: 'member', source: 'grant', sources: ['grant'] },
   'anisota-ended': { active: false, tier: 'caterpillar', source: 'anisota', sources: [] },
+  invites: { active: true, tier: null, source: 'invites', sources: ['invites'] },
+  'invites-ended': { active: false, tier: null, source: 'invites', sources: [] },
 }
 const supportOf = (stripe, now) => {
   const s = SUPPORT_OF[stripe]
@@ -325,6 +328,45 @@ export function parseReferrals(spec) {
   const n = Number(String(spec || '').trim())
   if (!Number.isInteger(n) || n < 1 || n > REFERRALS_MAX) throw new Error(`--referrals ${spec}: want a whole number from 1 to ${REFERRALS_MAX}`)
   return n
+}
+
+/**
+ * --invites <counted>[/<joined>]: what the same status answers about bringing
+ * friends (D-78), as backend/lib/invites.js#invitesOf words it: so many count
+ * of so many who joined (as many as count, without the second). Whoever
+ * supports the app another way has what they earned waiting. Without the flag
+ * the answer is a backend's with no sql/042: nothing is offered.
+ */
+export const INVITE_STEPS = [{ friends: 3, months: 3 }, { friends: 10, months: 12 }]
+export const INVITES_MAX = 30
+export function parseInvites(spec) {
+  const m = /^(\d+)(?:\/(\d+))?$/.exec(String(spec || '').trim())
+  const counted = m ? Number(m[1]) : NaN
+  const joined = m?.[2] ? Number(m[2]) : counted
+  if (!m || joined < counted || joined > INVITES_MAX) throw new Error(`--invites ${spec}: want <counted>[/<joined>], as 1/3 or 0, at most ${INVITES_MAX}`)
+  return { counted, joined }
+}
+/** `friends`: who joined, as DIDs, from socialFixture.mjs#invitedBy. */
+export function invitesOf(invites, { stripe, friends = [], now = new Date() }) {
+  if (!invites) return undefined
+  const { counted, joined } = invites
+  const given = [...INVITE_STEPS].reverse().find((s) => counted >= s.friends)?.months || null
+  const until = new Date(now)
+  until.setUTCMonth(until.getUTCMonth() + (given || 0))
+  const over = stripe === 'invites-ended'
+  if (over) until.setTime(now.getTime() - 10 * 86400000)
+  const other = !!SUPPORT_OF[stripe]?.active && stripe !== 'invites'
+  return {
+    steps: INVITE_STEPS,
+    days: 3,
+    joined,
+    counted,
+    given: other ? null : given,
+    until: given && !other ? until.toISOString() : null,
+    waiting: other ? given : null,
+    granted: false,
+    friends: friends.slice(0, joined).map((did, i) => ({ did, state: i < counted ? 'counted' : (i - counted) % 3 === 2 ? 'before' : 'started' })),
+  }
 }
 
 /**
@@ -817,6 +859,8 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     or patreon (a patron)
  *                                     and, with --prices, what each plan
  *                                     costs (PRICE_SETS; `usd` without it)
+ *                                     and, with --invites, what bringing
+ *                                     friends has earned (invitesOf)
  *   /api/stripe/create-checkout-session, /api/stripe/create-portal-session
  *                                     a form POST the app navigates with:
  *                                     answered 204, so the page stays put
@@ -831,7 +875,7 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     shoot.mjs's: the request is held)
  * `state` is per browser context ({ blobs: 0 }).
  */
-export function bffExtra(route, { http, xrpc = '', postData, query = null, stripe, groups = false, limits = null, prices = null, access = null, now = new Date(), failWrites = null, report = null, state }) {
+export function bffExtra(route, { http, xrpc = '', postData, query = null, stripe, groups = false, limits = null, prices = null, invites = null, friends = [], access = null, now = new Date(), failWrites = null, report = null, state }) {
   const failed = failedWrite(route, { http, xrpc, postData, failWrites })
   if (failed) return failed
   const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
@@ -848,6 +892,7 @@ export function bffExtra(route, { http, xrpc = '', postData, query = null, strip
       // JSON leaves an undefined `prices` out: the answer of a backend from before them.
       groups: groups ? { free: 1, supporters: 5 } : null,
       prices: pricesOf(stripe, prices),
+      invites: invitesOf(invites, { stripe, friends, now }),
       billing: billingOf(stripe),
     })
   }

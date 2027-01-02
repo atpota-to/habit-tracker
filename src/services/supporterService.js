@@ -5,6 +5,7 @@
 
 import { supabase } from './supabase.js'
 import { cleanPrices } from '../utils/supportPitch.js'
+import { cleanInvites } from '../utils/invites.js'
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '')
 const SUPPORTER_TABLE = 'trackerapp_supporters'
@@ -83,10 +84,13 @@ export async function openBillingPortal(oauthClient) {
 // utils/supportPitch.js#cleanPrices reads them, or null when the backend sent
 // none (an older one, Stripe not set up, a failed read): the Support sheet
 // then says that Checkout shows the price.
+// `invites` is how the friends this account invited stand and what they earn
+// (D-78, utils/invites.js#cleanInvites), or null when the backend doesn't say:
+// then nothing promises anything for an invite.
 export async function fetchSupportInfo(oauthClient) {
   await oauthClient?.settled?.() // a launch may still be asking about the session
   const token = oauthClient?.sessionToken
-  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null, groups: null, prices: null, admin: false }
+  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null, groups: null, prices: null, admin: false, invites: null }
   if (!BACKEND_URL || !token) return unknown
   try {
     const res = await fetch(`${BACKEND_URL}/api/stripe/status`, {
@@ -104,6 +108,7 @@ export async function fetchSupportInfo(oauthClient) {
       groups: data.groups || null,
       prices: cleanPrices(data.prices),
       admin: data.admin === true,
+      invites: cleanInvites(data.invites),
     }
   } catch {
     return unknown

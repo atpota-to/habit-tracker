@@ -38,6 +38,14 @@
   margin: var(--s-3) 6px 0;
 }
 
+/* What bringing friends has earned, in ink: the reason to have come. */
+.earned {
+  margin: var(--s-1) 6px 0;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+}
+
 /* ---- joined through your link: the figure as LevelCard prints a level ---- */
 .reading {
   margin: var(--s-1) 6px 0;
@@ -94,6 +102,10 @@
   flex-direction: column;
   gap: var(--s-2);
   margin-top: var(--s-2);
+}
+
+.next + .line {
+  margin-top: var(--s-3);
 }
 
 .nextWords {

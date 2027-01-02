@@ -43,7 +43,7 @@ import { openBskyCompose } from './uiStore.js'
 import { sendComposedPost } from '../services/postService.js'
 import { accountabilityPost } from '../utils/shareText.js'
 import { logShareFigure } from '../utils/shareLog.js'
-import { getPendingRef, clearPendingRef } from '../services/referralService.js'
+import { getPendingRef, getPendingVia, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, buildSpaceUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
 import { cleanFieldPrivacy, goalOnBroadcast, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
 import { challengeProgressFor, templateConnection, unpinned } from '../utils/challenge.js'
@@ -8110,9 +8110,22 @@ async function resolvePendingReferrer() {
   }
   const ref = getPendingRef()
   if (!ref) return
-  const referrerDid = ref.startsWith('did:') ? ref : await resolveHandleToDid(ref).catch(() => null)
+  const me = did
+  let referrerDid = ref
+  if (!ref.startsWith('did:')) {
+    try {
+      referrerDid = await resolveHandleToDid(ref)
+    } catch (e) {
+      // Only the answer that there is no such handle lets go of an invite: one
+      // that couldn't be asked about is asked again with the next load.
+      if (!/HTTP 400$/.test(e?.message || '')) return
+      referrerDid = null
+    }
+    if (did !== me || getPendingRef() !== ref) return
+  }
   if (!referrerDid || referrerDid === did) {
-    clearPendingRef() // unresolvable or self-referral → discard silently
+    clearPendingRef() // nobody, or yourself: discard silently
+    set({ pendingReferrer: null }) // and whoever waits for it hears
     return
   }
   set({ pendingReferrer: { did: referrerDid, ref } })
@@ -8126,7 +8139,7 @@ async function resolvePendingReferrer() {
 export async function acceptReferral() {
   const pending = state.pendingReferrer
   if (!pending?.did) return { ok: false, reason: 'none' }
-  const res = await recordReferral(pending.did, 'link')
+  const res = await recordReferral(pending.did, getPendingVia())
   if (res.ok || res.reason === 'attributed' || res.reason === 'self') {
     clearPendingRef()
     if (state.pendingReferrer?.did === pending.did) set({ pendingReferrer: null })
