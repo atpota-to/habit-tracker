@@ -2275,7 +2275,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 187 (I-1 to I-163, I-166, I-167, I-169 to I-177 and I-179 to I-191), each with its options, the
+`00-conventions.md` §8 lists 163 (I-1 to I-162, and I-166), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2316,7 +2316,7 @@ stands on its default until you answer. These matter most:
   web's You to show your profile and feed in place of settings, and it does.
   The app's You is still a head, the level card, Your week and the settings
   rows. Not carried: it is a screen to be built and seen on a Mac.
-- **I-191 New artists and New albums under From your other apps** (web
+- **I-200 New artists and New albums under From your other apps** (web
   D-45's 11, plan P20.7, 2027-01-01): on the web an account with recent
   teal.fm plays or Rocksky scrobbles is offered two more trackers, which
   count the artists' and the albums' names in those plays the first time
@@ -2399,6 +2399,12 @@ stands on its default until you answer. These matter most:
   the strip says who, and someone else's tracker is headed by its owner. Here they
   are still initials and `Someone else's tracker`. Worth doing at the next session on
   a Mac.
+- **I-190 Personal care among the ideas** (web plan P34.7, 2027-01-02): on the web
+  a group of eight ideas for teeth, showers, hair, skin and nails. Here it is left
+  out. Worth doing at the next session that can build the package.
+- **I-191 Feedback behind the plus** (web plan P50.5, 2027-01-02): on the web the plus
+  can start Send feedback too. Here it can't, since the app has no feedback board; it
+  goes with I-161 below.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in
@@ -4491,10 +4497,9 @@ What the research could not confirm without Xcode, and what the build found:
   - The owner asked whether the teal.fm and Rocksky detection could track unique artists or albums, and said to build
     the two suggestions. They are on the web, two more rows under From your other apps.
   - Not carried: `00-conventions.md`'s front matter says what changed on the web (a metric on a catalogue entry, a
-    field on a source, `trackedSuggestion` by the way of counting, `sameIdea`), and I-191 is the owner's question
+    field on a source, `trackedSuggestion` by the way of counting, `sameIdea`), and I-200 is the owner's question
     (default: carried when a session next carries the web's changes).
   - `export-trackerkit-data.mjs` was run and wrote nothing (143 files): the first-run oracle's plays name no artist
     or album, so `Fixtures/first-run.json` and `AppSuggestionsTests` stand. No Swift changed, and nothing of the
     package or the app was compiled or run.
-  - Brought over `main` many times while its pull request waited, and renumbered each time. The next free numbers:
-    C-337 and I-192.
+  - I-200 was taken clear of the open pull requests, so the next free numbers are `main`'s.

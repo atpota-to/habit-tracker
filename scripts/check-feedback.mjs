@@ -656,6 +656,10 @@ await group('the rules on the files', () => {
   for (const f of eager) ok(!/from '[^']*(feedbackStore|feedbackService|utils\/feedback|hooks\/useFeedback|screens\/feedback)/.test(read(f)), `${f} imports none of it`)
   ok(/lazy\(\(\) => loadChunk\(\(\) => import\('\.\.\/screens\/feedback\/FeedbackSheet\.jsx'\)\)\)/.test(read('src/app/OverlayHost.jsx')), 'the form is a lazy overlay, asked for again when its file didn’t come')
   ok(/Feedback: \(\) => import\('\.\.\/screens\/feedback\/Feedback\.jsx'\)/.test(read('src/app/screens.jsx')) && /FeedbackItem: \(\) => import\('\.\.\/screens\/feedback\/FeedbackItem\.jsx'\)/.test(read('src/app/screens.jsx')), 'and both screens are lazy')
+  // The form leads to the board, and keeps what was typed only in memory and only for the account that typed it.
+  const form = read('src/screens/feedback/FeedbackSheet.jsx')
+  ok(/!uri && pathname !== FEEDBACK_PATH && fb\.items\.length > 0/.test(form) && /go\(FEEDBACK_PATH, \{ state: fromHere\(\) \}\)/.test(form), 'the form leads to the board, but not from the board, an edit or an empty board')
+  ok(/kept\.me === fb\.me/.test(form) && !/localStorage|sessionStorage/.test(form), 'and what was typed waits for the same account, in memory')
   // The harness's modes are the ones its help and README name.
   const help = read('scripts/preview/shoot.mjs')
   ok(FEEDBACK_MODES.every((m) => help.includes(m)), 'the harness’s help names every --feedback mode')

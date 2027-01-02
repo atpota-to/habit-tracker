@@ -197,9 +197,16 @@ await group('Undo · what it writes', () => {
 })
 
 await group('what can be started', () => {
-  eq(A.startItems({ groups: true, own: true }).map((i) => i.label), ['New tracker', 'New challenge', 'New group or circle', 'Invite friends'], 'all four')
+  eq(A.startItems({ groups: true, own: true }).map((i) => i.label), ['New tracker', 'New challenge', 'New group or circle', 'Invite friends', 'Send feedback'], 'all five, by their whole names')
+  eq(A.startItems({ groups: true, own: true }).map((i) => i.word), ['Tracker', 'Challenge', 'Group', 'Invite', 'Feedback'], 'a word each on the buttons, a tracker first')
+  eq(A.startItems({ groups: true })[2].word, 'Circle', 'and Circle where no group can be started')
+  for (const own of [true, false]) for (const i of A.startItems({ groups: true, own })) ok(i.label.toLowerCase().includes(i.word.toLowerCase()), `“${i.label}” holds “${i.word}” (WCAG 2.5.3)`)
   eq(A.startItems({ groups: true })[2].label, 'New circle', 'a circle alone where no group can be started (D-84)')
-  eq(A.startItems().map((i) => i.id), ['tracker', 'challenge', 'invite'], 'no group where the host can’t hold one')
+  eq(A.startItems().map((i) => i.id), ['tracker', 'challenge', 'invite', 'feedback'], 'no group where the host can’t hold one')
+  const sheet = read('src/screens/add/AddSheet.jsx')
+  const go = sheet.match(/const go = \{(.*)\}/)?.[1] || ''
+  for (const { id } of A.startItems({ groups: true, own: true })) ok(go.includes(`${id}:`), `a press on ${id} goes somewhere`)
+  ok(/feedback: \(\) => openFeedbackForm\(\)/.test(go) && /new Set\(\['invite', 'feedback'\]\)/.test(sheet), 'Send feedback opens the board’s form, and says it opens a dialog')
   for (const f of ['openCreate', 'openNewChallenge', 'openNewGroup', 'openTracker']) ok(typeof nav[f] === 'function', `nav.js has ${f}`)
 })
 

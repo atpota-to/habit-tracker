@@ -54,9 +54,8 @@ I-184 that of its Coffee, kept in Arabica, I-185 that of what each tap of a
 count adds, I-186 that of its sheets opening with the keyboard down,
 I-187 that of a group's address checked as it is typed, I-188 that of
 sharing one tracker or one log, I-189 that of its names and pictures
-where they were missing, I-190 that of its personal care ideas (all
-twenty-two 2027-01-02), and I-191 that of its New artists and New albums
-(2027-01-01).
+where they were missing, I-190 that of its Personal care ideas, and I-191 that of
+feedback behind its plus (all twenty-three 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1268,7 +1267,8 @@ on Bluesky matches “x”."). The policy has a line for it, under January 3, th
 day's other changes had given it (`Terms.policyDate`, `terms.json`).
 
 **New artists and New albums, from the plays (2027-01-01; web D-45's 11, web
-plan P20.7).** Not carried (I-191). The web's catalogue of suggestions (05
+plan P20.7).** Not carried (I-200, a number taken clear of the open pull
+requests). The web's catalogue of suggestions (05
 §2.28a, C-314) has two more entries after Articles published: New artists and
 New albums, over the three collections Songs played reads, each a number
 tracker whose connection counts new values (`metric` `distinct`) of a name:
@@ -4525,7 +4525,7 @@ your profile" at the end.
 **Raised by the web's Friends opening on All (2027-01-02): I-167**, under
 "Friends opens on All" at the end.
 
-**Raised by the web's New artists and New albums (2027-01-01): I-191**,
+**Raised by the web's New artists and New albums (2027-01-01): I-200**,
 under "New artists and New albums" at the end.
 
 **Raised by a group's members on the web (2027-01-02): I-169**, under "A
@@ -6082,7 +6082,7 @@ group's members" at the end.
 
 **New artists and New albums** (web D-45's 11, web plan P20.7, 2027-01-01)
 
-- **I-191 The web suggests New artists and New albums, and the app
+- **I-200 The web suggests New artists and New albums, and the app
   doesn't.** Two more rows under From your other apps on the web, in first
   run and in New tracker, for an account with recent teal.fm plays or
   Rocksky scrobbles: each makes a number tracker counting the names in those
@@ -6348,6 +6348,15 @@ group's members" at the end.
   standings and Home's strip draw initials, and someone else's tracker says `Someone
   else's tracker` signed in. Options: (a) left so; (b) the web's (web spec §10.100).
   **Default: (b)** at the next session that touches the app on a Mac. Touches 11, 12, 13.
+- **I-191 Feedback behind the plus.** On the web since 2027-01-02 (the owner, on the
+  feedback board): Send feedback is the last of what the plus can start, and its form
+  leads to the board. The app has no feedback board (I-161), so its sheet keeps its four,
+  and `export-trackerkit-data.mjs` leaves the entry out of `add-sheet.json`. The web's
+  buttons are a word each too (`startItems`' `word`), Tracker across the first row and the
+  rest in one under it; the app's keep the whole names, two to a row. Options: (a)
+  left out; (b) with I-161, whichever way that goes: the entry opens the same thing as the
+  `Feedback` row. **Default: (b)**, so no entry until I-161 is carried; the words and the
+  two rows at the next session that touches the app on a Mac. Touches 11, 12.
 
 **Numbers that name no question**
 
@@ -6360,6 +6369,11 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Feedback behind the plus (2027-01-02; web plan P50.5, web spec §10.101).** §8: I-191
+new. The exporter leaves the web's fifth start out, so no fixture changed. No Swift
+changed or was compiled. The next free numbers are 337 for a ruling (338 and 339 are
+taken) and 192 for an owner question.
 
 **Names and pictures where they were missing (2027-01-02; web plan P7.25).** The front
 matter says what the web changed. §8: I-189 new. No Swift changed or was compiled. The
@@ -6545,13 +6559,12 @@ take).
 
 **New artists and New albums (2027-01-01; web D-45's 11, web plan P20.7).**
 The front matter says what the web changed and that none of it is carried.
-§8: I-191 new (written as I-161, then I-162, I-167 and I-189: `main` gave each away
-while this waited).
+§8: I-200 new, taken clear of the open pull requests (`main` gave away each lower
+number it had while it waited).
 No spec is edited: 05 §2.28a describes what the app does,
 which is the web before this. `export-trackerkit-data.mjs` was run and wrote
 nothing (143 files: the first-run oracle's plays name no artist or album),
-and no Swift changed or was compiled. The next free numbers are 337 for a
-ruling and 192 for an owner question.
+and no Swift changed or was compiled.
 
 **Times of day, 12-hour or 24-hour (2027-01-01; web D-64, plan P38.1).** The
 front matter says what the web changed and that none of it is carried. §8:
@@ -6776,8 +6789,7 @@ so it is C-335 (C-338, Inviting friends, and C-339, which publications count, we
 (Inviting friends), I-181 (trackers dragged into your own order), I-182 (picking
 which publications count), I-183 (community challenges), I-184 (Coffee), I-185 (what
 each tap adds), I-186 (a sheet opens with the keyboard down), I-187 (a group's
-address checked as it is typed), I-188 (sharing one tracker or one log), I-189
-(names and pictures), I-190 (personal care) and I-191 (New artists and New albums), so it is I-192.
+address checked as it is typed) and I-188 (sharing one tracker or one log), so it is I-189.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

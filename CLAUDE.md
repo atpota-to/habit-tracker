@@ -1523,7 +1523,9 @@ bar, between Trackers and Friends, sits an action and not a place (`ui/shell/Tab
 `action`; quiet while the app loads), which opens one sheet over the page
 (`app/overlays.js#openAddSheet`, `screens/add/AddSheet.jsx`): your trackers as tiles,
 then New tracker, New challenge, New group or circle (only where spaces work; New circle
-where no group can be started) and Invite friends.
+where no group can be started), Invite friends and Send feedback (the feedback board's
+form; web only, iOS spec 00's I-191), a word each (`startItems`' `word`; its `label` is
+the whole name, for screen readers), Tracker across the first row.
 `utils/addSheet.js` (pure; `check-add-sheet`) says which trackers, in what order
 (`homeModel.js#inCheckinOrder`; done for today last), what a press does, its corner mark
 and every word. A press does what the tracker's row button does (`oneTap.js`), so a
@@ -1824,7 +1826,7 @@ played (teal.fm's `fm.teal.feed.play`, then `fm.teal.alpha.feed.play`, then
 Rocksky's scrobbles: one suggestion for the three), Books and Films (D-31's
 trackers), Coffee (D-82's), Episodes watched (Popfeed), Links saved (Semble's link cards) and
 Articles published (standard.site), then **New artists** and **New albums**
-(D-45 §11, 2027-01-01; web only, iOS spec 00's I-191): the same plays as
+(D-45 §11, 2027-01-01; web only, iOS spec 00's I-200): the same plays as
 Songs played, counted as "How many new ones" (`metric: 'distinct'`) over
 the artists' names (`artists.artistName` in a teal.fm play, `artist` in a
 Rocksky scrobble) and the album's (`releaseName`, `album`), a name on the
@@ -3538,14 +3540,15 @@ Ethogram data leaves feedback where it is, and its page says so
 (`accountDeletion.js#staysLines`).
 
 UI (`screens/feedback/`, a page under You in `ui/SubColumn`, reached from
-Settings' Feedback row and Search and commands' "Feedback" and "Send
-feedback"): `Feedback.jsx` the board (Top | New | Yours, Kind and Show on
+Settings' Feedback row, Search and commands' "Feedback" and "Send
+feedback", and a phone's plus, P50.5): `Feedback.jsx` the board (Top | New | Yours, Kind and Show on
 the address; Active leaves out Done, Declined, Duplicate and Closed; a
 moderator's status select on each row, with Undo), `FeedbackItem.jsx` one
 piece of feedback at `/feedback/:did/:rkey` (its status and note, the vote,
 the replies, More: Edit, Delete, Report, and a moderator's Set status, Pin,
 Hide, Close replies), `FeedbackSheet.jsx` the form as an app overlay
-(`openFeedbackForm({ uri })`), `ModeratorSheets.jsx` (Set status, the
+(`openFeedbackForm({ uri })`; its "See what others sent" opens the board and
+keeps what was typed, in memory), `ModeratorSheets.jsx` (Set status, the
 owner's Moderators), over `hooks/useFeedback.js` (`useFeedback`,
 `useFeedbackItem`, joined by `boardOf` and `threadOf`). Signed out it is the
 sign-in. The board exists since 2027-01-01 (plan P35.4): the owner made it

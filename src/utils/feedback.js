@@ -577,6 +577,7 @@ export const FEEDBACK_COPY = Object.freeze({
   }),
   form: Object.freeze({
     newTitle: 'Send feedback',
+    board: 'See what others sent',
     editTitle: 'Edit feedback',
     kind: 'Kind',
     title: 'Title',
