@@ -79,6 +79,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-68 | Updates: the news about the app, written in it, in standard.site's records | `/updates`, Notifications, Settings, the landing's foot, the backend's scopes, link previews, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
+| D-71 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -145,6 +146,9 @@ chosen while building, none yet reviewed.
 D-69 was left to a branch open that day (#278).
 D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
 they want to see and that it not go too far; its numbered details are defaults
+chosen while building.
+D-71 (the emoji and colour follow the name) is the owner's of 2027-01-02, in one
+message that said what it should feel like; its numbered details are defaults
 chosen while building.
 
 ---
@@ -1257,6 +1261,7 @@ owner: "you have to pick an emoji"). How that was built, and where it is
 looser than the words:
 
 - New tracker asks after the name; the step's button reads "Pick an emoji".
+  (Since D-71 it takes one from the name and never asks.)
 - A workout, Books and Films start with their own, replaceable.
 - First run, where nobody is asked field by field, writes one for each idea.
 - A tracker made before this is not asked and nothing is written for it: it
@@ -3119,3 +3124,52 @@ people are in each, and how many people that is in all.
 Until the count is turned on, on the droplet and the backend
 (`group-host/README.md`, "Counting the groups"), the page lists the groups with no
 figures and says so. Spec §10.82 has what it leaves open.
+
+---
+
+## D-71 · A new tracker's emoji and colour follow its name
+
+Since D-37 every new tracker needs an emoji, and New tracker stopped at Details
+until one was picked: a sheet of every emoji, a press, then another on "Use 🎸".
+The colour was a second choice, blue until someone changed it.
+
+**The owner, 2027-01-02:** "I'd like the picking emoji flow to be a lot simpler
+or smarter, as well as like the color. Like I think it would be neat if when
+someone is typing in a tracker name, it maybe like auto picks an emoji for them
+based on the keywords or something. And it picks a color that complements the
+emoji automatically. And maybe that stuff is like subtly animated so it doesn't
+feel super jarring. But then they can customize the emoji and the color if they
+wanted to."
+
+**Options for reading a name.** (a) The emoji set's own keywords, which the sheet
+searches. They are made for searching, so they guess badly: they gave 26 of the
+159 ideas in the catalogue the emoji chosen for them by hand ("Water the plants"
+was a wave). (b) A model, on a server or on the device: slower than typing, and
+a name would leave the device. (c) Our own list of words.
+
+**Built: (c).** About 1,500 words and phrases in `constants/trackerWords.js`,
+read on the device. It gives 141 of those 159 the same emoji, and the rest a
+sensible other one.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A pick by hand always wins**, for the emoji and the colour each on its own,
+   and nothing changes it after.
+2. **The colour goes with the emoji.** Change the emoji by hand and the colour
+   follows, unless you picked the colour yourself.
+3. **One of the six named colours**, never a hex: 🎸 is Plum, ☕ Kraft, 💧 Slate.
+4. **An emoji is never asked for now.** Every tracker still gets one written
+   (D-37's rule stands); a name that says nothing takes its kind's.
+5. **One press in the sheet** uses an emoji and closes it.
+6. **It waits a third of a second** after the last key, so it doesn't flicker
+   through every word on the way.
+7. **Only while a tracker is being made.** Renaming one that exists changes
+   neither.
+8. **An idea from the catalogue keeps its own** until its name is changed to
+   something the list knows. A workout, Books and Films keep theirs whatever
+   they are called.
+9. **First run's typed ideas** go by the same list, and get a colour as well,
+   where every one of them was grey.
+10. **In the iOS app, only first run** (iOS spec 00, I-174).
+
+Spec §10.83 has what it leaves open.

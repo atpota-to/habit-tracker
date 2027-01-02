@@ -195,6 +195,12 @@ no figures. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
 open is spec §10.82. Phase 43, D-69 and §10.81 were left to a
 branch open that day (#278).
 
+**Phase 45** (2027-01-02) is D-71: a new tracker's emoji and colour follow its
+name as it is typed, until either is picked by hand, and the emoji sheet takes
+one press. Built on the web (P45.1 to P45.3); no lexicon or server change. In the
+iOS app only first run's typed ideas have it (P45.4, iOS spec 00, I-174). What it
+leaves open is spec §10.83.
+
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
 rather than this week's seven bars. Built on the web (P32.1, P32.2), its
@@ -1997,6 +2003,27 @@ No artboard. No lexicon, SQL or consumer change, and nothing kept anywhere.
   change over time, a group nobody has used in a while, the page in Search and
   commands (with P40.5's).
 
+## Phase 45 · The emoji and colour follow the name (D-71)
+
+No artboard (spec §6 "Emoji and colour", §10.83). No lexicon or server change: what
+is written is the `icon` and `color` there always were.
+
+- [x] **P45.1** What a name means. `constants/trackerWords.js` (our word list, and
+  the colours set by hand), `constants/emojiColours.js` (a colour for every
+  emoji, written by `scripts/build-emoji-colours.mjs` from the emoji's own
+  picture) and `utils/trackerMark.js` (pure: reading a name, whose pick wins);
+  `scripts/check-tracker-mark.mjs`.
+- [x] **P45.2** New tracker: `hooks/useCreateTracker.js` wears the mark and keeps
+  what is picked by hand (`pickMark`), `hooks/useSettled.js` waits for the typing,
+  `ui/Emoji`'s `changes` crossfades one into the next, and the step never asks.
+  The emoji sheet takes one press.
+- [x] **P45.3** First run's typed ideas by the same rules (`firstRun.js#ideaMark`),
+  with a colour. The same in the iOS app's core (`TrackerMark`, held to the web's
+  by `Fixtures/tracker-marks.json`).
+- [ ] **P45.4** iOS: New tracker and the one-press sheet (iOS spec 00, I-174).
+- [ ] **P45.5** To ask for: word lists in other languages; picking a colour your
+  other trackers don't wear.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -2004,6 +2031,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | claude/modest-hypatia-mzz1g7 | P45.1 to P45.3: a new tracker's emoji and colour follow its name (D-71; web, and the iOS core for first run) | **The owner: "I'd like the picking emoji flow to be a lot simpler or smarter, as well as like the color … when someone is typing in a tracker name, it maybe like auto picks an emoji for them based on the keywords … picks a color that complements the emoji automatically … subtly animated … But then they can customize the emoji and the color if they wanted to."** Built as asked. **The words are our own**: the emoji set's keywords, which the sheet searches, gave 26 of the catalogue's 159 ideas the emoji chosen for them by hand, and the new list gives 141. **What went**: "Pick an emoji" holding Details, the sheet's Cancel and Use, and `emojiForWords`. First run's typed ideas get a colour too; every one of them was grey. **Checked**: `check-tracker-mark` (new) and every other check script, the design checks, the lexicon lint, a build; the harness in both themes and sizes, with the crossfade shot mid-way, axe, a Tab walk, the sheet by keyboard, a pick by hand kept over a new name, Books, a suggestion from another app, a tracker's settings left alone by a rename, and the record it writes. iOS: the core built and its suite run on Linux; `SetupStepView` parsed only. **Not seen**: a phone, Apple's emoji (the colours were worked out from Google's), a screen reader. **Numbers**: D-69, Phase 43, §10.81 and I-172 are #278's. |
 | 2027-01-02 | #276, claude/upbeat-wozniak-91rxtn | P44.1 to P44.3: Groups we host (D-70; the group host, the server and the web) | **The owner: "I need to have some sort of way to monitor atmosphere groups that are created and hosted on our host … within the admin side of the app for the brand account and any moderators or admins maybe … how many people are in the groups, while still respecting their privacy, obviously."** Built as a page in Settings for a moderator or an admin: each group on our host, how many people are in it, when it came and whether it is running; People in them, each counted once. **Never who**: the host counts for itself with one query and only its answer leaves the droplet, so there is no key of ours that opens a group, and a group that keeps its profile to its members is listed by its address. Which groups there are was public already (`listRepos`). **Found while building**: `census.sql` gave its list of groups as a string in a newer sqlite than Ubuntu 24.04's; it is right in both now, and the check runs it in Node's own. **Checked**: `check-group-census` (new, 25: the query over the release's own tables, the gate, the backend over fakes, the words, the policy), every other web check, the backend's `npm run check` (without the SQL ones that need PGlite; no SQL changed), `npm run build`; the page's eight states in the harness, the list in both sizes and themes with axe and a Tab walk; `--all` on a phone; the gate's route through a real Caddy with this Caddyfile; the two public questions asked of the real host, which named its one group. **Not checked**: the count over the real host's file; `setup.sh` and the timer, for want of systemd; the page signed in. The iOS core's tests on the policy date passed on Linux. Written as D-68 and P42; #277 (Updates) took those, so it was merged over and every check run again. **Next**: P44.4, the owner's, with P23.2: the droplet has neither the gate nor the count yet. |
 | 2027-01-02 | claude/blissful-planck-fkdxpd | P42.1 to P42.3: Updates, the news about the app (D-68; web) | **The owner: "some sort of system in place by which I'm able to send out announcements about new features and things added to the app … create those and post them from my account or the brand account from within the app itself … appear maybe in everyone's notifications … a page for all app-related updates and news, and we could use standard site".** Built: `/updates`, writing, editing and deleting one in the app, a row in everyone's Notifications, all as standard.site's records in the brand account's repo; a person's update is signed in the record, since a publication's documents live in one repo. **Worth knowing**: who may write is whoever has `@ethogram.app` signed in on their device, with no list; `oauthClient.agentFor(did)` is new, and the one place the app acts with an account that isn't in use; `utils/graphemes.js` came out of `utils/feedback.js` and `hooks/useRevealField.js` out of Edit profile. **Checked**: `check-news` (new, 244 assertions), every other check script with `check-shell`, `check-palette`, `check-link-previews` and `check-feedback` taught the new pages, the backend's, `check-build`; every new screen read in both themes and sizes, axe and a Tab walk on each (two faults mended: the text box named twice, and Tab landing on it under the Publish bar), and what Set up, Publish, Edit and Delete write. **Not checked**: a real account, a real host's permission, the address that vouches for the publication and the new rule in `vercel.json` once deployed, another app showing one. **The owner's next** (P42.4, `docs/UPDATES.md`): deploy, sign in as `@ethogram.app`, Set up updates. iOS: not carried (I-171). |
 | 2027-01-02 | claude/lucid-ptolemy-bng4ke, after #271 | P41.5, its first step only: the iOS model keeps `winBy` | #271 put `winBy` on the challenge lexicon and nothing in Swift read it, so three of the iOS core's tests failed on `main` (`LexiconFixtureTests`' items 11 and 13, `LensRoundTripTests`' item 14). `ChallengeValue.winBy` is `ChallengeWinBy` now, read and kept as `tile` and `precision` are. No screen and no rule changed: the app still ranks these challenges by days logged (I-170). |

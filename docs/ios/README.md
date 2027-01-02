@@ -226,7 +226,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 333 rulings (§7, C-1 to C-333). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-334, and a new question I-174.
+   free number, C-334, and a new question I-175.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2305,6 +2305,12 @@ stands on its default until you answer. These matter most:
   web has a page of updates at `/updates` and a row for each in Notifications.
   This app has neither; its default is to wait until the web's has been used,
   then show them here, with writing left to the web.
+- **I-174 The emoji and colour follow the name** (web plan P45, web D-71,
+  2027-01-02): on the web a new tracker takes its emoji and its colour from
+  the words of its name as it is typed, until you pick either, and the
+  emoji sheet takes one press. Here only first run's typed ideas do; New
+  tracker still asks for an emoji. Left so until it can be built and seen on a
+  Mac.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in
@@ -4301,3 +4307,10 @@ What the research could not confirm without Xcode, and what the build found:
     standard.site's records in the app's own account, and a row in everyone's Notifications. Not carried (I-171, new); 00's
     front matter says what the specs quote that changed. No Swift changed and nothing was compiled.
   - The next free numbers: C-334 and I-174.
+- 2027-01-02 (Linux cloud session, no Xcode), a tracker's emoji and colour from its name (web plan P45, web D-71, web
+  spec §10.83):
+  - On the web a new tracker takes both from its name as it is typed. Carried here in the core alone, for first run's
+    typed ideas, whose fixture is the web's own answer: `TrackerMark` over `Resources/tracker-words.json`, and
+    `FirstRun.ideaMark`. A typed idea has a colour now, where it had none, and `SetupStepView` draws it (parsed, not
+    compiled). `EmojiSearch.emojiForWords` is gone with the web's. New tracker and the one-press sheet are I-174 (new).
+  - The next free numbers: C-334 and I-175.

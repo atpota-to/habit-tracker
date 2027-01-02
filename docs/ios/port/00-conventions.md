@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-171, and I-173; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-171, I-173 and I-174; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -41,9 +41,9 @@ sheet of what a friend logged, I-163 that of the web's 12-hour times and
 I-166 that of the web's You as your profile (all twenty-three
 2027-01-01), I-167 that of the web's Friends opening on All, I-169
 that of a group's members on the web, I-170 that of the web's
-challenges won by the longest streak, I-171 that of the web's Updates and
-I-173 that of the web's page of the groups on our own host (all five
-2027-01-02).
+challenges won by the longest streak, I-171 that of the web's Updates,
+I-173 that of the web's page of the groups on our own host and I-174 that of
+the web's emoji and colour following a tracker's name (all six 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -956,6 +956,20 @@ by the web's step-up and never at sign-in, so the app's sign-in is unchanged;
 (6) `utils/feedback.js`'s way of counting characters is `utils/graphemes.js`
 now. Everything else is new files. `scripts/check-news.mjs` asserts it. No
 Swift changed.
+
+**The emoji and colour follow the name (2027-01-02; web plan P45, web D-71, web
+spec §10.83).** The core's part is carried, New tracker's is not (I-174). On the
+web a new tracker takes its emoji from the words of its name, and a label colour
+that goes with it, until either is picked by hand, and the emoji sheet takes one
+press. What the specs quote that changed: (1) first run gives a typed idea its
+emoji by the new word list and a colour too, where it had none (05 §2.7.5;
+`FirstRun.ideaMark` over `TrackerMark`, `Resources/tracker-words.json`);
+(2) `emojiSearch.js#emojiForWords` is gone, and `EmojiSearch.emojiForWords` with
+it; (3) on the web New tracker's Details never reads "Pick an emoji" and never
+holds Next for one (11 to 13 still describe the app's, which does:
+`trackerForm.js#createBlocker` and its `EMOJI_BLOCKER` stand); (4) the web's emoji
+sheet has no Cancel and "Use 🎸", while `pickers.js#useEmojiWords` stays for the
+app's. `check-tracker-mark.mjs` asserts the web's.
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -5927,6 +5941,17 @@ group's members" at the end.
   **Default: (a)**: it is for a few people looking after the host, who have the
   web. The privacy policy's words the app opens are the web's. Touches 13.
 
+**The emoji and colour follow the name** (web D-71, web spec §10.83, 2027-01-02)
+
+- **I-174 New tracker picks the emoji and colour.** On the web typing "Guitar"
+  puts 🎸 on the button and turns the colour Plum, a pick by hand of either is
+  kept, and one press in the emoji sheet uses an emoji. The app's New tracker
+  still holds Next until an emoji is picked, and its sheet has Use. Options: (a)
+  left so; (b) the web's: `wornMark` and `pickMark` ported beside `TrackerMark`
+  (the word list is in the core already, for first run), the draft's picks kept
+  apart, and the sheet's one tap. **Default: (a)**, until it can be built and seen
+  on a Mac; (b) is what the owner asked of the web. Touches 05 §2.7.5, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5938,6 +5963,15 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**The emoji and colour follow the name (2027-01-02; web D-71, plan P45.1 to
+P45.3).** The front matter says what is carried: first run's typed ideas, in the
+core. §8: I-174 new. New: `Util/Trackers/TrackerMark.swift` and
+`Resources/tracker-words.json`; `FirstRun.ideaMark`; first run's setup step draws
+its swatch in that colour. The exporter was run (the resource and
+`tracker-marks.json`, which gained `marks`, `markColours` and a typed idea's
+`color`). The next free numbers are 334 for a ruling and 175 for an owner
+question (164, 165 and 168 are free; 172 is #278's).
 
 **Groups we host (2027-01-02; web D-70, plan P44.1 to P44.3).** A page in the
 web's Settings for moderators and admins; none of it is carried. §8: I-173 new.
@@ -6213,7 +6247,7 @@ meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
 and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), so it is C-334, and the next
 owner's question I-171, in since too (Updates), and I-173 (Groups we host; I-172 is
-#278's), so it is I-174.
+#278's), then I-174 (the emoji and colour follow the name), so it is I-175.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

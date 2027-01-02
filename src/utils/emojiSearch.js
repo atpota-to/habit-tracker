@@ -161,15 +161,6 @@ export function suggestEmojis(text, limit = 12) {
   return out.length ? out : SUGGESTED_EMOJIS.slice(0, limit)
 }
 
-/**
- * The one emoji a name's own words point at ("Guitar practice" is the
- * guitar), or '' when no word names one. First run gives a typed idea this
- * (D-37), since nobody is there to pick.
- */
-export function emojiForWords(text) {
-  return wordEmojis(text, 1)[0] || ''
-}
-
 // What the words point at, in suggestEmojis' order; [] when none does.
 function wordEmojis(text, limit) {
   const words = []

@@ -1,5 +1,5 @@
-// Pick an emoji (D-37; no artboard: built from ResponsiveSheet, SearchField,
-// Emoji and Button). A tracker's emoji, from every emoji there is:
+// Pick an emoji (D-37; no artboard: built from ResponsiveSheet, SearchField
+// and Emoji). A tracker's emoji, from every emoji there is:
 //
 //   <EmojiSheet open={open} onClose={close} value={draft.icon} name={draft.name}
 //     onPick={(emoji) => patch({ icon: emoji })} />

@@ -1,6 +1,6 @@
 // A tracker's emoji (web D-37): `src/utils/trackerGlyph.js` (GLYPH_EMOJI,
 // SPORT_EMOJI, emojiOf, emojiFor, glyphNameFor's order), `emojiSearch.js`
-// (emojiForWords), `trackerForm.js` (EMOJI_BLOCKER, createBlocker,
+// (suggestEmojis), `trackerMark.js` (wordMark, colourForEmoji), `trackerForm.js` (EMOJI_BLOCKER, createBlocker,
 // settingsBlocker, the emoji a template brings), `firstRun.js#seedItemsFor`
 // and `groups.js#challengeEmoji`
 // (docs/ios/port/05-utils-trackers.md §5.7; check-glyphs, check-tracker-form,
@@ -159,7 +159,6 @@ import Testing
         #expect(rows.count == 22)
         for row in rows {
             let text = Self.text(row, "text") ?? ""
-            #expect(EmojiSearch.emojiForWords(text).utf8.elementsEqual((Self.text(row, "emoji") ?? "").utf8), "\(text)")
             let suggested = (row["suggested"]?.arrayValue ?? []).compactMap(\.stringValue)
             #expect(EmojiSearch.suggest(text, limit: 12).map { Array($0.utf8) } == suggested.map { Array($0.utf8) }, "\(text)")
         }
@@ -171,8 +170,9 @@ import Testing
         #expect(rows.count > 200)
         for row in rows {
             let name = try #require(row[0].stringValue), mark = TrackerMark.word(name)
-            #expect((mark?.emoji ?? "").utf8.elementsEqual((row[1].stringValue ?? "").utf8) && mark?.color == row[2].stringValue,
-                    "\(name): \(mark?.emoji ?? "nothing") \(mark?.color ?? ""), the web \(row[1].stringValue ?? "nothing")")
+            let emoji = mark?.emoji ?? "", color = mark?.color
+            let web = row[1].stringValue ?? "", webColor = row[2].stringValue
+            #expect(emoji.utf8.elementsEqual(web.utf8) && color == webColor, "\(name): \(emoji) \(color ?? ""), the web \(web) \(webColor ?? "")")
         }
     }
 
@@ -286,8 +286,9 @@ import Testing
             let text = try #require(Self.text(row, "text")), idea = FirstRunIdeas.customIdea(text)
             #expect(idea?.id == Self.text(row, "id") && idea?.label == Self.text(row, "label"), "\(text)")
             let fields = idea.flatMap { FirstRun.seedItems([$0], now: now, system: .metric, cal: Self.cal).first?.fields }
-            #expect((fields?["icon"]?.stringValue ?? "").utf8.elementsEqual((Self.text(row, "icon") ?? "").utf8), "\(text)")
-            #expect(fields?["color"]?.stringValue == Self.text(row, "color"), "\(text)")
+            let icon = fields?["icon"]?.stringValue ?? "", color = fields?["color"]?.stringValue
+            #expect(icon.utf8.elementsEqual((Self.text(row, "icon") ?? "").utf8), "\(text)")
+            #expect(color == Self.text(row, "color"), "\(text)")
         }
     }
 
