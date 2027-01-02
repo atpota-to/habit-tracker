@@ -143,6 +143,13 @@ on a server of its own) — plus **Supabase**.
   can read neither table nor call any of them; the figures come back; and, in a
   transaction rolled back, an open counted once and not twice. Opens are counted
   from 1 January 2027, Eastern time. Not seen yet: the page signed in.
+- ✅ **`sql/043_challenge_together.sql` is applied** (D-81 §14, 2027-01-02, with the
+  owner's OK, as `trackerapp_043_challenge_together`), just before the web app that
+  reads it was merged. Checked there: its one function is the file's, by hash; it
+  runs as whoever calls it; and the app's key may call it. Not seen yet: a total,
+  since no public challenge was indexed that day. It adds up the board, which a
+  scheduled job in the database (`trackerapp-leaderboard-refresh`) works out again
+  every five minutes.
 - ✅ **`sql/042_invite_rewards.sql` is applied** (D-78, 2027-01-02, with the
   owner's OK), over 041's live versions of the two functions it makes again.
   Checked there: both of its functions are the file's, by hash; the view has
