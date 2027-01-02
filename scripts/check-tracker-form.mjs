@@ -313,6 +313,11 @@ group('settings: a stored tracker as a draft reads back the same', () => {
   const cd = F.draftFromTracker(count)
   const stepPatch = F.settingsPatch(cd, { ...cd, config: { ...cd.config, step: 2 } }, count)
   ok(same(stepPatch.entry, { max: 30, step: 2 }), `each tap keeps the guardrail beside it (${JSON.stringify(stepPatch)})`)
+  // Said as a sentence, so a goal is never typed there (spec §10.95).
+  const taps = (step, unit) => F.tapAddsWords({ ...cd, config: { ...cd.config, step, unit } })
+  ok(taps(undefined, 'glasses') === 'Each tap adds 1' && taps(1, '') === 'Each tap adds 1', `a tap of one (${taps(1, 'glasses')})`)
+  ok(taps(26, ' rides ') === 'Each tap adds 26 rides' && taps(5, '') === 'Each tap adds 5', `and of more (${taps(26, 'rides')})`)
+  ok([undefined, 0, -3, 1, 2.7, 26, '5'].every((step) => F.tapStep({ config: { step } }) === F.shapeOf({ ...cd, config: { ...cd.config, step } }).step), 'the step said is the step the record holds')
 
   const mood = { substrate: 'number', uri: 'at://x/y/m', value: { name: 'Mood', inputMethod: 'rating', scale: 0, rating: { min: 1, max: 5 } } }
   const md = F.draftFromTracker(mood)
