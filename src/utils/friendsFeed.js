@@ -14,6 +14,12 @@
 //   and replies. A card from a single tracker reads "Run · 8:12 PM", otherwise
 //   just the time.
 //
+// What a person's trackers counted by themselves in a day is a card of its own
+// too ("Songs · 4:57 PM"), at the time the index last heard of a count. Such an
+// entry is stamped with its day alone (dates.js#isDayOnly) and written again at
+// every new count, so it never joins what was logged by hand: it would move
+// that card, or split it, and take its thread along.
+//
 // A yes or no said twice shows once (D-59, `foldRepeats`). A number keeps one
 // record a day, but another app can write a second for a day already logged,
 // and the same tick with the same note is nothing new: the first stands.
@@ -72,8 +78,9 @@ import { readOccurrence } from './checkin.js'
 import { isSpaceUri } from './spaceUri.js'
 import { broadcastFields, fieldOnBroadcast } from './fieldPrivacy.js'
 import { isWorkout, routeLabel, rowFigure, rowReading } from './workout.js'
-import { isDayOnly, routeDayWords } from './dates.js'
+import { countedAt, dayEnd, isDayOnly, routeDayWords } from './dates.js'
 import { clockTime } from './timeOfDay.js'
+import { unitFor } from './connection.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A sitting ends once a person has logged nothing for this long (minutes). */
@@ -102,10 +109,13 @@ const parse = (iso) => {
 
 /**
  * When an item was logged, in ms: its `createdAt` (a session's is its stop),
- * else its end or start, else noon on its day; null when nothing parses.
+ * else its end or start, else noon on its day; null when nothing parses. One
+ * stamped with its day alone is when it was counted (dates.js#countedAt), or
+ * the end of its day where the index only heard of it after that.
  */
 export function itemTime(item) {
   if (!item) return null
+  if (isDayOnly(item) && parse(item.indexedAt) != null) return countedAt(item) ?? dayEnd(item.date)
   return parse(item.createdAt) ?? parse(item.endedAt) ?? parse(item.startedAt) ?? (item.date ? parse(`${item.date}T12:00:00`) : null)
 }
 
@@ -191,8 +201,10 @@ export function itemReading(item) {
     return `${amountText(v, item.scale, '')} of ${target.toLocaleString()}`
   }
   // A measured amount reads in the reader's units: someone's 5.23 km run is
-  // "3.25 mi" to a reader on imperial (D-25).
-  return measuredFigureStored(itemTracker(item), v) ?? amountText(v, item.scale, item.unit)
+  // "3.25 mi" to a reader on imperial (D-25). One of what a source counts is
+  // singular: "1 post".
+  const holder = itemTracker(item)
+  return measuredFigureStored(holder, v) ?? amountText(v, item.scale, unitFor(holder, fromStored(v, item.scale || 0)))
 }
 
 /**
@@ -332,7 +344,8 @@ function foldRepeats(rows, leads) {
  * it. It is measured from a card's earliest entry back, so something newer
  * never splits a card already shown. `gapMin: Infinity` keeps a person's
  * entries on one card whenever they were logged (a card's own entries, handed
- * to its page). A yes or no said twice shows once (`foldRepeats`).
+ * to its page). What was counted for them in a day (dates.js#isDayOnly) is one
+ * card, apart from the rest. A yes or no said twice shows once (`foldRepeats`).
  *
  * Each card: `{ id, actorDid, actorHandle, actorName, actorAvatar,
  * actorSupporter, occ, items (oldest first), lead, newest, oldest, at }`
@@ -342,9 +355,9 @@ function foldRepeats(rows, leads) {
  * their supporter read failed, so a false is "not proven", never primed into
  * hooks/useSupporters; null when no item came with it), where `newest`, `oldest`
  * and `at` are ms; `at` is the time the card prints (its check-in's finish,
- * else its newest item with a time of its own) and the order cards come in. The lead is the item a
- * caller showed as a lead before (`leads`, a Set of entry URIs), else the
- * earliest. Items with no time are dropped.
+ * else its newest item's) and the order cards come in. The lead is the item a
+ * caller showed as a lead before (`leads`, a Set of entry URIs), else
+ * `firstLead`'s. Items with no time are dropped.
  */
 export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = SESSION_GAP_MIN, leads = null } = {}) {
   const gap = gapMin * MIN
@@ -359,11 +372,15 @@ export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = S
   const cards = []
   const lastFree = new Map() // actor → the most recent card of theirs with no occurrence
   const byOcc = new Map() // actor|occ key → card
+  const counted = new Map() // actor|day → the card of what was counted for them that day
   for (const r of rows) {
     const actor = r.it.actorDid || ''
+    const day = !r.occ && gap !== Infinity && isDayOnly(r.it) ? `${actor}|${r.it.date}` : null
     let card = null
     if (r.occ) {
       card = byOcc.get(`${actor}|${r.occ.key}`) || null
+    } else if (day) {
+      card = counted.get(day) || null
     } else {
       const c = lastFree.get(actor)
       if (c && sitting(c, r.t)) card = c
@@ -382,6 +399,7 @@ export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = S
       }
       cards.push(card)
       if (r.occ) byOcc.set(`${actor}|${r.occ.key}`, card)
+      else if (day) counted.set(day, card)
       else lastFree.set(actor, card)
     }
     card.items.unshift(r.it)
@@ -394,7 +412,7 @@ export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = S
     else if (r.it.actorSupporter === false && card.actorSupporter == null) card.actorSupporter = false
   }
   for (const c of cards) {
-    c.lead = (leads && leads.size ? c.items.find((i) => i.uri && leads.has(i.uri)) : null) || c.items[0]
+    c.lead = (leads && leads.size ? c.items.find((i) => i.uri && leads.has(i.uri)) : null) || firstLead(c.items)
     c.id = `${c.actorDid || ''}|${c.occ ? c.occ.key : c.lead.id || c.lead.uri}`
     c.at = cardTime(c)
   }
@@ -402,22 +420,24 @@ export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = S
   return cards
 }
 
-/**
- * The moment a card prints: its check-in's finish (else start), else its newest
- * item with a time of its own (dates.js#isDayOnly), else its newest item.
- */
-function cardTime(card) {
-  const occAt = card?.occ?.at ? parse(card.occ.at) : null
-  const timed = (card?.items || []).filter((i) => !isDayOnly(i)).pop()
-  return occAt ?? (timed ? itemTime(timed) : null) ?? card?.newest ?? 0
+// The item a card's likes and replies hang off where none was shown as it yet:
+// the earliest, or, on a card of automatic figures, the same one whichever was
+// counted again since (the first by address), so a reply never leaves the card.
+function firstLead(items) {
+  return isDayOnly(items[0]) ? items.reduce((a, b) => (String(b.uri || b.id) < String(a.uri || a.id) ? b : a)) : items[0]
 }
 
-// When a card was, in words: whenWords, or the day alone ("Today", "Sat") where
-// nothing on it says a time.
+/** The moment a card prints: its check-in's finish (else start), else its newest item's. */
+function cardTime(card) {
+  return (card?.occ?.at ? parse(card.occ.at) : null) ?? card?.newest ?? 0
+}
+
+// When a card was, in words: whenWords, or the day alone ("Today", "Sat") for
+// automatic figures nobody can say the time of (dates.js#countedAt).
 function cardWhen(card, now) {
-  const items = card?.items || []
-  if (card?.occ?.at || !items.length || items.some((i) => !isDayOnly(i))) return whenWords(cardTime(card), now)
-  return dayBefore(parse(`${items[items.length - 1].date}T12:00:00`), now) || 'Today'
+  const last = card?.items?.[card.items.length - 1]
+  if (card?.occ?.at || !isDayOnly(last) || countedAt(last) != null) return whenWords(cardTime(card), now)
+  return dayBefore(parse(`${last.date}T12:00:00`), now) || 'Today'
 }
 
 /**
@@ -596,11 +616,11 @@ export function cardRoute(card, now = new Date()) {
 /**
  * What a card prints: `{ meta, chips: [{ id, text, color }], notes: [{ id,
  * tracker, color, text }], shown, route? }`. `meta` is "Evening check-in ·
- * 8:12 PM", "Run · 8:12 PM" (one tracker) or "8:12 PM"; "Songs · Today" for
- * automatic figures, which have no time. Chips are in the order things were
- * logged, one per tracker; `shown` is false when nothing on the card is worth
- * showing (only recorded misses). `route` (`cardRoute`) only when an item on
- * it carries a public route.
+ * 8:12 PM", "Run · 8:12 PM" (one tracker) or "8:12 PM"; "Songs · Yesterday"
+ * for automatic figures whose day was over when they were last counted. Chips
+ * are in the order things were logged, one per tracker; `shown` is false when
+ * nothing on the card is worth showing (only recorded misses). `route`
+ * (`cardRoute`) only when an item on it carries a public route.
  *
  * `notes` are what was written, each on its tracker. A tracker logged more
  * than once has a line for every log, written on or not: when it was, its

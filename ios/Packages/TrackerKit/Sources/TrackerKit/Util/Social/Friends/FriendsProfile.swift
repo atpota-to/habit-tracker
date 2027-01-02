@@ -337,11 +337,18 @@ public enum FriendsProfile {
             measured ? Figures.measuredFigure(holder, real, FigureOpts(bare: true), viewer: viewer)
                 : fixed(real, scale: scale, locale: locale)
         }
-        let unit = measured ? Figures.figureUnit(holder, viewer: viewer) : text(v["unit"]) ?? row.unit ?? ""
-        if reach == "sum" { return filled(figure(sum), unit) }
-        if reach == "mean" { return filled(figure(sum / Double(amounts.count)), unit, "average this week") }
+        // One of what a source counts is singular, by the figure it prints: an
+        // average of 1.2 posts reads "1 post" on whole numbers.
+        var named = v
+        named["unit"] = .string(text(v["unit"]) ?? row.unit ?? "")
+        func amount(_ real: Double, _ note: String = "this week") -> TrackerTile {
+            filled(figure(real), measured ? Figures.figureUnit(holder, viewer: viewer)
+                : Connections.unitFor(value: named, rounded(real, scale: scale)), note)
+        }
+        if reach == "sum" { return amount(sum) }
+        if reach == "mean" { return amount(sum / Double(amounts.count), "average this week") }
         guard let latest = latestEntry(week, cal: dates.cal) else { return described() }
-        return filled(figure(fromStored(stored(latest), scale: scale)), unit,
+        return amount(fromStored(stored(latest), scale: scale),
                       latest.value["date"]?.stringValue == today ? "today" : "last logged")
     }
 

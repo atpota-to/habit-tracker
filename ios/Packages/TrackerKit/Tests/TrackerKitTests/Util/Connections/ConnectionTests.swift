@@ -137,6 +137,15 @@ import Testing
         let films = Self.tracker(["unit": "films", "connection": Self.films.json])
         #expect(Connections.unitFor(books, 1) == "book" && Connections.unitFor(books, 2) == "books")
         #expect(Connections.unitFor(films, 1) == "film" && Connections.unitFor(films, 2) == "films")
+        // Every other unit the app writes on a tracker it suggests or offers as an idea.
+        for (source, many, one) in [("app.rocksky.scrobble", "plays", "play"), ("social.popfeed.feed.log", "episodes", "episode"),
+                                    ("network.cosmik.card", "links", "link"), ("site.standard.document", "articles", "article"),
+                                    ("app.bsky.feed.post", "replies", "reply")] {
+            let t = Self.tracker(["unit": .string(many), "connection": ["collection": .string(source), "metric": "count"]])
+            #expect(Connections.unitFor(t, 1) == one && Connections.unitFor(t, 2) == many)
+        }
+        let typed = Self.tracker(["unit": "shows", "connection": ["collection": "site.standard.document", "metric": "count"]])
+        #expect(Connections.unitFor(typed, 1) == "shows", "a unit of your own is your word")
         // Node: an app we don't know counts records; no metric is a count.
         let records = Self.tracker(["unit": "records", "connection": ["collection": "xyz.statusphere.status"]])
         #expect(Connections.unitFor(records, 1) == "record" && Connections.unitFor(records, 1.5) == "records")

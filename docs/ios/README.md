@@ -4124,6 +4124,21 @@ What the research could not confirm without Xcode, and what the build found:
     yourself now, and the settings rows are on Settings alone.
   - Not carried: I-166 is the owner's question. No Swift changed; the three exporters were run and wrote nothing.
   - The next free numbers: C-325 and I-167 (I-162 to I-165 are the open branches' to take).
+- 2027-01-01 (Linux cloud session, no Xcode), when an automatic figure was (web spec §10.75, web plan P33.4):
+  - The owner, from two phone shots of the web's Friends: some cards had no time, and the order looked off. An entry a
+    tracker counted by itself is stamped with its day alone, and its card was placed at that noon UTC. The app had the
+    same rules, so the same fault.
+  - Carried, as `00-conventions.md`'s front matter says (C-246 amended, no new ruling): such an entry is when the index
+    last heard of it, within its own day (`Dates.countedAt`, `dayEnd`), in Friends, on a profile and on Home; what was
+    counted for someone in a day is a card of its own, its lead the same entry whichever was counted last. And one of
+    them is singular where it is someone else's: "Bluesky posts 1 post", not "1 posts" (`FeedItem.connection`,
+    `Connections.unitFor(value:_:)`; C-160's fields gained the one). Every unit the app writes has its singular now
+    (articles, links, episodes, replies, Rocksky's plays), on your own screens too.
+  - Checked: the package's whole suite on Linux (6,294 tests, over `main` at `c4fb8810`). Only the four
+    `TypedNumberTests` checks and the four lexicon tests named in the entries above fail, as they do on `main`. No view
+    changed and no exporter reads any of it. The app was not built, run or seen. To look at on a Mac: Friends, where
+    someone's songs or posts counted today should have a time and sit among today's cards.
+  - The next free numbers are still C-325 and I-167.
 - 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-65, plan Phase 39: this is
   P39.3; `port/28-moderation.md`, new; 00's C-325 to C-329). **Only TrackerKit was built and tested. The app
   was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,

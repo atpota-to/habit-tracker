@@ -456,8 +456,8 @@ struct FeedServiceTests {
         ("Walks", ["fields": [], "route": trimmed], ["fields": [], "entryMode": "workout"]),
         ("Lifts", ["fields": [field("w", 600_000)], "route": trimmed], ["fields": [field("w", 600_000)]]),
         ("Swim", [:], ["dimension": "distance", "unitOverride": "yd"]),
-        // Connected: it never measures.
-        ("Posts", [:], [:]),
+        // Connected: it never measures, and says what it counts.
+        ("Posts", [:], ["connection": ["collection": "app.bsky.feed.post", "metric": "count"]]),
         // No tracker row: nothing says what to drop, and nothing says the route is public.
         ("Gone", ["fields": [field("hr", 150)], "route": trimmed], ["fields": [field("hr", 150)]]),
     ] as [(String, JSONObject, JSONObject)])
@@ -465,7 +465,7 @@ struct FeedServiceTests {
         let social = try Social([entries: .json([entry("e", by: "did:plc:m", tracker: tracker, ["record": .object(record)])]), trackers: .json(Self.phase8)])
         let item = try #require(await social.feed.loadGlobalFeed(viewerDid: "did:plc:me").first)
         let json = try #require(try TrackerJSON.decode(TrackerJSON.encoder.encode(item)).objectValue)
-        #expect(json.filter { ["fields", "dimension", "unitOverride", "entryMode", "sport", "route"].contains($0.key) } == expected)
+        #expect(json.filter { ["fields", "dimension", "unitOverride", "entryMode", "sport", "connection", "route"].contains($0.key) } == expected)
         #expect(item.name == (tracker == "Gone" ? "a tracker" : tracker))
         #expect(item.fieldSchema == nil)
     }

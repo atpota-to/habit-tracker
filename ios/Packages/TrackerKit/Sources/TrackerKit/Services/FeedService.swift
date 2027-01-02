@@ -555,7 +555,7 @@ private struct TrackerWords {
         let measured = !jsTruthy(says["connection"])
         let isWorkout = says["entryMode"]?.stringValue == FormEntryMode.workout.rawValue
         let values = [e["fields"], record["fields"]].compactMap { $0 }.first { jsTruthy($0) }
-        return FeedItem(
+        var item = FeedItem(
             id: uri, uri: uri, trackerUri: trackerUri,
             substrate: SocialRows.text(e, "tracker_kind") ?? SocialRows.text(row, "kind") ?? Substrate.number.rawValue,
             inputMethod: SocialRows.text(row, "input_method"), engagement: SocialRows.text(row, "engagement"),
@@ -577,6 +577,8 @@ private struct TrackerWords {
             fields: FeedItem.broadcastItemFields(schema: value("fields")?.arrayValue, values?.arrayValue)?
                 .compactMap(FieldValue.init(json:)),
             images: record["images"]?.arrayValue?.compactMap(EntryImage.init(json:)) ?? [])
+        item.connection = says["connection"]?.objectValue
+        return item
     }
 
     /// The polyline from the entry's whole record, never the AppView's `route`
