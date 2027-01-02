@@ -234,7 +234,7 @@ it leaves open is spec §10.94. (Phase 55 is an open pull request's.)
 **Phase 57** (2027-01-02) is D-83: New group says as you type whether an address can
 be had, with a check or a cross in the field, and an admin may use an address or a
 name kept for us. Built on the server and the web (P57.1, P57.2); nothing to do on the
-droplet. **The owner's to try** (P57.3). What it leaves open is spec §10.96.
+droplet. **The owner's to try** (P57.3). What it leaves open is spec §10.97.
 
 **Phase 47** (2027-01-02) is D-73: who may start a group on our own host. One,
 after logging on seven different days; five at a time for supporters, with no
@@ -952,6 +952,12 @@ straight from the primitives if it's just rows. Note which in the PR.
   (`settings/InputFields.jsx#CountStep`), and a count's own plus goes through
   `hooks/logNow.js#stepNow`, with a toast and Undo (spec §6 "What each tap
   adds", §10.95). Web only (iOS spec 00, I-185).
+- [x] **P7.24** No keyboard over a sheet that just opened (the owner, with a phone
+  shot of New board). On a touch device a sheet takes focus itself, as it opens
+  and as its steps change (`utils/mobileAutofocus.js#sheetFocus`, in
+  `ui/Sheet.jsx`), and the sheets that were let off the rule no longer are; Add
+  an account no longer opens on an error (spec §8, §10.96). Web only (iOS spec
+  00, I-186).
 
 ## Phase 8 · Units, metrics, Areas and workouts (D-24 to D-28)
 
@@ -2333,7 +2339,7 @@ storage change; the backend declares six more collections (`scopes.js`'
 
 ## Phase 57 · A check or a cross by a group's address (D-83)
 
-No artboard (spec §5 "Fields", §6's New group, §10.96). No lexicon, SQL or storage
+No artboard (spec §5 "Fields", §6's New group, §10.97). No lexicon, SQL or storage
 change, and nothing new for the droplet: `names.cjs` changed only by an option its
 gate doesn't pass.
 
@@ -2348,7 +2354,7 @@ gate doesn't pass.
 - [ ] **P57.3** The owner's: type an address in New group on the phone and see the
   mark, then start a group at a reserved one. If the host refuses it, add the account
   to `GROUP_HOST_ADMINS` on the droplet.
-- [ ] **P57.4** iOS (iOS spec 00, I-186).
+- [ ] **P57.4** iOS (iOS spec 00, I-187).
 
 ## Session log
 
@@ -2357,6 +2363,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #296, claude/funny-thompson-p46kys | P7.24: no keyboard over a sheet that just opened (web) | **The owner, with a phone shot of New board**: "The inputs shouldn't get automatically focused on mobile because it causes the keyboard on mobile to come up and it covers the sheet initially." **Found**: the rule was there and some sheets were let off it by `data-tap-focus` (New board and Rename, a check-in's note, a journal's words, New area's second step); others got past it by focusing a moment late (Back to a book's or film's search, a tracker picked in the log sheet, Add an account); and where it did hold (Add a book) focus fell to `<body>`. **Built**: the sheet itself decides (`sheetFocus`), so a screen passes its field as `initialFocus` and needn't ask about touch. **Worth knowing**: `check-shell` now holds the list of files that may use `data-tap-focus`. **Found on the way**: Add an account opened on "Type your handle": React kept the one button as it turned into Continue, a submit button, under the press, so the press sent the empty form; the two have keys now. **Checked**: what has focus after eleven ways into a sheet as a touch phone, eight of them before the change too, and the same with a mouse, where nothing changed; a board named and made by tapping the field; `check-shell`, `check-controls`, `check-build` and the checks over what it touched. **Not checked**: an iPhone, where the keyboard is. iOS unchanged (I-186). |
 | 2027-01-02 | #295, claude/ecstatic-ritchie-iza2cx | P57.1, P57.2: a check or a cross by a group's address, and reserved names for admins (D-83; server and web) | **The owner, with a phone shot of New group refusing `community`**: "i as an admin should be able to make a group that's name is reserved like this", and "the name checker or confrimation should be more visual and have a check or x maybe if it's available?" **Found**: `community.ethogram.app` is taken, not only kept: it is the group the operator started on 2026-12-31, so the field says so, to an admin too. **Worth knowing**: the gate on the droplet goes by its own operators (`GROUP_HOST_ADMINS`), so an admin who isn't one is refused by the host and told where to look; the gate calls every kept address unavailable, so whether one is really taken is asked by `resolveHandle`; a group started with an official name needs its DID in `OWN_GROUPS` before its details can be saved again. **Checked**: `check-group-names` (43), `check-atgroups` (65), the backend's `check-groups` (29, the rename rule seen to fail when broken), New group shot free, taken, refused and as an admin in both themes with axe, a reserved group made and an official name refused through the harness. **Not seen**: a real account, or the real host refusing or taking a kept name from our app; whether its own `GROUP_HOST_RESERVED_ADDRESSES` holds its operators too, which its source would say. |
 | 2027-01-02 | #292, claude/gracious-keller-bp1nn4 | P56.1 to P56.3: Coffee, kept in Arabica (D-82; web) | **The owner: "lets add nicer fuller support for tracking coffee via the same framework and lexicons as @arabica.social, similar to our richer integrations with" Bookhive "and such".** Built: a Coffee kind in New tracker, its page (your brews, your beans, your gear, under an ordinary count's head, trends and month), Log a brew, which starts from the last one, a bag's and the gear's sheets, an idea and a suggestion. **Worth knowing**: it is a third library by D-31's rules, so nothing of ours is stored beyond the day counts; permission is asked at the first save and not at sign-in; whatever reads Books and Films by the year now asks `yearlyLibraryOf`. **Found while building**: a planner that returned an object instead of a list made every save say "Logged." and write nothing, which only the harness's `--writes` showed, so `check-coffee` holds every plan to being a list that isn't empty. **Checked**: every check script, the backend's, real builds, the screens in both sizes and themes, axe on the page with no violation, and the iOS exporters, which leave Coffee out. **Not checked**: a real account, a real host, or a brew of ours opened in Arabica (P56.4). D-81, Phase 55 and §10.93 are an open pull request's. #289 (D-80) came in from main before the merge, and everything was run again over both. |
 | 2027-01-02 | #293, claude/modest-goldberg-rcvcv9 | P7.23: a goal typed as what each tap adds (web) | **A person's feedback, passed on by the owner with a phone shot**: "this would have a tap adding 26, but 26 was the goal that I wanted to set", then "it did actually add 26. Is there a way to delete?" **Found**: New tracker's details had one large figure, "Each tap adds", beside the unit, and the step that asks for the goal comes after it and says Optional; and a count's plus logged in silence, with History's row menu the only way back. **Built**: a sentence, "Each tap adds 1", with Change, in New tracker, its one page and How you log it; and a toast with Undo from a count's plus in a row, on a tile, on its page and on Home, through the code the tab bar's plus had (`logNow.js`, moved to `hooks/`). **Worth knowing**: a field that opens with focus on a phone needs `data-tap-focus` on its wrapper, or `utils/mobileAutofocus.js` takes the focus away and what is typed is lost. **Checked**: `check-add-sheet`, `check-tracker-form` and the others over what it touched, `check-build` (`/app.js` no larger), axe over the details, How you log it and the toast, and shots in both themes and sizes, the whole way from a new tracker to 26 this year. **Not checked**: a phone, a real account, or the person who wrote. Trackers made with a goal as their step keep it. iOS unchanged (I-185). |

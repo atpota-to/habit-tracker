@@ -110,9 +110,8 @@ export default function NewAreaSheet({ open, onClose }) {
       setSeeded(id)
       setTried(false)
     }
-    // Typing a name is what's left for Start empty; a template's name is
-    // there already, so on a touch screen the keyboard stays down.
-    focusNext.current = template && touch ? 'back' : 'name'
+    // On a touch screen the name's keyboard would cover the step.
+    focusNext.current = touch ? 'back' : 'name'
     setStep('area')
   }
   const back = () => {
@@ -210,11 +209,8 @@ export default function NewAreaSheet({ open, onClose }) {
           </div>
         ) : (
           <>
-            {/* Next's press brings it in to type into, so the mobile
-                autofocus guard (utils/mobileAutofocus.js) leaves its focus. */}
             <Field
               ref={nameRef}
-              data-tap-focus=""
               label="Name"
               value={name}
               maxLength={NAME_MAX}

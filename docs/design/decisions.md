@@ -3864,9 +3864,9 @@ an address, or by a name, that is kept for us.
    what is about neither.
 9. **Only the address has the mark.** A name isn't unique, so there is nothing to be
    available; one that can't be used is said when Make is pressed.
-10. **Web only** (iOS spec 00, I-186), but for 1, which is the server's and so holds
+10. **Web only** (iOS spec 00, I-187), but for 1, which is the server's and so holds
     in the iOS app.
 
 `community.ethogram.app` itself isn't only kept, it is taken: the operator started it
 in the host's console on 2026-12-31. So the field says "is taken" there, to an admin
-too. Spec §10.96 has what it leaves open.
+too. Spec §10.97 has what it leaves open.

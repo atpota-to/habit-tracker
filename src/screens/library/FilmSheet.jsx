@@ -18,6 +18,7 @@ import { useLibrarySheet } from '../../hooks/useLibrarySheet.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { loadLibrary } from '../../state/libraryStore.js'
 import { networkAccount } from '../../state/trackerStore.js'
+import { sheetFocus } from '../../utils/mobileAutofocus.js'
 import { generateTid } from '../../utils/tid.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import {
@@ -106,7 +107,7 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
     setForm(null)
     setPick(null)
     setTried(false)
-    requestAnimationFrame(() => fieldRef.current?.focus())
+    requestAnimationFrame(() => sheetFocus(fieldRef.current)?.focus())
   }
   const color = colorIdOf(tracker)
   const editing = !!uri

@@ -12,9 +12,13 @@
 // never a freshly-inserted node and is left alone. Native focus moves (e.g. the
 // keyboard's "next" button) don't insert nodes either, so they're unaffected.
 //
-// The decision is `autoFocusedField(node, active)`, pure over the element's
-// tag, attributes and parents, so scripts/check-shell.mjs runs it in plain
-// Node against fake elements.
+// A sheet has the rule of its own, `sheetFocus`: on a touch device it opens,
+// and goes from one of its steps to the next, with focus on itself and never
+// on a field, whose keyboard would come up over the sheet before it was seen.
+//
+// The decisions are `autoFocusedField(node, active)` and `sheetFocus(field,
+// panel, touch)`, pure over the element's tag, attributes and parents, so
+// scripts/check-shell.mjs runs them in plain Node against fake elements.
 import { isTouchDevice } from './device.js'
 
 // Only fields that open the on-screen keyboard. A radio, a checkbox or a
@@ -40,14 +44,19 @@ export function opensKeyboard(el) {
 // A text field is "auto-focused" if it (or a descendant) mounted as the active
 // element. We blur it so the keyboard only opens on a deliberate tap.
 //
-// The one exception is a field the user's own tap brought into being: the
-// note a press on Add a note opens, the name field of New board or Rename, the
-// search Find people opens, the Field of a condition Add a condition just
-// made, the field a tap on a big number opens to type it (AmountInput). There
-// the tap IS the deliberate act, and blurring would make the person tap
-// twice. Such a field (or a wrapper round it) carries `data-tap-focus` and is
-// left alone.
+// The one exception is a field the user's own tap brought into being, in the
+// page they were already looking at: the search Find people opens, the Field
+// of a condition Add a condition just made, the field a tap on a big number
+// opens to type it (AmountInput). There the tap IS the deliberate act, and
+// blurring would make the person tap twice. Such a field (or a wrapper round
+// it) carries `data-tap-focus` and is left alone.
+//
+// A field in a sheet the tap opened (New board's name, a note's words) is not
+// one: the tap asked for the sheet, and the keyboard would hide it. Search and
+// commands alone keeps its field: it is pinned to the top from 1000px, and
+// under that only a key opens it.
 const TAP_FOCUS = '[data-tap-focus]'
+const SHEET = '[role="dialog"]'
 
 /**
  * The field to blur now that `node` was added to the page, or null: the
@@ -61,6 +70,16 @@ export function autoFocusedField(node, active) {
   return opensKeyboard(active) ? active : null
 }
 
+/**
+ * What takes focus as a sheet opens, or as one of its steps is drawn: `field`,
+ * or on a touch device `panel`, the sheet itself, where focusing the field
+ * would bring the on-screen keyboard up over it. Without a field, the panel.
+ */
+export function sheetFocus(field, panel = field?.closest?.(SHEET) || null, touch = isTouchDevice()) {
+  if (!field) return panel
+  return touch && opensKeyboard(field) && !field.closest?.(TAP_FOCUS) ? panel : field
+}
+
 export function initMobileAutofocusGuard() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return
   if (typeof MutationObserver !== 'function') return
@@ -69,7 +88,12 @@ export function initMobileAutofocusGuard() {
 
   const observer = new MutationObserver((records) => {
     for (const record of records) {
-      for (const node of record.addedNodes) autoFocusedField(node, document.activeElement)?.blur()
+      for (const node of record.addedNodes) {
+        const field = autoFocusedField(node, document.activeElement)
+        // In a sheet, focus stays in it: <body> is behind it, and inert.
+        field?.closest(SHEET)?.focus({ preventScroll: true })
+        if (field && document.activeElement === field) field.blur()
+      }
     }
   })
 
