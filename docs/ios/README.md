@@ -4426,6 +4426,6 @@ What the research could not confirm without Xcode, and what the build found:
   - The model reads and keeps the new `position` on all six trackers (`TrackerValue.position`, `Kinds.allowedKeys`), and a
     copy leaves it out (`copyTracker`). A new field of a tracker goes into the tests' table too (`Support/Lexicons.swift`):
     without it `LexiconFixtureTests` and `LensRoundTripTests` fail, as they did here at first.
-  - The package: 6,502 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+  - The package: 6,510 tests in 541 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing. No file of the app target changed.
   - The next free numbers: C-336 (338 and 339 are taken) and I-183.
