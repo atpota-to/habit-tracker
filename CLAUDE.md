@@ -244,8 +244,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `039` again; applied 2027-01-02), `040` how much the app is used (D-71: two
   private tables and the one function that answers the admins' Usage page; it
   makes `038`'s `trackerapp_account_dids` and `trackerapp_forget_private` again:
-  after any re-run of `028`, `031`, `032`, `034` or `038`, run `040` again; not
-  applied yet, `docs/SETUP.md` §9c). All objects live in a dedicated **`trackerapp` Postgres schema**
+  after any re-run of `028`, `031`, `032`, `034` or `038`, run `040` again;
+  applied 2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -506,7 +506,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `og/board.js`'s colours against `tokens.css`, a face asked for as a JPEG
   where Bluesky's picture host would answer a WebP, a drawn card with no
   ink past a box's edge when its words are handles and tags, the faces'
-  widths against the font files);
+  widths against the font files; the feedback board's top and one piece of it
+  over the harness's board: a stranger's hide counting for nothing, a
+  moderator's host down);
   the harness's fakes `check-preview-social`; the store and its outbox end
   to end `check-sync` (the queue, sending again, a connected source read once or not at
   all, how the account is read, this
@@ -1353,8 +1355,7 @@ Phase 43 is trackers that count records naming you, new Bluesky followers first
 Phase 44 is Groups we host (P44.1 to P44.3, D-70), on the group host, the
 server and the web: "Atmosphere Groups", below; its count waits for the owner (P44.4).
 Phase 45 is Admin, one page for the app's own side, and how much the app is used
-(P45.1 to P45.3, D-71), on the server and the web: "Admin and Usage", below;
-`sql/040` has still to be applied (P45.4).
+(P45.1 to P45.3, D-71), on the server and the web: "Admin and Usage", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -2910,7 +2911,8 @@ scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scop
 **Link previews** (P19.1, D-44; `docs/OG.md`, read it before touching any of
 this). A link pasted anywhere shows a card and a title, and there are three
 kinds. A page a visitor can open signed out (a profile, a tracker, a
-challenge, an entry, a group, the updates) shows its own, on its own address; a `/s?…` link
+challenge, an entry, a group, the updates, the legal pages, Create an account), the
+feedback board and each piece of feedback (P19.6) show their own, on their own address; a `/s?…` link
 (the app made them until 2027-01-01, and `api/share.js` still answers them,
 keeping `?ref=` and never leaving the site) shows its params'; every other address shows the app's own. One look
 for all three, the Board: the light canvas, an ink panel saying who or what
@@ -2937,7 +2939,11 @@ something private is there; a form's private and off-profile columns never
 reach a card. Anything new a card says goes through the same filters
 (`feedItem.js#broadcastItemFields`, `entryOnProfile`), and
 `check-link-previews` fails when it doesn't. A group's card says its handle
-only: a group's name, about and members are not public.
+only: a group's name, about and members are not public. Feedback's cards go by
+the board's owner and the moderators they named alone (`og/read.js#boardOf`,
+rule 25): hidden gets the app's card, and a board that couldn't be read says
+what it is for, never that it is empty. A new public page gets its card in
+`previewTarget`, `PAGES` and a rule in `vercel.json`, or it shows the app's own.
 
 Every host `og/read.js` asks is named by a stranger, so it asks only https
 to a name (no address, no port, no credentials), follows no redirect (one
@@ -3095,7 +3101,8 @@ says "Not counted then", never 0 (rule 9); and the page never says who only open
 app, its one list being who logged the most in public. Days run in Eastern
 time (`lib/usage.js#ZONE`, which `sql/040` starts its counts in too), or
 `USAGE_TIME_ZONE`'s zone. What it keeps is in the privacy policy ("How many people
-use") and goes with Delete account. Not applied, and not seen with real figures.
+use") and goes with Delete account. Live since 2027-01-02, and not yet
+seen signed in.
 Preview: `--usage <mode>`.
 
 **Free limits** (P18, D-43; `docs/SUPPORTERS.md`, "The free limits"). Without
@@ -3229,7 +3236,8 @@ sign-in. The board exists since 2027-01-01 (plan P35.4): the owner made it
 and named a moderator at userinput.app, so the record has no tags and the
 app offers its own three kinds (`kindsOf`). Its reads were run against the
 real index and cache over Anisota's board and the real board's own records;
-this app has written no real record yet (P35.5), and
+a pasted link to the board or to one piece shows a card of its own (P19.6, "Link
+previews"); this app has written no real record yet (P35.5), and
 every detail of D-61 is a default the owner hasn't reviewed. Preview:
 `--feedback [mode]`; `check-feedback`.
 
@@ -3646,9 +3654,9 @@ and `src/components/` (the legacy `*Sheet.jsx` screens, `FeedView`,
 and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
-**Deferred.** The deploy steps nothing in the code can do (`plan.md`; `sql/040` is not applied
-yet, `docs/SETUP.md` §9c; the SQL through `sql/039` is, 034 and 035 on 2026-12-31, 036 on 2027-01-01,
-038 and 039 on 2027-01-02;
+**Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
+through `sql/040` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01,
+038, 039 and 040 on 2027-01-02;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
 admin made, the same day; `sql/038` is applied and `MODERATOR_DIDS` set since
