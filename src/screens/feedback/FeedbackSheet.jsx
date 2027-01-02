@@ -1,8 +1,8 @@
 // The feedback form (D-61, spec §6 "Feedback"): send a bug, a suggestion or
 // a question, or edit one of your own (`uri`). An app overlay
 // (app/overlays.js#openFeedbackForm), so it opens from the board, from a
-// piece of feedback's page and from Search and commands, and an app update
-// waits while it holds a draft.
+// piece of feedback's page, from the tab bar's plus and from Search and
+// commands, and an app update waits while it holds a draft.
 //
 //   - Kind (the board's own kinds, one), Title, Details (optional). The
 //     button says what is missing ("Pick a kind", "Add a title"), as New
@@ -12,13 +12,19 @@
 //     starts the trip to the account's server first, before anything is
 //     typed, and comes back to the board with the form open (`?send=1`).
 //   - The one public-record sentence sits over the button and never scrolls.
+//   - See what others sent, first, leads to the board, where someone may have
+//     asked for the same: a vote says it better than a second copy. Not over
+//     the board itself, nor over an edit, nor while there is nothing there.
+//     What was typed is kept in memory, and is there when the form is next
+//     opened.
 //   - Sent: the sheet closes and a toast says so, with See it. A failure says
 //     why over the fields and keeps everything typed.
 //   - A board that isn't open, or didn't load, says so instead of a form it
 //     couldn't send.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { AlertIcon, Button, ChoiceCard, ChoiceGroup, Empty, Field, Icons, Loading, PrivacyNote, ResponsiveSheet, SkeletonText, TextArea } from '../../ui'
-import { FEEDBACK_PATH, feedbackItemPath, go } from '../../app/nav.js'
+import { FEEDBACK_PATH, feedbackItemPath, fromHere, go } from '../../app/nav.js'
 import { getOverlays, setOverlayBusy } from '../../app/overlays.js'
 import { FEEDBACK_LIMITS } from '../../constants/feedback.js'
 import { useFeedback, useFeedbackAccess } from '../../hooks/useFeedback.js'
@@ -29,19 +35,29 @@ import { FEEDBACK_COPY, draftOf, draftProblem, sendWords, uriParts, writeWords }
 import s from './Feedback.module.css'
 
 const COPY = FEEDBACK_COPY.form
+const NOTHING = Object.freeze({ kind: null, title: '', body: '' })
+
+// What was typed before someone went to look at the board: { me, draft }, one
+// account's and in memory only. The form that takes it up lets it go.
+let kept = null
 
 export default function FeedbackSheet({ open, uri = null, onClose }) {
   const fb = useFeedback()
   const online = useOnline()
+  const { pathname } = useLocation()
   const access = useFeedbackAccess(fb.role, { returnPath: uri ? undefined : `${FEEDBACK_PATH}?send=1` })
   const editing = uri ? fb.items.find((i) => i.uri === uri && i.mine) || null : null
-  const [draft, setDraft] = useState(() => (editing ? draftOf(editing) : { kind: null, title: '', body: '' }))
+  const [draft, setDraft] = useState(() => (editing ? draftOf(editing) : !uri && kept && kept.me === fb.me ? kept.draft : NOTHING))
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   // The host refused a write this sign-in was thought to cover: ask after all.
   const [refused, setRefused] = useState(false)
   const titleRef = useRef(null)
   const problemRef = useRef(null)
+
+  useEffect(() => {
+    if (!uri) kept = null
+  }, [uri])
 
   // An edit opened before its record was read fills in once it is.
   const filled = useRef(!!editing || !uri)
@@ -121,6 +137,17 @@ export default function FeedbackSheet({ open, uri = null, onClose }) {
     )
   }
 
+  const seeBoard = () => {
+    kept = dirty ? { me: fb.me, draft } : null
+    onClose()
+    go(FEEDBACK_PATH, { state: fromHere() })
+  }
+  const boardLink = !uri && pathname !== FEEDBACK_PATH && fb.items.length > 0 && (
+    <Button variant="text" size="sm" className={s.toBoard} disabled={busy} onClick={seeBoard}>
+      {COPY.board}
+    </Button>
+  )
+
   // Not allowed yet: say why, and go and ask, before anything is typed.
   if (access.allowed === false && !dirty) {
     return (
@@ -141,6 +168,7 @@ export default function FeedbackSheet({ open, uri = null, onClose }) {
             <span>{access.error}</span>
           </p>
         ) : null}
+        {boardLink}
       </ResponsiveSheet>
     )
   }
@@ -181,6 +209,7 @@ export default function FeedbackSheet({ open, uri = null, onClose }) {
             </span>
           </p>
         )}
+        {boardLink}
         <ChoiceGroup legend={COPY.kind} layout="grid" value={draft.kind || ''} onChange={(kind) => set({ kind })}>
           {fb.kinds.map((k) => (
             <ChoiceCard key={k.value} value={k.value} title={k.label} />

@@ -254,7 +254,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 338 rulings (§7, C-1 to C-339, 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-337, and a new question I-189.
+   free number, C-337, and a new question I-192.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2392,6 +2392,12 @@ stands on its default until you answer. These matter most:
   the strip says who, and someone else's tracker is headed by its owner. Here they
   are still initials and `Someone else's tracker`. Worth doing at the next session on
   a Mac.
+- **I-190 Personal care among the ideas** (web plan P34.7, 2027-01-02): on the web
+  a group of eight ideas for teeth, showers, hair, skin and nails. Here it is left
+  out. Worth doing at the next session that can build the package.
+- **I-191 Feedback behind the plus** (web plan P50.5, 2027-01-02): on the web the plus
+  can start Send feedback too. Here it can't, since the app has no feedback board; it
+  goes with I-161 below.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in

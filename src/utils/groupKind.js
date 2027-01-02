@@ -15,6 +15,7 @@
 //   kindTitle(kind)               "Group", "Circle"
 //   challengeKind(kind)           "Group challenge", "Circle challenge"
 //   newGroupLabel(canOwn)         the way into New group, by what it can make
+//   newGroupWord(canOwn)          the same in one word, for the plus's sheet
 //
 // A screen asks hooks/useSpaceKind.js, which hands in the store.
 import { parseSpaceUri } from './spaceUri.js'
@@ -44,3 +45,6 @@ export const challengeKind = (kind) => (kind ? `${kindTitle(kind)} challenge` : 
 
 /** What a button to New group says: a circle alone where no group can be started (no group host). */
 export const newGroupLabel = (canOwn = false) => (canOwn ? 'New group or circle' : 'New circle')
+
+/** The same in one word, under a heading that says it starts something (the plus). */
+export const newGroupWord = (canOwn = false) => kindTitle(canOwn ? 'group' : 'circle')
