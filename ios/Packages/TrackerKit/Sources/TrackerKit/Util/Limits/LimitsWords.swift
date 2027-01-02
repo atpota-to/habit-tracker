@@ -99,6 +99,7 @@ public enum LimitsWords {
         switch via {
         case .anisota: "Your Anisota membership has ended."
         case .grant: "Your full access has ended."
+        case .invites: "The time you earned as a supporter has ended."
         case nil: "Your support has ended."
         }
     }

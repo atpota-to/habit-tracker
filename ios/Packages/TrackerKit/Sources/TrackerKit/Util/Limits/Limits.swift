@@ -41,9 +41,10 @@ public struct FreeLimits: Sendable, Hashable {
 
 /// What this device keeps of the server's answer about an account's support.
 public struct SupportReading: Sendable, Hashable {
-    /// Full access without paying (web D-55): an Anisota membership, or given
-    /// by an admin. Any other word, a provider someone pays among them, is nil.
-    public enum Via: String, Sendable, Hashable { case anisota, grant }
+    /// What supporters have, without paying: an Anisota membership, given by an
+    /// admin (web D-55), or earned by bringing friends (web D-71). Any other
+    /// word, a provider someone pays among them, is nil.
+    public enum Via: String, Sendable, Hashable { case anisota, grant, invites }
 
     public var limits: FreeLimits?
     /// Support counts now.

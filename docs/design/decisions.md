@@ -79,6 +79,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-68 | Updates: the news about the app, written in it, in standard.site's records | `/updates`, Notifications, Settings, the landing's foot, the backend's scopes, link previews, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
+| D-71 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -146,6 +147,10 @@ D-69 was left to a branch open that day (#278).
 D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
 they want to see and that it not go too far; its numbered details are defaults
 chosen while building.
+D-71 (inviting friends) is the owner's of 2027-01-02: what is earned, that only a
+friend who uses the app counts, that it be easier to find, and that an invite
+may be to a challenge or a group with a card of its own. How each works is a
+default chosen while building, put to them before it was built.
 
 ---
 
@@ -3119,3 +3124,79 @@ people are in each, and how many people that is in all.
 Until the count is turned on, on the droplet and the backend
 (`group-host/README.md`, "Counting the groups"), the page lists the groups with no
 figures and says so. Spec §10.82 has what it leaves open.
+
+## D-71 · Inviting friends: what an invite is to, and what it earns
+
+**The owner, 2027-01-02:** "I think I'd like to figure out a way to make the
+invite, like referring and inviting friends loop more successful and front and
+center, and make it so that you can unlock paid supporter status by inviting a
+certain number of friends." Then, to what was proposed: "I'd say maybe we give
+people a maximum of 3 months for 3 friends, or a year if they can get to 10 …
+it only counts as a friend maybe if they, if the person uses the app, creates
+tracker, uses it … let's make it easier to find, and maybe have an option for
+when you invite someone, whether you want it to include a challenge or
+something, or just a general invite … the invite flow from a challenge could
+have a particular card … if it's a group invite, it's specific to that group,
+and so forth."
+
+**What was there.** One link, in Settings and behind a small button on Friends;
+a card that said nothing of who was asking; and a question after sign-in that
+came late and was easily missed. On the day this was decided the index held no
+referral at all.
+
+**Decided by the owner:** three months for three friends, a year at ten, and no
+more than that; a friend counts only by using the app; Invite is easier to
+find; an invite can be to the app, a challenge or a group, each with its card.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Who counts as a friend:** someone new to Ethogram, who said you invited
+   them within two weeks of joining, made a tracker, and logged by hand on three
+   different days, each log for its own day or one of the two before it. So two
+   people already here can't invite each other, and a week typed in at once is
+   one day.
+2. **Who can't be counted:** a friend who tracks only in a private space, whose
+   logs never reach our index, and one whose trackers only count themselves. The
+   page says the first.
+3. **The server counts and gives it**, when the person's app next asks whether
+   they are a supporter, so the months begin when they can use them. Nobody
+   claims anything. The numbers are the backend's (`backend/lib/invites.js`) and
+   the app says whatever it answers; where it answers nothing, nothing is
+   promised and an invite is only an invite.
+4. **Each step once.** Ten gives a year from that day, not a year on top of what
+   was left of three months. After ten there is nothing more to earn.
+5. **Someone who already supports the app** (paying, or given it) earns it all
+   the same, and it waits until that ends, so nobody's months run out beside a
+   plan they pay for.
+6. **It is support like any other:** the badge, no limit on trackers and boards,
+   and the 30 days after it ends (D-43). Nobody's badge says how they came by it.
+7. **Where Invite friends is:** the Invite button on Friends, a card there and on
+   You with a place for each friend, a link in the sidebar, a challenge's Share
+   and its invite sheet, a group's page, after making a challenge, and, on a few
+   days of a check-in streak (3, 7, 14, 30, 60, 100, 200, 365), a row under the
+   summary. The Support sheet says "Or bring 3 friends for 3 months free". **Not
+   on Home**, as Support the app isn't (D-47).
+8. **One sheet for every invite:** Just the app, one of your challenges, or one
+   of your groups, with the card its link shows. Never anything in a private
+   space, which a link can't open, nor a challenge that counts only the people
+   its maker names, unless it is opened from that challenge, which says so.
+9. **Who is asking is said** on the card, on the page it opens, on the sign-in
+   and in first run, whose first question is whether they invited you. Following
+   them comes ticked, and can be unticked. Someone who skipped it is asked once
+   more, in their first two weeks.
+10. **A link names someone only where it may.** A card names an account only if it
+    uses Ethogram and no moderator took it down, and beside a challenge only if
+    it is in it. A group's card names nobody, since who is in a group isn't
+    public, and one the group hasn't listed shows the app's own card.
+11. **A count is kept when a friend leaves.** One who stops, or deletes their
+    data, still counts for you, and we keep nothing that says who they were. So
+    someone who deletes their data, comes back and is invited again could be
+    counted twice; accepted.
+12. **The privacy policy says it**, with `POLICY_DATE` moved on. Nobody is asked
+    to agree again (`TERMS_VERSION` stands).
+13. **Web first.** Not in the iOS app (iOS spec 00, I-174).
+
+`sql/040` turns it on; until it is applied the sheet, the cards and the links
+all work, and nothing about earning is said. `docs/SUPPORTERS.md`, "Earned by
+inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.83
+what it leaves open.

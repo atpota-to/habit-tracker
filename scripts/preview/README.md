@@ -32,6 +32,7 @@ PNG.
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`), and the other way round: a column the consumer writes that no migration adds is reported (`missingColumns`: production's upserts would fail), and without `sql/026_routes.sql`'s `route` on `trackerapp_entry_records` (a public route's polyline, null on every other entry) it refuses to start (`assertRouteColumn`). `mode` is `--appview`'s. |
 | `pictures.mjs` | The picture servers: the catalogue's covers, and with `--pictures` Bluesky's picture host and each host's `getBlob`. A flat colour at every address the real one knows, and a problem at any other |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. On every run, the account's own host (`OWN_PDS`, `ownHostAnswer`). |
+| `cards.mjs` | `/api/og?path=…` on every run: a link's card drawn as the edge function draws it (`og/read.js`, `og/board.js`), over the run's own fakes (D-71's Invite sheet shows one). |
 | `feedback.mjs` | `--feedback` (D-61): `buildFeedbackFixture(base, now, mode)` → the board's records in its owner's, the moderators' and five people's repos, and the account's own (each built by `src/utils/feedback.js`, as the app writes them); `makeFeedbackNet({ fb, liveRepo, did, under })` answers the link index, the record cache, those people's PDS and identity, and hands anything else to the social net; `feedbackGrants` is what the fake sign-in may write. `scripts/check-feedback.mjs` runs the app's own store over the same fakes. |
 | `news.mjs` | `--news` (D-68): `buildNewsFixture({ me, mira, now, mode })` → the app's own account with its publication and five updates (built by `src/utils/newsEdit.js`, as the app writes them); `makeNewsNet` answers that account's host and identity and hands anything else on. Every run has it, with a publication and nothing in it, since the app asks about updates a few seconds after a launch. |
 | `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `routeParse.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
@@ -381,10 +382,14 @@ accessibility tree).
 --fail-writes <k>    PDS writes fail (below): 5xx (transient) | 4xx (permanent), optionally
                      :<collection> (4xx:app.bsky.feed.post fails the composer's post alone)
 --referral <who>     a pending referral from one of the fixture people: a key (mira), a
-                     name, a handle or a DID; as if the app was opened with ?ref=<handle>
+                     name, a handle or a DID; as if the app was opened with ?ref=<handle>.
+                     With :app, :challenge or :group after it, as if an invite's own address
+                     was opened (D-71); nobody is a handle that leads nowhere
 --referrals <n>      n people (1 to 100) joined through the account's own link: rows in
                      trackerapp_referrals (implies --social), so the invites page's count
                      and the ladder's reached steps can be shot (below)
+--invites <n>[/<j>]  what bringing friends earns, in the fake BFF's status (D-71, below): n
+                     friends count, out of j who joined (1/2, 3, 10)
 --share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log)
                      and preferences.autoShareEnabled is true, so logging it opens the first
                      post's preview; trig is cadence (default) | goal | record | streak (below)
@@ -1276,6 +1281,32 @@ and Settings shows "You were invited".
 ```
 node scripts/preview/shoot.mjs --referral mira --variant first-run / --click Running --click Next --tag invite
 node scripts/preview/shoot.mjs --referral miraokafor.bsky.social /settings --full
+```
+
+`--referral mira:app`, `mira:challenge` and `mira:group` seed what an invite's own
+address leaves (D-71, `utils/inviteLink.js`): the public pages, the landing and
+the sign-in then say who asked and to what, and first run's first step is the
+question. `--referral nobody` is an address anyone could type, whose handle
+leads nowhere: nobody is named, and the question is dropped.
+
+```
+node scripts/preview/shoot.mjs --referral mira:challenge --logged-out / "challenge:Easy rides" --size both
+node scripts/preview/shoot.mjs --referral mira:app --variant first-run / --social
+```
+
+## `--invites <counted>[/<joined>]` (what bringing friends earns)
+
+The supporter status answers as `backend/lib/invites.js` does (D-71): the steps, the
+days, how many friends count, how many joined, and with three or ten what that
+earned (`until`, and an active supporter through `invites`). With `--social` the
+friends are the fixture's people. Without the flag the status has no `invites`,
+as a backend without `sql/040`, and nothing on any screen mentions earning.
+The pictures in the Invite sheet are the real cards, drawn by `cards.mjs` over the
+run's fakes (`/api/og?path=…`), the same code the edge function runs.
+
+```
+node scripts/preview/shoot.mjs --social --invites 1/2 /friends /profile /settings/invites --size both
+node scripts/preview/shoot.mjs --social --invites 1/2 /friends --click "Invite friends" --tag sheet
 ```
 
 ## `--referrals <n>` (people who joined through your link)

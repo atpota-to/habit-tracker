@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-70, all
+- `docs/design/decisions.md`: product decisions D-1 to D-71, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's and D-70's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-70's and D-71's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -62,7 +62,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   only in the personal space (P8.3, P8.4). A push to `main` that changes one
   publishes it (`.github/workflows/lexicons.yml`; `docs/SETUP.md` §7).
 - `src/`: the React app (the full layout and its rules: `docs/design/architecture.md`).
-  - `main.jsx`: boot (`?ref=` capture, the theme, the data router).
+  - `main.jsx`: boot (an invite's address and `?ref=` kept, the theme, the data router).
   - `app/`: the shell and app-wide behaviour. `AppRoot.jsx` (the global effects,
     then the gate, written on `<html data-app>`; `gate.js`), `routes.jsx` (the one
     route table) and `screens.jsx` (every screen lazy, the landing too, the others
@@ -70,7 +70,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61; `openInvite`, Invite friends, and `openReferral`, who invited you, D-71),
     `commands.js` (what a row of Search and commands or a tracker page's key
     does; imported only by lazy chunks, never the shell),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
@@ -105,7 +105,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
-    feedback board, P35; `news/` Updates, the news about the app, P42), and `shared/` for what several draw
+    feedback board, P35; `news/` Updates, the news about the app, P42; `invite/`
+    Invite friends, its card, and who invited a visitor, P45), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `TilePicture`, `OrderList`, a
     list while its order is changed, `rowAction`, a tracker's row button built
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
@@ -208,7 +209,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `039`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `040`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -238,7 +239,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   header names, run `038` again), `039` the challenge board again, for one
   won by the longest streak or by the weeks that count (D-67; before or after
   `038`, whose view over the board it puts back; after any re-run of `036`, run
-  `039` again; applied 2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
+  `039` again; applied 2027-01-02), `040` supporter status earned by inviting
+  friends (D-71: a private table, the `invites` provider, and 038's
+  `trackerapp_account_dids` and `trackerapp_forget_private` again: after any re-run
+  of `028`, `031`, `032`, `034` or `038`, run `040` again; **not applied yet**). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -378,7 +382,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   counted here, D-36: the model, the store and the feeds over fakes, parity
   with the consumer's `graphCols`, and that only XP, the export and Delete
   account read the store's own `follows` and `blocks`),
-  `check-sharing`, `check-referrals` (and supporters), `check-you` (You,
+  `check-sharing`, `check-referrals` (and supporters; the invite a device keeps and
+  where being invited is said), `check-invites` (`utils/invites.js`, `inviteTargets.js`,
+  `inviteLink.js`, D-71: an invite's address, what one can be to, what bringing
+  friends earns in every state and its words, the store's reading, who is asked and
+  when), `check-you` (You,
   settings, achievements; Your data's routes and the MCP's `get_entries`
   route),
   `check-account-deletion` (Delete account: every collection, storage key and
@@ -548,7 +556,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-refresh-lock`, when a token read takes the account's lock, over the real
   OAuth library; `check-session`, `/oauth/session`'s reads and the preflight's
   two hours; `check-skip-build`, when Vercel may skip a push;
-  `check-appstore`, App Store supporters; `check-access`, full access without
+  `check-appstore`, App Store supporters; `check-invites`, support earned by
+  inviting friends, `sql/040` run for real; `check-access`, full access without
   paying, `sql/037` run for real; `check-account-delete` and
   `check-account-sql`, Delete account; `check-account-terms`, accepting
   the terms, the `ENABLE_EMAIL` switch and its ladder, the address kept at
@@ -632,7 +641,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   the people you follow in five days, `--unread`, `--referrals <n>`),
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
-  answers), `--referral`, `--share`,
+  answers), `--referral <who>[:app|challenge|group]` (someone who came by an invite; `nobody`
+  a handle that leads nowhere), `--invites <counted>[/<joined>]` (what bringing friends
+  earns, D-71; brings `--social`), `--share`,
   `--stripe` (`anisota`, `granted` and `anisota-ended` for someone who doesn't
   pay), `--access list|alone|denied|fail` (an admin's list of people with full
   access, D-55), `--hosted-groups list|crowd|stale|unset|nocount|none|denied|fail`
@@ -1329,6 +1340,8 @@ Phase 42 is Updates, the news about the app, written in it (P42.1 to P42.3, D-68
 on the web only: "Updates", below; the owner has still to set it up (P42.4).
 Phase 44 is Groups we host (P44.1 to P44.3, D-70), on the group host, the
 server and the web: "Atmosphere Groups", below; its count waits for the owner (P44.4).
+Phase 45 is inviting friends (P45.1 to P45.4, D-71), on the server and the web:
+"Inviting friends", below; nothing is earned until `sql/040` is applied (P45.5).
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -2363,8 +2376,7 @@ than once in one, the same yes or no shown once; spec §10.67); what their track
 by themselves in a day is a card of its own, at the time the index last heard of it
 (`dates.js#countedAt`, never an entry's noon UTC stamp; §10.75), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
-people, Invite (one press: the share sheet, else the link copied,
-`friends/share.js#shareInvite`), the groups strip and "You follow them on Bluesky" (Bluesky
+people, Invite (the Invite sheet, D-71), the groups strip and "You follow them on Bluesky" (Bluesky
 follows from Friends, below). **It opens on All where Following has nothing new**
 (D-65, spec §10.76; web only, iOS spec 00's I-167): nobody you follow logged anything
 in `QUIET_DAYS` (3), or you follow nobody, and a line over the feed says which
@@ -2713,7 +2725,8 @@ ideas, above); seeding is
 `trackerStore.seedOnboarding`. UI: the gate draws `screens/onboarding/FirstRun.jsx`
 in `FocusLayout` (not a route): ideas (D0a's chips, typed ideas, More ideas:
 `utils/firstRunIdeas.js`; From your other apps, D-45, above), you (`ProfileStep`: Use Bluesky, Import and edit or
-Start fresh, and a pending invite), setup (the Morning and Evening `times`
+Start fresh), and before the ideas, for someone who came by an invite, whether that person
+invited them (Inviting friends, above), setup (the Morning and Evening `times`
 check-ins and who sees each: `SetupStep`, `utils/firstRun.js`; where spaces
 work a pick can be kept in A private space, never Books or Films,
 `whoChoices`, with one lock line carrying `SPACE_COPY.notEncrypted`,
@@ -2860,7 +2873,8 @@ mentions), the invites page, and a tracker's Sharing section (Preview a post,
 `settings/SharingSection.jsx`). **OG** (`docs/OG.md`): `api/og.js` (Edge,
 `@vercel/og`) renders a 1200×630 card, which `utils/og.js#ogImageUrl` asks for
 as a post's picture. The link in a post is a page's own address with `?ref=` and
-nothing else (`utils/appLink.js#buildAppLink`; Link previews, below). Posting rides the base
+nothing else (`utils/appLink.js#buildAppLink`; Link previews, below), or an invite's
+(`#buildInviteLink`, D-71). Posting rides the base
 scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scopes.js`).
 
 **Link previews** (P19.1, D-44; `docs/OG.md`, read it before touching any of
@@ -2922,13 +2936,15 @@ seen deployed. No real service has been given a link, and no challenge,
 route or custom colour has been drawn from a real record: `docs/OG.md`,
 "What only a deployment can show" (plan P19.2). Share on a profile gives the
 profile's own address and nothing after it (`friends/share.js#profileLink`,
-P19.4), and every other link the app gives is a page's own address with `?ref=`
+P19.4), an invite an address of its own (`/invite/…`, D-71), and every other link
+the app gives is a page's own address with `?ref=`
 alone (P19.5; `docs/OG.md`, "The links the app gives"): never build one with a
 title or a figure in it. Not built (P19.3): a Share button on a tracker's page, a
 tracker's own post opening its page rather than Home, a post's card in its
 tracker's colour.
 
-**Referrals** (`sql/018`). Every shared link but a profile's carries `?ref=<handle>`; `main.jsx`
+**Referrals** (`sql/018`; Inviting friends, below, is what stands on it). Every shared
+link but a profile's carries `?ref=<handle>`, or is an invite's own address; `main.jsx`
 captures it before the OAuth redirect (`referralService.captureRefFromUrl`), and
 after sign-in `resolvePendingReferrer` sets `state.pendingReferrer` but writes
 nothing. Attribution is a choice: only on accept does `trackerStore.acceptReferral`
@@ -2940,12 +2956,52 @@ once only); `declineReferral` drops it. The consumer indexes
 ambassador badges and a rank tier (`utils/referrals.js#invitesModel`, over
 `referralService.referralPerks`, which also still computes the old scheme and
 supporter unlocks that nothing shows). Accepting can also follow the inviter
-(Also follow them). UI: `/settings/invites` (`screens/settings/Invites.jsx`: share or copy the
-link, post the invite on Bluesky, the count and the ladder) and the invite prompt
-(`settings/ReferralSheet.jsx#ReferralPrompt` over `hooks/useReferralInvite.js`) in
-first run's profile step and the You were invited row.
+(Also follow them, ticked). UI: `/settings/invites` (`screens/settings/Invites.jsx`: Invite
+friends, copy the link, what it earns, who joined and the ladder), and the question
+(`hooks/useReferralInvite.js`) in first run's first step
+(`onboarding/InvitedStep.jsx`), once more in an account's first two weeks
+(`app/effects/InviterPrompt.jsx`) and behind Settings' You were invited row
+(`settings/ReferralSheet.jsx`).
 
-**Supporters** (`docs/SUPPORTERS.md`). Three ways in, one badge. A recurring
+**Inviting friends** (P45, D-71; `docs/SUPPORTERS.md`, "Earned by inviting
+friends", `docs/OG.md`, "Invites"; web only, iOS spec 00's I-174; no artboard, spec
+§6 "Invites", §10.83). Two things that don't need each other.
+
+*An invite is to something.* `/invite/<handle>[/challenge/<did>/<rkey>|/group/<handle>]`
+(`utils/inviteLink.js`, pure, no imports: the boot and the edge read it), each with a
+card of its own. Nobody stays at it: `main.jsx` keeps the invite on the device
+(`services/referralService.js`, `tracker-pending-ref`, which a plain `?ref=` never
+overwrites) and goes on to the page. One sheet makes every one of them
+(`app/overlays.js#openInvite(target)`, `screens/invite/InviteSheet.jsx`): Just the app,
+your challenges, your Atmosphere Groups (`utils/inviteTargets.js`), never anything in a
+space, with the real card shown. **A card, and a page, name who is asking only where it
+is true to**: an account that was found, uses the app and isn't taken down, and beside a
+challenge one that is in it; a group's card names nobody.
+
+*Friends who use the app earn months as a supporter*: 3 for three friends, a year for ten,
+each once. **Who counts and what it gives are the server's** (`sql/040`'s
+`trackerapp_invites`, called by the supporter status; the numbers in
+`backend/lib/invites.js`): new here, said you invited them within two weeks, made a
+tracker, logged by hand on three days. It is a row of the supporter entitlements
+(`provider` `invites`, always with an end), waits while other support counts, and is
+support like any other. The status's `invites` is read by `utils/invites.js` (pure, every
+word; `check-invites`) and `hooks/useInvites.js`, which asks nothing of its own. **Null
+promises nothing**: no screen mentions earning unless the server said the steps, so the
+code is live without `sql/040`, which waits for the owner (plan P45.5).
+
+UI: the Invite card (`screens/invite/InviteCard.jsx`: a place for each friend on the way)
+on Friends and You, the sidebar's link (`ui/shell/Sidebar`'s `invite`), a public
+challenge's Share and its Invite people, a group's page, after making a challenge, "Bring a
+friend along" under a check-in's summary on some days of its streak, the Support sheet's
+"Or bring 3 friends for 3 months free", and toasts as it moves
+(`app/effects/LimitsWatcher.jsx`). Never on Home. For whoever was invited, one line says
+who asked (`screens/invite/InvitedBy.jsx` over `hooks/useInviter.js`) on the landing, a
+public page and the sign-in. Deleting your data deletes who you brought and what it earned;
+a friend who deletes theirs still counts, as nobody. Preview: `--social --invites 1/2`,
+`--referral mira:challenge`.
+
+**Supporters** (`docs/SUPPORTERS.md`). Three ways to pay, two to be given it, and one to
+earn it (Inviting friends, above); one badge. A recurring
 **Stripe** subscription (monthly/yearly, run through the BFF:
 `backend/api/stripe/{create-checkout-session,create-portal-session,webhooks,status}.js`;
 the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and only
@@ -3572,7 +3628,7 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/039` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01,
+through `sql/039` is applied and `sql/040` waits for the owner's OK, plan P45.5; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
 038 and 039 on 2027-01-02;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first

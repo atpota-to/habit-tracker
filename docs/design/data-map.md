@@ -1344,6 +1344,14 @@ Profile: `utils/firstRunProfile.js` (`probeBskyProfile`, `profileWrite`) with
 `recordReferral(did, via)`. Capture: `services/referralService.js#captureRefFromUrl()`
 in `main.jsx` before the router. Ladder: §3.6.
 
+**Who invited you** (D-71) is asked through `hooks/useReferralInvite.js` in three
+places: first run's first step (`onboarding/InvitedStep.jsx`), once more by
+`app/effects/InviterPrompt.jsx` for an account up to 14 days old
+(`utils/inviteTargets.js#shouldAskInviter`; `app/overlays.js#openReferral`), and
+Settings' You were invited. Only an address nobody has (a 400 from the lookup)
+discards an invite; a lookup that failed keeps it for the next load. A visitor's
+name for it is `hooks/useInviter.js`, drawn by `invite/InvitedBy.jsx`.
+
 ### 2.19 Sharing to Bluesky
 
 | Call | Does |
@@ -1769,10 +1777,13 @@ through `hooks/useReferralStats.js`, so a failed read is hedged rather than
 printed as 0), `loadReferralStats(did)` (=
 `referralPerks(loadReferralCount)`), `loadReferralLeaderboard({ limit = 25 })`
 → `[{ did, handle, referrals }]` (no caller yet). Boot: `captureRefFromUrl()`
-(stores `tracker-pending-ref` and strips `?ref=`). Store-only:
-`getPendingRef()`, `clearPendingRef()`. Links: a page's own
-address, `utils/appLink.js#buildAppLink({ ref: handle || did, path })`, not the
-unused `buildInviteLink`; a profile's Share carries no code
+(stores `tracker-pending-ref`, and strips `?ref=` or goes on from an invite's
+own address to what it is to). `getPendingRef()`, `getPendingInvite()` → `{ ref,
+to } \| null`, `getPendingVia()`, `pendingAsked()`, `markPendingAsked()`;
+store-only: `clearPendingRef()`. Links: a page's own
+address, `utils/appLink.js#buildAppLink({ ref: handle || did, path })`, and an
+invite's, `buildInviteLink({ handle, did, to })` over
+`utils/inviteLink.js#invitePath({ ref, to })` (D-71); a profile's Share carries no code
 (`friends/share.js#profileLink`). The ladder and
 the invites page's model: `utils/referrals.js` (`invitesModel`; D-23: only
 rewards that exist).
@@ -1944,7 +1955,12 @@ that can't be said in a few words; the whole is null where Stripe can't take
 a payment. A failed read keeps the prices last heard. `supporter` is the union of
 every provider (`sql/027`, `sql/037`, `docs/SUPPORTERS.md`): `source` the newest that
 counts (`stripe`, `apple` or `patreon`; `anisota` or `grant`, D-55, only where none
-of those does), `sources` all that count now. The answer's `admin` (true only from
+of those does; `invites`, D-71, likewise), `sources` all that count now. The
+answer's `invites` (`{ steps, days, joined, counted, given, until, waiting, granted,
+friends }`, null where the server has nothing to say) is read through
+`utils/invites.js#cleanInvites`, kept with the rest of the reading
+(`state/limitsStore.js`) and given to screens by `hooks/useInvites.js#useInvites()`
+→ `{ invites, kept }`, which asks the server nothing. The answer's `admin` (true only from
 a read that said so, never kept on the device) says whether Settings draws People
 with full access.
 Show Stripe when `stripeEnabled && stripeConfigured !== false`. What the

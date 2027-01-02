@@ -150,6 +150,9 @@ no session:
 | A challenge | `/challenge/<did>/<rkey>` or its permalink | "Challenge", its name, its rule, people and dates | the top four of the board; the rule in words when there is no board | "Autumn kilometres · a challenge on Ethogram" |
 | An entry | `/activity/<did>/<rkey>` or its permalink | who logged it, the day | what was logged, in the Friends card's words; a public route as a line | "Run: 8 km · Alex Rivera" |
 | A group | `/friends/groups?group=<handle or DID>` | "Group", `@handle` | "Sign in to see this group." | "@longrun… · a group on Ethogram" |
+| An invite to the app | `/invite/<actor>` | the face and "Mira Okafor invited you", the app's line | the sample week, as on the app's own card | "Mira Okafor invited you to Ethogram" |
+| An invite to a challenge | `/invite/<actor>/challenge/<did>/<rkey>` | the challenge's, under "Mira invited you to" | the challenge's | "Mira Okafor invited you to Autumn kilometres on Ethogram" |
+| An invite to a group | `/invite/<actor>/group/<handle or DID>` | the group's, under "You’re invited to" | the group's | "You’re invited to @longrun…" |
 | The updates | `/updates` | the app's line, as on its own card | "Updates" and what they are, in words; no read | "Updates", what they are |
 | One update | `/updates/<rkey>`, read from the app's own account's host; no moderator is asked | "Updates", the day | its title and its summary | its title, its summary |
 
@@ -172,6 +175,29 @@ Some things to know about what a card says:
   kept in its space and are not public, so no card can say them. Only a
   group that published an `org.atgrp.declaration` (it asked to be found)
   gets a card at all.
+
+### Invites
+
+An invite (D-71) has an address of its own, `/invite/…`
+(`utils/inviteLink.js`), since a page's address with `?ref=` on it would show
+the page's card and say nothing of who is asking. A person who opens one never
+stays there: `main.jsx` keeps who invited them on the device and goes to what
+the invite is to.
+
+**Anyone can type such an address**, so a card names somebody only when it would
+be true to:
+
+- The account uses this app: its own host lists records of ours
+  (`describeRepo`), as `friendsService.js#loadAccountHere` asks. Any other
+  handle gets the app's own card, or the challenge's with nobody named.
+- No moderator took it down.
+- Beside a challenge, only its maker or somebody who is in it, both of which its
+  page says already.
+- Beside a group, never: who is in one isn't public. A group that isn't declared
+  gets the app's own card, as its page does.
+
+A challenge's invite is the challenge's own card (`challengePage`), so whatever
+keeps that from showing keeps this from showing.
 
 ## What never reaches a card
 
@@ -299,19 +325,24 @@ request's `User-Agent` is a link reader's or a crawler's; everyone else gets
 ## The links the app gives
 
 Every link the app gives is a page's own address
-(`src/utils/appLink.js#buildAppLink`), so what it shows where it is pasted is
-that page's card. None goes through `/s` since 2027-01-01.
+(`src/utils/appLink.js#buildAppLink`) or an invite's
+(`src/utils/inviteLink.js#invitePath`, D-71),
+so what it shows where it is pasted is that address's card. None goes through `/s` since 2027-01-01.
 
 | What is shared | The link | Its card when pasted |
 |---|---|---|
 | A profile (`friends/share.js#profileLink`) | `/profile/<handle>` | the profile, with its public trackers |
-| The app, as an invite (`#inviteLink`, `referralInvitePayload`) | `/?ref=<handle>` | the app's own |
-| A challenge (`challengeInvitePayload`) | `/challenge/<did>/<rkey>?ref=<handle>` | the challenge and its standings |
+| The app, as an invite (`#inviteLink`, `referralInvitePayload`) | `/invite/<handle>` | who is asking |
+| A challenge (`challengeInvitePayload`) | `/invite/<handle>/challenge/<did>/<rkey>` | the challenge and its standings, and who is asking |
+| A group (`groupInvitePayload`) | `/invite/<handle>/group/<handle or DID>` | the group, where it is declared |
 | A chart (`chartSharePayload`) | `/profile/<did>/<nsid>/<rkey>?ref=<handle>`, its tracker | the tracker |
 | A board, a check-in's summary | `/profile/<handle>?ref=<handle>` | the profile |
 | A tracker's own post (`accountabilityPost`) | `/?ref=<handle>` | the app's own |
 
-`?ref=` is who shared it, so a sign-up through the link is credited to them.
+`?ref=`, or the name in an invite's address, is who shared it, so a sign-up
+through the link is credited to them, when the person says so. Invites given
+before 2027-01-02 (`/?ref=<handle>`) still count. An invite stands over a plain
+`?ref=` link opened after it.
 Share on a profile carries none, as the owner asked (2027-01-01). Nothing else
 rides in a link: no title and no figure.
 

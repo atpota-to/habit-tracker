@@ -165,13 +165,13 @@ public enum SupportSheetModel {
         return withoutPaying(i).map(SupportWords.rowValue(_:)) ?? SupportWords.rowValue
     }
 
-    /// How someone who doesn't pay came by what supporters have (web D-55):
+    /// How someone who doesn't pay came by what supporters have (web D-55, D-71):
     /// nil where anything paid for counts too, here or elsewhere.
     static func withoutPaying(_ i: SupportInputs) -> SupportReading.Via? {
         if case .subscription(let s) = i.store, s.entitles, isMine(i, s) { return nil }
         let providers = providers(i), ways = Set(providers.compactMap(SupportReading.Via.init(rawValue:)))
         guard !ways.isEmpty, ways.count == Set(providers).count else { return nil }
-        return ways.contains(.anisota) ? .anisota : .grant
+        return [.anisota, .grant, .invites].first(where: ways.contains)
     }
 
     // MARK: The sheet

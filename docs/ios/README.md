@@ -2301,6 +2301,10 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
+- **I-174 Inviting friends** (web plan P45, web D-71, 2027-01-02): one sheet for
+  invites to the app, a challenge or a group, and months as a supporter for
+  bringing friends. Default: the app keeps its `?ref=` links and its question,
+  and only says rightly how someone earned their support (C-334).
 - **I-171 The news about the app** (web plan P42, web D-68, 2027-01-02): the
   web has a page of updates at `/updates` and a row for each in Notifications.
   This app has neither; its default is to wait until the web's has been used,
