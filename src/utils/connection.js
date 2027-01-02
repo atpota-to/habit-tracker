@@ -44,6 +44,8 @@ export const KNOWN_SOURCES = [
   // The Books and Films trackers' apps (D-31, utils/library.js), by name here too.
   { collection: 'buzz.bookhive.book', name: 'Bookhive books', one: 'book', many: 'books', about: 'Each book on your Bookhive shelf', dateField: 'finishedAt' },
   { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn', units: { films: 'film', episodes: 'episode' } },
+  // The Coffee tracker's (D-82).
+  { collection: 'social.arabica.alpha.brew', name: 'Arabica brews', one: 'brew', many: 'brews', about: 'Each coffee you brew, kept in Arabica', dateField: 'createdAt' },
   // The other apps a tracker is suggested from (D-45, utils/appSuggestions.js), by name here too.
   // Not standard.site's documents: the landing's sample shows that one by its NSID, as the
   // source the form doesn't know (utils/landingFeatures.js, check-welcome).

@@ -195,7 +195,7 @@ export function rankParticipants(rows) {
  * workout carries them (a cricket game's `entryMode` never rides), so every
  * other template is as it was.
  *
- * One that fills itself in (From another app, Books, Films) carries its
+ * One that fills itself in (From another app, Books, Films, Coffee) carries its
  * `connection` last (D-57): what is counted, never when it was connected or
  * that its past came in, which are its owner's. Everyone who joins with a new
  * tracker counts their own records the same way.

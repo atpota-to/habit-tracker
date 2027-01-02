@@ -52,7 +52,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const SUBSTRATE_WORDS = /\b(substrate|number|dataset|list|toggle|counter|scorecard|composer|inputMethod)\b/i
 
 group('kinds: plain words, each maps to one substrate and input', () => {
-  ok(F.KINDS.length === 12, 'twelve kinds plus From another app')
+  ok(F.KINDS.length === 13, 'thirteen kinds plus From another app')
   // A workout (D-28, P8.5) is the tenth, right after A form, whose words stop saying workouts.
   const formAt = F.KINDS.findIndex((k) => k.id === 'form')
   ok(F.KINDS[formAt + 1]?.id === 'workout', 'A workout follows A form')
@@ -74,9 +74,10 @@ group('kinds: plain words, each maps to one substrate and input', () => {
     workout: ['dataset', 'form'],
     project: ['project', null],
     game: ['game', 'scorecard'],
-    // Books and Films (D-31): amounts with their app's connection.
+    // Books, Films (D-31) and Coffee (D-82): amounts with their app's connection.
     books: ['number', 'value'],
     films: ['number', 'value'],
+    coffee: ['number', 'value'],
   }
   ok(same(Object.keys(want).sort(), F.KINDS.map((k) => k.id).sort()), 'every kind is checked')
   for (const [id, [sub, input]] of Object.entries(want)) {

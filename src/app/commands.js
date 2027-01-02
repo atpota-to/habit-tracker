@@ -89,7 +89,7 @@ export function pageOf(location, parsed, trackers = []) {
 
 /**
  * A tracker page's own keys (spec §8; utils/shortcuts.js#TRACKER_KEYS): L
- * logs it (Books and Films through their sheet), E opens its settings, H
+ * logs it (Books, Films and Coffee through their sheet), E opens its settings, H
  * its history. L passes to the shell's, the picker, for a tracker that
  * takes no log by hand (a project, one that logs itself, an archived one).
  */

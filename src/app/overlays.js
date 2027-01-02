@@ -11,8 +11,8 @@
 // sheet), 'add' (the sheet behind the tab bar's plus, openAddSheet, D-76),
 // 'report' (openReport), 'import' (a workout's Import from a file,
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
-// openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
-// Popfeed, openLibrarySheet, D-31), 'support' (Support the app,
+// openAccounts, P9.1) and 'library' (a book, a film or a coffee kept in Bookhive,
+// Popfeed or Arabica, openLibrarySheet, D-31, D-82), 'support' (Support the app,
 // openSupport: the Support card, the sidebar's link and every place a free
 // limit is met, D-43, D-47) and 'moderate' (a moderator's confirm before an
 // account is kept off feeds or stopped showing, openModerate, D-66) and
@@ -111,13 +111,14 @@ export function openImportSheet(trackerUri) {
 }
 
 /**
- * A book or a film (D-31, P10): the sheet that finds one in the catalogue
- * and keeps it in Bookhive or Popfeed, or edits one already there (`uri`,
- * the book's or the diary entry's record; `film` a watchlist film to log).
- * Drawn by screens/library/LibrarySheet.jsx.
+ * A book, a film or a coffee (D-31, P10; D-82, P56): the sheet that makes one
+ * and keeps it in Bookhive, Popfeed or Arabica, or edits one already there
+ * (`uri`, its record: a book, a diary entry, a brew, a bag of beans, a brewer
+ * or a grinder; `film` a watchlist film to log; `add` 'bean' a new bag rather
+ * than a brew). Drawn by screens/library/LibrarySheet.jsx.
  */
-export function openLibrarySheet(trackerUri, { uri = null, film = null } = {}) {
-  return openOverlay('library', { trackerUri, uri, film })
+export function openLibrarySheet(trackerUri, { uri = null, film = null, add = null } = {}) {
+  return openOverlay('library', { trackerUri, uri, film, ...(add ? { add } : {}) })
 }
 
 /**

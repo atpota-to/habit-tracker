@@ -265,6 +265,15 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 three. "Books" (kraft) and "Films" (plum) count them by
 //                 the library's connection, history brought in; not with
 //                 pace, whose Books and Films share the names: P10
+//   coffee        what Arabica keeps in the repo (D-82): five weeks of brews,
+//                 the newest this morning, two bags open and two finished,
+//                 three roasters, three brewers, two grinders and a recipe;
+//                 "Coffee" (kraft) counts the brews by the library's
+//                 connection, history brought in: P56
+//   coffee-new    a Coffee tracker made this morning, nothing in Arabica and
+//                 a sign-in that may not write there yet: the sheet asks
+//                 once, a fake /oauth/step-up allows it in place, and the
+//                 first brew names its beans and brewer: P56
 //   bluesky       the account counts its Bluesky follows and blocks here
 //                 (preferences.bskyGraph, D-36), and with --social has some:
 //                 the follows of Priya and Ben that --social always gives it,
@@ -315,15 +324,15 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 are none of them logged day by day (Home's "Your trackers"
 //                 over "Nothing to log each day yet", spec §10.57). A name
 //                 the account doesn't have is refused
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'followers', 'publications', 'sittings', 'colours', 'tiles', 'times', 'other-apps', 'streaks', 'only:<names>']
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'coffee', 'coffee-new', 'bluesky', 'no-follows', 'followers', 'publications', 'sittings', 'colours', 'tiles', 'times', 'other-apps', 'streaks', 'only:<names>']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones and only:<names> (each read by its own pattern).
 const PLAIN_VARIANTS = FIXTURE_VARIANTS.filter((v) => !v.startsWith('evening:') && !v.startsWith('only:'))
 
 // A flag as the clash lists name it: every evening:<k> is 'evening', every
-// only:<names> 'only'.
-const clashName = (f) => (f.startsWith('evening:') ? 'evening' : f.startsWith('only:') ? 'only' : f)
+// only:<names> 'only', and coffee-new a coffee.
+const clashName = (f) => (f.startsWith('evening:') ? 'evening' : f.startsWith('only:') ? 'only' : f === 'coffee-new' ? 'coffee' : f)
 
 // A variant that brings another with it: private-fields's columns are Ride's,
 // and Ride is the metrics variant's; routes are Running's and Cycling's, the
@@ -339,8 +348,8 @@ const VARIANT_IMPLIES = { 'private-fields': ['metrics'], routes: ['workouts'] }
 // trackers the others add, so it goes with them, and not with the three that
 // leave none to keep or answer tonight's.
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'evening'],
-  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'coffee', 'evening'],
+  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'coffee', 'evening'],
   // library's Books and Films (D-31) and pace's (D-30) share their names
   library: ['pace'],
   only: ['first-run', 'no-trackers', 'evening'],
@@ -2287,6 +2296,22 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     for (let i = 0; i < 9; i++) numberEntry(films, at(now, 95 - 10 * i, 21, 30), 1)
   }
 
+  // A tracker kept in another app, counting its days as the sync would (library, coffee).
+  const countedByDay = (t, days, connectedAt) => {
+    const since = dateKey(connectedAt)
+    for (const [date, n] of [...days].sort()) {
+      entry(t.uri, deterministicEntryRkey(t.uri, date), {
+        trackerKind: 'number',
+        date,
+        value: n,
+        visibility: t.value.visibility || 'unlisted',
+        auto: true,
+        ...(date < since ? { backfill: true } : {}),
+        createdAt: `${date}T12:00:00.000Z`,
+      })
+    }
+  }
+
   // ======================================================== library only
   // D-31, P10: Books and Films, kept in Bookhive and Popfeed. Alex's repo
   // holds a Bookhive shelf (two reading, three to read, six finished, one
@@ -2382,20 +2407,6 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     }
 
     // The trackers, counting as the sync would.
-    const counted = (t, days, connectedAt) => {
-      const since = dateKey(connectedAt)
-      for (const [date, n] of [...days].sort()) {
-        entry(t.uri, deterministicEntryRkey(t.uri, date), {
-          trackerKind: 'number',
-          date,
-          value: n,
-          visibility: t.value.visibility || 'unlisted',
-          auto: true,
-          ...(date < since ? { backfill: true } : {}),
-          createdAt: `${date}T12:00:00.000Z`,
-        })
-      }
-    }
     const booksAt = at(now, 40, 9, 0)
     const books = tracker('number', 40, {
       name: 'Books',
@@ -2406,7 +2417,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       connection: { collection: BOOK, metric: 'count', dateField: 'finishedAt', filters: [{ path: 'status', op: 'eq', equals: 'buzz.bookhive.defs#finished' }], connectedAt: iso(booksAt), backfilledAt: iso(plusMin(booksAt, 1)) },
       visibility: 'public',
     })
-    counted(books, finishedDays, booksAt)
+    countedByDay(books, finishedDays, booksAt)
     const filmsAt = at(now, 60, 9, 0)
     const films = tracker('number', 60, {
       name: 'Films',
@@ -2417,7 +2428,93 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       connection: { collection: PF.log, metric: 'count', dateField: 'experiencedOn', filters: [{ path: 'creativeWorkType', op: 'eq', equals: 'movie' }], connectedAt: iso(filmsAt), backfilledAt: iso(plusMin(filmsAt, 1)) },
       visibility: 'public',
     })
-    counted(films, watchedDays, filmsAt)
+    countedByDay(films, watchedDays, filmsAt)
+  }
+
+  // ======================================================== coffee only
+  // D-82, P56: Coffee, kept in Arabica. Alex's repo holds what that app
+  // writes: three roasters, two bags open and two finished, a V60, an
+  // AeroPress and an espresso machine, two grinders, a recipe, and five
+  // weeks of brews, most mornings with a second some afternoons, the newest
+  // this morning at 7:40. "Coffee" counts them by the library's own
+  // connection, made 30 days ago with the days before brought in, and its
+  // entries are what that count writes, as the library variant's are.
+  if (has('coffee')) {
+    const A = (name) => `social.arabica.alpha.${name}`
+    let seq = 0
+    const kept = (name, when, value) => {
+      const collection = A(name)
+      records[collection] ||= []
+      return push(collection, tidAt(when.getTime(), 900 + (seq++ % 90)), { $type: collection, ...value, createdAt: iso(when) }).uri
+    }
+    const day = (off) => dateKey(dayOf(now, off))
+    const first = at(now, 60, 9, 0)
+    const roaster = (name, location) => kept('roaster', first, { name, location })
+    const square = roaster('Square Mile', 'London')
+    const onyx = roaster('Onyx Coffee Lab', 'Rogers, Arkansas')
+    const assembly = roaster('Assembly', 'London')
+    const bean = (off, v) => kept('bean', at(now, off, 9, 5), { closed: false, ...v })
+    const red = bean(38, { name: 'Red Brick', roasterRef: square, origin: 'Brazil and Ethiopia', roastLevel: 'Medium', roastDate: day(42), closed: true, rating: 7 })
+    const chelbesa = bean(13, { name: 'Chelbesa', roasterRef: onyx, origin: 'Ethiopia', variety: 'Wolisho', process: 'Washed', roastLevel: 'Light', roastDate: day(18), rating: 9, notes: 'Jasmine and peach. Better from the second week.', link: 'https://example.com/chelbesa' })
+    const house = bean(20, { name: 'House Espresso', roasterRef: assembly, origin: 'Colombia', process: 'Natural', roastLevel: 'Medium-Dark', roastDate: day(24) })
+    bean(55, { name: 'Sweetshop', roasterRef: square, roastDate: day(60), closed: true })
+    const v60 = kept('brewer', first, { name: 'Hario V60 02', brewerType: 'Pour-Over' })
+    const aero = kept('brewer', first, { name: 'AeroPress', brewerType: 'immersion' })
+    const gaggia = kept('brewer', first, { name: 'Gaggia Classic', brewerType: 'espresso', description: 'Flat white machine. 9 bar spring.' })
+    const ode = kept('grinder', first, { name: 'Fellow Ode', grinderType: 'electric', burrType: 'flat' })
+    const comandante = kept('grinder', first, { name: 'Comandante C40', grinderType: 'hand', burrType: 'conical' })
+    const recipe = kept('recipe', first, { name: 'One cup V60', brewerRef: v60, brewerType: 'pourover', coffeeAmount: 150, waterAmount: 2500, pours: [{ waterAmount: 50, timeSeconds: 0 }, { waterAmount: 100, timeSeconds: 45 }, { waterAmount: 100, timeSeconds: 75 }] })
+    const brewedDays = new Map()
+    const brew = (off, hh, mm, v) => {
+      const when = at(now, off, hh, mm)
+      kept('brew', when, v)
+      const key = dateKey(when)
+      brewedDays.set(key, (brewedDays.get(key) || 0) + 1)
+    }
+    const NOTES = { 0: 'Peach, then black tea as it cooled.', 3: 'A little sour. Grind finer.', 9: 'The best of this bag.' }
+    for (let off = 0; off <= 36; off++) {
+      if (off % 7 === 5) continue
+      const bag = off <= 12 ? chelbesa : red
+      brew(off, 7, 40 + (off % 9), {
+        beanRef: bag,
+        brewerRef: off % 6 === 4 ? aero : v60,
+        grinderRef: off % 6 === 4 ? comandante : ode,
+        grindSize: off % 6 === 4 ? '22 clicks' : '4.5',
+        coffeeAmount: 15,
+        waterAmount: off % 6 === 4 ? 220 : 250,
+        temperature: 930 + (off % 3) * 10,
+        timeSeconds: off % 6 === 4 ? 120 : 185 + (off % 5) * 6,
+        ...(off % 6 === 4 ? {} : { recipeRef: recipe, pouroverParams: { bloomWater: 50, bloomSeconds: 45 }, pours: [{ waterAmount: 50, timeSeconds: 0 }, { waterAmount: 100, timeSeconds: 45 }, { waterAmount: 100, timeSeconds: 75 }] }),
+        ...(off % 4 === 2 ? {} : { rating: 6 + ((off * 3) % 5) }),
+        ...(NOTES[off] ? { tastingNotes: NOTES[off] } : {}),
+      })
+      if (off > 0 && off < 20 && off % 3 === 1) brew(off, 14, 20, { beanRef: house, brewerRef: gaggia, grinderRef: ode, grindSize: '1.2', coffeeAmount: 18, timeSeconds: 28, espressoParams: { yieldWeight: 361, pressure: 90, preInfusionSeconds: 6 }, ...(off === 4 ? { rating: 8 } : {}) })
+    }
+    const coffeeAt = at(now, 30, 9, 0)
+    const coffee = tracker('number', 30, {
+      name: 'Coffee',
+      inputMethod: 'value',
+      unit: 'brews',
+      scale: 0,
+      color: 'kraft',
+      icon: '☕',
+      connection: { collection: A('brew'), metric: 'count', dateField: 'createdAt', connectedAt: iso(coffeeAt), backfilledAt: iso(plusMin(coffeeAt, 1)) },
+      visibility: 'public',
+    })
+    countedByDay(coffee, brewedDays, coffeeAt)
+  }
+  // The same tracker on its first day, with nothing kept yet (`asks`, below).
+  if (has('coffee-new')) {
+    tracker('number', 0, {
+      name: 'Coffee',
+      inputMethod: 'value',
+      unit: 'brews',
+      scale: 0,
+      color: 'kraft',
+      icon: '☕',
+      connection: { collection: 'social.arabica.alpha.brew', metric: 'count', dateField: 'createdAt', connectedAt: iso(at(now, 0, 9, 0)) },
+      visibility: 'public',
+    })
   }
 
   // ======================================================== journal only
@@ -3154,6 +3251,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     storage,
     // The same values, parsed: { settings, later } as checkinDevice.js keeps them.
     device: checkins ? { settings: deviceSettings, later } : { settings: {}, later: {} },
+    // Another app's records this sign-in may not write until the fake step-up.
+    asks: has('coffee-new') ? 'social.arabica.alpha.' : null,
     // Handy for assertions / waiting on the real UI.
     trackerNames: trackers.map((t) => t.value.name),
   }

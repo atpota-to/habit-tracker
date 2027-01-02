@@ -1,5 +1,6 @@
 // Reading and writing another app's records in your own repo (D-31, P10):
-// Bookhive's books and Popfeed's diary, reviews and lists. Network only,
+// Bookhive's books, Popfeed's diary, reviews and lists, and Arabica's brews,
+// beans and gear (D-82). Network only,
 // never the outbox (architecture rule 16): a write here names the version it
 // replaces (`swapRecord`), so it has to be sent while that version is known,
 // and the sheet says it needs a connection rather than queue something that

@@ -99,7 +99,7 @@ export function useCreateTracker(initial) {
   const defaultVisibility = useDefaultVisibility()
   // A health tracker starts on nothing: who can see it is picked (D-35).
   const isHealth = isHealthDraft(draft)
-  // Books and Films (D-31) are never in a space: the records they keep are
+  // Books, Films and Coffee (D-31, D-82) are never in a space: the records they keep are
   // their app's, public, and a space tracker could never name them.
   const library = !!libraryOf(draft)
   const spaces = useMemo(() => {

@@ -6,7 +6,7 @@
 //      become everyone's template: utils/challenge.js#templateFromTracker) or
 //      something new, every kind New tracker has but a game (D-57). An amount,
 //      a count, yes or no, time and entries take a unit at most; the others
-//      (a rating, a workout, a form, a project, Books, Films, another app's
+//      (a rating, a workout, a form, a project, Books, Films, Coffee, another app's
 //      records) are set up with New tracker's own editors over a draft of
 //      their own (utils/challengeMake.js).
 //   2. The rules: what a form or a workout is raced on (its distance, its
@@ -166,7 +166,7 @@ const startOver = (draft, change, now) => winPatch(draft, { ...change, count: nu
 
 // What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km", "… · A private space".
 // A workout (D-28) is its own kind, in its distance's unit ("A workout · km", a swim's "m").
-// One that fills itself in says so ("From another app · plays"), Books and Films where they are kept (D-31).
+// One that fills itself in says so ("From another app · plays"), Books, Films and Coffee where they are kept (D-31).
 function sourceWords(t) {
   const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t), connection: t.value?.connection, config: { entryMode: t.value?.entryMode } }))
   if (kind?.library) return kind.sub
@@ -599,7 +599,7 @@ export default function NewChallenge() {
     },
     [maker],
   )
-  // An edit to what a kind sets up. Books or Films picked from your other apps
+  // An edit to what a kind sets up. Books, Films or Coffee picked from your other apps
   // is that kind, and what it is won on starts again with it.
   const onMake = useCallback(
     (fn) => {

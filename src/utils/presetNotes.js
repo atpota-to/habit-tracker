@@ -109,7 +109,7 @@ export function presetNote(p, { system = viewerSystem() } = {}) {
     const n = (p.milestones || []).length
     return n ? `${n} ${n === 1 ? 'step' : 'steps'}` : ''
   }
-  // One of ours kept in another app (Books, Films) is said by its goal;
+  // One of ours kept in another app (Books, Films, Coffee) is said by its goal;
   // any other that counts records says that first: nothing is logged by hand.
   if (p.connection && !libraryOfConnection(p.connection)) return COUNTS_ITSELF
   const goal = goalNote(p, system)

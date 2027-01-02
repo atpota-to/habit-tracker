@@ -177,13 +177,19 @@ src/
     accounts/           the accounts on this device (P9.1): AccountsSheet.jsx,
                         AccountFace.jsx (an account's face and its row) and
                         useIdentityLookup.js, which auth/SignIn.jsx shares
-    library/            Books and Films (P10, D-31): LibraryParts.jsx (the
+    library/            Books, Films and Coffee (P10, D-31): LibraryParts.jsx (the
                         shelf, or the diary and watchlist, on the page),
                         LibrarySheet.jsx (the sheet, which hands a book to
                         BookSheet.jsx and a film to FilmSheet.jsx; the
                         search, the access line), LibrarySection.jsx (the
                         settings section), LibraryDraftFields.jsx (New
-                        tracker's fields) and Cover.jsx
+                        tracker's fields), Cover.jsx, LibraryList.jsx (a
+                        list's first rows and the rest, and the states of a
+                        read) and LibraryAccess.jsx (the access line and its
+                        button). Coffee (P56, D-82): CoffeeParts.jsx (the
+                        brews, beans and gear on the page), BrewSheet.jsx,
+                        BeanSheet.jsx and GearSheet.jsx, over
+                        CoffeeFields.jsx (what the three share)
     area/               an area's page (P8.4, D-27; a folder's permalink):
                         Area.jsx and AreaSheets.jsx (Add, Edit details,
                         Delete), over hooks/useArea.js
@@ -254,7 +260,10 @@ src/
                         the import loads them); library.js (Books and
                         Films: every record they write in Bookhive and
                         Popfeed, the shelf, the diary and their words,
-                        P10, rule 16); palette.js (what Search and commands
+                        P10, rule 16); coffee.js (Arabica's records as the
+                        page reads them) and coffeeEdit.js (the sheets'
+                        drafts and every record they write, split out so
+                        only a sheet loads it; P56, rule 16); palette.js (what Search and commands
                         lists, how a search ranks it and its words) and
                         shortcuts.js (every key and its words: what the
                         bindings, the palette's hints and the Keyboard
@@ -559,10 +568,15 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     for the door: it drops the bad fixes at either end (`despike`), reads the
     points in time order and cuts until the line is 500 m as the crow flies
     from every point of the first and last 10 points and 30 s.
-16. **Another app's records are built only in `utils/library.js` and
-    written only through `services/libraryService.js`** (D-31, P10).
-    Bookhive's and Popfeed's records are theirs: a sheet never writes a
-    field by hand. `library.js` builds each one from the record as read
+16. **Another app's records are built only in `utils/library.js` and, for
+    coffee, `utils/coffeeEdit.js`, and written only through
+    `services/libraryService.js`** (D-31, P10; D-82, P56).
+    Bookhive's, Popfeed's and Arabica's records are theirs: a sheet never
+    writes a field by hand. Coffee's planners (`planBrewSave`, `planBeanSave`,
+    `planGearSave`, `planRemove`) each return a list of writes, and a field
+    nobody changed goes back exactly as it was stored: Arabica keeps a
+    temperature in either unit and a dose in whole grams, so reading one and
+    writing it again is not always the same number. `library.js` builds each one from the record as read
     (a book's `bookRecord`; a film's log, review and list items inside the
     plan of its writes, `planFilmSave`, `planFilmDelete`,
     `planUnwatchlist`; a missing system list's `listRecord`), changing only

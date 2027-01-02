@@ -2,97 +2,35 @@
 // the diary, read straight from Bookhive's or Popfeed's records in your repo
 // (state/libraryStore.js), in place of a number tracker's month, week and
 // history (the head counts this year, from the entries the connection
-// keeps). Each row opens the library sheet on that book or diary entry.
+// keeps). Each row opens the library sheet on that book or diary entry. A
+// Coffee tracker's brews, beans and gear are CoffeeParts.jsx's (D-82).
 //
 // Books: Reading now (with how far through), Want to read, Finished (newest
 // first) and Didn't finish. Films: Want to watch, then the diary by month.
-// A long section shows its first rows and Show all, which draws them as they
-// come into reach (hooks/useSteps.js), as the diary's months are.
-//
-// A read that failed is never read as none (rule 9): the section says it
-// didn't load, with Try again, or that it loads once you're back online.
+// A long section shows its first rows and Show all, and a read that failed
+// says so (LibraryList.jsx).
 import { memo, useMemo, useState } from 'react'
-import { Button, Empty, Icons, List, ListRow, Loading, ProgressBar, Section, SkeletonRow, StarRating } from '../../ui'
+import { Button, Empty, Icons, List, ListRow, ProgressBar, Section, StarRating } from '../../ui'
 import { openLibrarySheet } from '../../app/overlays.js'
-import { loadLibrary, useLibrary } from '../../state/libraryStore.js'
+import { useLibrary } from '../../state/libraryStore.js'
 import { MAX_PAGES } from '../../services/libraryService.js'
 import {
   BOOKHIVE_BOOK,
-  LIBRARIES,
   LIBRARY_WORDS,
   POPFEED,
   bookShelf,
   filmDiary,
   filmWatchlist,
   libraryOf,
-  libraryOfflineWords,
 } from '../../utils/library.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useReader } from '../../hooks/useReader.js'
 import { useSteps } from '../../hooks/useSteps.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import CoffeeParts from './CoffeeParts.jsx'
 import Cover, { didOfUri } from './Cover.jsx'
+import { ReadState, Rows } from './LibraryList.jsx'
 import c from './Library.module.css'
-
-/** How many rows a section shows before Show all. */
-const FIRST_ROWS = 6
-
-function Rows({ label, rows, render }) {
-  const [all, setAll] = useState(false)
-  const [drawn, last] = useSteps(all ? rows.length : Math.min(rows.length, FIRST_ROWS))
-  return (
-    <div className={c.rows}>
-      <List label={label}>{rows.slice(0, drawn).map((row, i) => render(row, i === drawn - 1 ? last : undefined))}</List>
-      {!all && rows.length > FIRST_ROWS && (
-        <Button variant="text" size="sm" className={c.more} onClick={() => setAll(true)}>
-          {`Show all ${rows.length}`}
-        </Button>
-      )}
-    </div>
-  )
-}
-
-/** The library's read, waiting, failed or offline: what the section says meanwhile. */
-function ReadState({ lib, entry, headingLevel }) {
-  // Try again keeps the card, busy, while it reads.
-  const [busy, setBusy] = useState(false)
-  if (entry.status === 'ready') return null
-  if (entry.status === 'offline') {
-    return (
-      <Empty live headingLevel={headingLevel + 1} icon={<Icons.offline />} title="You’re offline">
-        {libraryOfflineWords(lib.id)}
-      </Empty>
-    )
-  }
-  if (busy || entry.status === 'error') {
-    const retry = () => {
-      setBusy(true)
-      loadLibrary(lib.id, { force: true }).finally(() => setBusy(false))
-    }
-    return (
-      <Empty
-        live
-        headingLevel={headingLevel + 1}
-        icon={<Icons.alert />}
-        title={lib.id === 'books' ? `Your ${lib.app} shelf didn’t load` : `Your ${lib.app} diary didn’t load`}
-        action={
-          <Button variant="secondary" size="sm" busy={busy} busyLabel="Loading again" onClick={retry}>
-            Try again
-          </Button>
-        }
-      >
-        {`${lib.app} keeps it in your account, and it didn’t answer.`}
-      </Empty>
-    )
-  }
-  return (
-    <Loading label={lib.id === 'books' ? 'Loading your shelf' : 'Loading your diary'}>
-      <SkeletonRow />
-      <SkeletonRow />
-      <SkeletonRow />
-    </Loading>
-  )
-}
 
 // A row is drawn again only when what it says changes: one more step of a long
 // list, or a sheet over it, leaves the ones above alone.
@@ -230,24 +168,25 @@ function Diary({ tracker, entry, headingLevel, now }) {
   )
 }
 
-/** The shelf or the diary for a Books or Films tracker; null for any other. */
-export default function LibraryParts({ tracker, headingLevel = 2 }) {
+/**
+ * The shelf, the diary or the brews for a tracker kept in another app; null
+ * for any other. A Coffee tracker's page has more than its records (D-82), so
+ * `part` says which: 'records' (its brews, the desktop page's rail), 'shelf'
+ * (its beans, the desktop page's body), 'all' (both, a phone's) or 'gear'.
+ */
+export default function LibraryParts({ tracker, headingLevel = 2, part = 'records' }) {
   const id = libraryOf(tracker)
   const entry = useLibrary(id)
   const now = useMinute()
-  const lib = LIBRARIES[id]
-  if (!lib) return null
-  if (entry.status !== 'ready') {
-    return (
-      <Section title={id === 'books' ? 'Your shelf' : 'Your diary'} headingLevel={headingLevel}>
-        <ReadState lib={lib} entry={entry} headingLevel={headingLevel} />
-      </Section>
-    )
-  }
+  if (!id) return null
+  const coffee = id === 'coffee'
+  // One section says how the read went: the one with the brews.
+  if (entry.status !== 'ready') return coffee && part !== 'records' && part !== 'all' ? null : <ReadState id={id} entry={entry} headingLevel={headingLevel} />
+  const props = { tracker, entry, headingLevel, now }
   return (
     <div data-label={colorIdOf(tracker)} className={c.parts}>
-      {id === 'books' ? <Shelf tracker={tracker} entry={entry} headingLevel={headingLevel} now={now} /> : <Diary tracker={tracker} entry={entry} headingLevel={headingLevel} now={now} />}
-      {entry.capped && <p className={c.note}>{`Only your latest ${(MAX_PAGES * 100).toLocaleString()} show here.`}</p>}
+      {id === 'books' ? <Shelf {...props} /> : id === 'films' ? <Diary {...props} /> : <CoffeeParts {...props} part={part} />}
+      {entry.capped && part !== 'shelf' && part !== 'gear' && <p className={c.note}>{`Only your latest ${(MAX_PAGES * 100).toLocaleString()} show here.`}</p>}
     </div>
   )
 }

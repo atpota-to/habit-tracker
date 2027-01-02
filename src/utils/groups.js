@@ -1055,7 +1055,7 @@ export function countsFrom(connection) {
  * from your own instead, from the day the challenge starts (D-57).
  */
 export function copyWords({ alsoAsks = '', connection = null, group = false } = {}) {
-  // Books and Films are never kept in a group's space (D-31), so a new one is yours, off your profile.
+  // Books, Films and Coffee are never kept in a group's space (D-31), so a new one is yours, off your profile.
   if (connection?.collection) return `Fills itself in from ${countsFrom(connection)}${group && libraryOfConnection(connection) ? ', off your profile' : ''}.`
   const base = 'Starts empty, set up exactly like everyone else’s.'
   return alsoAsks ? `${base} Your check-in would ask for it as well as ${alsoAsks}.` : base
@@ -1194,6 +1194,7 @@ export const SCRATCH_KINDS = [
   { id: 'project', title: 'A project', sub: 'Same steps for all', icon: 'project', own: true },
   { id: 'books', title: 'Books', sub: 'Kept in Bookhive', icon: 'book', own: true },
   { id: 'films', title: 'Films', sub: 'Kept in Popfeed', icon: 'film', own: true },
+  { id: 'coffee', title: 'Coffee', sub: 'Kept in Arabica', icon: 'cup', own: true },
   { id: 'auto', title: 'From another app', sub: 'Posts, songs played', icon: 'plug', own: true },
 ]
 
