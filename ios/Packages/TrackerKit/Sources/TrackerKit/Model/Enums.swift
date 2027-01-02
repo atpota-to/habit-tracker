@@ -120,6 +120,9 @@ public enum MeasureDimension: String, LexEnum {
 
 /// `preferences.units`. 07 adds its members.
 public enum UnitSystem: String, LexEnum { case metric, imperial }
+/// `preferences.timeFormat` (knownValues, web D-64): how clock times read. The
+/// app keeps it and doesn't act on it yet (00 §8, I-163).
+public enum TimeFormat: String, LexEnum { case twelveHour = "12h", twentyFourHour = "24h" }
 
 /// A dataset `#field.visibility`: absent or unknown is public (08).
 public enum FieldVisibility: String, LexEnum { case `public`, unlisted, `private` }

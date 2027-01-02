@@ -1043,9 +1043,9 @@ quote its times as they were, `16:47`, and the app prints those. On the web
 `clockSpan`), words every time, and 04, 05 and 06 describe what the app
 keeps. Two times said together name the half of the day once (`5:30 to
 6:07 PM`). One optional field is new, `timeFormat` (`12h`, `24h`), on
-`app.ethogram.preferences` and `app.ethogram.privateSettings`: the app
-doesn't read it. A CSV and everything stored are as they were. No exporter
-words a time.
+`app.ethogram.preferences` and `app.ethogram.privateSettings`: the model
+reads and keeps it (`TimeFormat`, 01 §2.7) and nothing acts on it. A CSV and
+everything stored are as they were. No exporter words a time.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -5758,7 +5758,7 @@ group's members" at the end.
   owner: "i think time should default to be formatted in 12 hour time rather
   than 24 … and a setting to change this optionally"). The app prints 24-hour
   everywhere but its time pickers, whatever the iPhone's own 24-Hour Time
-  says, and doesn't read `timeFormat`. Options: (a) left so; (b) the web's:
+  says, and doesn't act on `timeFormat`. Options: (a) left so; (b) the web's:
   12-hour until the account picks, with the `Time format` row, one choice
   across every device; (c) the iPhone's own setting, as the system's apps do,
   the account's pick laid over it where there is one. In each of (b) and (c)
@@ -5860,7 +5860,7 @@ one line: `workout-import.json` names where its block sits in
 `check-workout-import.mjs`, five lines further down now. `LexiconFixtureTests` and `LensRoundTripTests`, which hold the app's
 lenses to every lexicon field, name `timeFormat` beside the fields of the
 same day the app doesn't read (`precision`, `tile` and others), for which they
-failed before it. The next free numbers are 325 for a ruling and 167 for an
+failed before it; the model has read all three since later that day. The next free numbers are 325 for a ruling and 167 for an
 owner question (164 and 165 are free too).
 
 **You is your profile (2027-01-01; web D-63, web plan P37.1).** The front

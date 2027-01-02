@@ -456,6 +456,7 @@ struct LexiconFixtureTests {
         case ("preferences", "#main.units"): return (all(UnitSystem.self), true)
         case ("preferences", "#main.hand"): return (all(Hand.self), false)
         case (_, "#main.theme"): return (all(ThemePreference.self), false)
+        case (_, "#main.timeFormat"): return (all(TimeFormat.self), true)
         case ("preferences", "#main.scheme"): return (all(PaletteScheme.self), false)
         case ("preferences", "#main.uiStyle"): return (all(UIStyle.self), false)
         case ("preferences", "#main.navOrder[]"): return (all(NavTab.self), false)

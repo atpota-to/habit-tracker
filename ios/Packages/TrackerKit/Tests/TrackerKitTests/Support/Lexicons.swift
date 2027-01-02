@@ -391,7 +391,8 @@ enum LensTables {
             ]),
             "preferences": .of(PreferencesValue.self, [
                 "hand": LensProp(\PreferencesValue.hand), "theme": LensProp(\PreferencesValue.theme),
-                "units": LensProp(\PreferencesValue.units), "scheme": LensProp(\PreferencesValue.scheme),
+                "units": LensProp(\PreferencesValue.units), "timeFormat": LensProp(\PreferencesValue.timeFormat),
+                "scheme": LensProp(\PreferencesValue.scheme),
                 "uiStyle": LensProp(\PreferencesValue.uiStyle), "quickLog": LensProp(\PreferencesValue.quickLog),
                 "navOrder": LensProp(\PreferencesValue.navOrder), "onboardedAt": LensProp(\PreferencesValue.onboardedAt),
                 "defaultEngagement": LensProp(\PreferencesValue.defaultEngagement),
@@ -423,7 +424,7 @@ enum LensTables {
             ]),
             "privateSettings": .of(PrivateSettingsValue.self, [
                 "checkinTimes": LensProp(\PrivateSettingsValue.checkinTimes), "theme": LensProp(\PrivateSettingsValue.theme),
-                "haptics": LensProp(\PrivateSettingsValue.haptics),
+                "timeFormat": LensProp(\PrivateSettingsValue.timeFormat), "haptics": LensProp(\PrivateSettingsValue.haptics),
                 "defaultVisibility": LensProp(\PrivateSettingsValue.defaultVisibility),
                 "defaultEngagement": LensProp(\PrivateSettingsValue.defaultEngagement),
                 "autoShareEnabled": LensProp(\PrivateSettingsValue.autoShareEnabled),

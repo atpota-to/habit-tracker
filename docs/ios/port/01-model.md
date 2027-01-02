@@ -782,7 +782,8 @@ and `fieldKey` (dataset source).
 **preferences**: `hand` enum[`right`,`left`] default `right`; `theme`
 enum[`system`,`light`,`dark`] default `system`; `units`
 known[`metric`,`imperial`], no default (added at `ddecb23`, D-24: absent = the
-device's region decides; the read is 07's); `scheme`
+device's region decides; the read is 07's); `timeFormat` known[`12h`,`24h`]
+(since 2027-01-01, web D-64), read and kept here, not acted on (00 §8, I-163); `scheme`
 enum[`sky`,`indigo`,`violet`,`ocean`,`emerald`,`rose`,`amber`,`slate`,`sunset`,`nebula`,`aurora`,`gold`]
 default `sky`; `uiStyle` enum[`default`,`anisota`] default `default`;
 `quickLog` `#quickLog`; `navOrder` array(8) of
@@ -2310,6 +2311,7 @@ public enum MeasureDimension: String, LexEnum {               // number.dimensio
     case distance, elevation, length, mass, volume, temperature, speed   // #rollup.dimension, #template.dimension
 }                                                              // not "Dimension" (Foundation)
 public enum UnitSystem: String, LexEnum { case metric, imperial }                   // preferences.units
+public enum TimeFormat: String, LexEnum { case twelveHour = "12h", twentyFourHour = "24h" }   // `timeFormat`, preferences and privateSettings (web D-64; knownValues, open)
 public enum FieldVisibility: String, LexEnum { case `public`, unlisted, `private` }  // dataset #field.visibility
 public enum RouteVisibility: String, LexEnum { case `public`, `private` }           // #routeSettings.visibility
 public enum FormEntryMode: String, LexEnum { case generic, workout }                // dataset entryMode, #template.entryMode
@@ -2658,6 +2660,7 @@ public struct WidgetConfig: LexiconObject {
 }
 public struct PreferencesValue: LexiconRecord {  // .preferences, rkey self
     hand: Hand?; theme: ThemePreference?; units: UnitSystem?; scheme: PaletteScheme?; uiStyle: UIStyle?   // units: ddecb23
+    timeFormat: TimeFormat?                     // web D-64
     quickLog: QuickLogLayout?; navOrder: [NavTab]?; onboardedAt: String?
     defaultEngagement: Engagement?; defaultVisibility: TrackerVisibility?; showStreak: Bool?; haptics: Bool?
     autoShareEnabled: Bool?                     // off-lexicon
@@ -4998,6 +5001,13 @@ Web D-54. §1.2, §2.2, §2.3 and §4.6: `#precision`, on number and the dataset
 tracker's `Kinds.allowedKeys`. Web D-58. §2.3, §4.5 and §4.6: `tile`, on the six tracker lexicons,
 is `TilePicture`; `TrackerValue.tile`; one of `Kinds.allowedKeys`' shared keys. Both are read and
 kept, and neither is acted on (00 §8, I-155 and I-159). Suites: `LexiconFixtureTests`, `LensRoundTripTests`, `KindsTests`.
+
+## Update log (2027-01-01: how a clock time reads)
+
+Web D-64. §2.7, §4.5 and §4.7: `timeFormat`, on the preferences and on
+`app.ethogram.privateSettings`, is `TimeFormat`; `PreferencesValue.timeFormat` and
+`PrivateSettingsValue.timeFormat`. Read and kept, not acted on (00 §8, I-163). Suites:
+`LexiconFixtureTests`, `LensRoundTripTests`.
 
 ## Update log (2027-01-01: what else the private space keeps)
 
