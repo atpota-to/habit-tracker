@@ -755,6 +755,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Feedback | not drawn (§10.71) | `/feedback` | `screens/feedback/Feedback.jsx` (D-61): the public board of bugs and suggestions, from Settings' Feedback row and Search and commands. Signed out it is the sign-in |
 | A piece of feedback | not drawn (§10.71) | `/feedback/:did/:rkey` | `screens/feedback/FeedbackItem.jsx`: its status, its words, the vote, the replies |
 | Send feedback, Edit feedback | not drawn (§10.71) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands opens it from anywhere |
+| Updates | not drawn (§10.80) | `/updates` | `screens/news/News.jsx` (D-68): the news about the app, from Settings' Updates row, the landing's foot and Search and commands. Public signed out |
+| An update | not drawn (§10.80) | `/updates/:rkey` | `screens/news/NewsItem.jsx`: who it is from, its picture, its text. Public signed out |
+| Write an update, Edit update | not drawn (§10.80) | `/updates/new`, `/updates/:rkey/edit` | `screens/news/NewsEditor.jsx`: for whoever has the app's account signed in on the device; signed out the sign-in |
 | Not found | not drawn | any other address | |
 
 Signed out (`app/gate.js#signedOutView`), `/` is the landing and
@@ -2960,6 +2963,41 @@ Just you).
     While single-key shortcuts are off on this device it says so, with
     "Turn them on", and the keys that are off read as secondary text.
   - What it leaves open is §10.53.
+- **Updates** (D-68, P42; not drawn; every word is `utils/newsEdit.js`'s
+  `NEWS_COPY`). The news about the app: a page of what is new, written in the
+  app and kept as public records in the app's own account. Reached from the
+  Updates row in Settings, Search and commands, the landing's foot and a row
+  in Notifications. A page under You, in `ui/SubColumn`, that goes back to
+  where it was opened; signed out it is a public page.
+  - **The page** (`/updates`). One line under the title, "New features, changes
+    and news about Ethogram.", then the updates, newest first, each a link: the
+    day ("2 January 2027 · Edited"), its title, and its summary, else how it
+    begins. No pictures and no names. "Show older updates" reads further back. For someone who can write, "Write an update" is the primary button
+    over them.
+  - **One update** (`/updates/:rkey`). The title is the page's `h1`; under it
+    who it is from (the app's mark and name, or a person's face and name, which
+    opens their profile) and the day; the picture, if it has one; the text. Its
+    headings start at `h2` whatever the text says. A link to a page of the app
+    opens in the app; any other opens in a new tab. Share is at the right of the
+    back row, and More beside it, for someone who can write, has Edit update,
+    Share to Bluesky and Delete, which asks first.
+  - **Writing one** (`/updates/new`, `/updates/:rkey/edit`). One page with its
+    own foot: From (chips, only where there is more than one to pick), Title,
+    Summary, Text with Write | Preview, Picture, then what publishing does:
+    "Everyone on Ethogram gets it in their notifications. It’s a public record
+    in @ethogram.app’s account." The button says what is missing ("Add a title",
+    "Add the text"), then "Publish". A new one is kept on the device as it is
+    typed, with Discard draft (and Undo); an edit asks before it is left.
+  - **Who can write** sees the button and the menu; nobody else is told there
+    is one. At the address itself they read "You can’t write updates here".
+  - **Set up updates** stands where the list would be, for the app's own
+    account, until the publication is made. Any other account that may write is
+    told to switch to it.
+  - **Allow** is a sheet: in the app's account it goes to the account's server
+    and comes back; from another it offers the switch.
+  - **In Notifications**: the app's mark, "**Ethogram** posted an update", the
+    title, and a press opens it.
+  - What it leaves open is §10.80.
 - **Feedback** (D-61, P35; not drawn; every word is `utils/feedback.js`'s
   `FEEDBACK_COPY`). A public board where people send bugs, suggestions and
   questions, vote for them and reply, kept in userinput.app's records: each
@@ -5464,6 +5502,29 @@ accessibility, product and privacy, a first-time user) led to:
       with real accounts. Preview: `--social --variant streaks`
       (`"challenge:Move three days a week"`, `"challenge:Three weeks of
       stretching"`), and with `--spaces` Morning run crew's two.
+
+80. **Updates** (§6; D-68, the owner, 2027-01-02). No artboard: built from §6's
+    patterns for a page under You. Every numbered detail of D-68 is a default
+    the owner hasn't reviewed. What it leaves open:
+    - **Nothing has been published.** The records, the permission and the page
+      have only met a fake host. `docs/UPDATES.md`, "Not seen yet", has the
+      list.
+    - **Only people who open the app hear of one.** No push, no email.
+    - **Who can write goes by the device.** Whoever has the app's account signed
+      in can, and a sign-in of that account does more than this.
+    - **A device's clock and hour.** An update reaches a device that was just
+      open within the hour, not at once, unless Notifications or Updates is
+      opened, which ask by themselves.
+    - **Read state is per device**, as for every notification.
+    - **The Markdown is a part of it**: no tables, no HTML, no footnotes,
+      which show as they were typed, and a picture in the text is a link to it.
+    - **A picture can't be described**: the lexicon's cover has no place for
+      words, so the app draws it as decoration and asks for them in the text.
+    - **Another app's document** in the same publication shows here by its plain
+      words, and its own form is kept when it is edited only where this app
+      doesn't write the same field: the text becomes Markdown.
+    - **Not in the iOS app** (iOS spec 00, I-171).
+
 82. **Groups we host** (D-70; the owner, 2027-01-02). Not drawn; built from
     Moderation's page, Insights' figures and the rows Groups has. §6 "Groups we
     host" says what is on it. What it leaves open:

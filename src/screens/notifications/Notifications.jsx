@@ -22,11 +22,15 @@
 // but empty, "Nothing yet" says what will show here.
 // Groups add rows of their own (an invite, being let in, people waiting to
 // join a group you run), which need no AppView and lead to the group's page.
+// So do the updates about the app (D-68): the app's mark, "Ethogram posted an
+// update", its title, leading to the update. Opening the page asks for them
+// too, before anything is marked seen.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Avatar, Button, Empty, Icons, List, ListRow, Loading, Section, SkeletonRow, SubColumn } from '../../ui'
+import { Avatar, BrandMark, Button, Empty, Icons, List, ListRow, Loading, Section, SkeletonRow, SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { activityPath, challengePath, groupPagePath, profilePath } from '../../app/nav.js'
+import { newsItemPath, newsRkey } from '../../utils/news.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
@@ -35,6 +39,7 @@ import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import { markAllRead, refreshNotifications, tsOf, useNotifications } from '../../state/notificationStore.js'
 import { useGroupStore } from '../../state/groupStore.js'
+import { refreshNews } from '../../state/newsStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { supabase } from '../../services/supabase.js'
 import { recordPathForUri } from '../../utils/permalinks.js'
@@ -43,17 +48,19 @@ import { actorInitials, notificationMeta, notificationQuote, notificationTitle }
 import s from './Notifications.module.css'
 
 const SEEN_AFTER_MS = 800
+const NEWS_MAX_AGE_MS = 60 * 1000
+
+/** Everything the page lists, asked for again. Never rejects. */
+const readAgain = () => Promise.all([refreshNotifications().catch(() => {}), refreshNews({ maxAge: NEWS_MAX_AGE_MS, few: true })])
 
 /** Read the list again, then mark it seen (the unread badge clears). */
 export function useMarkNotificationsRead() {
   useEffect(() => {
     let live = true
     let t = 0
-    refreshNotifications()
-      .catch(() => {})
-      .then(() => {
-        if (live) t = setTimeout(markAllRead, SEEN_AFTER_MS)
-      })
+    readAgain().then(() => {
+      if (live) t = setTimeout(markAllRead, SEEN_AFTER_MS)
+    })
     return () => {
       live = false
       clearTimeout(t)
@@ -69,10 +76,12 @@ function pathFor(n) {
   if (t.kind === 'challenge') return challengePath(t.uri)
   if (t.kind === 'activity') return activityPath(t.uri)
   if (t.kind === 'group') return groupPagePath(t.ref)
+  if (t.kind === 'news') return newsItemPath(newsRkey(t.uri))
   return recordPathForUri(t.uri) || ''
 }
 
 const isGroupRow = (n) => String(n?.type || '').startsWith('group_')
+const isNewsRow = (n) => n?.type === 'news'
 
 /** A group's row leads with the group's own picture, as its page does. */
 function GroupAvatar({ did, name }) {
@@ -106,7 +115,9 @@ function Line({ n, isNew, profile }) {
         // A new line wears the bell's dot on its face (the word New says it
         // to a reader; the dot is what the eye finds down a list).
         <span className={isNew ? s.newLead : s.lead}>
-          {group ? (
+          {isNewsRow(n) ? (
+            <BrandMark size={40} />
+          ) : group ? (
             <GroupAvatar did={n.actor_did} name={name} />
           ) : (
             <Avatar name={name || n.actor_handle || ''} initials={name || n.actor_handle ? undefined : actorInitials(n)} src={profile?.avatar || undefined} size={40} />
@@ -139,15 +150,15 @@ export default function Notifications() {
   }, [loading])
   // Back online after a read that failed: read it again.
   useEffect(() => {
-    if (online !== false && failed) refreshNotifications().catch(() => {})
+    if (online !== false && failed) readAgain()
     // Only the change back to online asks again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online])
   // A Try again that brings lines back takes its button away: focus goes to <main>.
   const wrap = useRetryFocus()
-  const retry = wrap(() => refreshNotifications().catch(() => {}))
+  const retry = wrap(readAgain)
   const groups = useMemo(() => groupByDay(items, now), [items, now])
-  const actorDids = useMemo(() => [...new Set(items.filter((n) => !isGroupRow(n)).map((n) => n.actor_did).filter(Boolean))], [items])
+  const actorDids = useMemo(() => [...new Set(items.filter((n) => !isGroupRow(n) && !isNewsRow(n)).map((n) => n.actor_did).filter(Boolean))], [items])
   const profiles = useProfiles(actorDids)
   const profileOf = useMemo(() => new Map(profiles.filter((p) => p?.did).map((p) => [p.did, p])), [profiles])
 
@@ -193,7 +204,7 @@ export default function Notifications() {
     body = (
       <div className={s.days}>
         {failed && (
-          <ReadFailed onRetry={() => refreshNotifications().catch(() => {})} busy={loading} offline="You’re offline. These are from earlier." className={s.stale}>
+          <ReadFailed onRetry={readAgain} busy={loading} offline="You’re offline. These are from earlier." className={s.stale}>
             Couldn’t check for new ones. These are from earlier.
           </ReadFailed>
         )}

@@ -649,7 +649,7 @@ await group('the rules on the files', () => {
   ok(!/putRecord|deleteRecord|createRecord|applyWrites/.test(store) && /putRecord/.test(service) && /deleteRecord/.test(service), 'and written only by services/feedbackService.js')
   ok(!/outbox|enqueue/i.test(store.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'never through the outbox')
   ok(!/localStorage|sessionStorage|indexedDB/.test(store + service + model), 'nothing is kept on the device')
-  ok(/^import \{[^}]*\} from '\.\.\/constants\/feedback\.js'$/m.test(model) && (model.match(/^import /gm) || []).length === 1, 'the model imports the constants and nothing else')
+  same([...model.matchAll(/^import .* from '([^']+)'$/gm)].map((m) => m[1]), ['../constants/feedback.js', './graphemes.js'], 'the model imports the constants and how characters are counted, and nothing else')
   ok(/mayWrite/.test(store), 'the store asks deletionStore.js#mayWrite (rule 17)')
   // The shell never loads the board: every way in is lazy.
   const eager = ['src/app/AppRoot.jsx', 'src/app/Shell.jsx', 'src/app/nav.js', 'src/app/overlays.js', 'src/app/routes.jsx', 'src/hooks/useAuth.js', 'src/services/accountDeletionService.js', 'src/screens/settings/SettingsRows.jsx']

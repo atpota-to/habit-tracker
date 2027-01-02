@@ -11,6 +11,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FEEDBACK_WRITES, USERINPUT } from '../src/constants/feedback.js'
+import { NEWS_WRITES, STANDARD } from '../src/constants/news.js'
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -121,6 +122,12 @@ await group('declared scope: base, integrations, registered', () => {
   const roles = [FEEDBACK_WRITES.everyone, [...FEEDBACK_WRITES.everyone, ...FEEDBACK_WRITES.moderator], [...FEEDBACK_WRITES.everyone, ...FEEDBACK_WRITES.moderator, ...FEEDBACK_WRITES.owner]]
   ok(roles.every((list) => list.length <= REGISTRY.MAX_PER_REQUEST && list.every((n) => feedback.includes(n))), 'each role\'s writes fit one step-up')
   ok(same([...roles[2]].sort(), [...feedback].sort()), 'the owner\'s writes are all nine')
+  // Updates (D-68): the same, for the one account that writes them.
+  ok(same([...S.INTEGRATIONS.standard.collections].sort(), [...NEWS_WRITES].sort()) && same([...NEWS_WRITES].sort(), Object.values(STANDARD).sort()), 'the news collections are the app\'s own list (src/constants/news.js)')
+  for (const n of NEWS_WRITES) {
+    ok(declared.includes(`repo:${n}`) && S.connectRefusal(n) === null, `${n} declared, and a step-up may ask for it`)
+    ok(!S.baseScopeTokens().includes(`repo:${n}`) && !S.baseScopeTokens({ plain: true }).includes(`repo:${n}`), `${n} not asked for at sign-in`)
+  }
   ok(declared.includes('repo:fm.teal.alpha.feed.play'), 'a registered collection')
   ok(!declared.some((t) => t.includes('com.atproto.server') || t.includes('app.ethogram.x') || t.includes('not an')), 'refused names never declared')
 })

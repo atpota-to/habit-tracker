@@ -117,6 +117,7 @@ const PLACES = Object.freeze([
   { key: 'editProfile', title: 'Edit profile', icon: 'pencil', keywords: 'name bio avatar picture banner' },
   { key: 'invites', title: 'Invite friends', icon: 'invite', keywords: 'referral link share' },
   { key: 'feedback', title: 'Feedback', icon: 'bubble', keywords: 'bug report problem idea suggestion request question vote roadmap' },
+  { key: 'updates', title: 'Updates', icon: 'news', keywords: 'what’s new changelog news announcements features release' },
   { key: 'spaces', title: 'Private spaces', icon: 'lock', needs: 'spaces', keywords: 'privacy' },
   { key: 'blocked', title: 'Blocked accounts', icon: 'block', keywords: 'blocks' },
   { key: 'privacy', title: 'Privacy policy', icon: 'noteDoc', keywords: 'legal data' },

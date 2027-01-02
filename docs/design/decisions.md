@@ -77,6 +77,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-65 | Friends opens on All when Following has nothing new | Friends | asked for by the owner 2027-01-02; built on the web; what counts as nothing new and the other numbered details are defaults |
 | D-66 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 | D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-68 | Updates: the news about the app, written in it, in standard.site's records | `/updates`, Notifications, Settings, the landing's foot, the backend's scopes, link previews, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -137,6 +138,11 @@ numbered details are defaults, the three days first.
 D-66 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
 server, the person not told in this first pass, the controls on the web and in
 the iOS app. Its numbered details are defaults chosen while building.
+D-68 (Updates) is the owner's of 2027-01-02, in one message that named the
+pieces (written in the app, from their account or the brand's, in everyone's
+notifications, a page of its own, standard.site); how each works is a default
+chosen while building, none yet reviewed.
+D-69 was left to a branch open that day (#278).
 D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
 they want to see and that it not go too far; its numbered details are defaults
 chosen while building.
@@ -2996,6 +3002,66 @@ its days are done.
 
 **Not built:** one target a whole group reaches together (D-9's later step),
 and days off that don't break a run. Spec §10.79 has what it leaves open.
+
+## D-68 · Updates: the news about the app, written in it
+
+Nothing told people what was new. A feature went out with a deploy, and the
+only places to say so were a Bluesky post and the newsletter, which goes only
+to those who asked for it.
+
+**Asked for (2027-01-02, the owner): "some sort of system … by which I'm able
+to send out announcements about new features and things added to the app …
+create those and post them from my account or the brand account from within
+the app itself … those things would appear maybe in everyone's notifications
+… a section within the app that is basically a page for all app-related
+updates and news, and we could use standard site for this".**
+
+**Built: a page called Updates, written in the app, kept as standard.site
+records in the brand account's repo, and a row in everyone's Notifications.**
+
+- **The records are standard.site's, unchanged** (`docs/UPDATES.md`). One
+  `site.standard.publication` and a `site.standard.document` for each update,
+  its text in Markdown. No lexicon of ours, no table, no server in between,
+  and any app that reads these documents can show them.
+- **They all live in one account, `ethogram.app`.** A publication belongs to
+  one repo, and readers find its documents there. So "from my account or the
+  brand account" is who signs it: an update signed by a person names them in
+  the record (`contributors`) and shows their face and name, and it is
+  published by the brand account either way.
+- **Whoever has that account signed in on their device can write.** From it,
+  or from another account on the same device without switching: the app uses
+  the brand account's own sign-in there. Nobody is listed anywhere.
+- **Notifications are worked out on each device.** The app reads the newest
+  few from the brand account's host and lists them among your notifications.
+  Nothing is sent to anyone, and the server isn't involved.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **It is called Updates**, at `/updates`, with a row in Settings, a link in
+   the landing's foot and a row in Search and commands. Not a fifth place.
+2. **The page and each update are public**, signed out too, with a link card
+   of their own.
+3. **"Ethogram posted an update"**, the title under it, the app's mark for a
+   face, counted in the unread dot. Only what came out after an account
+   finished first run: someone new doesn't arrive to a year of news.
+4. **No push and no email.** Both reach people who didn't open the app, so
+   each should be a choice of its own.
+5. **Not tied to who moderates or has full access** (D-66, D-55): having the
+   brand account on the device is the whole of it. Simple, but anyone given
+   that account can do everything else with it too.
+6. **From** starts as the account you are in.
+7. **Permission is asked when the updates are set up**, not at sign-in (D-33's
+   step-up): one account ever needs it.
+8. **Published at once.** What you are writing is kept on the device; no
+   drafts on the server, no scheduling.
+9. **An edit notifies nobody**, and says "Edited" beside the date. A deleted
+   one leaves everyone's notifications.
+10. **One picture**, with no description, since the lexicon has nowhere for
+    one: the form says to put it in words. The list shows no pictures.
+11. **Sharing to Bluesky is offered after publishing**, never done for you,
+    and the post isn't written back into the record.
+12. **Nothing to like or reply to.** Feedback (D-61) is the place for that.
+13. **Not in the iOS app** (iOS spec 00, I-171).
 
 ## D-70 · Groups we host: how many people, never who
 

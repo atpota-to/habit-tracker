@@ -11,6 +11,15 @@
           "value": "public, max-age=600"
         }
       ]
+    },
+    {
+      "source": "/.well-known/site.standard.publication/(.*)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -61,6 +70,27 @@
         }
       ],
       "destination": "/api/page?path=/friends/groups"
+    },
+    {
+      "source": "/updates/:tail*",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawler|Crawler|spider|Spider|facebookexternalhit|Facebot|meta-externalagent|WhatsApp|Cardyb|Embedly|Iframely|Mastodon|Pleroma|Akkoma|Misskey|Lemmy|Preview|vkShare|kakaotalk-scrap|Discourse|Google-InspectionTool|GoogleOther|ChatGPT-User|Claude-User|Perplexity-User).*"
+        }
+      ],
+      "destination": "/api/page?path=/updates/:tail*"
+    },
+    {
+      "source": "/updates/:tail*",
+      "missing": [
+        {
+          "type": "header",
+          "key": "sec-fetch-dest"
+        }
+      ],
+      "destination": "/api/page?path=/updates/:tail*"
     },
     {
       "source": "/((?!assets/).*)",

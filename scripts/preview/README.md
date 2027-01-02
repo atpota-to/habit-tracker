@@ -33,6 +33,7 @@ PNG.
 | `pictures.mjs` | The picture servers: the catalogue's covers, and with `--pictures` Bluesky's picture host and each host's `getBlob`. A flat colour at every address the real one knows, and a problem at any other |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. On every run, the account's own host (`OWN_PDS`, `ownHostAnswer`). |
 | `feedback.mjs` | `--feedback` (D-61): `buildFeedbackFixture(base, now, mode)` → the board's records in its owner's, the moderators' and five people's repos, and the account's own (each built by `src/utils/feedback.js`, as the app writes them); `makeFeedbackNet({ fb, liveRepo, did, under })` answers the link index, the record cache, those people's PDS and identity, and hands anything else to the social net; `feedbackGrants` is what the fake sign-in may write. `scripts/check-feedback.mjs` runs the app's own store over the same fakes. |
+| `news.mjs` | `--news` (D-68): `buildNewsFixture({ me, mira, now, mode })` → the app's own account with its publication and five updates (built by `src/utils/newsEdit.js`, as the app writes them); `makeNewsNet` answers that account's host and identity and hands anything else on. Every run has it, with a publication and nothing in it, since the app asks about updates a few seconds after a launch. |
 | `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `routeParse.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
@@ -408,6 +409,8 @@ accessibility tree).
                      --moderator is given
 --feedback [mode]    the feedback board over fake hosts (D-61, below): open (the bare flag) |
                      moderator | owner | setup | closed | empty | ask | partial | error
+--news [mode]        the updates about the app over a fake host (D-68, below): open (the bare flag) |
+                     writer | switch | owner | setup | ask | empty | error
 --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
                      and custom boards (5/1, 5, -/1); brings --stripe configured
 --prices <set>       what the plans cost in that answer (D-47): usd ($5, $50; the default with
@@ -532,6 +535,8 @@ board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashbo
 feedback:clock               one piece of feedback, /feedback/<did>/<rkey> (with --feedback): an id
                              (sunday, clock, photo, zones, picture, watch, project, schedule,
                              spam) or its title
+news:files                   one update, /updates/<rkey> (with --news; edit-news:files is its
+                             editor): an id (challenges, insights, files, colours, welcome)
 "/trackers/insights?scope=private&period=week"
                              Insights (D-51): ?scope= is area:<rkey>, checkin:<id> or private
                              (with --spaces), ?period= week, month or year, ?at= a period gone by
@@ -1445,6 +1450,36 @@ node scripts/preview/shoot.mjs /feedback --feedback --click "Send feedback" --cl
 node scripts/preview/shoot.mjs feedback:clock --feedback ask --click "sel:main button[aria-pressed]" --tag allow
 node scripts/preview/shoot.mjs /feedback --feedback owner --click "More" --click "Moderators" --tag moderators
 node scripts/preview/shoot.mjs /feedback --feedback setup
+```
+
+## `--news [open|writer|switch|owner|setup|ask|empty|error]` (D-68)
+
+The updates about the app, over a fake of the one thing they are read from:
+the host of the app's own account, `ethogram.app`, with a standard.site
+publication and five updates (one with a picture, signed by Mira; one signed by
+Alex; three from the app). Add `--social` for a signer's name and face.
+
+| Mode | What it shows |
+|---|---|
+| `open` (the bare flag) | them as anyone reads them, a visitor too (`--logged-out`) |
+| `writer` | `@ethogram.app` is signed in on this device beside Alex: Write an update, From, Edit, Delete |
+| `switch` | the same, but its server hasn't been asked yet: publishing offers the switch to it |
+| `owner` | Alex is the account that publishes (the dev server is started with `VITE_NEWS_OWNER_DID`) |
+| `setup` | the same, before the publication is made: "Set up updates" |
+| `ask` | `setup`, and the sign-in may not write them yet: the Allow sheet, then a fake trip that grants it |
+| `empty` | `writer`, with nothing published |
+| `error` | the host doesn't answer: "The updates didn’t load" |
+
+The file name ends `-news` or `-news-<mode>`. `--all` lights it for its own
+rows: the page, one update and the editor, and signed out the first two and the
+sign-in. A write lands in the fake host and reads back (`--writes` shows it).
+
+```
+node scripts/preview/shoot.mjs /updates news:challenges --news --social --size both --theme both
+node scripts/preview/shoot.mjs /updates/new --news writer --size both
+node scripts/preview/shoot.mjs /notifications --news --social
+node scripts/preview/shoot.mjs /updates --news ask --click "Set up updates" --tag allow
+node scripts/preview/shoot.mjs news:files --news writer --click "sel:main [aria-haspopup=menu]" --click "Delete" --tag delete
 ```
 
 ## `--limits <trackers>[/<boards>]`

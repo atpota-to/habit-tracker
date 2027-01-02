@@ -317,7 +317,7 @@ export default defineConfig({
         // never the app shell: without this an installed PWA answers /s from
         // the cache and its `to` redirect is lost (data-map §5.5). Workbox
         // tests these against the path and query.
-        navigateFallbackDenylist: [/^\/s(?:[?#]|$)/, /^\/api\//],
+        navigateFallbackDenylist: [/^\/s(?:[?#]|$)/, /^\/api\//, /^\/\.well-known\//],
       },
     }),
     oneWorker(),
