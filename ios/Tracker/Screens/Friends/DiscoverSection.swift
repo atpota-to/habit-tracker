@@ -18,6 +18,7 @@ struct DiscoverSection: View {
     @Environment(\.layoutMode) private var layout
     @Environment(TrackerStore.self) private var store
     @Environment(AppRouter.self) private var router
+    @AsModerator private var staff
     /// The tile whose sheet is open.
     @State private var detail: DiscoverSheet.Open?
 
@@ -76,11 +77,12 @@ struct DiscoverSection: View {
     private func tiles(_ rows: [DiscoveryRow]) -> [PublicTile] {
         zip(rows, DiscoverPage.names(rows)).map { row, name in
             let tile = FriendsProfile.discoverTile(row)
-            let report = ReportItems.item(
-                target: DiscoverPage.reportTarget(row, title: tile.title), viewerDid: store.did, label: DiscoverPage.report, services: services,
-                router: router)
+            let target = DiscoverPage.reportTarget(row, title: tile.title)
+            let report = ReportItems.item(target: target, viewerDid: store.did, label: DiscoverPage.report, services: services, router: router)
+            // A moderator's items last (web D-66): the tracker to hide, the account.
+            let items = [report].compactMap(\.self) + (staff?.items(target) ?? [])
             return PublicTile(
-                row: row, tile: tile, name: name, more: report.map { MoreMenu(label: DiscoverPage.menuLabel(name), items: [$0]) },
+                row: row, tile: tile, name: name, more: items.isEmpty ? nil : MoreMenu(label: DiscoverPage.menuLabel(name), items: items),
                 byline: DiscoverPage.byline(row), target: .perform { detail = DiscoverSheet.Open(row: row) }, linkLabel: DiscoverPage.opens(name))
         }
     }

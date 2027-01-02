@@ -19,9 +19,12 @@ struct ProfileHeader: View {
     var body: some View {
         let isHidden = page.blocks.hidden
         VStack(alignment: .leading, spacing: 0) {
-            ProfilePhoto(did: page.did, profile: page.profile, size: .s76)
-            name.padding(.top, Space.s3)
+            // An account a moderator stopped showing has no face, name or
+            // handle here for anyone but a moderator (web D-66).
+            if !page.isNameless { ProfilePhoto(did: page.did, profile: page.profile, size: .s76) }
+            name.padding(.top, page.isNameless ? 0 : Space.s3)
             handle
+            standing
             if !page.profile.description.isEmpty, !isHidden {
                 Text(verbatim: page.profile.description).type(.body).foregroundStyle(Palette.ink).padding(.top, Space.s2)
             }
@@ -60,11 +63,27 @@ struct ProfileHeader: View {
     }
 
     @ViewBuilder private var handle: some View {
-        if let line = ProfilePage.handleLine(did: page.did, handle: page.handle, loading: page.isLoading) {
+        switch ProfilePage.handleLine(did: page.did, handle: page.handle, loading: page.isLoading, nameless: page.isNameless) {
+        case .line(let line):
             Text(verbatim: HandleBreaks.text(line)).type(.secondary, weight: .medium).foregroundStyle(Palette.dim)
                 .accessibilityLabel(Text(verbatim: line))
-        } else {
-            SkeletonBlock(width: 150, height: 14).padding(.top, Space.s1).accessibilityHidden(true)
+        case .waiting: SkeletonBlock(width: 150, height: 14).padding(.top, Space.s1).accessibilityHidden(true)
+        case .none: EmptyView()
+        }
+    }
+
+    /// For a moderator alone: what stands against an account whose page
+    /// still opens, "Kept off feeds". The person isn't told, so nobody else,
+    /// and never they, sees it.
+    @ViewBuilder private var standing: some View {
+        if let line = page.standingLine {
+            HStack(spacing: Space.s1) {
+                ConceptIconView(.eyeOff, size: 14).accessibilityHidden(true)
+                Text(verbatim: line).type(.secondary, weight: .medium)
+            }
+            .foregroundStyle(Palette.dim)
+            .padding(.top, Space.s1)
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -180,13 +199,21 @@ private struct ProfileToolButtons: View {
     @Environment(\.services) private var services
     @Environment(\.isSignedOut) private var isSignedOut
     @Environment(\.openURL) private var openURL
+    @AsModerator private var staff
 
     var body: some View {
         let report = reportItem, blocks = page.blocks
         if isSignedOut, !blocks.hidden { ShareProfile(page: page, variant: .bare, size: .sm) }
         MoreMenu(
             label: ProfilePage.menuLabel(page.person, signedOut: isSignedOut, report: report != nil, blocks: blocks),
-            items: isSignedOut ? [bluesky(separated: false)] : [report, block(blocks), invite(blocks), bluesky(separated: true)].compactMap(\.self))
+            items: isSignedOut ? [bluesky(separated: false)]
+                : [report, block(blocks), invite(blocks)].compactMap(\.self) + staffItems + [bluesky(separated: true)])
+    }
+
+    /// A moderator's items (web D-66), before the way out to Bluesky.
+    private var staffItems: [MenuItem] {
+        let person = page.person
+        return staff?.items(ReportTarget(type: ReportType.account.rawValue, did: person.did, handle: person.handle, name: person.name)) ?? []
     }
 
     private var reportItem: MenuItem? {

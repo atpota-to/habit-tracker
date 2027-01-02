@@ -5,7 +5,9 @@
  * (src/utils/challenge.js#challengeProgressFor over src/utils/goals.js). Every
  * migration is run in order, the rows are made by the consumer's own mapping,
  * and each person's figure is read from the view as the app reads it
- * (src/utils/groups.js#boardMeasure, boardFigure).
+ * (src/utils/groups.js#boardMeasure, boardFigure). The app's key reads it
+ * through sql/038's trackerapp_challenge_standings (D-66), which the last
+ * check reads as that key does.
  *
  * The SQL runs in PGlite, which isn't in package.json: without it this says so
  * and checks nothing else. To run it:
@@ -252,11 +254,34 @@ else {
     eq(Number((await board(steps.uri)).find((r) => r.participant_did === did)?.total), 1)
   })
 
-  await check('the newest migration can be run again, and anyone may read the board', async () => {
+  await check('036 can be run again, and anyone may read the board, through the view sql/038 keeps over it', async () => {
     const n = (await db.query('SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_challenge_leaderboard')).rows[0].n
-    await db.exec(readFileSync(SQL + files.find((f) => f.startsWith('036_')), 'utf8'))
+    const again = (f) => db.exec(readFileSync(SQL + files.find((x) => x.startsWith(f)), 'utf8'))
+    // 038's trackerapp_challenge_standings reads the board, so 036's DROP is
+    // refused while it stands, and nothing is changed: both files' headers
+    // say to drop that view, run 036, then run 038 again.
+    let refused = false
+    try {
+      await again('036_')
+    } catch {
+      refused = true
+      await db.exec('ROLLBACK')
+    }
+    eq(refused, true, '036 over 038, with the view standing')
+    await db.exec('DROP VIEW trackerapp.trackerapp_challenge_standings')
+    await again('036_')
+    await again('038_')
     await db.exec('GRANT USAGE ON SCHEMA trackerapp TO anon; SET ROLE anon')
-    eq((await db.query('SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_challenge_leaderboard')).rows[0].n, n)
+    const seen = (await db.query('SELECT COUNT(*)::int AS n, COUNT(measure)::int AS measured FROM trackerapp.trackerapp_challenge_standings')).rows[0]
+    eq([seen.n, seen.measured], [n, n], 'the view has every row, and 036’s column')
+    // The board itself is the server's alone since 038 (D-66).
+    let closed = false
+    try {
+      await db.query('SELECT 1 FROM trackerapp.trackerapp_challenge_leaderboard LIMIT 1')
+    } catch {
+      closed = true
+    }
+    eq(closed, true, 'the board by its own name')
     await db.exec('RESET ROLE')
   })
 }

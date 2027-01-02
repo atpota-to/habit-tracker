@@ -20,6 +20,8 @@ import Observation
     @ObservationIgnored private let record: RemoteRecordModel
     @ObservationIgnored private let blocks: BlocksModel
     @ObservationIgnored private let names: PeopleNamesModel
+    /// Whether a moderator hid it, or stopped showing its owner (web D-66).
+    @ObservationIgnored private let taken: TakenDownModel
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private lazy var entries = RemoteEntriesReader(cx, uri: uri, did: did, space: space) { [weak self] in
         self?.readsEntries ?? false
@@ -34,6 +36,9 @@ import Observation
         space = record.space
         blocks = BlocksModel(cx) { [store = cx.store] in BlockSet.asks(viewer: store.did, owner: did) ? store.did : nil }
         names = PeopleNamesModel(cx) { did.isEmpty ? [] : [did] }
+        // Never asked of one in a space, which the index never sees.
+        let asked = record.space == nil ? TakenDownModel.Asked(did: did, uris: [uri]) : .nothing
+        taken = TakenDownModel(cx) { asked }
     }
 
     public func start() {
@@ -46,6 +51,7 @@ import Observation
         }
         record.start()
         blocks.start()
+        taken.start()
         names.start()
         entries.start()
     }
@@ -54,6 +60,7 @@ import Observation
         watch.stop()
         record.stop()
         blocks.stop()
+        taken.stop()
         names.stop()
         entries.stop()
     }
@@ -76,20 +83,22 @@ import Observation
 
     public var state: RemoteTrackerPage.State {
         RemoteTrackerPage.state(record.read, isMine: isMine, youBlocked: youBlocked, eitherBlocked: eitherBlocked, blocks: blocks.blockedBy(did),
-                                person: person, inSpace: space != nil, online: cx.sync.online)
+                                taken: isMine ? .nothing : taken.state, person: person, inSpace: space != nil, online: cx.sync.online)
     }
 
     /// Whether what Try again reads is being read.
     public func isBusy(_ again: RemoteTrackerPage.Again) -> Bool {
         switch again {
-        case .blocks: blocks.blockedBy(did).busy
+        case .blocks: blocks.blockedBy(did).with(taken.state).busy
         case .record: record.isRetrying
         }
     }
 
     public func retry(_ again: RemoteTrackerPage.Again) {
         switch again {
-        case .blocks: blocks.retry()
+        case .blocks:
+            blocks.retry()
+            taken.retry()
         case .record: record.retry()
         }
     }
@@ -110,11 +119,23 @@ import Observation
                             name: person.name, label: name(of: tracker))
     }
 
+    /// What a moderator's items act on: the tracker; nil where there are
+    /// none (your own, signed out, in a space).
+    public func staffTarget(_ tracker: TrackerRef) -> ReportTarget? { space == nil ? reportTarget(tracker) : nil }
+
+    /// What the page that stands in its place is of, once it is taken down.
+    public var takenTarget: ReportTarget {
+        let person = person
+        return ReportTarget(type: ReportType.tracker.rawValue, did: did, uri: uri, handle: person.handle, name: person.name)
+    }
+
     // MARK: Its tiles
 
     /// It has a metric it may show, and the block read says there is no block.
     private var readsEntries: Bool {
-        guard let tracker = record.tracker, tracker.substrate != nil, blocks.blockedBy(did).known, !youBlocked, !eitherBlocked else { return false }
+        let taken = taken.state
+        guard let tracker = record.tracker, tracker.substrate != nil, blocks.blockedBy(did).with(taken).known, !taken.down, !youBlocked,
+              !eitherBlocked else { return false }
         return hasTiles(tracker)
     }
 

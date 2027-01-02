@@ -48,7 +48,7 @@ private struct OverlaySheet: View {
 
     @ViewBuilder private var sized: some View {
         switch overlay.payload {
-        case .log, .accounts, .who:
+        case .log, .accounts, .who, .moderate:
             // The log sheet is as tall as what its tracker asks, its note and
             // all (D4b); the accounts' height goes with its step, and a
             // question's with what it asks.
@@ -76,6 +76,8 @@ private struct OverlaySheet: View {
             ComposerSheet(payload: payload, isOpen: { overlays.open.contains { $0.id == overlay.id } }, close: close)
         case .report(let target):
             ReportSheet(target: target, close: close)
+        case .moderate(let target, let choice):
+            ModerateSheet(target: target, choice: choice, close: close)
         case .importFile(let trackerUri):
             ImportSheet(trackerUri: trackerUri, close: close)
         case .accounts(let intent):

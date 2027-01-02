@@ -22,6 +22,8 @@ import { useEffect, useMemo } from 'react'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadMembers, loadSpaceLabel, useSpaces } from '../state/spaceStore.js'
 import { useHomeChallenges } from './useHomeChallenges.js'
+import { useTakenDown } from './useModerated.js'
+import { useAuth } from './useAuth.js'
 import { useFeaturedChallenge } from './useFeaturedChallenge.js'
 import { challengeEntries } from '../utils/friendsGroups.js'
 import { useOwnRecords } from './useOwnRecords.js'
@@ -31,7 +33,11 @@ export function useFriendsGroups(now = new Date()) {
   const spaces = useSpaces()
   const own = useMemo(() => new Map((challenges || []).map((c) => [c.uri, c])), [challenges])
   const remoteUris = (participations || []).map((p) => p.value?.challenge).filter((u) => u && !own.has(u))
-  const remote = useHomeChallenges(remoteUris)
+  const read = useHomeChallenges(remoteUris)
+  // Less the ones a moderator hid, or whose maker isn't shown (D-66).
+  const { session } = useAuth()
+  const down = useTakenDown(session?.did || null, remoteUris)
+  const remote = useMemo(() => (down.size ? new Map([...read].filter(([uri]) => !down.has(uri))) : read), [read, down])
 
   const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`
   const entries = useMemo(

@@ -86,6 +86,7 @@ import { TIME_FORMATS } from '../../src/utils/timeOfDay.js'
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath, ELSEWHERE } from './socialFixture.mjs'
+import { buildModeration, parseMarks } from './moderation.mjs'
 import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
 import { FEEDBACK_OWNER_MODES, buildFeedbackFixture, feedbackGrants, feedbackPath, makeFeedbackNet, parseFeedback, FEEDBACK_MODES } from './feedback.mjs'
 import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
@@ -223,7 +224,7 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   /  /check-ins  /check-ins/evening  /check-in/evening  /check-in/morning/done
   /trackers  /trackers/board  /trackers/new  /friends  /friends/groups
   /profile  /profile/edit  /settings  /settings/blocked  /settings/spaces  /settings/invites
-  /settings/access  /settings/delete-account  /notifications
+  /settings/access  /settings/moderation  /settings/delete-account  /notifications
   /achievements  /leaderboard  /profile/<did>[/<tab>]  /profile/<did>/<nsid>/<rkey>[/history|/log|/edit[/<section>]]
   Fixture shortcuts (the rkeys are generated, so these look the path up):
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
@@ -444,6 +445,14 @@ Flags
                        | failed (neither price readable) | none (a backend from before prices)
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
+  --moderator          the account is a moderator (D-66; brings --social): the menus that carry
+                       Report gain Hide for everyone, Keep off feeds and Stop showing, and
+                       /settings/moderation has a queue of reports. An action changes what the
+                       fake index answers from then on
+  --moderated <marks>  what a moderator did before the page opened (brings --social), a comma
+                       list: stop:<person> | limit:<person> | hide:detail:<person>/<tracker> |
+                       hide:activity:<person>[/<tracker>] | hide:challenge:<Name>. Without
+                       --moderator the viewer is anyone else: "This … isn’t available"
   --terms <mode>       what the fake BFF says about the terms (D-40): accepted | due (the step
                        that asks: data-app="terms", main[data-screen="accept-terms"]; the legal
                        pages still open) | fail (due, and Agree and continue isn't kept). Without
@@ -582,6 +591,8 @@ function parseArgs(argv) {
     prices: null,
     report: null,
     access: null,
+    moderator: false, // --moderator: the account is a moderator (D-66)
+    moderated: null, // --moderated: the marks as given, parsed when the fixture is built
     terms: null,
     email: null,
     bskyProfile: false,
@@ -732,6 +743,13 @@ function parseArgs(argv) {
     } else if (a === '--access') {
       o.access = val()
       if (!ACCESS_MODES.includes(o.access)) throw new Error(`--access must be ${ACCESS_MODES.join(' | ')}`)
+    } else if (a === '--moderator') {
+      o.moderator = true
+      o.social = true // the index is where it is enforced
+    } else if (a === '--moderated') {
+      o.moderated = val()
+      parseMarks(o.moderated) // a bad mark is said before anything is launched
+      o.social = true
     } else if (a === '--terms') {
       o.terms = val()
       if (!TERMS_MODES.includes(o.terms)) throw new Error(`--terms must be ${TERMS_MODES.join(' | ')}`)
@@ -1259,7 +1277,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
       // Gate 1 of two (docs/SPACES.md "Turning it on"): the backend has to have
       // asked for the `space:` OAuth grants. spaceService.probeSupport reads
       // exactly this before it will even try listSpaces.
-      capabilities: { spaces: !!spaces, accountDeletion: true, ...(extra?.groups ? { groups: true, groupHost: 'groups.test', groupGrant: true } : {}), ...said.capabilities },
+      capabilities: { spaces: !!spaces, accountDeletion: true, moderator: !!extra?.moderation?.moderator, ...(extra?.groups ? { groups: true, groupHost: 'groups.test', groupGrant: true } : {}), ...said.capabilities },
       // What the sign-in may write, the personal space's collections named as
       // its published type declares them (--spaces early: before D-50's).
       ...(spaces ? { grants: { scope: personalGrant(extra?.spacesEarly), anyCollection: true, missingAppCollections: [] } } : {}),
@@ -1316,6 +1334,11 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     return handleXrpc(repo, fixture, xrpc, params, body, spaces)
   }
   if (route.startsWith('/stripe/')) return json({ success: true, data: { configured: false } })
+  // --moderator, --moderated: the queue, and acting on it (backend/api/moderation/review.js).
+  if (route === '/moderation/review') {
+    const said = extra?.moderation ? extra.moderation.review(method.http, postData) : { status: 403, body: { success: false, code: 'not_moderator', error: 'Not a moderator' } }
+    return json(said.body, said.status)
+  }
   if (route.startsWith('/moderation/')) return json({ success: true, report: { id: 'preview-report' } })
   return ok({})
 }
@@ -1815,6 +1838,8 @@ function allJobs(fixture, spaceFixture, social, feedback) {
     job('/settings/blocked', 'blocked'),
     job('/settings/spaces', 'spaces'),
     job('/settings/invites', 'invites'),
+    // For anyone who isn't a moderator it says so; --moderator has the queue.
+    job('/settings/moderation', 'moderation'),
     job('/settings/delete-account', 'delete-account'),
     job('/settings/access', 'access'),
     job('/notifications', 'notifications'),
@@ -1981,7 +2006,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, feedback: opts.feedback, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, timeFormat: opts.timeFormat, terms: opts.terms, email: opts.email }
+  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, feedback: opts.feedback, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, timeFormat: opts.timeFormat, terms: opts.terms, email: opts.email, moderator: opts.moderator, moderated: opts.moderated }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -2139,8 +2164,14 @@ async function main() {
     if (social && scenario.groups) addGroupDeclarations(social, now)
     // --social adds Alex's own few (the like on Mira's Run, two Bluesky follows).
     if (social && opts.social) for (const o of social.own) repo.put(o.collection, o.rkey, o.value)
+    // --moderator, --moderated: what moderators have done, and the queue (moderation.mjs).
+    const moderation =
+      opts.social && (opts.moderator || opts.moderated)
+        ? buildModeration(social, { marks: parseMarks(opts.moderated), moderator: opts.moderator, me: { did: fixture.did, handle: fixture.handle }, now, feedback: fb })
+        : null
     const appview = opts.social
       ? buildAppView(social, {
+          moderation,
           log: opts.verbose ? (m) => console.log(`    ${label} [appview] ${m}`) : null,
           // What production would answer differently (a 400, a 500): always said.
           warn: (m) => {
@@ -2417,7 +2448,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, feedback: feedbackMode, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, moderation, feedback: feedbackMode, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })

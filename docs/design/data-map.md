@@ -93,6 +93,11 @@ one.
 | `acceptTerms({ news? })` → `{ ok }` \| `{ ok: false, reason: 'offline' \| 'failed' }` | async, BFF, NET | POST `/account/terms` with the app's `TERMS_VERSION` and `POLICY_DATE`; `news: true` (the newsletter's tick, drawn only where `contact.held`) also turns the newsletter on; an unticked box sends nothing. `termsAccepted` moves with it. Asks `mayWrite(did)` first |
 | `contact` | `{ offered, held }` | `offered`: this backend keeps addresses (`capabilities.email`, D-41); `held`: one is kept for the account. Never the address, and never the two choices: those are `hooks/useEmailChoices.js`'s |
 
+`useAuth().moderator` (bool, D-66): this launch's session check said the
+backend's `MODERATOR_DIDS` names the account (`capabilities.moderator`). It
+only decides what is drawn; the server checks every action. Screens ask
+`hooks/useModerator.js`, not this (§3.10b).
+
 `hooks/useEmailChoices.js` (Settings only): `const { known, email, confirmed, news, notifications, saving, set } = useEmailChoices({ enabled })`. GET `/account/email` through `services/emailService.js` when Settings opens: the address the server keeps and the two choices; `email` null when none is kept (no rows are drawn). `set('news' \| 'notifications', on)` POSTs the one choice, shown at once and put back with a toast when it isn't saved. The address stays in the hook's memory: never stored on the device. Asks `mayWrite(did)` before each call and after each wait.
 
 Also exported: `hadSession()` → bool (`localStorage['tracker-had-session'] === '1'`
@@ -1800,6 +1805,77 @@ lapsed session; `utils/moderation.js#reportFailure` turns that into the sheet's
 words). The reporter is the session's DID alone (the body names none); the same
 open report again within a day answers with it. A private table, deliberately
 not a PDS record; the reported person is never told.
+
+### 3.10b Moderators: `services/moderationService.js` (BFF and AV, NET; D-66)
+
+`docs/MODERATION.md` §4. Nothing here is kept on the device, and nothing
+rides the outbox.
+
+- **Is it taken down?** `loadModerated({ dids, uris })` → `{ dids: Set, uris:
+  Set }`: which of the accounts named aren't shown and which of the records
+  named are hidden, from the index's `rpc trackerapp_moderated` (a GET; a
+  body only past 20 things). It **throws** when the read fails (rule 9: never
+  "nothing is hidden"); with no index, or one without `sql/038`, nothing is
+  (an index found without the probe is asked again five minutes on,
+  `NO_PROBE_FOR_MS`).
+  Through `hooks/useModerated.js`: `useModerated({ viewerDid, did, uris })` →
+  `{ known, stopped, hidden, failed, busy, retry }`, answers kept ten minutes
+  in memory. What it asks is `utils/moderator.js#probeKeys`: the account's
+  DID and the public records' `at://<did>/…` addresses, never the viewer's
+  own account nor a record of theirs, never a record in a space; given a
+  handle it asks nothing and holds the page (`known: false`), so a route
+  resolves a handle first (`app/RecordRoute.jsx#ShortRecordRoute` for
+  `/challenge/…` and `/activity/…`). A moderator's own list is laid over the
+  answers, and an answer asked before they last acted on that account
+  (`useModerationState().touched`) is asked again. `withTaken(by, taken)`
+  folds it into a page's missing state; `forgetModerated()` forgets every
+  answer. A page read from someone's host (a tracker, a check-in, a
+  challenge, a profile) asks it and draws `screens/moderation/TakenDown.jsx`.
+  `useTakenDown(viewerDid, uris)` → the Set of those taken down, for a LIST
+  read from other people's hosts: the challenges you joined
+  (`useChallengeList`, whose item is then `state: 'down'` with no challenge;
+  `useJoinedChallenge` and `useFriendsGroups`, which leave it out). One it
+  can't say about stays in the list; its page asks again.
+- **The queue and the actions** (a moderator only): `loadQueue(oauthClient)`
+  → `{ reports, standing, log, excerpts }` (GET `/moderation/review`),
+  `moderate(oauthClient, body)` → `{ action, already }` (POST; `{ action:
+  'hide' | 'limit' | 'stop' | 'dismiss', subject, note? }` or `{ action:
+  'lift', id, reopen? }`). Both throw with `status` and `code`
+  (`not_moderator`, `protected`, `not_found`, `not_configured`), worded by
+  `utils/moderator.js#moderationFailure`.
+- **The state**: `state/moderationStore.js` (in memory, per DID, reset at
+  sign-out): `ensureModeration`, `refreshModeration`, `applyChoice(client,
+  did, choice, target)`, `liftAction(client, did, id, { reopen })`,
+  `useModerationState()` → `{ did, status, error, loadedAt, reports,
+  standing, log, excerpts, index, touched }` (`status` idle, loading, ready
+  or error; a failed read keeps what was held; `touched` a Map of when this
+  moderator last acted on each account); each asks `mayWrite` before and after
+  its call. `hooks/useModerator.js`: `useModerator({ load })` → `{ moderator,
+  did, client, index, state }`, all false and empty for anyone else.
+- **The screens' side**: `screens/moderation/moderate.js` (`runChoice`,
+  `runLift`, `runDismiss`: the call, the toast and its Undo; an answer of
+  `already` toasts `alreadyWords` with no Undo),
+  `items.jsx#moderatorItems(mod, target, options)` (a menu's items),
+  `ModerateSheet.jsx` (`openModerate`, the `moderate` overlay).
+- **The model**: `utils/moderator.js` (pure): `canModerateTarget`, `canHide`
+  (a report may be about a record that can't be hidden), `probeKeys`,
+  `moderationSubject`, `standingIndex`, `targetState`, `moderatorChoices`,
+  `confirmWords`, `doneWords`, `alreadyWords`, `standingWords`, `itemsShown`, `trackersShown`
+  (a moderator's own actions leave a list at once), `reportGroups`,
+  `groupRow`, `reportLine`, `standingLists`, `logRow`, `MOD_WORDS`,
+  `MOD_EMPTY`, `MOD_NOTE`, `REASON_WORDS`.
+
+**Which view a read asks** (`sql/038`): the feeds `trackerapp_feed_entries`,
+Discover `trackerapp_tracker_discovery`, Starting soon
+`trackerapp_challenge_discovery` and the leaderboard
+`trackerapp_xp_leaderboard` leave out accounts kept off feeds; a profile's
+Check-ins `trackerapp_profile_entries` and its tiles
+`trackerapp_profile_trackers` keep them; a challenge's board reads
+`trackerapp_challenge_standings` (the leaderboard itself is closed to the
+app's key once `sql/038` is in). `services/views.js#onView(view, fallback,
+ask)` asks the new name and, where the index answers that there is no such
+view, the older one; the new name is asked for again five minutes on
+(`MISSING_FOR_MS`), and at once where the older name refuses the app's key.
 
 ### 3.10a `services/accountDeletionService.js` (Delete account, D-32)
 
@@ -3734,6 +3810,7 @@ never lose an answer):
 | Level-up toast | §5.3 | OFF |
 | Goal-met and streak celebrations | §5.3 | |
 | Sync status | `useSync`, `app/SyncStatus.jsx` over `app/syncWords.js` (§5.3) | |
+| A moderator's controls (D-66; for an account the server lists, §3.10b): Hide for everyone, Keep off feeds, Stop showing this account and their undos in every More menu that carries Report; the Moderation page; a taken-down page's state for everyone else | `useModerator`, `moderatorItems`, `openModerate`, `runChoice`, `runLift`, `runDismiss`; `useModerated`, `TakenDown.jsx`; `utils/moderator.js` | BFF, AV |
 | Report and block from any person, tracker, entry, reply, note or challenge (P6.12; never signed out, where `reportItem` has no viewer, §5.7) | `openReport` target `{ type: 'account' \| 'tracker' \| 'entry' \| 'comment' \| 'challenge', did, uri?, collection?, handle?, name?, label?, noun? }` (`noun: 'note'` for a note on a challenge; menus build it with `screens/moderation/items.jsx#reportItem`), `submitReport`; Block through `screens/moderation/block.js#blockWithUndo` (`blockUser`, Undo, focus to the toast's Undo), its words `utils/moderation.js#blockWords`, a person named by `personWords` | BFF, OFF |
 | Bluesky composer: edit message, remove mentions, link card, copy link, post, skip on first run (skips that one post only; only a post marks the tracker shared) (P6.14) | `app/Composer.jsx` over `hooks/useBskyCompose.js`: `sendComposedPost`, `markTrackerShared`; `richtext.js#postBudget`, `hostOf`; `utils/shareCompose.js` | NET |
 | Empty, loading, error, offline, syncing states (P6.18) | `status`, `retrying`, `loadedAt`/`settledAt` (`trackerPage.js#missingState`, `screens/shared/LoadNotice.jsx`, `screens/shared/MissingRecord.jsx`), `refused` (`wasRefused`, `useClaimRefused`), `useOwnRecords`, `useLoadRetry`, `useLoadErrorCard`, `useRetryFocus`, `screens/friends/ReadFailed.jsx`, `useFriendsAppView`, `useSync` and `app/syncWords.js` | |

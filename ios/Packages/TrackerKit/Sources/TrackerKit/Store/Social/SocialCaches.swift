@@ -32,6 +32,10 @@ import Observation
     public private(set) var challengeNotesKept: KeptNotes
     public private(set) var repliesKept: KeptReplies
     public private(set) var spaceFieldShare: SpaceFieldShare
+    /// A moderator's queue and what they did since, in memory only (web D-66).
+    public private(set) var moderator: ModeratorStore
+    /// What the index said a moderator took down, kept ten minutes.
+    public private(set) var moderated: ModeratedReads
     @ObservationIgnored public let reportDrafts: ReportDrafts
 
     @ObservationIgnored private let services: SocialServices
@@ -64,6 +68,9 @@ import Observation
         challengeNotesKept = KeptNotes(kv: kv)
         repliesKept = KeptReplies()
         spaceFieldShare = SpaceFieldShare(services.spaces, timers: timers)
+        let moderated = ModeratedReads(service: services.moderation, clock: clock)
+        self.moderated = moderated
+        moderator = ModeratorStore(service: services.moderation, clock: clock) { [kv] in DeletionFlags(kv: kv).mayWrite($0) }
         reportDrafts = ReportDrafts(kv: kv)
     }
 
@@ -89,6 +96,10 @@ import Observation
         challengeNotesKept = fresh.challengeNotesKept
         repliesKept = fresh.repliesKept
         spaceFieldShare = fresh.spaceFieldShare
+        // An answer on its way to the queue left is for nobody now.
+        moderator.reset()
+        moderator = fresh.moderator
+        moderated = fresh.moderated
         reportDrafts.removeAll()
         // The feed's own copy of people's levels goes with them.
         Task { [services] in await services.levelCache.removeAll() }

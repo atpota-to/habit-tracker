@@ -12,6 +12,8 @@ public enum ActivityPage {
         /// By their name or handle.
         case blockedByYou(who: String)
         case blockedByThem
+        /// A moderator hid it or its tracker, or stopped showing its owner (web D-66).
+        case takenDown(stopped: Bool)
         case missing(MissingRecord, Again?)
         case card(GatedCard)
     }
@@ -36,13 +38,18 @@ public enum ActivityPage {
     /// - Parameters:
     ///   - youBlocked: by the store's own blocks.
     ///   - blocks: the AppView's word on the pair; `known` for your own.
+    ///   - taken: the index's word on what a moderator took down; nothing
+    ///     of theirs is shown until it has answered, as with `blocks`.
     ///   - person: whose it is, as far as the page knows.
-    public static func state(card: GatedCard?, isMine: Bool, youBlocked: Bool, blocks: BlockSet.BlockedBy, own: OwnRecordsState,
-                             signedIn: Bool, person: PersonRef, isLoading: Bool, hasFailed: Bool, online: Bool) -> State {
+    public static func state(card: GatedCard?, isMine: Bool, youBlocked: Bool, blocks: BlockSet.BlockedBy, taken: TakenDown = .nothing,
+                             own: OwnRecordsState, signedIn: Bool, person: PersonRef, isLoading: Bool, hasFailed: Bool,
+                             online: Bool) -> State {
+        let blocks = blocks.with(taken)
         let you = signedIn && !isMine && (youBlocked || (own != .known && blocks.iBlocked))
         if you { return .blockedByYou(who: Moderation.personWords(person)) }
         if !isMine {
             if blocks.blocked { return .blockedByThem }
+            if blocks.known, taken.down { return .takenDown(stopped: taken.stopped) }
             if !blocks.known {
                 guard blocks.failed else { return .loading }
                 return online ? .missing(.unresolved(.failed, what: noun), .blocks) : .missing(.unresolved(.offline, what: noun), nil)

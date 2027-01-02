@@ -204,4 +204,28 @@ import Testing
         #expect(SettingsRows.versionLine(version: "1.0", build: nil) == "Version 1.0")
         #expect(SettingsRows.versionLine(version: "", build: "") == "Version unknown")
     }
+
+    // MARK: A moderator's row (web D-66)
+
+    @Test func theModerationRowIsForAModeratorOnSettings() {
+        var i = Self.inputs(full: true)
+        #expect(!SettingsRows.rows(i, now: Self.now, cal: Self.cal, locale: Self.locale).contains { $0.id == .moderation })
+        // Nothing is said until the queue has been read.
+        i.moderation = SettingsRows.Staff()
+        let rows = SettingsRows.rows(i, now: Self.now, cal: Self.cal, locale: Self.locale).map(\.id)
+        #expect(rows.firstIndex(of: .moderation) == rows.firstIndex(of: .blocked).map { $0 + 1 })
+        #expect(Self.value(.moderation, i) == "")
+        i.moderation = SettingsRows.Staff(reports: 0)
+        #expect(Self.value(.moderation, i) == "No reports")
+        i.moderation = SettingsRows.Staff(reports: 1)
+        #expect(Self.value(.moderation, i) == "1 report")
+        i.moderation = SettingsRows.Staff(reports: 4)
+        #expect(Self.value(.moderation, i) == "4 reports")
+        #expect(SettingsRows.RowID.moderation.title == "Moderation" && SettingsRows.RowID.moderation.opens == .page
+            && SettingsRows.RowID.moderation.group == .account)
+        // Never on You.
+        var you = Self.inputs(full: false)
+        you.moderation = SettingsRows.Staff(reports: 4)
+        #expect(!SettingsRows.rows(you, now: Self.now, cal: Self.cal, locale: Self.locale).contains { $0.id == .moderation })
+    }
 }

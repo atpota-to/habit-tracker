@@ -87,6 +87,8 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
     private struct Merged { var items: [FeedItem], app: [FeedItem], ownOlder: Bool }
     private struct MergeKey: Equatable {
         var app: [FeedItem], hasMore: Bool, blocked: Set<String>, did: String?, gone: Set<String>, own: [FeedItem]?, ownDays: Int, minute: Int
+        /// What a moderator's own actions took down (web D-66).
+        var staff = StandingIndex.empty
     }
     @ObservationIgnored private let mergedOnce = Memo<MergeKey, Merged>()
 
@@ -108,11 +110,12 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
         let now = JSEpoch.ms(cx.clock.now()), cal = cx.clock.cal
         // The page held from the scope before isn't this one's: `feed.items` is empty until its own lands.
         let key = MergeKey(app: feed.items, hasMore: feed.hasMore, blocked: cx.store.graph.allBlocks, did: cx.store.did, gone: goneFromProfile,
-                           own: scope == .all ? own.items : nil, ownDays: ownDays, minute: Int(now) / 60_000)
+                           own: scope == .all ? own.items : nil, ownDays: ownDays, minute: Int(now) / 60_000, staff: cx.staffIndex)
         return mergedOnce.value(for: key) {
-            let app = key.app.filter { item in
+            // A moderator's own actions leave the feed as they are done.
+            let app = Moderator.itemsShown(key.app.filter { item in
                 !key.blocked.contains(item.actorDid ?? "") && !(item.actorDid == key.did && item.trackerUri.map(key.gone.contains) ?? false)
-            }.map(FriendsFeed.decorateAppItem)
+            }, key.staff, viewerDid: key.did).map(FriendsFeed.decorateAppItem)
             guard let own = key.own else { return Merged(items: app, app: app, ownOlder: false) }
             func time(_ item: FeedItem) -> Double { FriendsFeed.itemTime(item, cal: cal) ?? 0 }
             // Yours reach as far back as the AppView's pages do, so no gap opens

@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-65, all
+- `docs/design/decisions.md`: product decisions D-1 to D-66, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's and D-65's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's and D-66's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -159,7 +159,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Vercel project: `api/oauth/*`, `api/client-metadata.js`, `api/jwks.js`,
   `api/spaces/read.js` (another member's space records) and `blob.js` (a photo in
   a space, D-50), `api/push/*` (check-in
-  reminders), `api/moderation/report.js` (private reports), `api/stripe/*`
+  reminders), `api/moderation/report.js` (private reports) and
+  `api/moderation/review.js` (a moderator's queue and actions, D-66), `api/stripe/*`
   and `api/appstore/*` (supporters through Stripe and the App Store),
   `api/admin/access.js` (who has full access without paying, for an admin; D-55),
   `api/account/delete.js` (Delete account), `api/account/terms.js` and
@@ -203,7 +204,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `037`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `038`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -224,7 +225,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   kind of challenge (D-57), `037` full access without paying
   (D-55; it makes 027's `trackerapp_supporters` and 028's
   `trackerapp_delete_account` again: after any re-run of `027_supporters_apple` or
-  `028`, run `037` again). All objects live in a dedicated **`trackerapp` Postgres schema**
+  `028`, run `037` again), `038` what moderators hid (D-66,
+  Status "Moderation": a private table, the read rules of sixteen index tables
+  and the feeds' views made again, five new views, the challenge leaderboard
+  closed to the app's key, and the schema `trackerapp_private`, which must
+  never be exposed; not applied yet, and to be applied only AFTER the backend
+  and web app that know it are deployed; after a re-run of any older file its
+  header names, run `038` again). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -347,7 +354,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-private-space` (what else the private space keeps, D-50: settings and set
   times moved and joined, private check-ins, the clock, boards, photos, and nothing
   moved where the sign-in can't keep it),
-  `check-moderation`, `check-bsky-graph` (your Bluesky follows and blocks
+  `check-moderation` (reports, who can like and reply, blocks; and the
+  moderator's side, D-66: `utils/moderator.js`'s rules and words, parity with
+  the report sheet and the backend's endpoint, what a page asks the index
+  and never asks, the five-minute memory of an index without `sql/038`, the
+  harness's fakes held to `sql/038`), `check-bsky-graph` (your Bluesky follows and blocks
   counted here, D-36: the model, the store and the feeds over fakes, parity
   with the consumer's `graphCols`, and that only XP, the export and Delete
   account read the store's own `follows` and `blocks`),
@@ -519,8 +530,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   paying, `sql/037` run for real; `check-account-delete` and
   `check-account-sql`, Delete account; `check-account-terms`, accepting
   the terms, the `ENABLE_EMAIL` switch and its ladder, the address kept at
-  sign-in and `withheld`; `check-spaces` and `check-groups`).
-  The sign-in's scopes, the email endpoints and the sending:
+  sign-in and `withheld`; `check-moderation`, a moderator's endpoint over
+  fakes, and `check-moderation-sql`, `sql/038` itself in PGlite: the read
+  rules table by table, what points at what, the views, the probe, acting
+  and undoing, and that everything the app's key can read is accounted for;
+  `check-spaces` and `check-groups`).
+  The sign-in's scopes, the email endpoints and the sending (the digest
+  leaving out what moderators took down):
   `node scripts/check-oauth-scopes.mjs`.
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
   routes with fixture data. `--all` shoots every route and checks each lands on
@@ -601,7 +617,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   answer fails the run),
   `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]`
   (the feedback board over fake hosts, D-61; `/feedback`, `feedback:clock`),
-  `--report`, `--terms accepted|due|fail` (the step that asks
+  `--report`, `--moderator` (the account is a moderator, D-66: the menus'
+  items, `/settings/moderation` with sample reports; brings `--social`) and
+  `--moderated <marks>` (what a moderator did before the page opened:
+  `stop:Jonas`, `limit:Sam`, `hide:detail:Mira/Run`, `hide:activity:Mira`,
+  `hide:challenge:<Name>`, comma separated; alone, the viewer is anyone
+  else), `--terms accepted|due|fail` (the step that asks
   an account to accept the terms; without it nobody is asked), `--email
   kept|news|unconfirmed|none|fail` (a backend that keeps addresses:
   Settings' two email rows, the terms step's newsletter tick), `--offline` (implies `--preload`), `--ahead`
@@ -1265,6 +1286,8 @@ Phase 38 is times of day, 12-hour until the account picks 24-hour (P38.1, D-64),
 the web only: Conventions, "Times of day", and the Time format row in Settings.
 Phase 39 is Friends opening on All when Following has nothing new (P39.1, D-65), on
 the web only: Friends and the social graph, below.
+Phase 40 is moderators' controls (P40.1 to P40.3, D-66), on the server, the
+web and the iOS app, and not turned on: "Moderation", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -3071,13 +3094,13 @@ this app has written no real record yet (P35.5), and
 every detail of D-61 is a default the owner hasn't reviewed. Preview:
 `--feedback [mode]`; `check-feedback`.
 
-**Moderation** (`sql/021`, `docs/MODERATION.md`), three parts. **(1) Private
+**Moderation** (`sql/021`, `sql/038`, `docs/MODERATION.md`), four parts. **(1) Private
 reports**: the one sensitive artifact that is deliberately NOT a PDS record.
 `services/reportService.js` posts to the BFF (`backend/api/moderation/report.js`,
 authenticated, service-role insert; 503 `not_configured` when there is nowhere to
 keep it, at most 20 an hour per account) into the private `trackerapp_reports`
-(RLS on, no select policy, revoked from anon/authenticated; moderators read it in
-the Supabase dashboard). One sheet (`screens/moderation/ReportSheet.jsx`,
+(RLS on, no select policy, revoked from anon/authenticated; moderators read it through
+the backend, (4) below). One sheet (`screens/moderation/ReportSheet.jsx`,
 `app/overlays.js#openReport`) from every More menu (`screens/moderation/items.jsx`).
 **(2) Who can like and reply**: an advisory `engagement` mode
 (`everyone`/`followers`/`following`/`mutuals`/`nobody`) on all six tracker
@@ -3111,7 +3134,62 @@ Bluesky"), nor on a page about one person, shows while that answer is out or aft
 failed (`hooks/useChallengeBlocks.js`: a new list waits for its `known`). Counts and
 Bluesky's own people search go by the last answer.
 Managed at `/settings/blocked`. Deploy `sql/021` BEFORE the consumer (a missing
-column or table is a real upsert error).
+column or table is a real upsert error). **(4) What a moderator can do** (P40,
+D-66; `docs/MODERATION.md` §4, read it before touching any of this). A
+moderator is an account the backend's `MODERATOR_DIDS` names
+(`backend/lib/moderators.js`): `/oauth/session` says `capabilities.moderator`
+(`useAuth().moderator`, `hooks/useModerator.js`), which only decides what is
+drawn, and `backend/api/moderation/review.js` (`/moderation/review`: GET the
+queue, POST an action or a `lift`) checks the list on every call. Three
+actions, each undone the same way, and Dismiss: **hide** one record for
+everyone (a check-in, a reply or a note, a tracker, a challenge), **limit**
+an account (Keep off feeds: off All, Following, Discover, Starting soon and
+the leaderboard; its profile and links still open) and **stop** it (nothing
+of theirs is shown to anyone else); one level per account. **The person
+isn't told** in this first pass: no notification, nothing on their own
+pages, and nothing asks the index about the viewer's own account.
+**Enforced in the index** (`sql/038`), so every client honours it: a hide
+and a stop in the "Public read access" rules of sixteen tables (one rule: a
+row isn't served when it is a stopped account's, a hidden record, or points
+at a hidden record or at any record of a stopped account, so other people's
+replies and likes under it go too), which see the
+private list (`trackerapp_moderation_actions`, service role only) through
+three functions in `trackerapp_private`, a schema that must never be added
+to the API's Exposed schemas; a limit in the views the feeds read
+(`trackerapp_feed_entries`, `…_tracker_discovery`, `…_challenge_discovery`,
+`…_xp_leaderboard`), while a profile reads `…_profile_entries` and
+`…_profile_trackers` and a challenge's board `…_challenge_standings` (the
+leaderboard itself is closed to the app's key; that view alone runs as its
+owner), each asked first with the older name as a fallback, a missing one
+asked for again five minutes on (`services/views.js#onView`). Anything new
+the app's key can read must be under the rule or a `security_invoker` view,
+or `check-moderation-sql` fails; a new read with the server's key (as the
+email digest's) filters by the probe itself. A limit never lowers a stop.
+Only one of this app's own records can be hidden: a report about feedback
+(D-61: userinput.app's records, sent through the same sheet) is in the queue
+as "Feedback by …" with the account's choices and Dismiss, and the endpoint
+refuses a hide of any other app's record (`not_indexed`), which the index
+never holds (`utils/moderator.js#canHide`, `feedbackSubject`).
+A page read straight from someone's host asks `rpc trackerapp_moderated`
+first (`services/moderationService.js#loadModerated`, `hooks/useModerated.js`;
+a failed answer is never "not hidden", rule 9; asked by DID and
+`at://<did>/…` only, `utils/moderator.js#probeKeys`, so the two short
+addresses resolve a handle first, `app/RecordRoute.jsx#ShortRecordRoute`;
+the lists of challenges you joined ask through `useTakenDown`) and draws
+`screens/moderation/TakenDown.jsx`; link previews ask too and fail closed
+(`og/read.js#standing`, `docs/OG.md`). UI: the moderator's items under Report
+in every More menu that carries it (`screens/moderation/items.jsx#moderatorItems`
+over `utils/moderator.js`, pure, every word; a hide at once with Undo, the
+two account actions through `ModerateSheet.jsx`, `openModerate`), and
+`/settings/moderation` from a Moderation row in Settings drawn only for a
+moderator (`screens/settings/Moderation.jsx`: Reports grouped by subject,
+Hidden, Log; `state/moderationStore.js`, in memory only, asking `mayWrite`).
+Deleting your data deletes what was undone or dismissed but keeps whatever
+still stands (a hide, a limit or a stop) as one mark (`account-tables.mjs`'
+`moderation` rule, the privacy policy's "What moderators do"). iOS has the
+same (`docs/ios/README.md`). **Not on**: `sql/038` isn't applied and no
+moderator is named (`docs/SETUP.md` §9b: deploy first, then the SQL, then
+`MODERATOR_DIDS`). Preview: `--moderator`, `--moderated`; spec §6 "Moderators", §10.78.
 
 **atproto Spaces (private data)**: support for the permissioned-data
 extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)),
@@ -3361,7 +3439,8 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 through `sql/036` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
-admin made, the same day; `ENABLE_EMAIL` is on in
+admin made, the same day; `sql/038` and `MODERATOR_DIDS` are the owner's to
+do, `docs/SETUP.md` §9b; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,
@@ -3371,8 +3450,8 @@ never run again: its webhook would drop Stripe's events unretried,
 scheduler for reminders (the VAPID keys and `CRON_SECRET` are set on the
 production backend, and `ENABLE_SPACES` and `ENABLE_GROUPS` are on there since
 2026-12-27: leave `ENABLE_SPACES` on, `docs/SPACES.md`, `docs/GROUPS.md`;
-`docs/SETUP.md`'s status). Also: an in-app owner
-report queue (the Supabase dashboard for now); XP on space trackers, check-ins,
+`docs/SETUP.md`'s status). Also: telling a person what a moderator did, and
+an appeal (D-66); XP on space trackers, check-ins,
 boards and a synced clock on a group's trackers, incremental `listRepoOps`, moving a
 tracker between repos; the known gaps
 in `plan.md` (area order, a rolling challenge window). Put

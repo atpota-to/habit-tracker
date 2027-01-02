@@ -64,6 +64,8 @@ import { myFeedItems, ownRowGone } from '../utils/feedItem.js'
 import { publicOccurrences } from '../utils/privateCheckins.js'
 import { effectiveProfile } from '../utils/profile.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem, decorateOwnItem, itemTime, mergeOwnItems, occurrenceIndex } from '../utils/friendsFeed.js'
+import { itemsShown } from '../utils/moderator.js'
+import { useModerator } from './useModerator.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
 import { useFriendsOccurrences } from './useFriendsOccurrences.js'
 import { useOwnGraph } from './useOwnRecords.js'
@@ -143,12 +145,15 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
 
   const nowMs = now.getTime()
   const blocked = graph.allBlocks
+  const staff = useModerator()
   // What this device knows of your own entries, for the index's rows of them.
   const mine = useMemo(() => ({ did: viewer, trackers: new Map((trackers || []).map((t) => [t.uri, t])), entriesByTracker, gone }), [viewer, trackers, entriesByTracker, gone])
 
   const { items, ownOlder } = useMemo(() => {
     // A page held from the scope before is not this scope's.
-    const app = settled ? (feed.items || []).filter((i) => !blocked.has(i.actorDid) && !ownRowGone(i, mine)).map(decorateAppItem) : []
+    // A moderator's own actions leave the feed as they are done (D-66).
+    const rows = (feed.items || []).filter((i) => !blocked.has(i.actorDid) && !ownRowGone(i, mine))
+    const app = settled ? itemsShown(rows, staff.index, { viewerDid: viewer }).map(decorateAppItem) : []
     if (!all) return { items: app, ownOlder: false }
     // Your own entries reach as far back as the AppView's pages do (so no gap
     // opens between them), else the last `ownDays` days.
@@ -157,7 +162,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     const cutoff = feed.hasMore && appOldest != null ? appOldest : Math.min(floor, appOldest ?? floor)
     const shown = own.filter((i) => (itemTime(i) ?? 0) >= cutoff)
     return { items: mergeOwnItems(app, shown), ownOlder: !feed.hasMore && own.some((i) => (itemTime(i) ?? 0) < cutoff) }
-  }, [feed.items, feed.hasMore, blocked, all, own, ownDays, nowMs, settled, mine])
+  }, [feed.items, feed.hasMore, blocked, all, own, ownDays, nowMs, settled, mine, staff.index, viewer])
 
   // Other people's check-ins, off their own PDSes (the AppView has none).
   const theirs = useFriendsOccurrences(items, { viewerDid: viewer, enabled: settled })

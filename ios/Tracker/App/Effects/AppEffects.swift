@@ -38,6 +38,25 @@ struct AppEffects: ViewModifier {
             .modifier(ShellShortcuts(router: container.router))
             .modifier(TrackersViewScene(router: container.router))
             .modifier(ClockWatch(container: container))
+            .modifier(ModeratorQueueLoader(container: container))
+    }
+}
+
+/// `useModerator`: a moderator's queue is read once a session, whatever is on
+/// screen, so every menu knows what stands and Settings' row has its count
+/// (docs/ios/port/28-moderation.md §4; web D-66). Nothing is asked for anyone
+/// else. Read again for the next account: a change of account clears the
+/// caches, and the queue with them.
+private struct ModeratorQueueLoader: ViewModifier {
+    let container: AppContainer
+
+    func body(content: Content) -> some View {
+        let isOn = ModeratorHandle.isModerator(auth: container.auth, backendConfigured: container.services.moderation.isEnabled)
+        let did = isOn ? container.store.did : nil
+        content.task(id: did) {
+            guard let did, !did.isEmpty else { return }
+            await container.social.caches.moderator.ensure(as: did)
+        }
     }
 }
 

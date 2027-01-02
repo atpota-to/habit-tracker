@@ -419,7 +419,9 @@ await check('replies begun with the entry are the thread’s only for the same r
 })
 
 await check('a challenge’s board and its people are asked for beside it, and never for one in a private space', async () => {
-  const { asked, supabase } = index((table) => (table.includes('leaderboard') ? { data: [{ participant_did: SAM, participant_handle: 'sam.test', total: 12, days_logged: 3 }], error: null } : { count: 4, error: null }))
+  // The board is read through its own view (sql/038, D-66), which leaves out
+  // what a moderator took down.
+  const { asked, supabase } = index((table) => (table.includes('standings') ? { data: [{ participant_did: SAM, participant_handle: 'sam.test', total: 12, days_logged: 3 }], error: null } : { count: 4, error: null }))
   globalThis.__index = supabase
   globalThis.__faces = []
   const world = (globalThis.__world = { online: true })
@@ -436,7 +438,7 @@ await check('a challenge’s board and its people are asked for beside it, and n
     return h
   }
   M.C.beginChallengeReads(CHALLENGE)
-  eq([...asked].sort(), ['challenge_leaderboard', 'challenge_participant_records'])
+  eq([...asked].sort(), ['challenge_participant_records', 'challenge_standings'])
   await tick()
   eq(globalThis.__faces, [[SAM]], 'and who is on it')
   const h = page(CHALLENGE)
@@ -458,9 +460,9 @@ await check('a challenge’s board and its people are asked for beside it, and n
   await tick()
   eq([late.result[0].failed, late.result[1].count, world.online], [false, 2, true])
   // The board asked early is the one its page would ask for: the same viewer's, the same way up.
-  const third = index((table) => (table.includes('leaderboard') ? { data: [], error: null } : { count: 2, error: null }))
+  const third = index((table) => (table.includes('standings') ? { data: [], error: null } : { count: 2, error: null }))
   supabase.from = third.supabase.from
-  const boards = () => third.asked.filter((t) => t === 'challenge_leaderboard').length
+  const boards = () => third.asked.filter((t) => t === 'challenge_standings').length
   const open = async (value, myDid) => {
     const end = M.C.beginChallengeReads(CHALLENGE, ME)
     const at = boards()
@@ -470,6 +472,35 @@ await check('a challenge’s board and its people are asked for beside it, and n
     return boards() - at
   }
   eq([await open(v, ME), await open(v, null), await open({ ...v, goal: { ...v.goal, direction: 'decrease' } }, ME)], [0, 1, 1])
+})
+
+await check('on an index without the board’s view the early read falls back to the leaderboard, and the page still asks for nothing again', async () => {
+  // An index a migration behind (no sql/038): the view is missing, so the
+  // older name is asked, once, and the view isn't asked for again for five
+  // minutes (services/views.js).
+  const gone = { data: null, count: null, error: { code: 'PGRST205', message: 'Could not find the table' } }
+  const { asked, supabase } = index((table) =>
+    table.includes('standings') ? gone : table.includes('leaderboard') ? { data: [{ participant_did: SAM, participant_handle: 'sam.test', total: 7, days_logged: 2 }], error: null } : { count: 3, error: null },
+  )
+  globalThis.__index = supabase
+  globalThis.__faces = []
+  globalThis.__world = { online: true }
+  const M = await load(
+    { C: 'src/services/challengeService.js', Board: 'src/hooks/useChallengeStandings.js', People: 'src/hooks/useChallengePeople.js', React: 'react' },
+    { ...INDEX, react: MINI_REACT, 'syncStore.js': 'export const useOnline = () => globalThis.__world.online' },
+  )
+  const v = { substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 100 }, template: {} }
+  M.C.beginChallengeReads(CHALLENGE)
+  await tick(20)
+  eq([...asked].sort(), ['challenge_leaderboard', 'challenge_participant_records', 'challenge_standings'], 'the view, then the name it stood in for')
+  const h = M.React.renderHook(() => [M.Board.useChallengeStandings({ uri: CHALLENGE, value: v }), M.People.useChallengePeople({ uri: CHALLENGE, value: v })])
+  h.render()
+  await tick(20)
+  const [board, people] = h.result
+  eq([board.rows.map((r) => r.current), board.failed, people.count, asked.length], [[7], false, 3, 3], 'the page shows what the early read found')
+  board.retry()
+  await tick(20)
+  eq(asked.slice(3), ['challenge_leaderboard'], 'and inside five minutes Try again asks the older name alone')
 })
 
 await check('a group’s board reads a member’s public tracker from the index, else at their own host, and never anyone else’s (D-57)', async () => {

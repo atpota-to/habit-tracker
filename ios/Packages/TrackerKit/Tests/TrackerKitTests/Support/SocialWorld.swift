@@ -149,12 +149,26 @@ import FoundationNetworking
             if now.fails { return try MockTransport.Answer.json(["message": "down"], status: 500).get() }
             if let no = now.refusal { return try MockTransport.Answer.json(no.body, status: no.status).get() }
             if let answer = now.answer { return try MockTransport.Answer.json(answer(request)).get() }
+            // Nothing is taken down until a test says so.
+            if name == ModerationService.probe { return try MockTransport.Answer.json(["dids": [], "uris": []]).get() }
             return try (name.hasPrefix("trackerapp_") ? table(request, name) : host(request, name)).get()
         }
 
+        /// The views of sql/038 (web D-66). This index is from before it
+        /// until a test gives one of them rows, so the read beside it answers.
+        private static let laterViews: Set<String> = [
+            FeedService.profileEntries, FeedService.profileTrackers, LevelingService.leaderboard, ChallengeService.openChallenges,
+            ChallengeService.standings,
+        ]
+
         private func table(_ request: HTTPRequest, _ name: String) throws -> MockTransport.Answer {
             let params = (URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }
-            let read = try PreviewPostgREST.run(state.withLock { $0.tables[name] ?? [] }, params)
+            let held = state.withLock { $0.tables[name] }
+            if held == nil, Self.laterViews.contains(name) {
+                return .json(["code": "PGRST205", "details": .null, "hint": .null,
+                              "message": .string("Could not find the table 'trackerapp.\(name)' in the schema cache")], status: 404)
+            }
+            let read = try PreviewPostgREST.run(held ?? [], params)
             let range = read.rows.isEmpty ? "*" : "\(read.offset)-\(read.offset + read.rows.count - 1)"
             return .json(.array(read.rows.map(JSONValue.object)), headers: ["content-range": "\(range)/\(read.total)"])
         }
@@ -223,6 +237,7 @@ import FoundationNetworking
             challenges: ChallengeService(db: db), discovery: DiscoveryService(db: db), friends: FriendsService(appView: appView, db: db),
             bsky: bsky, referrals: ReferralService(db: db, kv: world.device.kv, webAppURL: URL(string: "https://app.example")),
             supporters: SupporterService(config: BFFRig.config(), transport: transport, db: db),
+            moderation: ModerationService(config: BFFRig.config(), transport: transport, db: db, client: rig.client),
             spaces: SpaceService(agent: repo, client: rig.client, cache: SpaceSupportCache(kv: world.device.kv, now: { world.clock.now() }),
                                  ids: world.ids, clock: world.clock),
             identity: identity, images: ImageService(agent: repo, identity: identity, clock: world.clock),
