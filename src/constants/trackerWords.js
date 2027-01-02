@@ -300,7 +300,7 @@ export const TRACKER_WORDS = `
 🔭 stargaze stargazing astronomy telescope
 🌊 sea ocean wave tide
 💬 message reply text chat comment
-📣 marketing campaign
+📣 marketing campaign mention shoutout
 🔗 link
 🔖 quote bookmark
 🧳 pack luggage suitcase
@@ -427,7 +427,7 @@ export const LIGHT_WORDS = `
 // thing belongs to (music is Plum, as first run's guitar is).
 export const PICKED_COLOURS = {
   brick: '🏃 👟 🎬 💃 🍷 🧁 🏇 🧗 🎲 🎳 ⛷️ 🤺 🤼 ⏰ 🎟️ 📅',
-  slate: '🚴 🏊 🚣 🏄 😴 🛏️ 💻 ✉️ 🤽 🧖 🚗 😢 😰 😮‍💨 🗣️ 🏦 📷 📸 🧹 🗓️',
+  slate: '🦋 🚴 🏊 🚣 🏄 😴 🛏️ 💻 ✉️ 🤽 🧖 🚗 😢 😰 😮‍💨 🗣️ 🏦 📷 📸 🧹 🗓️',
   mustard: '📚 📖 📝 🙏 🙋 🍊 🌙 🎭 🏆 🏅 🤝 ✏️ 🎨 🌅 💰 🪙 ⭐ 🍳',
   moss: '🧘 🚶 ⚖️ 💸 💊 🌱 🪴 🌿 ♻️ 🏕️ ⛺ 🐢 🥗 ⛳ 🧍 🛒 🚜 🗺️ 🌍',
   plum: '🎸 🎹 🎵 🎧 🎤 🎼 🎙️ 🎷 💿 🎮 🕹️ 🎚️ 💭 🔮 🪩 🎓 🧠 ✍️ 💅 🪄 🤸 🎻 🎺 🙂',

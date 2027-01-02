@@ -287,7 +287,7 @@
     ["🔭","stargaze","stargazing","astronomy","telescope"],
     ["🌊","sea","ocean","wave","tide"],
     ["💬","message","reply","text","chat","comment"],
-    ["📣","marketing","campaign"],
+    ["📣","marketing","campaign","mention","shoutout"],
     ["🔗","link"],
     ["🔖","quote","bookmark"],
     ["🧳","pack","luggage","suitcase"],
@@ -408,7 +408,7 @@
   "colours": {
     "smileys": "mmmmmmmmpmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmkmmmmmsmmmmmmmmsmmmmommbsmmmmkmmmmmmmmmmmmmmsmmmmmsmsmmmmmmmmmmmmmppsskbbbbkpbmmmmmmmmmkkksbbbbbbbpbbbbbbmmosspksssbbbsmmsssssssps",
     "people": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmppmmssmmmsmpbbskskbbbmkkkkbmkkksssskbbpbpspbpsmmmmspbspbspmspmspmspsspmspbspmspsssmmmsssmmkooommmsssssssssssssssbspsssmmmkmmbbbsssmmmbbbmsssmmmmmmbpkmkssspsbppsbsbbbbbbsssssssssbbbbspbspsssoooosmspsspospspsospbspbpsbbssppbbssssbbssbbbspspskbskmmmsssbssbbbbsspsssssssssbspkspsssssspspbspsssbspbspospsssppsbbbbbbbbssssssssssssssssssssssssssssssssssss",
-    "nature": "kkskkkmmssbsmkskmmmmkskbskkkbkskkbbkskmmkmskskbbkmbskkkkbssskksbskbbbmmmsmokbskskboossbboooooooomssssssmksbkbbbbbbkkkosmobkkssmssbombbbbbobmmbpoooooomooobkokkbk",
+    "nature": "kkskkkmmssbsmkskmmmmkskbskkkbkskkbbkskmmkmskskbbkmbskkkkbssskksbskbbbmmmsmokbskskboossbboooooooomssssssmksbkbbbbbbkksosmobkkssmssbombbbbbobmmbpoooooomooobkokkbk",
     "food": "pobmmommmboobbbsobmkmpkombooooskmbkkokbkmmkmmkmmkbbbmmmmkmkmkkmmmmbsobmsmkmssmmmbmbmbmbkmbkbkkmkmbmkbbmmsmkbosobmmmmmkkskobsbsssssk",
     "travel": "osssosmsosbsobmssbsmbskkkkkossksskbsmkbsbbbokkbkbmsobssbmpbsbpspbsbbmsssssssssmsssssbssmmsbsbmbobbmsbosskssoosbkbobbmsbbkbssssssssbsmssssbsmsskkbssksssssssssssssssssssssssssssmmmssmsmmsmmmkmmsssmmmmmssmssssmsssmmssssmss",
     "activity": "moskbmbbmoobssmbbbmbmmmmmsmsbmbsbmssbmmmbbsbsbosssssmbbbmmsppppmbokbpbsbbsssbbmmmssks",

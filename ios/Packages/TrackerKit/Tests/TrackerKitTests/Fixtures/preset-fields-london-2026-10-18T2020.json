@@ -4225,7 +4225,7 @@
       "metric": {
         "name": "Links shared",
         "icon": "🔗",
-        "color": "moss",
+        "color": "kraft",
         "inputMethod": "value",
         "connection": {
           "collection": "app.bsky.feed.post",
@@ -4239,7 +4239,7 @@
       "imperial": {
         "name": "Links shared",
         "icon": "🔗",
-        "color": "moss",
+        "color": "kraft",
         "inputMethod": "value",
         "connection": {
           "collection": "app.bsky.feed.post",
@@ -4258,7 +4258,7 @@
       "metric": {
         "name": "Replies",
         "icon": "💬",
-        "color": "plum",
+        "color": "brick",
         "inputMethod": "value",
         "connection": {
           "collection": "app.bsky.feed.post",
@@ -4272,7 +4272,7 @@
       "imperial": {
         "name": "Replies",
         "icon": "💬",
-        "color": "plum",
+        "color": "brick",
         "inputMethod": "value",
         "connection": {
           "collection": "app.bsky.feed.post",
@@ -4314,7 +4314,7 @@
       "metric": {
         "name": "New follows",
         "icon": "👥",
-        "color": "kraft",
+        "color": "slate",
         "inputMethod": "value",
         "connection": {"collection":"app.bsky.graph.follow","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},
         "unit": "follows",
@@ -4323,7 +4323,7 @@
       "imperial": {
         "name": "New follows",
         "icon": "👥",
-        "color": "kraft",
+        "color": "slate",
         "inputMethod": "value",
         "connection": {"collection":"app.bsky.graph.follow","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},
         "unit": "follows",

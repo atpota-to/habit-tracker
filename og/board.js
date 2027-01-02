@@ -520,9 +520,10 @@ function smallTile(t, { width, height }, ctx) {
 // Whether the big tile draws no week (so its words go to its foot).
 const chartless = (t, ctx) => !!ctx.art || !t.chart
 
-// The one tile of a tracker's, an entry's or a share link's card, drawn
-// large: its mark and name, the figure, a caption or its words, then the
-// week, or a workout's route beside them.
+// The one tile of a tracker's, an entry's, a piece of feedback's or a share
+// link's card, drawn large: its mark and name, the figure, a caption or its
+// words, then the week, or a workout's route beside them. `foot`: a last line
+// under the words, which then leave it room.
 function bigTile(t, ctx) {
   const r = rolesOf(t.color)
   const say = (s) => (ctx.plain ? strip(s) : String(s || ''))
@@ -565,10 +566,14 @@ function bigTile(t, ctx) {
   }
   if (t.words) {
     const words = say(t.words)
-    const size = fit(words, [56, 46, 38, 32], inner, 5, { family: DISPLAY, tracking: -0.02 })
-    body.push(text(words, { fontFamily: DISPLAY, fontWeight: 800, fontSize: size, lineHeight: 1.12, letterSpacing: -0.02 * size, color: INK }, { lines: 5, width: inner }))
-    if (t.sub) body.push(text(say(t.sub), { fontFamily: TEXT, fontWeight: 500, fontSize: 28, lineHeight: 1.25, color: r.ink, marginTop: 12 }, { lines: 2, width: inner }))
+    const most = t.foot ? 4 : 5
+    const size = fit(words, [56, 46, 38, 32], inner, most, { family: DISPLAY, tracking: -0.02 })
+    body.push(text(words, { fontFamily: DISPLAY, fontWeight: 800, fontSize: size, lineHeight: 1.12, letterSpacing: -0.02 * size, color: INK }, { lines: most, width: inner }))
+    // Over a foot, what the words leave of the tile is the line's under them.
+    const under = t.foot ? Math.max(2, Math.min(4, 6 - linesOf(words, size, inner))) : 2
+    if (t.sub) body.push(text(say(t.sub), { fontFamily: TEXT, fontWeight: 500, fontSize: 28, lineHeight: 1.25, color: r.ink, marginTop: 12 }, { lines: under, width: inner }))
   }
+  if (t.foot) body.push(text(say(t.foot), { fontFamily: DISPLAY, fontWeight: 800, fontSize: 28, lineHeight: 1.2, color: INK, marginTop: 20 }, { width: inner }))
   const chart = art ? null : chartOf(t.chart, r, { width: full, height: 132, gap: 14, radius: 14, labels: true, boxMax: 72, ring: 150 })
   const words = el('div', { display: 'flex', flexDirection: 'column', width: inner }, body)
   // With the week under it, the words sit under the head; with none, at the
@@ -623,6 +628,38 @@ function standingsTile(card, ctx) {
   )
 }
 
+// The top of the feedback board (D-61): a row each, how many voted beside
+// what it says, its kind and what a moderator said of it under that. A count
+// that couldn't be read leaves the arrow alone.
+function feedbackTile(card, ctx) {
+  const r = PLAIN
+  const say = (s) => (ctx.plain ? strip(s) : String(s || ''))
+  const pad = 40
+  const chip = 72
+  const width = AREA.width - pad * 2 - chip - 22
+  const arrow = svgEl('svg', { width: 22, height: 14, viewBox: '0 0 22 14' }, [svgEl('path', { d: 'M3 11l8-8 8 8', fill: 'none', stroke: r.mark, strokeWidth: 3, strokeLinecap: 'round', strokeLinejoin: 'round' })])
+  const rows = (card.feedback || []).map((row) =>
+    el('div', { display: 'flex', alignItems: 'flex-start' }, [
+      el('div', { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: chip, height: chip, borderRadius: 20, background: CANVAS }, [
+        arrow,
+        ...(row.votes == null ? [] : [el('div', { fontFamily: DISPLAY, fontWeight: 800, fontSize: 24, lineHeight: 1.1, color: INK, marginTop: 4 }, String(row.votes))]),
+      ]),
+      el('div', { display: 'flex', flexDirection: 'column', marginLeft: 22 }, [
+        text(say(row.title), { fontFamily: DISPLAY, fontWeight: 800, fontSize: 30, lineHeight: 1.14, letterSpacing: -0.3, color: INK, maxWidth: width }, { lines: 2, width }),
+        ...(row.line ? [text(say(row.line), { fontFamily: TEXT, fontWeight: 500, fontSize: 22, lineHeight: 1.25, color: r.ink, marginTop: 4, maxWidth: width }, { width })] : []),
+      ]),
+    ]),
+  )
+  return el(
+    'div',
+    {
+      display: 'flex', flexDirection: 'column', justifyContent: rows.length > 2 ? 'space-between' : 'flex-end', rowGap: 28,
+      width: AREA.width, height: AREA.height, padding: pad, borderRadius: 34, background: r.tint, border: `2px solid ${r.edge}`,
+    },
+    rows,
+  )
+}
+
 // A tile of words alone: a bio, a challenge's rule with no board to show, a
 // group's line.
 function wordsTile(words, color, ctx) {
@@ -664,6 +701,7 @@ export function drawCard(card, { avatar = null, art = null, plain = false } = {}
   const ctx = { avatar, art, plain }
   let right
   if (card.layout === 'standings') right = [standingsTile(card, ctx)]
+  else if (card.layout === 'feedback') right = [feedbackTile(card, ctx)]
   else if (card.layout === 'words') right = [wordsTile(card.words || { text: '' }, card.color, ctx)]
   else if (card.layout === 'one') right = [bigTile(card.tiles[0], ctx)]
   else right = tileGrid(card.tiles || [], { ...ctx, art: null })

@@ -270,7 +270,7 @@ function Kinds() {
         name={name}
         value="connect"
         title="From another app"
-        description="Logs itself from Bluesky posts or teal.fm plays"
+        description="Logs itself: new followers, Bluesky posts, songs played"
         icon={<I.plug size={22} />}
         checked={kind === 'connect'}
         onChange={() => setKind('connect')}

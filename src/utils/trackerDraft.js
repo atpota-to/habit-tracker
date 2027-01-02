@@ -75,6 +75,7 @@
 
 import { INPUT_METHODS, INPUT_METHOD_META, PRESET_CATALOG, isConnectable } from '../constants/kinds.js'
 import { cleanConnection } from './connection.js'
+import { sourceKey } from './linkSources.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
 import { generateRkey } from './tid.js'
 import { fromStored, toStored } from './scale.js'
@@ -671,7 +672,7 @@ export function specReadBack(d) {
   const columns = serializeFields(d.config?.fields || [])
   if (columns.length) out.push(['columns', columns.map((f) => f.label).join(' · ')])
   if (d.goal) out.push(['goal', goalLine(d.goal, scale, d.substrate)])
-  if (d.connection?.collection) out.push(['connection', `${d.connection.collection} · ${d.connection.metric || 'count'}`])
+  if (d.connection?.collection) out.push(['connection', `${sourceKey(d.connection)} · ${d.connection.metric || 'count'}`])
   const lab = labelOf(d.color)
   out.push(['colour', lab ? labelName(lab) : 'None'])
   out.push(['who sees it', d.visibility === 'public' ? 'Public' : d.visibility === 'unlisted' ? 'Off your profile' : 'Your default'])

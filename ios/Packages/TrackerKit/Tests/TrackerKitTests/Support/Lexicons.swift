@@ -523,6 +523,7 @@ enum LensTables {
                 "field": LensProp(\ConnectionConfig.field), "dateField": LensProp(\ConnectionConfig.dateField),
                 "filters": LensProp(\ConnectionConfig.filters), "connectedAt": LensProp(\ConnectionConfig.connectedAt),
                 "backfilledAt": LensProp(\ConnectionConfig.backfilledAt),
+                "linkPath": LensProp(\ConnectionConfig.linkPath),
             ]),
             "connectionFilter": .of(ConnectionFilter.self, [
                 "path": LensProp(\ConnectionFilter.path), "op": LensProp(\ConnectionFilter.op),

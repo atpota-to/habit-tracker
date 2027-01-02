@@ -7,6 +7,9 @@
 //   this app's AppView    public trackers, public entries, a challenge's
 //                         board, a level (the views the app's own public
 //                         pages read; PostgREST with the anon key)
+//   microcosm's index     the feedback board alone (D-61): which feedback
+//   and record cache      there is, its votes and replies, and the few
+//                         pieces a card shows
 //
 // Every answer is a stranger's word. So each request is https to a name (no
 // address in place of one, no credentials, no port), follows no redirect
@@ -31,6 +34,8 @@ import { foreign } from '../src/utils/foreign.js'
 import { TRACKER_COLLECTIONS as C, TRACKER_SUBSTRATES } from '../src/services/trackerService.js'
 import { ATGRP } from '../src/constants/groups.js'
 import { NEWS_OWNER_DID, STANDARD } from '../src/constants/news.js'
+import { FEEDBACK_INDEX_URL, FEEDBACK_OWNER_DID, FEEDBACK_PAGE, FEEDBACK_RECORDS_URL, FEEDBACK_SPACE_RKEY, FEEDBACK_SPACE_URI, USERINPUT } from '../src/constants/feedback.js'
+import { feedbackItems, feedbackUri, moderationOf, moderatorsOf, uriParts } from '../src/utils/feedback.js'
 import { updateOf } from '../src/utils/news.js'
 import { effectiveProfile } from '../src/utils/profile.js'
 import { splitAtUri } from '../src/utils/permalinks.js'
@@ -40,7 +45,8 @@ import { decodePolyline } from '../src/utils/route.js'
 import { dayKey } from '../src/utils/dates.js'
 import { boardMeasure, newerBoard, rankOrder } from '../src/utils/groups.js'
 import {
-  challengeCard, challengeLeaders, entriesFromRows, entryCard, groupCard, homeCard, newsCard, personOf, previewTarget, profileCard, trackerCard, updateCard,
+  challengeCard, challengeLeaders, entriesFromRows, entryCard, feedbackCard, feedbackItemCard, feedbackLeaders, groupCard, homeCard, newsCard, personOf, plainCard, previewTarget,
+  profileCard, trackerCard, updateCard,
 } from '../src/utils/pagePreview.js'
 
 const REQUEST_MS = 3500
@@ -197,6 +203,8 @@ async function identify(actor, ctx) {
 }
 
 const q = encodeURIComponent
+// What may be a record's key.
+const RKEY = /^[A-Za-z0-9._:~-]{1,512}$/
 
 // One record off the account's host, or null when it isn't there. The URI is
 // worked out here, never the host's word for it.
@@ -209,7 +217,41 @@ async function record(id, collection, rkey, ctx) {
   return value && typeof value === 'object' ? { uri: `at://${id.did}/${collection}/${rkey}`, value } : null
 }
 
+// Every record of one collection in an account's own repo, each tagged with
+// whose it is (`did`): `{ records, whole }`, `whole: false` where there were
+// more than is read. A record the host lists under another address is left out.
+const LIST_PAGES = 10
+async function list(id, collection, ctx) {
+  const records = []
+  const under = `at://${id.did}/${collection}/`
+  let cursor = ''
+  for (let page = 0; page < LIST_PAGES; page++) {
+    const said = await json(`${id.pds}/xrpc/com.atproto.repo.listRecords?repo=${q(id.did)}&collection=${q(collection)}&limit=100${cursor ? `&cursor=${q(cursor)}` : ''}`, ctx)
+    if (!Array.isArray(said?.records)) throw new Error('No list of records')
+    for (const r of said.records.map((x) => foreign(x))) if (String(r?.uri || '').startsWith(under) && r.value && typeof r.value === 'object') records.push({ uri: r.uri, value: r.value, did: id.did })
+    cursor = said.records.length && typeof said.cursor === 'string' ? said.cursor : ''
+    if (!cursor) return { records, whole: true }
+  }
+  return { records, whole: false }
+}
+
 const quiet = (p) => p.catch(() => null)
+
+// `fn` over `items`, a few at a time: the services asked are other people's,
+// and a request's own time runs while it waits its turn.
+const AT_ONCE = 6
+async function pool(items, fn) {
+  const out = new Array(items.length)
+  let next = 0
+  const run = async () => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = await fn(items[i])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, run))
+  return out
+}
 
 // Who the account is: their own profile record field by field over their
 // Bluesky one (utils/profile.js), and where their face is.
@@ -310,19 +352,25 @@ function codeOf(r) {
 // and the card is the app's own, kept only briefly.
 const PLAIN = /^[^"\\{}\s,]+$/
 async function standing(did, uris, ctx) {
-  if (!ctx.appview) return
-  const dids = [did].filter((x) => typeof x === 'string' && PLAIN.test(x))
-  const list = (uris || []).filter((x) => typeof x === 'string' && x.startsWith('at://') && PLAIN.test(x))
-  if (!dids.length && !list.length) return
+  if ((await takenDown([did], uris, ctx)).size) throw nothing('taken down')
+}
+
+// Which of these accounts and records a moderator took down, as a Set.
+async function takenDown(accounts, uris, ctx) {
+  const down = new Set()
+  if (!ctx.appview) return down
+  const dids = (accounts || []).filter((x) => typeof x === 'string' && PLAIN.test(x))
+  const records = (uris || []).filter((x) => typeof x === 'string' && x.startsWith('at://') && PLAIN.test(x))
+  if (!dids.length && !records.length) return down
   const array = (a) => `{${a.map((x) => `"${x}"`).join(',')}}`
-  const r = await view('rpc/trackerapp_moderated', { p_dids: array(dids), p_uris: array(list) }, ctx)
+  const r = await view('rpc/trackerapp_moderated', { p_dids: array(dids), p_uris: array(records) }, ctx)
   if (!r.ok) {
-    if (codeOf(r) === 'PGRST202') return
+    if (codeOf(r) === 'PGRST202') return down
     throw new Error('The index did not say')
   }
   const said = foreign(parse(r.bytes))
-  const down = [...(Array.isArray(said?.dids) ? said.dids : []), ...(Array.isArray(said?.uris) ? said.uris : [])]
-  if (down.some((x) => dids.includes(x) || list.includes(x))) throw nothing('taken down')
+  for (const x of [...(Array.isArray(said?.dids) ? said.dids : []), ...(Array.isArray(said?.uris) ? said.uris : [])]) if (dids.includes(x) || records.includes(x)) down.add(x)
+  return down
 }
 
 // A view's rows, or null when the index isn't set up or didn't answer (never
@@ -512,15 +560,145 @@ async function groupPage(target, ctx) {
 // moderator is asked about them.
 const newsPage = async () => ({ card: newsCard() })
 async function updatePage(target, ctx) {
-  // What may be a record's key: anything else names nothing.
-  if (!/^[A-Za-z0-9._:~-]{1,512}$/.test(target.rkey)) throw nothing('no such update')
+  if (!RKEY.test(target.rkey)) throw nothing('no such update')
   const id = await identify(NEWS_OWNER_DID, ctx)
   const update = updateOf(await record(id, STANDARD.document, target.rkey, ctx), { now: ctx.now })
   if (!update) throw nothing('no such update')
   return { card: updateCard(update) }
 }
 
-const PAGES = { news: newsPage, update: updatePage, profile: profilePage, tracker: trackerPage, challenge: challengePage, entry: entryPage, group: groupPage }
+/* ==========================================================================
+   Feedback (D-61)
+   ========================================================================== */
+
+// The board's record and what its owner and the moderators they named
+// decided about it, each from that person's own repo (rule 25: an index
+// would answer with anyone's). `{ space, moderation }`, `space` null where
+// there is no board. All of it or none: with one of their repos unread, what
+// they hid isn't known, so this throws and nothing is shown on a guess.
+async function boardOf(collections, ctx) {
+  const owner = await identify(FEEDBACK_OWNER_DID, ctx)
+  const [space, members] = await Promise.all([record(owner, USERINPUT.space, FEEDBACK_SPACE_RKEY, ctx), list(owner, USERINPUT.member, ctx)])
+  const moderators = moderatorsOf(FEEDBACK_OWNER_DID, members.records, FEEDBACK_SPACE_URI)
+  const said = { statuses: [], pins: [], hides: [], locks: [] }
+  await Promise.all(
+    moderators.map(async (did) => {
+      let id = owner
+      try {
+        if (did !== FEEDBACK_OWNER_DID) id = await identify(did, ctx)
+      } catch (e) {
+        // An account that is no more has no records to count.
+        if (e instanceof Nothing) return
+        throw e
+      }
+      await Promise.all(
+        Object.entries(collections).map(async ([key, collection]) => {
+          const { records, whole } = await list(id, collection, ctx)
+          if (key === 'hides' && !whole) throw new Error('More hidden than could be read')
+          said[key].push(...records)
+        }),
+      )
+    }),
+  )
+  return { space, moderation: moderationOf(said, { spaceUri: FEEDBACK_SPACE_URI, moderators }) }
+}
+
+// The newest pieces of feedback that name the board, as their URIs.
+async function feedbackListed(ctx) {
+  const params = new URLSearchParams({ target: FEEDBACK_SPACE_URI, collection: USERINPUT.discussion, path: '.space.uri', limit: String(FEEDBACK_PAGE) })
+  const said = await json(`${FEEDBACK_INDEX_URL}/links?${params}`, ctx)
+  if (!Array.isArray(said?.linking_records)) throw new Error('The index did not say')
+  return said.linking_records
+    .filter((r) => DID.test(String(r?.did || '')) && r.collection === USERINPUT.discussion && RKEY.test(String(r.rkey || '')))
+    .map((r) => feedbackUri(r.did, r.rkey))
+}
+
+// How many voted and replied, or null (never a zero) where the index didn't say.
+async function feedbackCount(uri, ctx) {
+  try {
+    const links = (await json(`${FEEDBACK_INDEX_URL}/links/all?${new URLSearchParams({ target: uri })}`, ctx))?.links
+    if (!links || typeof links !== 'object') throw new Error('The index did not say')
+    return {
+      votes: Number(links[USERINPUT.upvote]?.['.subject.uri']?.distinct_dids) || 0,
+      replies: Number(links[USERINPUT.reply]?.['.subject.uri']?.records) || 0,
+    }
+  } catch {
+    ctx.dim = true
+    return null
+  }
+}
+
+// The joined items, a count that couldn't be read as null rather than none.
+const withCounts = (items, counts) => items.map((i) => (counts[i.uri] ? i : { ...i, votes: null, replies: null }))
+
+// How many pieces are fetched for the few a card shows: one may have been
+// deleted since the index heard of it, or its author's account taken down.
+const FEEDBACK_FETCHED = 8
+
+// The top of the board. Its page is there whatever can be read, so a read
+// that failed is the card with what the board is for, kept only briefly.
+async function feedbackPage(target, ctx) {
+  if (ctx.depth === 'words') return { card: feedbackCard() }
+  try {
+    const [{ space, moderation }, uris] = await Promise.all([boardOf({ statuses: USERINPUT.status, pins: USERINPUT.pin, hides: USERINPUT.hide }, ctx), feedbackListed(ctx)])
+    if (!space || !uris.length) return { card: feedbackCard() }
+    // Only what may be shown is counted, and only what may lead is fetched.
+    const shown = feedbackLeaders(uris, { space, moderation })
+    const counts = {}
+    await pool(shown, async (uri) => {
+      const n = await feedbackCount(uri, ctx)
+      if (n) counts[uri] = n
+    })
+    const first = feedbackLeaders(shown, { space, moderation, counts }).slice(0, FEEDBACK_FETCHED)
+    const cache = (uri) => ({ did: uriParts(uri).did, pds: FEEDBACK_RECORDS_URL })
+    const [records, down] = await Promise.all([
+      pool(first, async (uri) => {
+        try {
+          return await record(cache(uri), USERINPUT.discussion, uriParts(uri).rkey, ctx)
+        } catch {
+          ctx.dim = true
+          return null
+        }
+      }),
+      takenDown([...new Set(first.map((uri) => uriParts(uri).did))], first, ctx),
+    ])
+    const kept = records.filter((r) => r && !down.has(r.uri) && !down.has(uriParts(r.uri).did))
+    return { card: feedbackCard({ items: withCounts(feedbackItems({ space, indexed: kept, counts, moderation }), counts) }) }
+  } catch {
+    ctx.dim = true
+    return { card: feedbackCard() }
+  }
+}
+
+// One piece of feedback, from its author's own host. One that isn't on this
+// board, or that a moderator hid, is nothing.
+async function feedbackItemPage(target, ctx) {
+  if (!RKEY.test(target.rkey)) throw nothing('no such feedback')
+  const words = ctx.depth === 'words'
+  const id = await identify(target.actor, ctx)
+  const uri = feedbackUri(id.did, target.rkey)
+  const [said, board, who, n] = await Promise.all([
+    record(id, USERINPUT.discussion, target.rkey, ctx),
+    boardOf(words ? { hides: USERINPUT.hide } : { statuses: USERINPUT.status, hides: USERINPUT.hide }, ctx),
+    whoIs(id, ctx),
+    words ? null : feedbackCount(uri, ctx),
+    standing(id.did, [uri], ctx),
+  ])
+  if (!said || !board.space) throw nothing('no such feedback')
+  const counts = n ? { [uri]: n } : {}
+  const [item] = withCounts(feedbackItems({ space: board.space, indexed: [said], counts, moderation: board.moderation }), counts)
+  const card = feedbackItemCard({ item, person: who.person })
+  if (!card) throw nothing('not on the board')
+  return { card, avatar: await picture(who.face, ctx) }
+}
+
+// A public page with no record behind it.
+const plainPage = async (target) => ({ card: plainCard(target.page) })
+
+const PAGES = {
+  profile: profilePage, tracker: trackerPage, challenge: challengePage, entry: entryPage, group: groupPage,
+  news: newsPage, update: updatePage, feedback: feedbackPage, feedbackItem: feedbackItemPage, plain: plainPage,
+}
 
 /**
  * An app address as its card.

@@ -3,8 +3,8 @@
 // vercel.json sends a request here instead of to index.html when its
 // User-Agent is a crawler's or an unfurler's (Slack, Discord, Bluesky's card
 // service, iMessage, a search engine) and the address is one a visitor can
-// open signed out: a profile, a tracker, a challenge, an entry, or a group.
-// Those readers don't run the app, so the page's title, description and
+// open signed out (a profile, a tracker, a challenge, an entry, a group, the
+// updates, the legal pages, Create an account) or the feedback board's. Those readers don't run the app, so the page's title, description and
 // picture have to be in the HTML they are handed.
 //
 // The answer is the app's own shell (this deployment's index.html) with the
