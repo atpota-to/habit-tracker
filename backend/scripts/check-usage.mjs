@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-usage: how much the app is used, for its admins (D-69; sql/040).
+ * check-usage: how much the app is used, for its admins (D-71; sql/040).
  *
  *   node scripts/check-usage.mjs     → exits 0 when all pass
  *

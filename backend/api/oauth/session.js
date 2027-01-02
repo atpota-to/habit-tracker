@@ -138,7 +138,7 @@ module.exports = async (req, res) => {
     const unknown = () => ({ known: false });
     const readingTerms = db ? acceptedVersion(db, userDid).catch(unknown) : unknown();
     const readingEmail = db && config.emailEnabled ? emailHeld(userDid).catch(unknown) : unknown();
-    // That this account opened the app today (D-69, lib/usage.js): counted
+    // That this account opened the app today (D-71, lib/usage.js): counted
     // once a day, beside the rest. It takes its own failure, and it is waited
     // for (a second and a half at most, while the sign-in is restored) because
     // a function that has answered may be stopped where it stands.

@@ -9,7 +9,7 @@ const FRESH_MS = 60_000
 let kept = { did: null, usage: null, at: 0 }
 
 /**
- * How much the app is used (D-69), for the admins' pages.
+ * How much the app is used (D-71), for the admins' pages.
  *
  * Returns `{ status, usage, reload }`. `status` is 'wait' until the first
  * answer, 'ready' with `usage` (utils/usage.js#readUsage), 'denied' when the

@@ -124,6 +124,9 @@ export const DEVICE_KEYS = [
   { key: 'tracker-pending-ref', store: 'local', per: 'device' },
   { key: 'tracker-keyboard-shortcuts', store: 'local', per: 'device' },
   { key: 'tracker-friends-scope', store: 'local', per: 'device' },
+  // The news about the app, the same for everyone here, and an update being written (D-68).
+  { key: 'tracker-news-v1', store: 'local', per: 'device' },
+  { key: 'tracker-news-draft', store: 'local', per: 'device' },
   { key: 'tracker-appview-url', store: 'local', per: 'device' },
   { key: 'tracker-plc-directory-url', store: 'local', per: 'device' },
   // From before what is known of spaces was kept per account: read by no

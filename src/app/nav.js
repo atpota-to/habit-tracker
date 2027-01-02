@@ -39,6 +39,7 @@ import { useIsMobile } from '../hooks/useIsMobile.js'
 import { APP_NAME, returnPathFor } from '../screens/auth/authWords.js'
 import { areaPath } from '../utils/areas.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../constants/legal.js'
+import { NEWS_PATH } from '../constants/news.js'
 import { GO_KEYS } from '../utils/shortcuts.js'
 
 /* ==========================================================================
@@ -109,7 +110,7 @@ export const GROUPS_PATH = '/friends/groups'
 export const YOU_PATH = '/profile'
 export const CHECKINS_PATH = '/check-ins'
 export const SETTINGS_PATH = '/settings'
-/** The app's own side (D-69): its row in Settings is drawn for a moderator or an admin alone. */
+/** The app's own side (D-71): its row in Settings is drawn for a moderator or an admin alone. */
 export const ADMIN_PATH = '/settings/admin'
 
 /** A tracker's page (its permalink, public or space form); `suffix` 'history' | 'log' | 'edit'. */
@@ -238,6 +239,9 @@ function decodeSeg(seg) {
  *   'challenge'  /challenge/:did/:rkey, or a challenge's record permalink
  *   'activity'   /activity/:did/:rkey, or an entry's record permalink
  *   'legal'      /privacy, /terms and /contact (constants/legal.js)
+ *   'updates'    /updates, the news about the app (D-68)
+ *   'update'     one of them, /updates/:rkey; never /updates/new nor
+ *                /updates/:rkey/edit, which write one
  *   null         /profile and /profile/edit (in any case: the router's
  *                match is), a tracker's /log (it opens the log sheet) and
  *                /edit[/:section], an area (a folder: D-22, D-27 keep it
@@ -261,6 +265,10 @@ export function publicPageOf(pathname) {
   if (words.includes(null)) return null
   const [first] = segs
   if (segs.length === 1 && LEGAL_PAGES.has(words[0].toLowerCase())) return 'legal'
+  if (`/${words[0].toLowerCase()}` === NEWS_PATH) {
+    if (segs.length === 1) return 'updates'
+    return segs.length === 2 && words[1].toLowerCase() !== 'new' ? 'update' : null
+  }
   if (first === 'challenge' || first === 'activity') return segs.length === 3 ? first : null
   if (first !== 'profile' || segs.length < 2) return null
   // The router matches `profile/edit` in any case, escaped or not (`/profile/%45dit`).
@@ -302,7 +310,7 @@ export function tabForPath(pathname, me) {
   if (first === 'trackers') return p.startsWith(NEW_TRACKER_PATH) ? null : 'trackers'
   if (first === 'check-in') return null
   if (first === 'friends' || first === 'challenge' || first === 'activity') return 'friends'
-  if (first === 'check-ins' || first === 'settings' || first === 'notifications' || first === 'achievements' || first === 'leaderboard' || first === 'feedback') {
+  if (first === 'check-ins' || first === 'settings' || first === 'notifications' || first === 'achievements' || first === 'leaderboard' || first === 'feedback' || first === 'updates') {
     return 'you'
   }
   if (first === 'space') {
@@ -412,7 +420,7 @@ export const openSpaces = () => go(SPACES_PATH, { state: fromHere() })
 export const INVITES_PATH = '/settings/invites'
 export const openInvites = () => go(INVITES_PATH, { state: fromHere() })
 export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
-/** One measure of the app's use (D-69), a page further in from Admin: `?by=` day, week or month. */
+/** One measure of the app's use (D-71), a page further in from Admin: `?by=` day, week or month. */
 export const usagePath = (id, by) => `${ADMIN_PATH}/usage/${enc(id)}${by ? `?by=${enc(by)}` : ''}`
 /** People with full access (D-55): a row on Admin, drawn for an admin alone. */
 export const ACCESS_PATH = '/settings/access'
@@ -426,6 +434,10 @@ export const BLOCKED_PATH = '/settings/blocked'
 /** Feedback (D-61): the board, and one piece of feedback by its author and record key. */
 export const FEEDBACK_PATH = '/feedback'
 export const feedbackItemPath = (did, rkey) => `${FEEDBACK_PATH}/${enc(did)}/${enc(rkey)}`
+/** Updates (D-68): the news about the app (one's own page: utils/news.js#newsItemPath), and the two pages that write one. */
+export { NEWS_PATH }
+export const NEW_NEWS_PATH = `${NEWS_PATH}/new`
+export const editNewsPath = (rkey) => `${NEWS_PATH}/${enc(rkey)}/edit`
 
 /**
  * The location state a page under You is opened with from code (a toast's
@@ -483,6 +495,7 @@ export const PLACE_PATHS = Object.freeze({
   editProfile: EDIT_PROFILE_PATH,
   invites: INVITES_PATH,
   feedback: FEEDBACK_PATH,
+  updates: NEWS_PATH,
   spaces: SPACES_PATH,
   blocked: BLOCKED_PATH,
   deleteAccount: DELETE_ACCOUNT_PATH,
@@ -505,6 +518,7 @@ export const PLACE_PATHS = Object.freeze({
 /** The pages under You whose way back says where they were opened (hooks/useYouBack.js). */
 const SAYS_WHERE_FROM = new Set([
   NOTIFICATIONS_PATH, CHECKINS_PATH, ACHIEVEMENTS_PATH, BLOCKED_PATH, SPACES_PATH, INVITES_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH,
+  NEWS_PATH,
 ])
 
 /**

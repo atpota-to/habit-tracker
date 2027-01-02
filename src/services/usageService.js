@@ -1,4 +1,4 @@
-// How much the app is used, for its admins (D-69): read from
+// How much the app is used, for its admins (D-71): read from
 // backend/api/admin/usage.js, which asks the database who is an admin on every
 // call. Answers `{ ok: true, usage }`, or `{ ok: false, error }`: a read that
 // failed is never an empty one.

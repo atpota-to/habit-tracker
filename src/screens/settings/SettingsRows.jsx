@@ -42,7 +42,7 @@
 //                                 same prompt as first run (ReferralSheet)
 //   Invite friends                the invites page (/settings/invites)
 //   Admin · 3 reports             (for the app's moderators and admins
-//                                 alone, D-69: its page, Admin.jsx)
+//                                 alone, D-71: its page, Admin.jsx)
 //   Privacy policy, Terms of use, Contact   (the legal pages)
 //   Sign out                      (asks first when it would lose something;
 //                                 "Signed in as" beside it)
@@ -55,7 +55,7 @@
 // that can vibrate, and that the app is a beta and its version at the foot.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { ADMIN_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { ADMIN_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, INVITES_PATH, NEWS_PATH, SPACES_PATH } from '../../app/nav.js'
 import { APP_STAGE_LINE } from '../../constants/app.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -234,8 +234,10 @@ function useRows({ open, theme, referrerName, email }) {
     { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
     // The feedback board (D-61): bugs, suggestions and questions, and what became of them.
     { id: 'feedback', group: 'support', title: 'Feedback', href: FEEDBACK_PATH },
+    // The news about the app (D-68); who can write one does so from there.
+    { id: 'updates', group: 'support', title: 'Updates', href: NEWS_PATH },
     // For a moderator (D-66) or an admin (D-55) alone, once each: the reports waiting, where they
-    // are a moderator. The page draws what each may open, and the server asks again (D-69).
+    // are a moderator. The page draws what each may open, and the server asks again (D-71).
     staff.moderator || supportPlaces.admin ? { id: 'admin', group: 'support', title: ADMIN_ROW, value: reportsWord(staff.state), href: ADMIN_PATH } : null,
     { id: 'replay', group: 'about', title: 'Replay first run', onClick: () => openOnboarding() },
     // The legal pages (constants/legal.js), also public and linked from the landing.

@@ -37,6 +37,11 @@ on a server of its own) — plus **Supabase**.
   added there, or as `ethogram.app` from the app's board, More → Moderators.
   The web app takes one optional build setting, `VITE_FEEDBACK_OWNER_DID`,
   only where another account should own the board.
+- ▢ **Updates, the news about the app** (D-68, `docs/UPDATES.md`): deploy the
+  backend (`INTEGRATIONS.standard`) and the web app, then sign in as
+  `@ethogram.app`, open Settings → Updates and press **Set up updates**. The
+  web app takes one optional build setting, `VITE_NEWS_OWNER_DID`, only where
+  another account should publish them.
 - ▢ **Reminders** (optional): the VAPID keys and `CRON_SECRET` are set on the
   production backend (checked 2026-12-18). What calls `/push/send` every
   5 minutes can't be seen from the repo (§8; `backend/vercel.json` has no

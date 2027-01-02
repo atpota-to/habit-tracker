@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 040_usage.sql: how much the app is used, for its admins (trackerapp schema)
--- docs/design/decisions.md D-69, docs/SETUP.md, docs/design/account-deletion.md
+-- docs/design/decisions.md D-71, docs/SETUP.md, docs/design/account-deletion.md
 -- §3.2. Run after 038. Idempotent: safe to run again. Before or after the
 -- backend that knows it: until it is in, no open is counted and the Usage part
 -- of Settings' Admin page says it isn't set up.

@@ -374,6 +374,16 @@ await group('nav · publicPageOf (the public pages signed out, P6.19)', () => {
     ['/privacy/x', null],
     ['//privacy', null],
     ['/privacy-policy', null],
+    // The news about the app (D-68): the page and each update, never what writes one.
+    ['/updates', 'updates'],
+    ['/updates/', 'updates'],
+    ['/Updates?ref=miraokafor.bsky.social', 'updates'],
+    ['/updates/3my3pe4rh2223', 'update'],
+    ['/updates/new', null],
+    ['/updates/NEW/', null],
+    ['/updates/3my3pe4rh2223/edit', null],
+    ['//updates', null],
+    ['/updates/%E0%A4%A', null],
     // Every other route.
     ...['/', '/friends', '/friends/groups', '/friends/groups/new', '/trackers', '/trackers/board', '/trackers/insights', '/trackers/new', '/check-ins', '/check-in/evening']
       .concat(['/settings', '/notifications', '/achievements', '/leaderboard', '/sign-in', '/create-account', '/feed', '/nowhere'])
@@ -413,6 +423,8 @@ await group('nav · tabForPath', () => {
     ['/settings', 'you'],
     ['/settings/blocked', 'you'],
     ['/settings/moderation', 'you'],
+    [nav.ADMIN_PATH, 'you'],
+    [nav.usagePath('logs', 'day'), 'you'],
     ['/settings/spaces', 'you'],
     ['/settings/invites', 'you'],
     [nav.DELETE_ACCOUNT_PATH, 'you'],
@@ -437,7 +449,8 @@ await group('nav · tabForPath', () => {
 // 2027-01-01: Home's bell opened Notifications in You, and Back went there).
 await group('nav · placeOf, openerOf, fromHere', () => {
   const at = (pathname, state, key = 'k1') => ({ pathname, key, state: state || null })
-  ok(eq(Object.keys(nav.YOU_PARENTS), ['home', 'you', 'settings']), 'the pages a page under You can name')
+  ok(eq(Object.keys(nav.YOU_PARENTS), ['home', 'you', 'settings', 'admin']), 'the pages a page under You can name')
+  ok(eq(nav.YOU_PARENTS.admin, { href: '/settings/admin', label: 'Admin' }) && nav.placeOf(at('/settings/access', { from: 'admin' }), ME) === 'you', 'Admin is one, for its own pages (D-71)')
   ok(eq(nav.YOU_PARENTS.home, { href: '/', label: 'Home' }), 'Home is one of them')
   ok(nav.openerOf(at('/notifications', { from: 'home' })) === 'home', 'the link said Home, and the app pushed the page')
   ok(nav.openerOf(at('/notifications', { from: 'home' }, 'default')) === null, 'a visit’s first page was opened by nothing')
@@ -538,6 +551,7 @@ await group('pageTransition · which way a route change moves', async () => {
     ['/profile', '/settings', 'PUSH', 'forward'],
     ['/settings', '/settings/blocked', 'PUSH', 'forward'],
     ['/settings', '/settings/moderation', 'PUSH', 'forward'],
+    ['/settings/admin', '/settings/admin/usage/logs', 'PUSH', 'forward'],
     ['/friends', mira, 'PUSH', 'forward'],
     ['/settings', nav.DELETE_ACCOUNT_PATH, 'PUSH', 'forward'],
     ['/profile/did:plc:mira', '/profile/did:plc:mira/followers', 'PUSH', 'forward'],
@@ -793,6 +807,7 @@ await group('gate · signedOutScreen, screensAhead (what loads once the first sc
   const ways = ['SignIn', 'CreateAccount', 'Landing', 'Privacy', 'Terms', 'Contact']
   for (const p of ['/', '/sign-in', '/create-account', '/terms', '/trackers']) ok(eq([...out(p).names].sort(), [...ways].sort()) && out(p).rest === false, `a visitor at ${p}: the ways in, the landing and the legal pages, and no screen of the app's`)
   for (const p of ['/profile/did:plc:mira', `/profile/did:plc:mira/${NS}.number/run9`, nav.challengePath(CH), nav.activityPath(ENTRY)]) ok(eq([...out(p).names].sort(), [...ways, 'Profile', 'Tracker', 'Challenge', 'Activity'].sort()) && out(p).rest === false, `at ${p}: what it leads to besides`)
+  for (const p of ['/updates', '/updates/3my3pe4rh2223']) ok(eq([...out(p).names].sort(), [...ways, 'News', 'NewsItem'].sort()), `at ${p}: the updates and one of them (D-68), never what writes them`)
   for (const phase of gate.GATE_PHASES.filter((x) => x !== 'booting' && x !== 'signed-out')) {
     const { names, rest } = gate.screensAhead(phase, '/')
     ok(rest === true, `${phase}: every screen of the app's`)
@@ -1377,10 +1392,12 @@ await group('permalinks · isFlowPath (the new flows)', () => {
     '/friends/groups/new-group',
     `/profile/${ME}/${NS}.number/run1/edit`,
     `/profile/${ME}/${NS}.number/run1/edit/goal`,
+    '/updates/new',
+    '/updates/3my3pe4rh2223/edit',
   ]) {
     ok(isFlowPath(p), `${p} is a flow`)
   }
-  for (const p of ['/', '/trackers', '/check-ins', '/friends', `/profile/${ME}/${NS}.number/run1`, '/settings'])
+  for (const p of ['/', '/trackers', '/check-ins', '/friends', `/profile/${ME}/${NS}.number/run1`, '/settings', '/updates', '/updates/3my3pe4rh2223'])
     ok(!isFlowPath(p), `${p} is not`)
   ok(isFlowPath('/', { firstRun: true }), 'first run is busy anywhere')
   ok(isFlowPath('/', { busy: true }), 'an overlay draft is busy anywhere')

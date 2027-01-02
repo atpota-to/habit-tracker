@@ -1,6 +1,6 @@
 // People with full access (/settings/access; D-55): who has everything a
 // supporter has without paying, kept by the app's admins. Its row is drawn on
-// Admin (D-69) for an admin alone, and the server answers nobody else: an address
+// Admin (D-71) for an admin alone, and the server answers nobody else: an address
 // typed by hand says so.
 //
 // A row opens that person's sheet: what they have (Full access or Admin) and

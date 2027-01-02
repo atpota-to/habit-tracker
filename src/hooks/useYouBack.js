@@ -45,7 +45,7 @@ export const FromHomeLink = linkFrom('home', 'FromHomeLink')
 export const FromYouLink = linkFrom('you', 'FromYouLink')
 /** The same, from the Settings page. */
 export const FromSettingsLink = linkFrom('settings', 'FromSettingsLink')
-/** The same, from Admin (D-69). */
+/** The same, from Admin (D-71). */
 export const FromAdminLink = linkFrom('admin', 'FromAdminLink')
 
 /** The words of a way back that can't name where it goes. */

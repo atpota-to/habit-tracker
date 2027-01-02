@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// How much the app is used, on the admins' page (D-69): the web's side. The
+// How much the app is used, on the admins' page (D-71): the web's side. The
 // counting itself, sql/040 run for real, and the endpoint are
 // backend/scripts/check-usage.mjs.
 //

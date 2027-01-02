@@ -78,6 +78,11 @@ export const SHELL_ROUTES = [
   { path: 'leaderboard', element: page(S.Leaderboard) },
   { path: 'feedback', element: page(S.Feedback) },
   { path: 'feedback/:did/:rkey', element: page(S.FeedbackItem) },
+  // The news about the app (D-68), public signed out but for the two that write.
+  { path: 'updates', element: page(S.News) },
+  { path: 'updates/new', element: page(S.NewsEditor) },
+  { path: 'updates/:rkey', element: page(S.NewsItem) },
+  { path: 'updates/:rkey/edit', element: page(S.NewsEditor) },
   // The legal pages (constants/legal.js), public signed out too.
   { path: 'privacy', element: page(S.Privacy) },
   { path: 'terms', element: page(S.Terms) },

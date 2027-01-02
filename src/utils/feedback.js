@@ -20,6 +20,7 @@
 //
 // Nothing here imports state, hooks or ui.
 import { FEEDBACK_LIMITS, FEEDBACK_SPACE_DEFAULTS, USERINPUT } from '../constants/feedback.js'
+import { bytesOf, graphemes } from './graphemes.js'
 
 // ---- addresses and small things ------------------------------------------
 
@@ -41,24 +42,15 @@ const ms = (at) => {
 }
 const text = (v) => (typeof v === 'string' ? v : '')
 
-const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
 /** Characters as a person counts them, the lexicon's `maxGraphemes`. */
-export function graphemes(value) {
-  const s = text(value)
-  if (!segmenter) return Array.from(s).length
-  let n = 0
-  for (const _ of segmenter.segment(s)) n += 1
-  return n
-}
+export { graphemes }
 
-const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null
-const bytes = (value) => (encoder ? encoder.encode(text(value)).length : text(value).length * 3)
 /**
  * Whether `value` is past a limit of `max` characters: the lexicons allow so
  * many graphemes and twice as many bytes (`maxGraphemes`, `maxLength`), so a
  * text in a script of three bytes a character is long sooner.
  */
-export const tooLong = (value, max) => graphemes(value) > max || bytes(value) > max * 2
+export const tooLong = (value, max) => graphemes(value) > max || bytesOf(value) > max * 2
 
 // ---- statuses --------------------------------------------------------------
 

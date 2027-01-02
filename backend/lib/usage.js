@@ -1,5 +1,5 @@
 /**
- * How much the app is used, for its admins (D-69; sql/040).
+ * How much the app is used, for its admins (D-71; sql/040).
  *
  * Two things:
  *

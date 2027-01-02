@@ -54,6 +54,8 @@ export function tagsFor(got, address, origin) {
   const lines = [
     `<meta name="description" content="${esc(description)}">`,
     ...(own ? [`<link rel="canonical" href="${esc(origin + path)}">`, `<meta property="og:url" content="${esc(origin + path)}">`] : []),
+    // The records a page of the news stands for, as standard.site's readers look for them (D-68, docs/UPDATES.md).
+    ...Object.entries((own && card.meta.records) || {}).map(([what, uri]) => `<link rel="site.standard.${what}" href="${esc(uri)}">`),
     `<meta property="og:type" content="website">`,
     `<meta property="og:site_name" content="${esc(APP_NAME)}">`,
     `<meta property="og:title" content="${esc(name)}">`,

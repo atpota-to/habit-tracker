@@ -1,4 +1,4 @@
-// Admin (/settings/admin; plan P43, D-69; no artboard: spec §6 "Admin"): the
+// Admin (/settings/admin; plan P45, D-71; no artboard: spec §6 "Admin"): the
 // app's own side, one page for whoever looks after it, reached from the one
 // Admin row in Settings. Its sections, each drawn only for who may open it:
 //

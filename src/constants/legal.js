@@ -16,7 +16,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'January 3, 2027'
+export const POLICY_DATE = 'January 4, 2027'
 
 // Which terms an account is asked to accept (D-40): the app asks once, and
 // the server keeps the version and POLICY_DATE with the acceptance
@@ -40,8 +40,8 @@ export const PRIVACY = [
     '**A private space** keeps a tracker, a check-in or a board off the public network. Only the people in the space can ask for it. You can keep single columns and workout routes there too. It isn’t encrypted: your account host, and any app you sign in to, can still read it. Private spaces are new, and not every account host offers them yet.',
     'Some records are always public, whatever you choose for your trackers: your profile, follows, likes and blocks, and the books and films you add. Check-ins, boards and settings are public too, unless they’re in your private space.',
     'Workout routes are off unless you turn them on, and a public route stays public.',
-    'We keep our own copy of public records, including “Off your profile” trackers and their entries, so we can show feeds, friends, challenges and levels. Nothing you keep in a private space is in that copy.',
-    'Besides that copy, our server keeps only what it needs to sign you in, reach you and run a few features: sign-in details, when you accepted the terms, the email address on your account if your account host gives it to us, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay or are given it (and, in the iOS app, a random ID that links App Store purchases to your account).',
+    'We keep our own copy of public records, including “Off your profile” trackers and their entries, so we can show feeds, friends, challenges and levels, and see how much {app} is used. Nothing you keep in a private space is in that copy.',
+    'Besides that copy, our server keeps only what it needs to sign you in, reach you and run a few features: sign-in details, when you accepted the terms, the first and last day you opened {app}, the email address on your account if your account host gives it to us, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay or are given it (and, in the iOS app, a random ID that links App Store purchases to your account).',
     'We email you our newsletter or notifications only if you turn them on, and you can turn them off at any time.',
     'A group started in {app} is kept on a group host we run: the group’s own account, who is in it and who has asked to join. What members put in a group stays in their own accounts.',
     'On iPhone and iPad, Apple Health is optional. What the app reads from it stays on your device unless you choose to copy a tracker’s figures into your account.',
@@ -109,6 +109,7 @@ export const PRIVACY = [
     '**Full access without paying:** a membership in Anisota, our other app, comes with everything {app}’s supporters have. To give you that, our server looks up whether your account has an Anisota membership, which one, and when it last changed, and keeps no copy of its own. We can also give an account full access ourselves: then we keep its account ID, what it was given and when, and those who help run {app} can see that list. Either way, once you’ve used {app} the same public badge shows, but not how you came by it.',
     '**Index of public records:** to show feeds, friends, challenges, levels and notifications, we keep a copy of the public {app} records published on the network, including ones set to “Off your profile”. Those stay out of feeds and off your profile, but they count toward your level and toward challenges you join. Nothing kept in a private space is in the index. When a record is deleted from an account, or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account.',
     '**Bluesky follows and blocks:** if you choose to count who you follow and block on Bluesky in {app} too, we keep a copy of those lists while the setting is on. They’re already public in your account, and they include people who don’t use {app}. Anyone here you follow is told that you do. Turning the setting off, or deleting your {app} data, deletes the copy.',
+    '**How many people use {app}:** we keep the first and the last day your account opened the app, so we can count how many people use it in a day, a week and a month. The counts hold no account IDs, and we don’t keep which days you opened it. From the index of public records we also count what’s logged, and the people who run {app} can see which accounts logged the most in a day, a week or a month. Only they see any of this.',
     '**Server logs:** our hosting provider keeps standard request logs (such as IP addresses and times) to run and secure the service, and our own logs may include your account ID. The group host keeps its own logs of requests for up to 30 days, which may include account IDs.',
   ]],
   ['h', 'On your device'],
@@ -137,6 +138,7 @@ export const PRIVACY = [
     '**Bluesky’s public services, the PLC directory and Google Public DNS:** the app looks up profiles and checks handles through these, and loads from Bluesky’s the profile pictures and, where Bluesky hosts the account, small copies of the covers of its books and films, which means they can see your IP address when it does.',
     '**Bluesky posts:** when you share something to Bluesky, it becomes a public Bluesky post in your account.',
     '**Microcosm:** the feedback board is put together from public records in many accounts. To find them, the app asks two public services run by microcosm.blue, an index of which records link to which (Constellation) and a cache of records (Slingshot), which means they can see your IP address when you open the board. They are told the board’s address and the pieces of feedback on it, and nothing about you.',
+    '**Updates about {app}:** the news about the app is kept in {app}’s own account, and the app reads it straight from that account’s host (pds.atpota.to), which means that host can see your IP address when the app looks for something new. It’s told nothing about you.',
     '**Bookhive and Wikidata:** when you look for a book or a film, the words you type go to Bookhive’s or Wikidata’s search, and a book’s cover is loaded from where Bookhive keeps it (such as Goodreads’ image servers), which means they can see your IP address when it does.',
   ]],
   ['h', 'Your choices'],
@@ -156,6 +158,7 @@ export const PRIVACY = [
     '**Our index of public records:** we keep a copy only while the original exists. When you delete a record or your account, we remove our copy once the network tells us.',
     '**Sign-in sessions:** until you sign out, or 30 days for a session token. When you delete your {app} data we take your account ID off them, and keep a mark that they ended for a year, so your other devices can clear themselves.',
     '**That you accepted the terms:** until you delete your {app} data. Signing out doesn’t remove it.',
+    '**The first and last day you opened {app}:** until you delete your {app} data. The counts they went into stay, and don’t say who was in them.',
     '**Reminders:** until you turn them off or sign out.',
     '**Email address and email choices:** until you ask us to delete them, delete your {app} data, or your account no longer has an address. Signing out doesn’t remove them.',
     '**Groups we host:** until the people who run a group delete it. Your place in a group goes when you leave it or are removed.',

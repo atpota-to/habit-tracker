@@ -1,4 +1,4 @@
-// How much the app is used, for its admins (pure; plan P43, D-69; spec §6
+// How much the app is used, for its admins (pure; plan P45, D-71; spec §6
 // "Admin"). The server counts (sql/040, backend/api/admin/usage.js); this file
 // says what its answer reads as and every word of the page: the tiles of
 // Settings' Admin page, one measure's own page, and who logged the most.

@@ -1,5 +1,5 @@
-// One measure of the app's use (/settings/admin/usage/:measure; plan P43,
-// D-69): the page a tile on Admin opens, drawn as a tracker's page is: its
+// One measure of the app's use (/settings/admin/usage/:measure; plan P45,
+// D-71): the page a tile on Admin opens, drawn as a tracker's page is: its
 // head in the measure's colour with this period's figure, and the chart a
 // tracker's trends use, by day, week or month (`?by=`). Every word and number
 // is utils/usage.js's, and the figures are the ones Admin just read

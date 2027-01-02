@@ -1,5 +1,5 @@
 /**
- * How much the app is used (lib/usage.js, sql/040, D-69), for an admin.
+ * How much the app is used (lib/usage.js, sql/040, D-71), for an admin.
  *
  * With the frontend session token (Bearer) of an account that is one (D-55's
  * list, lib/access.js):

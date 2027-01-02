@@ -88,7 +88,7 @@ function Stat({ stat }) {
  * The Trends section: the figures, the range, the chart, the picked bar in
  * words, and for your own tracker the way on (Keep on a board). Nothing for
  * a tracker with no trend yet (fewer than two days logged, or a project).
- * The admins' usage charts are drawn by it too (settings/Usage.jsx, D-69),
+ * The admins' usage charts are drawn by it too (settings/Usage.jsx, D-71),
  * their model utils/usage.js#usageTrend's, their ranges named `rangesLabel`.
  */
 export function TrendsSection({ trends, tracker, headingLevel = 2, editable = false, rangesLabel = 'Show the trend over' }) {
