@@ -89,13 +89,15 @@ on a server of its own) — plus **Supabase**.
   only. Its first group, `community.ethogram.app`, was started in its console
   and resolves, and `GROUP_HOST_URL` points the app at it. Not yet tried: New
   group from the app with a real account.
-- ⬜ **The gate on that host** (D-48, 2027-01-01): what refuses an offensive or
-  an official-looking group name from any app. Written, not on the droplet yet:
-  `group-host/README.md`, "Putting the gate in". Until then only our backend
-  refuses them, so our app does and the host's console and other apps don't.
-- ⬜ **Who may start a group there** (D-73, 2027-01-02; `docs/GROUPS.md`): one
-  after logging on seven days, five for supporters. Three of its four steps are
-  done:
+- ✅ **The gate on that host** (D-48, D-73), on the droplet since 2027-01-02:
+  what refuses an offensive or an official-looking group name from any app, and
+  asks our server who may start one. Asked from outside that day: it calls
+  `ethogram-help` not available and `a-free-one` available, as it should, the
+  host alone called both available an hour before, and starting a group with
+  nobody signed in is refused.
+- ✅ **Who may start a group there** (D-73, 2027-01-02; `docs/GROUPS.md`): one
+  after logging on seven days, five for supporters. Nobody has started one
+  under it yet, nor been refused one (plan P47.6). How it was turned on:
   1. ✅ **`sql/041_group_starts.sql` is applied** (2027-01-02, on
      `zdzjtziydmwkxbzlkwxv`, as `trackerapp_041_group_starts`, its header
      shortened), before the backend that reads it. Checked there: both functions
@@ -106,16 +108,17 @@ on a server of its own) — plus **Supabase**.
   2. ✅ **`GROUP_GATE_SECRET`** is on the backend since that day, set so that it can
      be revealed in Vercel: the droplet needs the same value.
   3. ✅ The backend and the web app go by the rule from the merge of #284.
-  4. ⬜ **The gate**, with the same secret in the droplet's `.env`. Until it is
-     in, the host's console and other apps start groups past the rule.
-- ⬜ **The count of groups on that host** (D-70, 2027-01-02), for Admin's
-  Groups we host: how many people are in each, never who. Goes in with the gate
-  above: a key (`openssl rand -hex 32`) in the droplet's `.env` as
-  `GROUP_HOST_CENSUS_KEY`, `./setup.sh` and `docker compose restart caddy`
-  there, then the same key on the backend's Vercel project under the same
-  name, and a Redeploy (`group-host/README.md`, "Counting the groups"). The
-  backend has its key since that day; left: the droplet, with that same key.
-  Until then the page lists the groups with no figures.
+  4. ✅ **The gate**, with the same secret in the droplet's `.env`. Our server
+     answers it (`{"asks":true}` there). The first try stopped at `setup.sh`'s
+     own question to our server, and went through once the secret was pasted
+     again.
+- ✅ **The count of groups on that host** (D-70, 2027-01-02), for Admin's
+  Groups we host: how many people are in each, never who. `setup.sh` counted
+  once and started the timer, and the gate gives the count to nobody without
+  the key (asked from outside). ⬜ **Left: open Groups we host signed in**: the
+  droplet and the backend must hold the same `GROUP_HOST_CENSUS_KEY`, and the
+  figures showing is what proves it (`group-host/README.md`, "Counting the
+  groups").
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
   group stays hidden until there is one.
