@@ -2306,6 +2306,12 @@ stands on its default until you answer. These matter most:
   People with full access, and its page shows an admin how much the app is used. This
   app keeps its Moderation row and shows no figures; its opens are counted, by the
   session check it already makes.
+- **I-176 Who may start a group** (web plan P47, web D-73, 2027-01-02): on the
+  app's own host one group after logging on seven different days, five for a
+  supporter. The server holds this app to it, and the app says the server's
+  words when it refuses. The web also shows the days so far in place of New
+  group's form, and five groups among what support gives. Not carried until it
+  can be seen on a Mac.
 - **I-171 The news about the app** (web plan P42, web D-68, 2027-01-02): the
   web has a page of updates at `/updates` and a row for each in Notifications.
   This app has neither; its default is to wait until the web's has been used,
@@ -4329,6 +4335,14 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
   - No file of the app target changed.
   - The next free numbers: C-335 and I-176.
+- 2027-01-02 (Linux cloud session, no Xcode), with the web's D-73: who may start a group on the app's host.
+  - The server decides, so this app is held to it with no screen changed. A refused start says the server's own words,
+    how many days there are so far among them (`AtGroups.errorWords`, `NoGroupRoom`), and one that couldn't be checked
+    says so. New group here shows its form first and the refusal after it; the web shows the days in its place (I-176).
+  - `Util/Social/AtGroups/AtGroupWords.swift` is the one file changed, with its test. Before the entries above were
+    merged in, the package was 6,482 tests in 537 suites, all passing but the four `TypedNumberTests` checks that fail on
+    Linux only. The exporters wrote `fixture-catalogues.json` (`sql/041`).
+  - The next free numbers: C-335 and I-177.
 - 2027-01-02 (Linux cloud session, no Xcode), a tracker's emoji and colour from its name (web plan P48, web D-74, web
   spec §10.86):
   - On the web a new tracker takes both from its name as it is typed. Carried here in the core alone, for first run's

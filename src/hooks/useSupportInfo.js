@@ -38,7 +38,9 @@ import {
  *   says active, since the webhook may land after the first read.
  *
  * Returns `{ supporter, isSupporter, stripeConfigured, showStripe, billing,
- * prices, admin, patreonUrl, starting, support, manage }`. `prices` is what the plans
+ * prices, groups, admin, patreonUrl, starting, support, manage }`. `groups` is how many
+ * groups one may have on the app's own host without and with support (D-73).
+ * `prices` is what the plans
  * cost at Stripe (utils/supportPitch.js#cleanPrices), null until a read says,
  * held in memory only, so a price shown was read this launch. `billing` is every support that
  * isn't over (what Delete account names), null when it couldn't be read, and
@@ -50,7 +52,7 @@ import {
  * with full access.
  */
 
-let shared = { did: null, supporter: null, stripeConfigured: null, billing: undefined, prices: null, admin: false }
+let shared = { did: null, supporter: null, stripeConfigured: null, billing: undefined, prices: null, groups: null, admin: false }
 let inflight = null
 let lastRead = 0
 let client = null
@@ -95,6 +97,7 @@ function readStatus(oauthClient, { force = false } = {}) {
         // The plans cost everyone the same, so a read that failed keeps the
         // last prices heard; an answer without any (Stripe switched off) clears them.
         prices: info.ok ? info.prices : shared.prices,
+        groups: info.ok ? info.groups : shared.groups, // everyone's too
         admin: info.ok ? info.admin : same && shared.admin,
       })
       return shared
@@ -162,7 +165,7 @@ export function recheckSupportAfterCheckout(delays = [3000, 8000, 15000]) {
  * what is drawn on every page (the shell's Support link), which must not add a
  * request to each launch. app/effects/LimitsWatcher.jsx asks at sign-in, so
  * the reading arrives all the same. Returns `{ supporter, isSupporter,
- * stripeConfigured, showStripe, billing, prices, admin, patreonUrl }`.
+ * stripeConfigured, showStripe, billing, prices, groups, admin, patreonUrl }`.
  */
 export function useSupportReading() {
   const { isAuthenticated, session } = useAuth()
@@ -179,6 +182,7 @@ export function useSupportReading() {
     showStripe: stripeEnabled && stripeConfigured !== false,
     billing: mine && state.did === did ? state.billing : undefined,
     prices: state.prices,
+    groups: state.groups,
     admin: mine && state.did === did && state.admin === true,
     patreonUrl: PATREON_URL,
   }
@@ -191,7 +195,7 @@ export function useSupportInfo() {
 
   useEffect(() => {
     if (!isAuthenticated) {
-      if (shared.supporter || shared.admin) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured, billing: undefined, prices: shared.prices, admin: false })
+      if (shared.supporter || shared.admin) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured, billing: undefined, prices: shared.prices, groups: shared.groups, admin: false })
       return undefined
     }
     readStatus(oauthClient)

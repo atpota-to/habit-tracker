@@ -1429,6 +1429,11 @@ export class BackendOAuthClient {
     return this._groups('GET', 'host')
   }
 
+  /** Whether this person may start a group there now, and how far along they are (D-73, utils/groupRoom.js). */
+  groupRoom() {
+    return this._groups('GET', 'room')
+  }
+
   /** A group named by handle or DID: { did, handle, host, hostDid }. */
   resolveGroup(group) {
     return this._groups('GET', 'resolve', { query: { group } })

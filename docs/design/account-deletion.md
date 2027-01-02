@@ -134,6 +134,7 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_frontend_sessions` | `user_did` | the DID is taken out and the row marked `data_deleted` for a year: it is how the person's other devices learn it (§9.3) |
 | `…_push_subscriptions`, `…_push_schedules`, `…_oauth_wanted`, `…_appstore_accounts`, `…_space_notify` (sql/029) | `did` | deleted |
 | `…_oauth_collections` | `requested_by` | the kind of record stays (every sign-in's scopes are checked against it), who asked becomes `deleted` |
+| `…_group_starts` (sql/041: who started which group on our host, D-73) | `did`; also `group_did`, a group's own account | deleted. The group itself stays (§6) |
 | `…_reports` | `reporter_did` | deleted: reports they **sent** |
 | `…_moderation_actions` (sql/038: what moderators did, D-66) | `subject_did`; `actor_did`, `lifted_by` | about them: what was lifted and every dismissal is deleted, **but whatever still stands is kept** (a hide, a limit or a stop), as the DID, the action, a hide's record address, who took it and when (its note and its count of reports cleared), so deleting and coming back doesn't lift it, and nor does a deletion that keeps the records (`recordsKept`). By them, as a moderator: the rows stay and their DID becomes `deleted` |
 | `…_supporter_entitlements` | `did` | Stripe and the App Store: the account and the customer are taken off and the row stays; Patreon, 016's `legacy:<did>` rows and full access given by an admin (sql/037, D-55): deleted. §9.5, §9.6 |
