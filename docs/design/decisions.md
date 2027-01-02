@@ -81,6 +81,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-69 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
 | D-71 | Admin: one page for the app's own side, and how much the app is used | Settings, Moderation, People with full access, the server's database (`sql/040`), the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-72 | Bluesky things open in the Bluesky app you pick, from a list we keep | a profile's More, a post's View, the composer, Settings, the preferences and private settings lexicons, the privacy policy | asked for by the owner 2027-01-02; built on the web; which apps are listed and the other numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -150,6 +151,10 @@ chosen while building, none yet reviewed.
 D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
 they want to see and that it not go too far; its numbered details are defaults
 chosen while building.
+D-72 (which Bluesky app things open in) is the owner's of 2027-01-02, in one
+message that named Aturi's waypoints package, a list we curate and a setting for a
+default; which apps are on the list and how it works are defaults chosen while
+building, none yet reviewed.
 
 ---
 
@@ -3274,3 +3279,58 @@ tracker, each opening a page drawn as a tracker's page is.**
    an admin sees Admin with Moderation and Groups we host alone.
 8. **Everyone here is counted**, the brand account and whoever runs the app too.
 9. **Web only** (iOS spec 00, I-174). The iOS app's opens are counted.
+
+## D-72 · Which Bluesky app things open in
+
+**The owner, 2027-01-02:** "Can we add the Aturi waypoints package and it's set
+up for offering the user the ability to, when you tap to share something to Blue
+Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a
+pre-built list of client options that we curate, as well as a setting that would
+allow someone to choose their default."
+
+**Before.** A profile's Open on Bluesky and the View of a post just made went to
+bsky.app, whichever app the person reads Bluesky in, and the composer posted
+from here or not at all.
+
+**Built.** A list of seven Bluesky apps, in an order we keep
+(`src/constants/bskyApps.js`): Bluesky, Anisota, Blacksky, Deer, Mu, Northsky
+and Witchsky. The addresses and the marks are Aturi's (`@aturi.to/waypoints`).
+Settings has a row, Bluesky app, which is Ask each time until an app is picked.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Which apps.** Each opens a profile and a post, and starts a post with your
+   words in it, by the package's own account of them. Left out: Impro drops the
+   words, Red Dwarf and Lea can't start a post. Bluesky is first and the
+   rest go by name.
+2. **With an app picked, no list shows.** Everything goes straight there, and the
+   control says so ("Open in Anisota"). Settings brings the list back (Ask each
+   time). With none picked the control says what it always did, and the list
+   opens.
+3. **The list can set the default too:** Always use the one I pick, off each time.
+4. **Posting stays here first.** Share to Bluesky and Post still open this app's
+   composer, which posts to your account at once with the card, the people
+   mentioned and what you wrote. Open in another app is beside Copy link there,
+   and takes the words and the link; that app draws its own card. A picked
+   default doesn't skip the composer, since a post made here is one press and one
+   made there is a trip.
+5. **Not in a tracker's first post as you log.** That sheet asks whether this app
+   may post by itself, and a trip elsewhere is no answer to it. Posts made as you
+   log are made here, always.
+6. **Copying.** Each app in the list has a button that copies its own link to the
+   profile or the post. Copy link everywhere else is this app's own
+   address, as before.
+7. **Signed out** the list opens each time, with nothing to remember.
+8. **Where the pick is kept.** With the account (`bskyApp`), so every device has
+   it: in the private space where the account can keep settings there (D-50), else
+   in the public preferences. An app later taken off the list reads as Ask each
+   time, and the record keeps what was picked.
+9. **`@aturi.to/waypoints-react` isn't used.** It brings its own sheet and another
+   icon set; the list is drawn from this app's own pieces.
+10. **The privacy policy says it:** an app you take a post to gets its words.
+    `POLICY_DATE` was already moving to the 4th; nobody is asked to agree again.
+11. **Web only** (iOS spec 00, I-175).
+
+Not checked: whether each of the seven sites is up and takes these addresses
+today. The container this was built in can't reach most of them. Spec §10.84 has
+what else it leaves open.
