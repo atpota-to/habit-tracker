@@ -1620,6 +1620,18 @@ export const useToasts = () => T`,
           eq(store.clockTime('16:47'), '4:47\u00a0PM', 'and back')
         })
 
+        await step('setBskyApp writes bskyApp, only an app on the list or ask (D-72)', async () => {
+          await store.setBskyApp('impro')
+          eq(store.getTrackerState().settings?.value?.bskyApp, undefined, 'an app that isn’t on the list writes nothing')
+          await store.setBskyApp('anisota')
+          await store.flush()
+          eq(put('preferences', 'self')?.bskyApp, 'anisota', 'it reaches the PDS through the outbox')
+          eq(put('preferences', 'self')?.units, 'imperial', 'beside what was there')
+          await store.setBskyApp('ask')
+          await store.flush()
+          eq(put('preferences', 'self')?.bskyApp, 'ask', 'and back to asking')
+        })
+
         let run = null
         await step('a created tracker keeps a measure only where it measures', async () => {
           run = await store.createTracker('number', { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'km', scale: 2, unitOverride: 'yd', entry: { max: 50000000 } })

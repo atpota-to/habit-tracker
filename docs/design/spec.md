@@ -749,6 +749,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Sign in | not drawn | `/sign-in` (keep) | Welcome back, the handle, Is this you? (below); returns to the address it was opened at; at `/sign-in`, to the page that sent it there (`/` with none) |
 | Create an account | not drawn | `/create-account` (keep) | |
 | Share to Bluesky | not drawn | sheet over the current route | The composer (`app/Composer.jsx`) |
+| Open in, Write it in, Bluesky app | not drawn (§10.84) | sheet over the current route | `screens/bluesky/AppSheet.jsx` (D-72): the Bluesky apps a profile, a post or a post still to be written can go to, and the setting that picks one |
 | Report | not drawn | sheet over the current route | `screens/moderation/ReportSheet.jsx` |
 | Keep off feeds, Stop showing | not drawn (§10.78) | sheet over the current route | `screens/moderation/ModerateSheet.jsx`: a moderator's confirm (D-66) |
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
@@ -2378,7 +2379,7 @@ Just you).
 - **Settings** is every settings row under headings: When you’re asked,
   Sharing, Appearance and keys, Your account, Support, About. Every row is
   one line: its title and its value, nothing under them (§10.49). The rows
-  beyond D16's are §10.15, Post to Bluesky as you log, Vibrate on a tap (on a
+  beyond D16's are §10.15, Post to Bluesky as you log, Bluesky app (D-72), Vibrate on a tap (on a
   touch device that can), Bluesky follows and blocks (§10.38), Agent access,
   Replay first run, that the app is in beta (§7) and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
@@ -2420,7 +2421,8 @@ Just you).
   check-in that day can earn less, and one that earned nothing has no line. No
   other log says what it earned.
 - **The composer.** The budget reads "275 left" ("167 left, mentions
-  included"); mentions are removable; then the link card, Copy link and
+  included"); mentions are removable; then the link card, Copy link with Open
+  in another app beside it (Which Bluesky app, below), and
   Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first
   auto-share opens it as a preview, and only posting it is consent: Not now,
   Esc, the scrim and the close button skip that one post. A later one that
@@ -2428,6 +2430,28 @@ Just you).
   refuses toasts "Couldn’t share Run to Bluesky." Every shared link
   is public, a permalink or your profile, never the Board, and a post about a
   tracker off your profile says it is public on Bluesky anyway.
+- **Which Bluesky app** (D-72, §10.84; not drawn; every word is
+  `utils/bskyApps.js`'s). What opens on Bluesky opens in the app picked in
+  Settings, or asks.
+  - **With none picked** ("Ask each time", until one is), a profile's More says
+    Open on Bluesky, the composer Open in another app, and each, with View on a
+    post just made, opens the list: a sheet titled Open in, with whose profile it
+    is ("@mira.test") or "The post you just made" under it, or Write it in ("Your
+    words go too, and you post it there."). A row is an app, its mark on a tile
+    and its name, a link that opens in a new tab and closes the sheet. At its
+    right, for a profile or a post, a button that copies that app's link ("Deer
+    link copied"), and the sheet stays. Under the rows, signed in, a checkbox:
+    Always use the one I pick, "You can change it in Settings."
+  - **With one picked** the same controls name it ("Open in Anisota") and go
+    there at once; no list shows.
+  - **The setting** is a row in Settings' Sharing, after Post to Bluesky as you
+    log: "Bluesky app · Ask each time". Its sheet is Ask each time and the apps
+    with their marks, and a choice applies at once.
+  - **From the composer** the words go along, then the people mentioned, then
+    the link unless the words have it; the composer closes, since they are over
+    there now. Offline, with nothing written, and in the preview of a tracker's
+    first post as you log, it isn't offered.
+  - **Signed out** the list always opens, with no checkbox.
 - **Report and block.** The report sheet's privacy sentence sits in its
   head, which never scrolls. A lapsed sign-in turns Send into Sign in and
   keeps the draft. Beside every Block: "You won't see each other's check-ins,
@@ -5631,7 +5655,6 @@ accessibility, product and privacy, a first-time user) led to:
     - **Not in Search and commands**, like Moderation (plan P40.5).
     - **Web only** (iOS spec 00, I-173). Preview: `--hosted-groups list`, and
       `crowd`, `stale`, `unset`, `nocount`, `none`, `denied`, `fail`.
-
 83. **Admin and Usage** (§6; D-71, the owner, 2027-01-02). No artboard: the
     board's tiles and a tracker's page, over the app's own figures. Every numbered
     detail of D-71 is a default the owner hasn't reviewed. What it leaves open:
@@ -5649,6 +5672,27 @@ accessibility, product and privacy, a first-time user) led to:
       PGlite.
     - **Not in the iOS app** (iOS spec 00, I-174), which keeps Moderation and Full
       access as two rows of Settings.
+84. **Which Bluesky app** (§6; D-72, the owner, 2027-01-02). No artboard: the
+    list is `ui/`'s rows, and the setting works as Theme does. What it leaves
+    open:
+    - **None of the seven was opened for real.** Their addresses come from
+      Aturi's catalogue, and the container this was built in can reach few of
+      them. An app that has closed or moved is taken off in
+      `constants/bskyApps.js`, or mended by raising the package.
+    - **An installed app** opens instead of the browser only where the phone
+      hands it the address, as it does for any link.
+    - **A picked app whose addresses didn't load** (offline at the time, say)
+      opens the list instead, since a browser lets a press open a window only at
+      once.
+    - **A long post** isn't cut to what another app allows: it says so itself.
+    - **The list is only Bluesky's apps.** The catalogue also knows places for a
+      record of any kind (a repo browser, Aturi itself), which nothing offers.
+    - **Words that are about Bluesky itself** keep its name: Post to Bluesky, the
+      people search, Your Bluesky follows.
+    - **Web only** (iOS spec 00, I-175). Preview: `person:Mira --social --click
+      "More for" --click "Open on Bluesky"`; `/settings --click "Bluesky app"`;
+      `/settings/invites --click "Post the invite on Bluesky" --click "Open in
+      another app"`.
 
 85. **Who may start a group** (D-73, a default; `docs/GROUPS.md` "Who may start
     a group"). New group, with A group of its own picked, asks the server as it

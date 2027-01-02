@@ -4323,11 +4323,17 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The exporters
     wrote the presets, their fields, the marks and the terms.
   - The next free numbers: C-335 and I-174.
+- 2027-01-02 (Linux cloud session, no Xcode), the Bluesky app things open in on the web (web D-72, web plan P46).
+  - Not carried (I-175, new): the app still opens bsky.app. The model reads and keeps the account's pick, `bskyApp`, on
+    the preferences and the private settings, and nothing acts on it; 00's front matter says what the specs quote that changed.
+  - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
+  - No file of the app target changed.
+  - The next free numbers: C-335 and I-176.
 - 2027-01-02 (Linux cloud session, no Xcode), with the web's D-73: who may start a group on the app's host.
   - The server decides, so this app is held to it with no screen changed. A refused start says the server's own words,
     how many days there are so far among them (`AtGroups.errorWords`, `NoGroupRoom`), and one that couldn't be checked
     says so. New group here shows its form first and the refusal after it; the web shows the days in its place (I-176).
-  - `Util/Social/AtGroups/AtGroupWords.swift` is the one file changed, with its test. Before the two entries above were
+  - `Util/Social/AtGroups/AtGroupWords.swift` is the one file changed, with its test. Before the entries above were
     merged in, the package was 6,482 tests in 537 suites, all passing but the four `TypedNumberTests` checks that fail on
     Linux only. The exporters wrote `fixture-catalogues.json` (`sql/041`).
   - The next free numbers: C-335 and I-177.

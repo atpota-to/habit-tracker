@@ -200,11 +200,17 @@ to P44.3). **The count needs the owner**, on the droplet and the backend
 no figures. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
 open is spec §10.82.
 
+**Phase 46** (2027-01-02) is D-72: what opens on Bluesky opens in the Bluesky app
+you pick, from a list we keep, or asks each time. Built on the web (P46.1,
+P46.2), its lexicon field published by the push to `main`. **The owner's to look
+at:** the seven apps on the list, each opened once for real (P46.3). Not in the
+iOS app (P46.4, iOS spec 00, I-175). What it leaves open is spec §10.84.
+
 **Phase 47** (2027-01-02) is D-73: who may start a group on our own host. One,
 after logging on seven different days; five at a time for supporters, with no
 wait. Built on the server, in the host's gate and on the web (P47.1 to P47.3).
-**Before it is merged, `sql/041` has to be applied**, and the gate put on the
-droplet after (P47.4, the owner's; `docs/SETUP.md`'s status has the order). In
+`sql/041` is applied and the backend has its secret. **Left: the gate on the
+droplet** (P47.4; `docs/SETUP.md`'s status), which holds other apps to it. In
 the iOS app only the refusal's words (P47.5, iOS spec 00, I-176). What it leaves
 open is spec §10.85.
 
@@ -2065,6 +2071,25 @@ No artboard (spec §6 "Admin", §10.83). No lexicon and no consumer change.
 - [ ] **P45.5** To ask for: by kind of tracker, by app, who came back, who joined;
   the iOS app (iOS spec 00's I-174).
 
+## Phase 46 · Which Bluesky app things open in (D-72)
+
+No artboard (spec §6 "Which Bluesky app", §10.84). One lexicon field; no SQL,
+consumer or backend change.
+
+- [x] **P46.1** The list and the opener: `constants/bskyApps.js` (ours to curate),
+  `utils/bskyApps.js` (the pick and every word), `utils/bskyLinks.js` and
+  `screens/bluesky/marks.js` (the only files that load `@aturi.to/waypoints`),
+  `screens/bluesky/AppSheet.jsx`, `app/bluesky.js#openOnBluesky`; a profile's
+  More, View on a post, and the composer's Open in another app;
+  `scripts/check-bsky-apps.mjs`.
+- [x] **P46.2** The setting: `bskyApp` on the preferences and the private settings,
+  `trackerStore.setBskyApp`, the Bluesky app row; the privacy policy's line; the
+  iOS model reads and keeps the field.
+- [ ] **P46.3** The owner's: open a profile, a post and a draft in each of the
+  seven, and say which stay on the list and in which order.
+- [ ] **P46.4** iOS: the list, the setting and the three places (iOS spec 00,
+  I-175).
+
 ## Phase 47 · Who may start a group on our own host (D-73)
 
 No artboard. One private table, one column and one function; no lexicon and no
@@ -2080,10 +2105,9 @@ consumer change.
 - [x] **P47.3** New group says how far along you are (`utils/groupRoom.js`,
   `screens/groups/NoGroupRoom.jsx`), the Support sheet's point, the harness's
   `--group-room`.
-- [ ] **P47.4** The owner's, in this order (`docs/SETUP.md`'s status): apply
-  `sql/041` before the merge; `GROUP_GATE_SECRET` on the backend, and a Redeploy;
-  the gate on the droplet with the same secret (`group-host/README.md`, "Putting
-  the gate in"). Until the last, the host's console and other apps start groups
+- [ ] **P47.4** Turning it on (`docs/SETUP.md`'s status): `sql/041` applied and
+  `GROUP_GATE_SECRET` on the backend, both 2027-01-02. Left: the gate on the
+  droplet with the same secret (`group-host/README.md`, "Putting the gate in"). Until the last, the host's console and other apps start groups
   past the rule.
 - [ ] **P47.5** iOS: New group and the Support sheet (iOS spec 00, I-176).
 - [ ] **P47.6** See it with a real account: a start refused in the app and in the
@@ -2096,7 +2120,8 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-02 | claude/dreamy-davinci-slpzl8 | P47.1 to P47.3: who may start a group on our own host (D-73) | **The owner: free people should have to earn a group on our host, and supporters have up to five; "we just need to make sure that, yeah, someone can't easily generate groups arbitrarily on the host."** Built as days and not XP: a made-up year of logs reaches any level in a minute, and its logs all first reach the index on one day. **Found**: group-host's invite codes can't count, so its gate asks our server instead; a group can get onto the host five ways, not one; and the host checks a token before it reads what came with it, so it can say who is calling before anyone is asked about. **Checked**: `check-group-room` (new, 324, `sql/041` run for real), `check-group-names` with the gate between a host and a server in memory (42), every other web and backend check, the SQL ones with PGlite, `npm run build`; the gate's settings in a real `docker compose config`; New group's states shot in both themes and sizes with axe; asked of the live host: a forged token is refused before its body is read, and `getRepoStatus` names an account that isn't there. **Not done**: nothing is applied or deployed, the gate has never stood before the real host, and no real account has met the rule. |
+| 2027-01-02 | #284, claude/dreamy-davinci-slpzl8 | P47.1 to P47.3: who may start a group on our own host (D-73) | **The owner: free people should have to earn a group on our host, and supporters have up to five; "we just need to make sure that, yeah, someone can't easily generate groups arbitrarily on the host."** Built as days and not XP: a made-up year of logs reaches any level in a minute, and its logs all first reach the index on one day. **Found**: group-host's invite codes can't count, so its gate asks our server instead; a group can get onto the host five ways, not one; and the host checks a token before it reads what came with it, so it can say who is calling before anyone is asked about. **Checked**: `check-group-room` (new, 324, `sql/041` run for real), `check-group-names` with the gate between a host and a server in memory (42), every other web and backend check, the SQL ones with PGlite, `npm run build`; the gate's settings in a real `docker compose config`; New group's states shot in both themes and sizes with axe; asked of the live host: a forged token is refused before its body is read, and `getRepoStatus` names an account that isn't there. At the owner's word, `sql/041` was then applied and read back, and `GROUP_GATE_SECRET` set on the backend, before the merge. **Not done**: the gate isn't on the droplet, so it has never stood before the real host, and no real account has met the rule. |
+| 2027-01-02 | #282, claude/adoring-johnson-mpw7jm | P46.1, P46.2: which Bluesky app things open in (D-72; web) | **The owner: "Can we add the Aturi waypoints package … when you tap to share something to Blue Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a pre-built list of client options that we curate, as well as a setting that would allow someone to choose their default."** Built: a list of seven apps (`constants/bskyApps.js`, ours to change), opened from a profile's More, View on a post just made, and a new Open in another app in the composer; each row copies that app's link; Always use the one I pick, and a Bluesky app row in Settings, kept with the account. **Worth knowing**: with an app picked no list shows; posting still happens in this app's own composer; the address is made before the press, or a browser blocks the window; the package's addresses and marks are 60 kB in chunks of their own, and `/app.js` holds neither. **Checked**: `check-bsky-apps` (new), the other checks over what it touched, the build, and the whole path in the harness (the list, the tick, the setting, and the address each press opened, for a profile, a post and a draft), in both themes and sizes with axe and a Tab walk. The iOS model reads and keeps the field (I-175). **Not checked**: the seven apps themselves, most of which this container can't reach (P46.3 is the owner's), and a phone with one of them installed. |
 | 2027-01-02 | #279, claude/practical-cray-wkf4zl | P45.1 to P45.3: Admin, and how much the app is used (D-71; web and server) | **The owner: "improve the admin side of the app … different sections … a little dashboard of trackers that are basically like internal trackers … usage of the app over time … number of active users … day, week, month … top users".** Built: one Admin row in Settings, its page with a row for each part, and Usage for an admin: eight tiles drawn as the board draws a tracker, each with a page drawn as a tracker's. **Worth knowing**: more than half of the people who opened the app on 2 January had logged nothing in public, so opens are counted apart (a first and a last day for each account and a number for each period, never which days). The figures are the server's, in its own time zone, and distinct people are never added up on the client. A new row for whoever looks after the app goes on Admin, and `check-you` fails on a second one in Settings. Numbered D-71, P45, §10.83 and I-174, since #276 and #278 had the ones before; #276 was merged first and its row moved onto Admin here. `sql/040` applied the same day, at the owner's word, its days in Eastern time. Open: the page seen signed in. |
 | 2027-01-02 | #280, claude/festive-thompson-n19uch | P19.6: link cards for feedback and the plain public pages (D-44; web) | **The owner: "some of our pages or routes in the app are missing their own OG image. Like we now have the feedback board … and its routes probably need it as well, like dynamic to reflect the content."** Asked from outside first (`curl` as Slackbot): `/feedback`, each piece of feedback, the legal pages and Create an account all answered with the app's default. Built: the board's card is its top four with votes, kind and status; a piece of feedback's is what it says, by whom, with its status and votes; the other four have their heading and a line. **The same rules as the page**: only the owner's and the named moderators' repos say what is pinned, hidden or decided; hidden gets the app's card byte for byte; a failed read is never "no feedback". **Left with the app's card**: the sign-in, Groups with no group named, and the leaderboard, which names people and is for someone signed in. **Checked** with `check-link-previews` (seven new cases over the harness's board), every card drawn and looked at, long titles and handles too, and `vercel.json` put through Vercel's own route compiler. **Not checked**: a deployment, Microcosm's answers from Vercel's edge, and a real piece of feedback (the board has none). |
 | 2027-01-02 | #278, claude/zealous-einstein-t2cpk8 | P43.1, P43.2: trackers that count records naming you (D-69; web) | **The owner: "in addition to being able to … make a tracker that is linked to a specific lexicon, we could probably also do this for backlinks using microcosm or constellation … the ability to track how many new followers that they get and have a goal for new followers on Blue Sky".** **Built** (D-69, spec §10.81): a connection may say where in other people's records you are named (`linkPath`), and counts those from Constellation; New followers (a goal for the year, 100) and Mentions as ideas; From other people and See what else names you in From another app; the privacy policy, its date moved on. **Two things the index taught**: a follow's own date can be wrong (one of four real ones said January for December), so a day comes from the record's key; and a page can be short with more to come, so a read goes by the cursor. **Checked**: `check-links` (85, new), `check-sync` whole (193, four new cases), and every check script over what it touched; the catalogue's counts in five of them moved by the two ideas. Seen in the harness in both themes and sizes, axe and the Tab walk clean, and the whole flow with its writes. **Not done**: the app's code has not asked the real index (this container can't reach it; its answers for a real account were read another way), and nobody has used it signed in (P43.4). The iOS app leaves such a tracker alone (C-334, I-172), its core tested on Linux and its two screens only parsed. Numbered after #277, which took D-68 the same day. |
