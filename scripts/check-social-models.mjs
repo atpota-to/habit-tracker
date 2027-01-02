@@ -1002,7 +1002,7 @@ group('shareText · compose payloads', () => {
   ok(same(p.mentions, [{ did: MIRA, handle: 'mira.test' }]), 'mentions without a handle are dropped')
   ok(p.embed.external.title === 'Autumn kilometres · Ethogram' && p.embed.external.description === 'Most km in October.' && p.embed.external.uri === p.link, 'the link card')
   ok(challengeInvitePayload({ challenge: { uri: CH, value }, session: { did: MIRA, handle: 'mira.test' } }).message.startsWith('I started a challenge on Ethogram'), 'whoever made it says so')
-  ok(p.link === `/invite/alex.test/challenge/${MIRA}/c1`, `the link is an invite's own address, to the challenge and by whom (D-73) (${p.link})`)
+  ok(p.link === `/invite/alex.test/challenge/${MIRA}/c1`, `the link is an invite's own address, to the challenge and by whom (D-77) (${p.link})`)
   ok(challengeSharePath({ uri: CH }) === `/challenge/${MIRA}/c1` && challengeSharePath({ value }) === '/friends/groups' && challengeSharePath({ uri: `${GROUP}/${MIRA}/${NS}.challenge/c2` }) === '/friends/groups', 'a challenge lands on its page, else Groups')
   ok(p.ogImageUrl === ogImageUrl({ path: p.link }), 'its picture is that address’s card')
   const bare = challengeInvitePayload({ challenge: { substrate: 'number', goal: { type: 'streak' } } })

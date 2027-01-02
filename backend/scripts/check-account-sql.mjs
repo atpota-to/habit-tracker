@@ -60,7 +60,7 @@ const group = async (name, fn) => {
 
 const FILES = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
 const OLDER = FILES.filter((f) => f < '028');
-const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032, 034, 037, 038, 040 and 041 make some of 028's functions again
+const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032, 034, 037, 038, 040, 041 and 042 make some of 028's functions again
 
 /**
  * `postgres` on Supabase is no superuser and passes row security; exposing a
@@ -194,7 +194,7 @@ async function seed(db, did, other, tag) {
   await ent('patreon', 'pat', {});
   // sql/037: full access given by hand, which bills nothing and goes whole.
   await insert(db, 'trackerapp_supporter_entitlements', { provider: 'grant', external_id: did, did, state: 'active', tier: 'admin' });
-  // sql/041: the friend they brought, who has counted, and the months it
+  // sql/042: the friend they brought, who has counted, and the months it
   // earned. Each brought the other here, so a deletion meets both sides of it.
   await insert(db, 'trackerapp_invited_friends', { referrer_did: did, friend_did: other === CAT ? `did:web:friend-of-${tag}.example` : other }); // one row a friend
   await insert(db, 'trackerapp_supporter_entitlements', { provider: 'invites', external_id: `${did}/3`, did, state: 'active', tier: 'invites', will_renew: false, expires_at: '2036-04-04T00:00:00Z' });

@@ -13,7 +13,7 @@
 // 2027-01-01), and the foot is always in view. With no price known (an older
 // backend, a read that failed) the buttons read Support monthly and Support
 // yearly and the line under them says that Checkout shows the price. Under
-// that, the way that costs nothing: bringing friends (D-73).
+// that, the way that costs nothing: bringing friends (D-77).
 import { useRef, useState } from 'react'
 import { Avatar, Button, Icons, ResponsiveSheet } from '../../ui'
 import { openInvite } from '../../app/overlays.js'
@@ -114,7 +114,7 @@ export default function SupportSheet({ open, onClose }) {
   const pending = !support.isSupporter && !!graceDay(reading, now)
   const stripe = !support.isSupporter && support.showStripe
   const patreon = !support.isSupporter && !!support.patreonUrl
-  // The other way to be one (D-73): bringing friends.
+  // The other way to be one (D-77): bringing friends.
   const free = support.isSupporter ? '' : supportInviteWords(invites)
   const start = (plan) => {
     setGoing(plan)

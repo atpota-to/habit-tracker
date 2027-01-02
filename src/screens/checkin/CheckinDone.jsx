@@ -7,7 +7,7 @@
 // Under the streak, what these answers earned and how far the next level is
 // (D-46: utils/leveling.js#checkinXp).
 // Nothing is said when they earned nothing. On some days of a streak a row
-// under it asks whether a friend would come along (D-73).
+// under it asks whether a friend would come along (D-77).
 //
 // It is the end of the flow, so no top bar: the date, the title, the rows,
 // and Done at the foot under the thumb (Esc does the same). The answer that
@@ -291,7 +291,7 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
     pauses: st.checkins?.value?.pauses,
   })
   const streakText = streakWords(checkin, result)
-  // A streak worth asking someone along at (D-73): today's, at a few lengths.
+  // A streak worth asking someone along at (D-77): today's, at a few lengths.
   const { invites, kept } = useInvites()
   const along = date === today && isInviteStreak(result) ? nextWords(invites, { kept }) || 'Send them a link, or post it on Bluesky.' : ''
   const leveling = useLeveling()

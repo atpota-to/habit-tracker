@@ -1,6 +1,6 @@
 /**
- * Supporter status earned by inviting friends (D-73; docs/SUPPORTERS.md "Earned
- * by inviting friends"; sql/041_invite_rewards.sql has who counts).
+ * Supporter status earned by inviting friends (D-77; docs/SUPPORTERS.md "Earned
+ * by inviting friends"; sql/042_invite_rewards.sql has who counts).
  *
  * The numbers live here, on the server, so they can change with no release of
  * either app: the apps say whatever the status answers.
@@ -11,7 +11,7 @@
  * The one read both counts and gives (trackerapp_invites), asked with the
  * supporter status (api/stripe/status.js): what is earned begins when the
  * person next opens the app, and no clock has to run here. It never fails the
- * status: with no answer (a database without sql/041 among them) the apps are
+ * status: with no answer (a database without sql/042 among them) the apps are
  * told nothing about it, and so offer nothing.
  */
 

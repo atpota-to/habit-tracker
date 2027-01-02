@@ -2,7 +2,7 @@
  * Supporter status for the signed-in user, across every provider (Stripe, the
  * App Store, Patreon; sql/027's entitlements, lib/supporters.js's union rule),
  * and the ways to have all of it without paying: given by hand, an active paid
- * membership of Anisota (sql/037), or earned by inviting friends (sql/041).
+ * membership of Anisota (sql/037), or earned by inviting friends (sql/042).
  *
  * GET with the frontend session token (Bearer). Resolves the token → DID (same
  * store the OAuth session endpoint uses), then answers:

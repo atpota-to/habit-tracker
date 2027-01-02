@@ -1,4 +1,4 @@
-// The places on the way to the next thing inviting earns (D-73), as a row of
+// The places on the way to the next thing inviting earns (D-77), as a row of
 // faces: a friend who counts is their face with a tick, one who has joined and
 // doesn't count yet their face alone, a place still empty the outline of one
 // (spec 2.3: still to come). In ink, since a status is never a colour.

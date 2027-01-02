@@ -433,11 +433,11 @@ Flags
                        says -accounts
   --referral <who>     a pending referral from one of the fixture people (key, name, handle or
                        DID), as if the app was opened with ?ref=<handle>; mira:app, mira:challenge
-                       or mira:group as if it was opened by an invite of hers (D-73); nobody, one
+                       or mira:group as if it was opened by an invite of hers (D-77); nobody, one
                        whose handle leads nowhere
   --referrals <n>      n people joined through the account's link (rows in trackerapp_referrals;
                        implies --social), so the invites page's count and ladder can be shot
-  --invites <c>[/<j>]  what bringing friends has earned (D-73): c of the j who joined count, as 1/3 or
+  --invites <c>[/<j>]  what bringing friends has earned (D-77): c of the j who joined count, as 1/3 or
                        0 (brings --social and --referrals j; 3 or more, --stripe invites unless given)
   --share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log;
                        trig: cadence (default) | goal | record | streak) and preferences.
@@ -2108,7 +2108,7 @@ async function main() {
   if (opts.access && !opts.stripe) opts.stripe = 'granted' // whoever keeps the list is on it
   if (opts.limits && !opts.stripe) opts.stripe = 'configured' // limits come only where they can be lifted
   if (opts.prices && !opts.stripe) opts.stripe = 'configured' // and prices only where a payment can be taken
-  // What bringing friends earned (D-73) is support too, unless another kind is named.
+  // What bringing friends earned (D-77) is support too, unless another kind is named.
   if (opts.invites && !opts.stripe) opts.stripe = opts.invites.counted >= 3 ? 'invites' : 'configured'
   const baseSocial = opts.social || opts.loggedOut || opts.all ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)

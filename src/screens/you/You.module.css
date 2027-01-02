@@ -87,7 +87,7 @@
   font-weight: var(--fw-bold);
 }
 
-/* The Invite card (D-73), between who you are and the tabs, in their measure. */
+/* The Invite card (D-77), between who you are and the tabs, in their measure. */
 .inviteCard {
   width: calc(100% - 2 * var(--gutter));
   margin: var(--s-4) var(--gutter) 0;

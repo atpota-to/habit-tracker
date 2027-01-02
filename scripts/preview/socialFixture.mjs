@@ -206,7 +206,7 @@ export function findPerson(directory, label) {
  * (their handle; a DID stays a DID), as `tracker-pending-ref` holds it.
  * `nobody` is an invite whose handle no longer leads anywhere.
  * `mira:app`, `mira:challenge` and `mira:group` are an invite's own address
- * (D-73), which says who invited you on the public pages too.
+ * (D-77), which says who invited you on the public pages too.
  */
 export function referrerRef(value, base) {
   // An invite from a handle that leads nowhere.

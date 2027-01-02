@@ -206,7 +206,7 @@ only people signed in see).
 
 ### Invites
 
-An invite (D-73) has an address of its own, `/invite/…`
+An invite (D-77) has an address of its own, `/invite/…`
 (`utils/inviteLink.js`), since a page's address with `?ref=` on it would show
 the page's card and say nothing of who is asking. A person who opens one never
 stays there: `main.jsx` keeps who invited them on the device and goes to what
@@ -356,7 +356,7 @@ the four plain public pages to `api/page.js` when the request's `User-Agent` is 
 
 Every link the app gives is a page's own address
 (`src/utils/appLink.js#buildAppLink`) or an invite's
-(`src/utils/inviteLink.js#invitePath`, D-73),
+(`src/utils/inviteLink.js#invitePath`, D-77),
 so what it shows where it is pasted is that address's card. None goes through `/s` since 2027-01-01.
 
 | What is shared | The link | Its card when pasted |

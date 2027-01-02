@@ -1,9 +1,9 @@
 -- ============================================================================
--- 041_invite_rewards.sql: supporter status earned by inviting friends
+-- 042_invite_rewards.sql: supporter status earned by inviting friends
 -- (trackerapp schema)
--- docs/design/decisions.md D-73, docs/SUPPORTERS.md "Earned by inviting
--- friends". Run after 040 (and 037). Idempotent: safe to run again, and after
--- any re-run of 028, 031, 032, 034, 038 or 040 it must be: it makes their
+-- docs/design/decisions.md D-77, docs/SUPPORTERS.md "Earned by inviting
+-- friends". Run after 041 (and 037). Idempotent: safe to run again, and after
+-- any re-run of 028, 031, 032, 034, 038, 040 or 041 it must be: it makes their
 -- trackerapp_account_dids and trackerapp_forget_private again, each with the
 -- table below in it. Before or after the backend that reads it: an older one
 -- never asks, and a newer one without it offers nothing.
@@ -17,7 +17,8 @@
 --     of it. So two people already here can't invite each other;
 --   * they have made a tracker; and
 --   * they have logged by hand on p_days different days (3), a day being the
---     day the index heard of the log, and the log being for that day or one
+--     day the index first heard of the log (041's first_seen_at, which an
+--     edit never moves), and the log being for that day or one
 --     of the two before it. So a week typed in at once is one day.
 --
 -- What nobody can be counted for: a friend who tracks only in a private space,
@@ -119,11 +120,11 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM trackerapp.trackerapp_invited_friends k WHERE k.friend_did = r.did)
        AND EXISTS (SELECT 1 FROM trackerapp.trackerapp_tracker_records t WHERE t.did = r.did)
        AND (
-         SELECT COUNT(DISTINCT (e.indexed_at AT TIME ZONE 'UTC')::DATE)
+         SELECT COUNT(DISTINCT (e.first_seen_at AT TIME ZONE 'UTC')::DATE)
            FROM trackerapp.trackerapp_entry_records e
           WHERE e.did = r.did AND e.auto IS NOT TRUE AND e.backfill IS NOT TRUE
             -- A day ahead of UTC is a day somewhere.
-            AND e.entry_date BETWEEN (e.indexed_at AT TIME ZONE 'UTC')::DATE - 2 AND (e.indexed_at AT TIME ZONE 'UTC')::DATE + 1
+            AND e.entry_date BETWEEN (e.first_seen_at AT TIME ZONE 'UTC')::DATE - 2 AND (e.first_seen_at AT TIME ZONE 'UTC')::DATE + 1
        ) >= GREATEST(1, p_days)
     ON CONFLICT (friend_did) DO NOTHING;
   END IF;
@@ -193,7 +194,7 @@ REVOKE ALL ON FUNCTION trackerapp.trackerapp_invites(TEXT, JSONB, INTEGER) FROM 
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_invites(TEXT, JSONB, INTEGER) TO service_role;
 
 -- ── 4. Every account we hold something of (PRIVATE) ─────────────────────────
--- 040's view with the table above in it.
+-- 041's view with the table above in it.
 CREATE OR REPLACE VIEW trackerapp.trackerapp_account_dids
 WITH (security_invoker = true) AS
             SELECT did FROM trackerapp.trackerapp_tracker_records
@@ -223,13 +224,14 @@ WITH (security_invoker = true) AS
   UNION ALL SELECT did FROM trackerapp.trackerapp_account_seen
   UNION ALL SELECT actor_did FROM trackerapp.trackerapp_moderation_actions WHERE actor_did <> 'deleted'
   UNION ALL SELECT lifted_by FROM trackerapp.trackerapp_moderation_actions WHERE lifted_by IS NOT NULL AND lifted_by <> 'deleted'
+  UNION ALL SELECT did FROM trackerapp.trackerapp_group_starts
   UNION ALL SELECT referrer_did FROM trackerapp.trackerapp_invited_friends
   UNION ALL SELECT friend_did FROM trackerapp.trackerapp_invited_friends WHERE friend_did IS NOT NULL;
 REVOKE ALL ON trackerapp.trackerapp_account_dids FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON trackerapp.trackerapp_account_dids TO service_role;
 
 -- ── 5. What only the server holds of an account, but for its sign-in ────────
--- 040's function with the friends they invited, and what that earned, in it.
+-- 041's function with the friends they invited, and what that earned, in it.
 CREATE OR REPLACE FUNCTION trackerapp.trackerapp_forget_private(p_did TEXT, p_late BOOLEAN DEFAULT FALSE)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -273,6 +275,10 @@ BEGIN
    WHERE starts_with(sub, 'group:' || p_did || '::')
       OR (starts_with(sub, 'group:') AND right(sub, length(p_did) + 2) = '::' || p_did);
   DELETE FROM trackerapp.trackerapp_space_notify WHERE did = p_did;
+
+  -- Which groups they started on our group host, and who started this account
+  -- when it is a group. The group itself is its host's, and stays.
+  DELETE FROM trackerapp.trackerapp_group_starts WHERE did = p_did OR group_did = p_did;
 
   -- Their email address and email choices (the `withheld` mark with them),
   -- and that they accepted the terms. One who signs in again is asked again,

@@ -6,7 +6,7 @@ import { resolveHandleToDid } from '../utils/didResolver.js'
 
 /**
  * Who invited this visitor, for the line that says so before they have an
- * account (D-73; screens/invite/InvitedBy.jsx): the invite they opened, kept on
+ * account (D-77; screens/invite/InvitedBy.jsx): the invite they opened, kept on
  * the device (services/referralService.js#getPendingInvite), and its sender's
  * public profile.
  *

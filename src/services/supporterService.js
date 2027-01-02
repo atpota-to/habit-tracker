@@ -83,7 +83,7 @@ export async function openBillingPortal(oauthClient) {
 // none (an older one, Stripe not set up, a failed read): the Support sheet
 // then says that Checkout shows the price.
 // `invites` is how the friends this account invited stand and what they earn
-// (D-73, utils/invites.js#cleanInvites), or null when the backend doesn't say:
+// (D-77, utils/invites.js#cleanInvites), or null when the backend doesn't say:
 // then nothing promises anything for an invite.
 export async function fetchSupportInfo(oauthClient) {
   await oauthClient?.settled?.() // a launch may still be asking about the session

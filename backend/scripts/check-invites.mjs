@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * check-invites: supporter status earned by inviting friends (sql/041, D-73;
+ * check-invites: supporter status earned by inviting friends (sql/042, D-77;
  * docs/SUPPORTERS.md "Earned by inviting friends").
  *
  *   node scripts/check-invites.mjs     → exits 0 when all pass
  *
  * No network, no Supabase. First what the server makes of the answer
  * (lib/invites.js), of the months as support (lib/supporters.js) and the status
- * endpoint carrying both. Then sql/041 for real, in PGlite (Postgres in WASM)
+ * endpoint carrying both. Then sql/042 for real, in PGlite (Postgres in WASM)
  * over every migration with Supabase's roles: who counts and who doesn't, each
  * step given once, what waits for another support to end, and deleting either
  * side. PGlite is not in package.json: without it that part says so and is
@@ -66,7 +66,7 @@ await group('the answer, and every way there is none', async () => {
   same(asked, [['trackerapp_invites', { p_did: ANN, p_steps: I.STEPS, p_days: 3 }]], 'asked for the one account, with the steps');
   for (const code of I.NO_SUCH_FUNCTION) {
     const { out, said } = await quiet(() => I.readInvites(ANN, { getClient: client(() => ({ data: null, error: { code, message: 'no function' } })) }));
-    ok(out === null && !said.length, `before sql/041 (${code}): nothing, quietly`);
+    ok(out === null && !said.length, `before sql/042 (${code}): nothing, quietly`);
   }
   const { out, said } = await quiet(() => I.readInvites(ANN, { getClient: client(() => ({ data: null, error: { code: '08006', message: 'down' } })) }));
   ok(out === null && said.length === 1 && !said[0].includes(ANN), 'a failed read: nothing, said in the log without who');
@@ -131,7 +131,7 @@ await group('the status carries them, and reads the rows again when it gave some
   ok(r.res.statusCode !== 200 && !('invites' in r.res.body), 'no session: nothing');
 });
 
-/* ── sql/041 for real ────────────────────────────────────────────────────── */
+/* ── sql/042 for real ────────────────────────────────────────────────────── */
 
 async function findPGlite() {
   for (const dir of [join(SQL, '../backend'), join(SQL, '..')]) {
@@ -142,10 +142,10 @@ async function findPGlite() {
 }
 const lib = await findPGlite();
 
-if (!lib) console.log('sql/041 was NOT run here: PGlite isn\'t installed (npm i --no-save --no-package-lock @electric-sql/pglite).');
+if (!lib) console.log('sql/042 was NOT run here: PGlite isn\'t installed (npm i --no-save --no-package-lock @electric-sql/pglite).');
 else {
   const FILES = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
-  const OWN = FILES.find((f) => f.startsWith('041_'));
+  const OWN = FILES.find((f) => f.startsWith('042_'));
   const db = new lib.PGlite();
   await db.exec(`
     CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;
@@ -170,7 +170,7 @@ else {
   const NS = 'app.ethogram';
 
   /** Someone who accepted the terms `here` days ago, and what they did since. */
-  const join_ = async (name, { by = null, here = 10, said = here, tracker = true, days = [], auto = false, backfill = false, late = 0 } = {}) => {
+  const join_ = async (name, { by = null, here = 10, said = here, tracker = true, days = [], auto = false, backfill = false, late = 0, edited = null } = {}) => {
     const did = person(name);
     const rec = (coll, rkey, more) => ({ did, handle: `${name}.example`, collection: `${NS}.${coll}`, type: coll, cid: `c-${rkey}`, uri: `at://${did}/${NS}.${coll}/${rkey}`, created_at: ago(here), record: '{}', ...more });
     const put = (table, row) => db.query(`INSERT INTO trackerapp.${table} (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map((_, i) => `$${i + 1}`).join(', ')})`, Object.values(row));
@@ -178,7 +178,7 @@ else {
     if (by) await put('trackerapp_referral_records', rec('referral', 'self', { referrer_did: person(by), indexed_at: ago(said), created_at: ago(said ?? 1) }));
     if (tracker) await put('trackerapp_tracker_records', rec('number', 'run', { kind: 'number', name: 'Run', visibility: 'public' }));
     for (const [i, d] of days.entries()) {
-      await put('trackerapp_entry_records', rec('entry', `e${i}`, { tracker_uri: `at://${did}/${NS}.number/run`, tracker_kind: 'number', entry_date: day(d + late), value: 1, auto, backfill, visibility: 'public', indexed_at: ago(d) }));
+      await put('trackerapp_entry_records', rec('entry', `e${i}`, { tracker_uri: `at://${did}/${NS}.number/run`, tracker_kind: 'number', entry_date: day(d + late), value: 1, auto, backfill, visibility: 'public', first_seen_at: ago(d), indexed_at: ago(edited ?? d) }));
     }
     return did;
   };
@@ -210,6 +210,14 @@ else {
     ok(!('ofsomeone' in s), 'someone else\'s friend isn\'t theirs');
     ok(r.counted === 1 && r.joined === 10 && r.given === null && r.until === null && !r.granted && r.waiting === null, `one counts of ten, and nothing is earned yet: ${JSON.stringify({ ...r, friends: 0 })}`);
     ok(!(await rows('ann')).length && !(await badge('ann')), 'no months and no badge');
+  });
+
+  await group('a log edited later keeps its day', async () => {
+    await join_('hal', { here: 40 });
+    await join_('edits', { by: 'hal', days: [9, 5, 1], edited: 0 });
+    await join_('allatonce', { by: 'hal', days: [0, 0, 0], edited: 0 });
+    const s = states(await invites('hal'));
+    ok(s.edits === 'counted' && s.allatonce === 'started', `three days all corrected today: still three days; three logs today: one (${JSON.stringify(s)})`);
   });
 
   await group('nobody can invite themselves, or trade', async () => {

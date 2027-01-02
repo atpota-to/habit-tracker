@@ -1,11 +1,11 @@
-// What inviting friends earns (D-73; docs/SUPPORTERS.md "Earned by inviting
+// What inviting friends earns (D-77; docs/SUPPORTERS.md "Earned by inviting
 // friends"). Pure: the Invite sheet, the Invite card, the invites page, the
 // Support sheet and scripts/check-invites.mjs all go by it. What an invite can
 // be to is utils/inviteTargets.js.
 //
 // The numbers are the server's (backend/lib/invites.js: how many friends, how
 // many months, how many days of logging make a friend count) and so is who
-// counts (sql/041_invite_rewards.sql). They come with the supporter status; an
+// counts (sql/042_invite_rewards.sql). They come with the supporter status; an
 // older backend, or a database without the table, sends none, and then nothing
 // here promises anything: an invite is only an invite.
 //

@@ -2,7 +2,7 @@
 // check-ins, groups and challenges, and people to find.
 //
 // Phone (D11): the title with Find people and Invite (a word, and one press:
-// the Invite sheet, D-73); the Following | All |
+// the Invite sheet, D-77); the Following | All |
 // Discover filter; "Groups and challenges" as a row of cards (See all); then
 // the feed, one card per person per check-in session, each reply thread a
 // page of its own (the activity screen).
@@ -77,7 +77,7 @@ const SCOPES = [
   { value: 'discover', label: 'Discover' },
 ]
 
-/** Invite: the Invite sheet (D-73), where what it is to is picked. */
+/** Invite: the Invite sheet (D-77), where what it is to is picked. */
 function InviteButton({ variant = 'secondary' }) {
   return (
     <Button variant={variant} size="sm" pill icon={<Icons.invite size={18} />} aria-label="Invite friends" aria-haspopup="dialog" onClick={() => openInvite()}>

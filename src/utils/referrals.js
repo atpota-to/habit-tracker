@@ -12,7 +12,7 @@
 // the app can't give: "all premium color schemes" at 3 (the new UI has only
 // System, Light and Dark, so a scheme changes nothing you can see) and
 // "supporter perks, free" at 10. Bringing friends does earn time as a
-// supporter (D-73), but by the friends who use the app, counted by the server:
+// supporter (D-77), but by the friends who use the app, counted by the server:
 // utils/invites.js. This model shows only what is real: the XP each
 // person earns you (utils/leveling.js XP.referral, parity with sql/018), the
 // three referral badges (utils/leveling.js BADGES: recruiter, evangelist,
@@ -29,7 +29,7 @@ export const REFERRAL_BADGE_IDS = ['recruiter', 'evangelist', 'ambassador']
 /** Rewards in referralService's ladder that the invites page does not show. */
 export const OMITTED_REWARDS = [
   { id: 'premiumSchemes', at: 3, why: 'Colour schemes change nothing visible: the app has System, Light and Dark only.' },
-  { id: 'supporter', at: 10, why: 'Time as a supporter goes by who uses the app, not who joined (D-73, utils/invites.js).' },
+  { id: 'supporter', at: 10, why: 'Time as a supporter goes by who uses the app, not who joined (D-77, utils/invites.js).' },
 ]
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

@@ -4,7 +4,7 @@
 // (hooks/useSupportInfo.js keeps each answer, state/limitsStore.js). While
 // limits are in force it also says which challenges are over, so a tracker
 // made to join one counts again. And it says so when a friend you invited
-// starts to count, or earns you time as a supporter (D-73): what was heard
+// starts to count, or earns you time as a supporter (D-77): what was heard
 // last is kept beside the limits (utils/invites.js#inviteNews), and a check-in
 // that holds toasts holds this one too. Renders nothing.
 import { useEffect, useMemo } from 'react'

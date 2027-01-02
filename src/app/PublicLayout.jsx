@@ -30,7 +30,7 @@ import s from './PublicLayout.module.css'
 export default function PublicLayout({ children, wayIn = true }) {
   useRouteFocus()
   useHeadingTitle()
-  // The foot is taller by the line that says who invited you (D-73).
+  // The foot is taller by the line that says who invited you (D-77).
   const [invited] = useState(() => wayIn && !!getPendingInvite())
   return (
     <div className={invited ? `${s.layout} ${s.hasInvite}` : s.layout} data-shell="public">

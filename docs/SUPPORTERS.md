@@ -156,20 +156,20 @@ one admin).
 - **Checks**: `cd backend && npm run check` runs `check-access` (the SQL for real,
   over PGlite, and the endpoint); `node scripts/check-full-access.mjs` the web.
 
-## Earned by inviting friends (D-73)
+## Earned by inviting friends (D-77)
 
 Three friends give three months of everything a supporter has, ten give a year
-(`sql/041`). Asked for and decided by the owner on 2027-01-02.
+(`sql/042`). Asked for and decided by the owner on 2027-01-02.
 
 - **The numbers** are `STEPS` and `DAYS` in `backend/lib/invites.js`, and go out
   with the status, so changing them needs no SQL and no release of either app.
   The apps promise nothing where the status says nothing (`invites: null`: no
-  `sql/041`, an older backend, a read that failed).
+  `sql/042`, an older backend, a read that failed).
 - **A friend counts** when their account says who invited them (the public
   `app.ethogram.referral` record), they are new (they first accepted the terms
   after the person who invited them did, and said so within 14 days of it), they
   have made a tracker, and they have logged by hand on three different days. A
-  day is the day our index heard of the log, and the log is for that day or one
+  day is the day our index first heard of the log, and the log is for that day or one
   of the two before it, so it takes three days of use and not one evening.
 - **Who never counts**: an account that only logs in a private space, since the
   index never hears of it; one whose trackers only count themselves; yourself.
@@ -196,7 +196,7 @@ Three friends give three months of everything a supporter has, ten give a year
   asker's own.
 - **The words** are `src/utils/invites.js` (pure; `scripts/check-invites.mjs`);
   the SQL, run for real over PGlite, is `backend/scripts/check-invites.mjs`.
-- **After any re-run** of 028, 031, 032, 034, 038 or 040, run `sql/041` again: it makes
+- **After any re-run** of 028, 031, 032, 034, 038 or 040, run `sql/042` again: it makes
   two of their functions with its table in them.
 
 ## How it fits together

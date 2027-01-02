@@ -922,7 +922,7 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(!overlays.overlaysBusy(), 'and lets it go')
   ok(
     eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'feedback', 'import', 'invite', 'library', 'log', 'moderate', 'newArea', 'newBoard', 'palette', 'referral', 'report', 'support', 'who']),
-    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, a moderator’s confirm, Search and commands and what it makes, the feedback form (D-61), Invite friends and who invited you (D-73) too',
+    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, a moderator’s confirm, Search and commands and what it makes, the feedback form (D-61), Invite friends and who invited you (D-77) too',
   )
   // An invite is to something a link can open, or to the app.
   const inv = overlays.openInvite({ kind: 'challenge', id: null })

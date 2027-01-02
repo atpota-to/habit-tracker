@@ -82,7 +82,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
 | D-71 | Admin: one page for the app's own side, and how much the app is used | Settings, Moderation, People with full access, the server's database (`sql/040`), the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-72 | Bluesky things open in the Bluesky app you pick, from a list we keep | a profile's More, a post's View, the composer, Settings, the preferences and private settings lexicons, the privacy policy | asked for by the owner 2027-01-02; built on the web; which apps are listed and the other numbered details are defaults |
-| D-73 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
+| D-77 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -156,7 +156,7 @@ D-72 (which Bluesky app things open in) is the owner's of 2027-01-02, in one
 message that named Aturi's waypoints package, a list we curate and a setting for a
 default; which apps are on the list and how it works are defaults chosen while
 building, none yet reviewed.
-D-73 (inviting friends) is the owner's of 2027-01-02: what is earned, that only a
+D-77 (inviting friends) is the owner's of 2027-01-02: what is earned, that only a
 friend who uses the app counts, that it be easier to find, and that an invite
 may be to a challenge or a group with a card of its own. How each works is a
 default chosen while building, put to them before it was built.
@@ -3340,7 +3340,7 @@ Not checked: whether each of the seven sites is up and takes these addresses
 today. The container this was built in can't reach most of them. Spec §10.84 has
 what else it leaves open.
 
-## D-73 · Inviting friends: what an invite is to, and what it earns
+## D-77 · Inviting friends: what an invite is to, and what it earns
 
 **The owner, 2027-01-02:** "I think I'd like to figure out a way to make the
 invite, like referring and inviting friends loop more successful and front and
@@ -3409,9 +3409,9 @@ find; an invite can be to the app, a challenge or a group, each with its card.
     counted twice; accepted.
 12. **The privacy policy says it**, with `POLICY_DATE` moved on. Nobody is asked
     to agree again (`TERMS_VERSION` stands).
-13. **Web first.** Not in the iOS app (iOS spec 00, I-176).
+13. **Web first.** Not in the iOS app (iOS spec 00, I-180).
 
-`sql/041` turns it on; until it is applied the sheet, the cards and the links
+`sql/042` turns it on; until it is applied the sheet, the cards and the links
 all work, and nothing about earning is said. `docs/SUPPORTERS.md`, "Earned by
-inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.85
+inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.89
 what it leaves open.

@@ -305,7 +305,7 @@ export function cleanMentions(mentions = []) {
  * `[{ did, handle }]`; rows without a handle are dropped, since a mention
  * facet needs one), the challenge link card, and its OG image. `challenge` is
  * the record (`{ uri, value }`) or its value. The link is an invite's own
- * address (D-73, utils/inviteLink.js) and the picture is that address's card,
+ * address (D-77, utils/inviteLink.js) and the picture is that address's card,
  * so the post and a pasted link look the same. Null for a challenge in a
  * space: a public post would name a door nobody outside the space can open,
  * so nothing is ever posted for one.
@@ -540,7 +540,7 @@ function summaryRoute(shown) {
 
 /**
  * "Come and track with me": `referralInviteText`, the invite card and your
- * invite link (D-73: an address of its own that names you, by handle, else by
+ * invite link (D-77: an address of its own that names you, by handle, else by
  * DID), its picture that address's card. Null without a session (there is
  * nobody to credit).
  */
