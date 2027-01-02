@@ -72,6 +72,10 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
+- **The plus in the tab bar (web D-76, C-335; `port/11` §2.20), on 2 January 2027, in a cloud
+  session with no Mac**: between Trackers and Friends, a disc that opens one sheet to log a
+  tracker or start something. Its core is built and tested on Linux; **its screens were only
+  parsed, never built, run or seen**.
 - **Moderators' controls (web D-66, `port/28`, C-325 to C-329), on 1 January 2027, in a cloud
   session with no Mac**: an account the server names can hide a record for everyone, keep an
   account off feeds or stop showing it, from the menus that carry Report and from a Moderation
@@ -142,6 +146,20 @@ an iPad:
    the phone, not swiped away, then a walk or a workout saved, and the app left closed.
    The tracker has it at the next opening, in airplane mode too. The account is read when
    the app comes into view, once.
+
+**Then the plus in the tab bar** (web D-76, C-335; `port/11` §2.20), written on Linux on
+2 January 2027 and only parsed. Build it, run `WindowSizeTests`, `AppRouterTests` and
+`OverlayTests`, then `AddSheetUITests`, `HomeUITests` and `PhoneSideUITests`, and look at:
+
+1. The disc in the system's glass bar, in light and dark, upright and on its side, with
+   Increase Contrast and at the largest text size: its size (36 pt was worked out, never
+   seen), that it is centred with no word under it, and that the bar tints it like a place
+   that isn't the one you're in.
+2. A press on it: the sheet comes up and the lit place doesn't move, on a page further in
+   and on one that asks before it is left (a check-in's setup).
+3. The sheet (`-sheet add`): eight tiles, one, none; the corner marks; a glass of water
+   logged by the press, its toast and Undo; Invite friends' share sheet over it.
+4. The five items while the app loads, and nothing moving when it lands.
 
 **The first TestFlight build waits on the owner**: 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the app's ids with their
@@ -224,9 +242,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 335 rulings (§7, C-1 to C-338, 335 to 337 free). §4 says where
+   concurrency rules (§6) and 336 rulings (§7, C-1 to C-338, 336 and 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-335, and a new question I-182.
+   free number, C-336, and a new question I-182.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4373,3 +4391,21 @@ What the research could not confirm without Xcode, and what the build found:
   - `Terms.policyDate` is January 5, 2027. The exporters wrote `limits.json`, `terms.json` and the preview's table catalogue.
   - The core alone changed, and no app file.
   - The next free numbers: C-335 and I-181 (C-338 was taken clear of the open pull requests).
+- 2027-01-02 (Linux cloud session, no Xcode), the plus in the tab bar (web D-76, its P50.1 and P50.2; C-335, 11 §2.20).
+  - **What it is**: a disc between Trackers and Friends that opens one sheet, your trackers as tiles and then New tracker,
+    New challenge, New group and Invite friends. A count goes up by its step and a yes or no is done by the press itself, with
+    Undo; anything else opens its own sheet, its clock or its page. Home's Log and Trackers' New are gone from a phone; an
+    iPad is as it was. With no trackers, Trackers' empty card has New tracker on a phone too.
+  - **The core**, built and tested here: `Util/Trackers/AddSheet.swift`, held to the web's `utils/addSheet.js` by
+    `Fixtures/add-sheet.json` (`export-trackerkit-data.mjs`), and `Store/TrackerStore+AddSheet.swift` (`logNow`, and what its
+    Undo writes). `OverlayQueue.Kind.add` needs an account, as the rest do.
+  - **The app, parsed and not compiled**: `App/PlaceTabs.swift` (`BarItem`), `App/TabPressGuard.swift`, `App/AppRouter.swift`,
+    `App/BootPlaces.swift`, `App/Overlays/OverlayCenter.swift` and `OverlayHost.swift`, `App/Preview/PreviewSheet.swift`
+    (`-sheet add`), `Screens/Add/AddSheetView.swift` (new), `Screens/Home/HomeHeader.swift`,
+    `Screens/Trackers/TrackersHeader.swift` and `TrackersStateViews.swift`; in its tests `AppRouterTests`, `WindowSizeTests`, `OverlayTests`,
+    `HomeUITests`, `PhoneSideUITests` and the new `AddSheetUITests`.
+  - **To look at first on a Mac**: the disc's size and place in the system's bar. It is a picture, since the system draws a
+    tab's symbol at its own size, and nobody has seen it there.
+  - The package: 6,502 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+    exporters wrote nothing more on a second run (148 files).
+  - The next free numbers: C-336 and I-181.

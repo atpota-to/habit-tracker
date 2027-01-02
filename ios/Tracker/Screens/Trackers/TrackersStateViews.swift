@@ -10,7 +10,6 @@ struct ListStateView: View {
     private let state: ListState
     @Environment(AppRouter.self) private var router
     @Environment(OnboardingState.self) private var onboarding
-    @Environment(\.layoutMode) private var layout
 
     init(_ state: ListState) { self.state = state }
 
@@ -26,10 +25,7 @@ struct ListStateView: View {
             card(icon: .offline) {}
         case .empty:
             card {
-                // A phone has New up in its title.
-                if layout == .desktop {
-                    Button(ListState.newTracker) { router.openCreate() }.buttonStyle(.concept(.primary, icon: .plus))
-                }
+                Button(ListState.newTracker) { router.openCreate() }.buttonStyle(.concept(.primary, icon: .plus))
                 Button(ListState.ideas) { onboarding.show() }.buttonStyle(.concept(.secondary))
             }
         case .noMatch:

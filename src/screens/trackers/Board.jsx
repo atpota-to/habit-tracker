@@ -144,7 +144,7 @@ export default function Board() {
   const controls = useBoardControls({ phone, board })
   const dashboard = board.dashboard
   const selectedTracker = !phone && !dashboard && selected ? store.trackers.find((t) => t.uri === selected) : null
-  const blocked = ListState({ status: store.status, total: total + archivedCount, query: '', onClear: null, online, phone })
+  const blocked = ListState({ status: store.status, total: total + archivedCount, query: '', onClear: null, online })
   const notice = blocked ? null : loadNotice({ ...store, total: total + archivedCount, online, ended: needsSignIn })
   useLoadErrorCard(store.status === 'error')
   // Every tracker archived: nothing to group or chart, so only a way to boards already made.

@@ -84,6 +84,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-72 | Bluesky things open in the Bluesky app you pick, from a list we keep | a profile's More, a post's View, the composer, Settings, the preferences and private settings lexicons, the privacy policy | asked for by the owner 2027-01-02; built on the web; which apps are listed and the other numbered details are defaults |
 | D-73 | One group on our own host after logging on seven days; five at a time for supporters | New group, the Support sheet, the backend, the group host's gate, `sql/041` | the rule and its numbers **decided** 2027-01-02; the numbered details are defaults |
 | D-74 | A yes or no to do so many times a month shows this month, a slot for each time | Trackers' board and list, a tracker's page, Home, the check-in's card, New tracker's preview | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-76 | A plus in the middle of the tab bar: log or start something from anywhere | the phone's tab bar in both apps, a new sheet, Home's and Trackers' headers | **decided** by the owner 2027-01-02, from drawings; built on the web and written for the iOS app; the numbered details are defaults |
 | D-77 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-78 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
 | D-79 | Trackers are dragged into your own order on the board | Trackers' board and list, an area, a check-in, the six tracker lexicons | asked for by the owner 2027-01-02; built on the web; the numbered details are defaults |
@@ -3456,6 +3457,65 @@ at 0, one filled at 1, all four once it is kept. The same count is on its page (
 
 ---
 
+## D-76 · A plus in the middle of the tab bar
+
+**The owner, 2027-01-02:** "I wonder what it would look like if we updated
+the nav bar, like the mobile nav bar in the iOS app and on the web app, so
+that it actually has basically 5 buttons instead of the 4, and its 5th button
+is added in the middle and is basically an action button, like a plus symbol",
+to "quickly tap to create a new log, or like add data, or start a new tracker,
+or start a new challenge, or create a group, or invite friends."
+
+**Drawn first, then decided.** Three images: the web with the plus inside the
+bar or raised over its edge, the iPhone's system bar with a disc or an
+ordinary tab, and the sheet. The owner's answer: "Okay, let's go ahead and get
+this fully added to the app. I think it's a great move. I think on the web it
+should sit inside in the middle, and then on the iPhone I think it should be
+in the middle as well. And yeah, tapping a simple tracker could log it right
+away."
+
+**Decision.**
+
+1. **Home · Trackers · plus · Friends · You**, on a phone. The plus is an
+   action and not a place: it opens a sheet over the page you are on, and the
+   place you are in stays lit. It sits inside the bar in both apps.
+2. **The sheet is your trackers, then what can be started.** A tracker that
+   needs nothing typed is logged by the press itself.
+3. **Home's + Log and Trackers' + New leave a phone's headers.** Two buttons
+   for one thing, one of them a thumb away on every page.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A press does what the tracker's own button does in a row.** A count goes
+   up by its step and a yes or no is done: the sheet closes, and a toast says
+   what was logged and where the day stands, with Undo ("Added 1 to Water, 6
+   glasses today"). An amount, a rating, a journal, a choice or a form opens
+   the log sheet; a clock starts or stops; a book or a film opens its sheet; a
+   game its page.
+2. **A press never takes a log back.** A yes or no already done opens its
+   sheet, where a row's button would untick it: here nobody was looking at it.
+3. **The corner says what a press does at once** ("+1", a ring to tick, play),
+   or that it is done for today (a filled check). No mark means it opens
+   something.
+4. **The order is the check-ins', then the order the trackers were made**, as
+   Home lists them. What is done for today goes last. A count and a clock keep
+   their place, since they are pressed again, and nothing moves while the
+   sheet is up.
+5. **Seven trackers and More.** More opens the log sheet's own list: every
+   tracker, and another day, so a phone still reaches both.
+6. **New tracker, New challenge, New group, Invite friends.** New group only
+   where the account's host can hold one. Invite friends is D-78's sheet.
+7. **Undo takes back its own press** and nothing logged since, and a day with
+   nothing before it is left empty again.
+8. **With nothing to log by hand** the sheet is titled Start something and has
+   only those four.
+9. **No plus where there is no tab bar**: a tracker's page has its own Log
+   button there, and its History, its Settings, Groups and a challenge have no
+   bar of places. From 1000px and on iPad the sidebar stays as it was, with
+   New tracker in it, and Home keeps Log something.
+
+Spec §6 "The plus" and §10.88 have the rest, and what it leaves open.
+
 ## D-77 · A new tracker's emoji and colour follow its name
 
 Since D-37 every new tracker needs an emoji, and New tracker stopped at Details
@@ -3549,7 +3609,7 @@ find; an invite can be to the app, a challenge or a group, each with its card.
 6. **It is support like any other:** the badge, no limit on trackers and boards,
    and the 30 days after it ends (D-43). Nobody's badge says how they came by it.
 7. **Where Invite friends is:** the Invite button on Friends, a card there and on
-   You with a place for each friend, a link in the sidebar, a challenge's Share
+   You with a place for each friend, a link in the sidebar, behind a phone's plus (D-76), a challenge's Share
    and its invite sheet, a group's page, after making a challenge, and, on a few
    days of a check-in streak (3, 7, 14, 30, 60, 100, 200, 365), a row under the
    summary. The Support sheet says "Or bring 3 friends for 3 months free". **Not

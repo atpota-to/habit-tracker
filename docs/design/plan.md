@@ -199,6 +199,11 @@ to P44.3), and the host counts since that day. **Left: the owner to open the pag
 signed in** (P44.4), which is what shows that the droplet and the backend hold the
 same key. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
 open is spec §10.82.
+**Phase 50** (2027-01-02) is D-76: a plus in the middle of a phone's tab bar,
+in both apps, which opens one sheet to log a tracker (a count or a yes or no
+by the press itself) or start something. Built on the web; the iOS app's part
+was written on Linux, its core tested and its screens never built (P50.3).
+What it leaves open is spec §10.88.
 
 **Phase 46** (2027-01-02) is D-72: what opens on Bluesky opens in the Bluesky app
 you pick, from a list we keep, or asks each time. Built on the web (P46.1,
@@ -223,8 +228,8 @@ app (P48.2, iOS spec 00, I-177). What it leaves open is spec §10.86.
 name as it is typed, until either is picked by hand, and the emoji sheet takes
 one press. Built on the web (P51.1 to P51.3); no lexicon or server change. In the
 iOS app only first run's typed ideas have it (P51.4, iOS spec 00, I-179). What it
-leaves open is spec §10.89. D-75, D-76, Phases 49 and 50, §10.87,
-§10.88 and I-178 were left to two branches open that day (#283, #285).
+leaves open is spec §10.89. D-75, Phase 49, §10.87 and I-178 are
+unused.
 
 **Phase 53** (2027-01-02) is D-79: with Edit on, the board's tiles are dragged into
 your own order, each in its own group, and the sheet's words say displayed. Built
@@ -2156,6 +2161,25 @@ No artboard (spec §10.86). Nothing stored and nothing server side.
 - [ ] **P48.3** To ask for: a count or an amount to keep so many weeks or months, and
   what others see of such a tracker on a profile and a link card.
 
+## Phase 50 · A plus in the middle of the tab bar (D-76)
+
+No artboard: the owner picked from drawings. Nothing server side, no lexicon.
+
+- [x] **P50.1** The web: the bar's `action` (`ui/shell/TabBar`), the sheet
+  (`screens/add/AddSheet.jsx`, `logNow.js`) over `utils/addSheet.js` (pure:
+  the tiles, what a press does, the order, the words, what Undo writes),
+  `openAddSheet` in `app/overlays.js`, the boot chrome's quiet plus, and the
+  phone's headers without + Log and + New. `check-add-sheet` (new),
+  `check-shell`.
+- [x] **P50.2** iOS, written on Linux (iOS spec 00, C-335; 11 §2.20): the
+  core (`Util/Trackers/AddSheet.swift`, `Store/TrackerStore+AddSheet.swift`)
+  held to the web's file by `Fixtures/add-sheet.json`, and the app
+  (`PlaceTabs`, `TabPressGuard`, `Screens/Add/AddSheetView.swift`).
+- [ ] **P50.3** iOS, on a Mac: build it, run its tests, and look at the plus
+  in the system's bar in light, dark and at the largest text sizes.
+- [ ] **P50.4** The owner's look at the defaults (D-76), the order and the
+  seven tiles first, on a phone.
+
 ## Phase 51 · The emoji and colour follow the name (D-77)
 
 No artboard (spec §6 "Emoji and colour", §10.89). No lexicon or server change: what
@@ -2231,6 +2255,7 @@ session should know.
 | Date | PR | Items | Notes |
 |---|---|---|---|
 | 2027-01-02 | #289, claude/wonderful-knuth-7mzqwv | P53.1, P53.2: trackers dragged into your own order on the board, and "displayed" (D-79; web) | **The owner, with a phone shot of the sheet "How Books is drawn"**: "This should read “displayed” instead of drawn", and "I'd like to be able to drag trackers to reorder on there also". With Edit on, a tile is held and dragged to another place in its group, and its sheet has Move earlier and Move later; the sheet, its tiles' names and the line over the board say displayed. **Worth knowing**: a move is written where that group keeps its order, so by check-in it changes the order that check-in asks in, and the line says so; the trackers in no area or check-in had no order of their own (the last edited came first) and get a `position` on their record, one lexicon field published by the push to `main`; a tile isn't dragged from one area to another (D-79.1). **Found on the way**: a tile held against the right edge of a 320px screen made the page 2px wider, so a held tile keeps inside its grid. **Checked**: `check-tile-order` (new), `check-tracker-models` with a move in each kind of group, every check over what it touched, and the places it works out against Chromium's own grid (728 of 728); dragged in Chromium with a mouse and with touch events through the harness's new `--drag`: both themes, phone, desktop and 320px, offline, over the Esc key, a swipe, two in a row, an area with a private part, and against a production build; axe and the focus walk clean. **Not seen**: a real phone, Safari, a screen reader, a real account. Not in the iOS app (I-181), whose model keeps the field |
+| 2027-01-02 | #283, claude/practical-brahmagupta-lg45wf | P50.1, P50.2: a plus in the middle of the tab bar (D-76; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,502 tests, all but the four that fail there only); the app was only parsed, never built or seen (P50.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. |
 | 2027-01-02 | #288, claude/intelligent-meitner-f6u25w | P22.18 | **A smaller first file** (the third round's last part, in so far as it goes in; each part merged as its review passes). The part was an app of its own for a visitor's first page, built, then attacked by a second and a third reader, and it did what it should: about a second sooner on slow 4G. It is not in: every public screen would have had a second place to keep in step, and a name missing there stopped the whole build, twice in one day. What it was built on is in, and serves everyone: 45 KB less to fetch and read before the app starts. Moved as they were, each function held against `main`'s own text; the first stylesheet is the same bytes. `POLICY_DATE` and `TERMS_VERSION` are written once, in `constants/legalFacts.js`. |
 | 2027-01-02 | #287, claude/dreamy-davinci-slpzl8 (after #284) | P47.4, P23.2; P44.4 but its last look | **The owner: "do all 4 of those things for me to get this live and working."** `sql/041` applied, the secret set, #284 merged, both deployments checked from outside, and the gate put on the droplet by the owner from a block to paste, since no session can reach it. **Worth knowing**: the first paste stopped at `setup.sh`'s question to our server, because the secret on the droplet wasn't the server's; a second block compared the secret with the first 12 characters of the right one's SHA-256 before doing anything, which tells a bad paste at once and gives nothing away. A refused call to `/groups/gate` leaves no line in Vercel's logs; the gate's own log says why (`docker compose logs --tail 5 gate`). **Not seen**: a group started, or refused, with a real account (P47.6), and Groups we host signed in. Docs only |
 | 2027-01-02 | #285, claude/laughing-wozniak-w6tlqr | P52.1 to P52.4: inviting friends (D-78; SQL, the server and the web) | **The owner: "figure out a way to make the invite … loop more successful and front and center, and make it so that you can unlock paid supporter status by inviting a certain number of friends", then "3 months for 3 friends, or a year if they can get to 10 … only counts as a friend … if the person uses the app … let's make it easier to find, and … there's like different invites".** **Found first**: in the index, no referral record at all, from anyone: one link, hard to come by, whose card didn't say who was asking, and a question asked late. **Built**: an invite is an address of its own, to the app, a challenge or a group, each with its card (`/invite/…`); one sheet makes every one; Invite friends is on Friends, You, the sidebar, challenges, groups and a good streak's summary; whoever was invited is told by whom, and asked first in first run. Three friends who use the app give three months as a supporter, ten a year, counted and given by the server with nobody claiming anything. **Live**: `sql/042` was applied that day, with the owner's OK. Nobody has looked at it signed in yet (P52.5). **Two faults found on the way**, mended: a handle that leads nowhere was printed as whoever invited you, for anyone who typed one; and one failed lookup threw a pending invite away, where now only an address nobody has does. **iOS**: only how someone who earned their support is spoken to (C-338); it would have said they support the app on the web. |

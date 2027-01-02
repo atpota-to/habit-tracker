@@ -415,8 +415,13 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
   `--fill-on` shape (50px tall, at most 84px wide, 16px corners), label at
   800 (owner, 2026-12-29: D1 drew a 60×30 pill behind the icon alone, which
   read as half a button). The link's target is still its whole column.
+  In the middle, between Trackers and Friends, is **the plus** (D-76, not
+  drawn): an action and not a place, a 24px plus on a solid `--ink` shape
+  (56×44px, `--r-field`) inside the bar, with no word under it, never the
+  current one. It opens the sheet to log or start something (§6 "The plus").
 - **Top of a tab:** page title (34px) with up to two 44px round icon buttons on
-  the right (search, invite). Content starts below the status bar (58px top
+  the right (search, invite). Home's + Log and Trackers' + New, which D1 and
+  D4 draw there, are behind the plus (D-76). Content starts below the status bar (58px top
   padding in the artboards).
 - **Sub-page:** a "‹ Parent" back link (44px) at top left, title under it.
 - **Flow foot:** a bottom bar (12px 16px 30px padding, rule on top) with the
@@ -470,7 +475,8 @@ artboard.
 
 **Shell**
 - `TabBar` (phone) and `Sidebar` (desktop), driven by the same four
-  destinations. `aria-current="page"` on the active one's own page,
+  destinations; the TabBar also takes an `action` for its middle, the plus
+  (D-76). `aria-current="page"` on the active one's own page,
   `"true"` on its sub-pages. D1, DD1. The sidebar's Search (D-49, not
   drawn) is a button in the shape of the field it opens: `--fill`, 44px,
   the search icon, "Search" in `--dim`, the keys at its right.
@@ -719,6 +725,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
+| The plus: log or start something | not drawn (§10.88) | sheet over the current route | From the middle of a phone's tab bar (D-76): your trackers as tiles, a simple one logged by the press itself, then New tracker, New challenge, New group, Invite friends ("The plus" below) |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
 | First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14), and one before them for someone who was invited (D-78); ends by offering the first check-in |
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
@@ -876,9 +883,8 @@ Just you).
 - **Trackers' group headings** are one heading in both views: the title,
   then its meta beside it ("20:30 · 4 to go"); a finished check-in reads
   "Done 07:12" in both (the list's fold adds its count, "Done 07:12 · 2").
-- **Trackers.** With no trackers the empty card offers Show me ideas on a
-  phone, which replays first run (the header's New makes one), and New
-  tracker beside it on desktop. With every tracker archived the list says so
+- **Trackers.** With no trackers the empty card offers New tracker, and
+  Show me ideas, which replays first run. With every tracker archived the list says so
   above the Archived group, opened, and the board keeps its Board select
   while boards exist (Group by, Show and New board go). Add a chart with
   nothing to chart offers only Cancel. An empty project page has no foot
@@ -2584,7 +2590,7 @@ Just you).
     what others see). One button, which opens the sheet. It goes once there is
     nothing more to earn; the buttons stay.
   - **Also**: the sidebar's Invite friends, a quiet 44px link over Support the
-    app; a public challenge's Share and "Send a
+    app, and on a phone the one behind the plus (D-76); a public challenge's Share and "Send a
     link instead" in its Invite people; a group's page, Invite with a link,
     where it lets anyone in or takes requests; the step after making a public
     challenge; and "Bring a friend along", a row under a check-in's summary on
@@ -2811,6 +2817,37 @@ Just you).
   Settings opens and held in memory. With no address kept there are no rows.
   There is no field to type an address in: it is the account's, from its
   host.
+
+- **The plus** (D-76, P50; not drawn; every word is `utils/addSheet.js`'s).
+  The button in the middle of a phone's tab bar is named "Log or start
+  something" and opens one sheet, over whatever page has the bar.
+  - **Log something** is the sheet's title, over your trackers as tiles, four
+    to a row: a 60px square in the tracker's tint (20px corners) with its
+    emoji at 28px, and its name under it in two lines at most. The whole
+    column is the target. Projects, archived trackers, ones another app fills
+    in and ones past the free limit aren't there.
+  - **A press does what the tracker's button does in a row**, and the tile's
+    corner says so where it happens at once, on a 24px mark: "+1" for a count
+    (its own step), a ring for a yes or no, play for a clock. Filled, in ink,
+    it says the thing is going or done: stop for the running clock, a check
+    for one logged today that a press only opens. No mark: it opens the log
+    sheet, a book's or a film's, or a game's page.
+  - **Logged by the press**: the sheet closes, and a toast says what was
+    logged with Undo, 8 seconds: "Stretch done", "Added 1 to Water, 6 glasses
+    today". Only the last one can be undone from a toast: a glass after a
+    glass takes the first toast's place.
+  - **The order** is your check-ins', then the order you made them; what is
+    done for today goes last, except a count or a clock. It holds while the
+    sheet is up. Seven tiles, then **More** (three dots on `--fill`, named
+    "More trackers, or another day"), which opens the log sheet on its list.
+  - **Start something** is a section under them: New tracker, New challenge,
+    New group (only where spaces work for the account) and Invite friends, two
+    to a row, 60px high on `--fill`, an odd one out across the whole row.
+    Invite friends opens the Invite sheet (D-78). With no tracker to log, it is the sheet's title and all it has.
+  - **Closing comes first**: what a press opens comes over the page, never
+    over this sheet.
+  - **While the app loads** the plus is there and quiet (`--fill-on`, its plus
+    in `--dim`), so nothing moves when it wakes.
 
 - **Free limits and Support the app** (D-43, D-47; not drawn; a limit's words
   are `utils/limits.js`'s, the card's and the sheet's
@@ -5247,9 +5284,9 @@ accessibility, product and privacy, a first-time user) led to:
       one).
     - **Every empty state has its icon.** Which button it offers is left as
       it was: Home's "Nothing to track yet" offers New tracker in ink, and
-      Trackers' "No trackers yet" a secondary Show me ideas, because
-      Trackers' header already holds the ink New (§2.1: one ink button a
-      screen).
+      Trackers' "No trackers yet" New tracker in ink and a secondary Show me
+      ideas (on a phone too since D-76 took New out of its header; §2.1: one
+      ink button a screen).
     - **Outlines.** Everything outlined that you press wears the Button's
       outline, 1.5px of `--line-field` (an IconButton's and a Select's were
       a 1px hairline). Why Home's actions are filled on a phone and outlined
@@ -5773,7 +5810,6 @@ accessibility, product and privacy, a first-time user) led to:
       "More for" --click "Open on Bluesky"`; `/settings --click "Bluesky app"`;
       `/settings/invites --click "Post the invite on Bluesky" --click "Open in
       another app"`.
-
 85. **Who may start a group** (D-73, a default; `docs/GROUPS.md` "Who may start
     a group"). New group, with A group of its own picked, asks the server as it
     opens, and where you can't start one the form gives way to why, under the
@@ -5828,7 +5864,46 @@ accessibility, product and privacy, a first-time user) led to:
       link cards still say the week's days to others. Whether a slot should say
       which day filled it. Not in the iOS app (iOS spec 00, I-177). Preview:
       `--variant times`, `"detail:Out without my phone"`, `"detail:Long walk"`.
-
+88. **A plus in the middle of the tab bar** (D-76; the owner, 2027-01-02, from
+    drawings of it: "on the web it should sit inside in the middle, and then
+    on the iPhone I think it should be in the middle as well. And yeah,
+    tapping a simple tracker could log it right away."). On a phone, in both
+    apps. No artboard: D1 draws four places and Home's + Log. §4.1 has the
+    button, §6 "The plus" the sheet. Built:
+    - **Ink, not a colour.** The bar's one filled shape is the place you are
+      in (`--fill-on`), so the plus is the page's strongest mark and says by
+      itself that it isn't a fifth place. It has no word: its name is said to
+      whoever can't see it ("Log or start something").
+    - **The places keep their size.** Five columns where there were four; the
+      place's shape is at most 84px wide and fits at 320px.
+    - **Home's + Log and Trackers' + New are gone from a phone's header**,
+      which leaves the bell there and the search here. What they opened is in
+      the sheet: More is the log sheet's own list, New tracker the flow. From
+      1000px both pages keep their button, since there is no bar. Trackers'
+      empty card, which left making one to that New on a phone, has New
+      tracker at every width.
+    - **A tile says what it will do before it is pressed.** A press that
+      writes at once is a surprise unless the tile looks it, so the three
+      kinds that do wear a mark, and what opens something wears none.
+    - **A press never unticks.** A row's round button takes a yes back; here
+      a yes already given opens its sheet, where the day can be changed.
+    - **Undo is exact.** It writes back what the day held before the press,
+      through the same calls a row uses, and only what this app wrote.
+    What it leaves open:
+    - **Nothing on the pages without a bar.** A tracker's page has its own
+      Log button in the bar's place; Groups, a challenge, History and
+      Settings have no plus.
+    - **No key and no desktop version**: `L` and `N`, the sidebar's New
+      tracker and Search and commands do the same there.
+    - **The order can't be picked.** It is the check-ins', then age, which may
+      put the tracker someone logs most behind More.
+    - **Private trackers are among the tiles** with nothing marking them, as
+      on Home.
+    - **iOS** (iOS spec 00, C-335) is written and its core tested, and its
+      screens have never been built or seen: how the disc sits in the
+      system's glass bar above all.
+    - Seen in the preview harness, never on a phone or with a real account.
+      Preview: `/ --size phone --click "Log or start something"`.
 89. **The emoji and colour follow the name** (D-77; the owner, 2027-01-02). Not
     drawn. §6 "Emoji and colour" says what it does. What it leaves open:
     - **English only.** The word list is ours, about 1,500 words and phrases

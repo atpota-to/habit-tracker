@@ -6,6 +6,7 @@
 //     -sheet compose:first      its first, offered as a preview
 //     -sheet compose:mentions   a challenge's invite, to people found and not
 //     -sheet compose:long       over the limit
+//     -sheet add                the one behind the tab bar's plus
 //     -sheet log  log:Run  report  import:Running  accounts  accounts:add  library:Books
 //     -sheet log:Run/2026-10-10       that day's
 //     -sheet import:Running -upload <path>[,<path>…]   the import sheet over these files of the Mac's (`--upload`)
@@ -27,9 +28,9 @@ import TrackerKit
         let sheet = value("-sheet", in: arguments), toast = value("-toast", in: arguments)
         guard sheet != nil || toast != nil else { return }
         // The log sheet's own list says when there is nothing in the account, or
-        // that it hasn't come.
+        // that it hasn't come, and the plus's has what can be started.
         for await isReady in Observations({
-            container.router.phase == .ready && (sheet == "log" || !container.store.trackers.isEmpty)
+            container.router.phase == .ready && (sheet == "log" || sheet == "add" || !container.store.trackers.isEmpty)
         }) where isReady { break }
         if let sheet {
             let parts = sheet.split(separator: ":", maxSplits: 1).map(String.init)
@@ -125,6 +126,7 @@ import TrackerKit
             let entry = entries?.max { ($0.entry.createdAt ?? "") < ($1.entry.createdAt ?? "") }
             overlays.openLogSheet(
                 trackerUri: detail == nil ? nil : tracker?.uri, date: edits ? entry?.entry.date : more, rkey: entry?.rkey, edit: edits)
+        case "add": overlays.openAddSheet()
         case "report":
             overlays.openReport(ReportTarget(type: "account", did: "did:plc:preview-mira", handle: "mira.bsky.social", name: "Mira"))
         case "import": if let tracker { overlays.openImportSheet(tracker.uri) }

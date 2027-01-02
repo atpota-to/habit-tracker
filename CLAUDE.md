@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-79 (D-75 and D-76 in open pull requests), all
+- `docs/design/decisions.md`: product decisions D-1 to D-79 (there is no D-75), all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-77's, D-78's and D-79's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's and D-79's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -70,7 +70,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61; `openInvite`, Invite friends, and `openReferral`, who invited you, D-78),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61; `openInvite`, Invite friends, and `openReferral`, who invited you, D-78; `openAddSheet`, the sheet behind the tab bar's plus, D-76),
     `commands.js` (what a row of Search and commands or a tracker page's key
     does; imported only by lazy chunks, never the shell),
     `Composer.jsx` (the Bluesky composer), `bluesky.js` (`openOnBluesky`: what opens on
@@ -108,7 +108,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
     feedback board, P35; `news/` Updates, the news about the app, P42; `bluesky/` the list of
     Bluesky apps and its setting, P46; `invite/` Invite friends, its card, and who
-    invited a visitor, P52), and `shared/` for what several draw
+    invited a visitor, P52; `add/` the sheet behind the tab bar's plus, P50), and
+    `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `TilePicture`, `OrderList`, a
     list while its order is changed, `rowAction`, a tracker's row button built
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
@@ -338,7 +339,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - Check scripts, `node scripts/<name>.mjs`, each asserting pure models (run the
   ones covering what you touched): check-ins `check-checkin`, `check-checkin-flow`,
   `check-checkin-setup`, `check-reminders`, `check-home` (also Home with
-  trackers and none to log day by day); trackers
+  trackers and none to log day by day); the sheet behind the plus
+  `check-add-sheet` (`utils/addSheet.js`: which trackers are tiles and in what
+  order, what a press on each does against `oneTap.js`, its mark and name, the
+  words of a log, what Undo writes, what can be started); trackers
   `check-trackers`, `check-tracker-form`, `check-tracker-models` (also the
   store bundled for a workout's clone, Duplicate, create and its `entryMode`
   lock, and a workout's XP; a workout's routes setting through create,
@@ -1285,7 +1289,7 @@ app counts nothing.
   (`ui/useKeyboardFill.js`, `utils/keyboardFill.js`, `ui/Sheet.module.css`
   "under the keyboard"; iOS only): never try to cover that strip with
   anything fixed.
-- **Layout:** spec §4. Under 1000px a four-tab bar; from 1000px a sidebar.
+- **Layout:** spec §4. Under 1000px a tab bar, four places and the plus in the middle; from 1000px a sidebar.
   On a phone a page with its own foot has no tab bar (`<main
   data-tabbar="off">`, the foot measured by `app/usePageFoot.js`), and
   neither have the pages further in from one (a tracker's History and
@@ -1401,6 +1405,8 @@ Phase 47 is who may start a group on our own host (P47.1 to P47.3, D-73), on the
 server, in the host's gate and on the web: "Atmosphere Groups", below.
 Phase 48 is a yes or no to do so many times a month showing this month (P48.1, D-74),
 on the web only: Trackers, below.
+Phase 50 is a plus in the middle of a phone's tab bar (P50.1, P50.2, D-76), in both
+apps, the iOS one written on Linux: "The plus", below.
 Phase 51 is a new tracker's emoji and colour following its name (P51.1 to P51.3,
 D-77), on the web, and in the iOS app for first run alone: "Emoji and any colour", below.
 Phase 52 is inviting friends (P52.1 to P52.4, D-78), on the server and the web:
@@ -1463,6 +1469,23 @@ account and Sign in, the foot on a phone, a banner with the brand on desktop).
 `/` is the landing, `/create-account` Create an account, and every other address
 shows the sign-in there.
 
+**The plus** (P50, D-76; no artboard, spec §4.1, §6 "The plus", §10.88; in the iOS
+app too, iOS spec 00's C-335, its screens only parsed). In the middle of a phone's tab
+bar, between Trackers and Friends, sits an action and not a place (`ui/shell/TabBar`'s
+`action`; quiet while the app loads), which opens one sheet over the page
+(`app/overlays.js#openAddSheet`, `screens/add/AddSheet.jsx`): your trackers as tiles,
+then New tracker, New challenge, New group (only where spaces work) and Invite friends.
+`utils/addSheet.js` (pure; `check-add-sheet`) says which trackers, in what order
+(`homeModel.js#inCheckinOrder`; done for today last), what a press does, its corner mark
+and every word. A press does what the tracker's row button does (`oneTap.js`), so a
+count goes up by its step and a yes or no is done at once (`screens/add/logNow.js`: the
+sheet closes, a toast says it with Undo, which writes back only what the press did), with
+one difference: a yes already given opens its sheet, never unticked from here. Anything
+that needs typing opens the log sheet; More opens its picker, which is how a phone logs
+another day. Home's + Log and Trackers' + New are on those pages from 1000px only. A
+page with no tab bar has no plus. Preview: `/ --size phone --click "Log or start
+something"`.
+
 **Check-ins** (D-1, D-2, D-11, D-15). `app.ethogram.checkins` is a singleton
 (rkey `self`): each check-in's id, name, ordered trackers and the *shape* of its
 schedule (`anytime`, `times`, `random`, `count`: `utils/checkin.js#SCHEDULE_KINDS`),
@@ -1481,7 +1504,7 @@ setups as one (`state.checkins`, `private: true` on a private one), and what oth
 see is made of `publicOccurrences`. The consumer ignores both collections.
 Check-ins are optional (D-15): everything can be done from Trackers. UI: Home
 (`screens/home/`, `utils/homeModel.js`: the hero for the next one, the rest as rows,
-today and the week, the bell and `+ Log`; where the account has trackers and none
+today and the week, the bell and, from 1000px, Log something; where the account has trackers and none
 is logged by hand day by day, each counting itself, Books or Films, a project or
 past the free limit, which today's lists leave out, `nothingByHand` lists them as
 Your trackers over a card that leads to New tracker, spec §10.57, web only, iOS
@@ -1633,7 +1656,8 @@ Preview: `--variant colours`.
 
 **Logging outside a check-in** is the log sheet (`screens/log/LogSheet.jsx`,
 `LogBodies.jsx`, `JournalBody.jsx`; `openLogSheet(trackerUri, { date })`), opened
-from Home's `+ Log` (a tracker picker first), a tracker's foot, a challenge's
+from a tile behind the tab bar's plus or its More (a tracker picker first), Home's Log
+something from 1000px, a tracker's foot, a challenge's
 page, a time tracker's Add past, a game's Log a past one and History's Edit. It picks the day (Today, Yesterday or a date), so it logs
 past days too. A number tracker writes through `logNumber`, `tapToggle`,
 `stepCounter`, `clearDay` and `editDay` (one entry per day); the other substrates
@@ -3781,7 +3805,8 @@ web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
 run's private space, the Apple Intelligence extras; C-320: Trackers grouped by
 area, D-53; C-323: no heading over "Not in a check-in" alone; C-330 to C-333: opening on the
 saved session, your own records read from your host, who is in a group read where
-it is shown, and a start by Apple Health) was written on Linux: its
+it is shown, and a start by Apple Health), and on 2 January (C-335: the plus in the
+tab bar), was written on Linux: its
 core is tested there, and its screens have never been built. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have
