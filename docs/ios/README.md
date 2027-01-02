@@ -2316,6 +2316,13 @@ stands on its default until you answer. These matter most:
   web's You to show your profile and feed in place of settings, and it does.
   The app's You is still a head, the level card, Your week and the settings
   rows. Not carried: it is a screen to be built and seen on a Mac.
+- **I-200 New artists and New albums under From your other apps** (web
+  D-45's 11, plan P20.7, 2027-01-01): on the web an account with recent
+  teal.fm plays or Rocksky scrobbles is offered two more trackers, which
+  count the artists' and the albums' names in those plays the first time
+  each shows up. Not carried: the app offers the six it had. A tracker made
+  from either on the web is an ordinary connected one, which the app counts
+  and shows. To be carried with the web's other changes and seen on a Mac.
 - **I-154 Your own check-in deleted, or taken off your profile, in the
   feed** (web plan P7.13, web spec §10.59, 2027-01-01): on the web the
   card leaves Friends' feed at once, whatever the index still answers,
@@ -4486,3 +4493,13 @@ What the research could not confirm without Xcode, and what the build found:
   - Not carried (I-184, new). The exporters leave it out (`ios/Tools/export-trackerkit-data.mjs`, `preview-fixtures.mjs`), and were
     run: one more name in `tracker-marks.json`, whose mark comes from a word the list had. No Swift changed or was compiled.
   - The next free numbers: C-336 (338 and 339 are taken) and I-186.
+- 2027-01-01 (Linux cloud session, no Xcode), New artists and New albums on the web (web D-45's 11, plan P20.7):
+  - The owner asked whether the teal.fm and Rocksky detection could track unique artists or albums, and said to build
+    the two suggestions. They are on the web, two more rows under From your other apps.
+  - Not carried: `00-conventions.md`'s front matter says what changed on the web (a metric on a catalogue entry, a
+    field on a source, `trackedSuggestion` by the way of counting, `sameIdea`), and I-200 is the owner's question
+    (default: carried when a session next carries the web's changes).
+  - `export-trackerkit-data.mjs` was run and wrote nothing (143 files): the first-run oracle's plays name no artist
+    or album, so `Fixtures/first-run.json` and `AppSuggestionsTests` stand. No Swift changed, and nothing of the
+    package or the app was compiled or run.
+  - I-200 was taken clear of the open pull requests, so the next free numbers are `main`'s.

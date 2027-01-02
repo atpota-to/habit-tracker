@@ -2289,14 +2289,22 @@ Just you).
     three), Books and Films (D-31's trackers), Coffee (D-82's, over Arabica's
     brews), Episodes watched (Popfeed's
     logs of a TV episode), Links saved (Semble's cards that are a link),
-    Articles published (`site.standard.document`). Each is a number tracker
-    counting records, with a name, an emoji, a colour and a unit of its own.
+    Articles published (`site.standard.document`), then New artists and New
+    albums (D-45 §11, web only: the same plays as Songs played, counting
+    the artists' names, `artists.artistName` in a teal.fm play and `artist`
+    in a Rocksky scrobble, and the album's, `releaseName` and `album`). Each
+    is a number tracker with a name, an emoji, a colour and a unit of its
+    own: the others count records, those two "How many new ones", a
+    name on the first day it shows up. Their row's figure is the different
+    names played in the window, "12 played in the last 7 days · teal.fm".
   - **By the dates inside the records**, a play's `playedTime`, a book's
     `finishedAt`, never by a collection being there or by when a record was
     written. The figure reads over the first window holding anything (plays
     7 days then 30; brews, episodes and links 30 then 90; articles 90 then a year;
     books and films a year), and one with nothing in its last window isn't
-    offered. One a live tracker already counts isn't offered either.
+    offered. One a live tracker already counts isn't offered either: the
+    same collections counted the same way, so Songs played and New artists
+    don't stand for each other.
   - **First run's first step.** A section headed "From your other apps" (an
     h2), one line under it, "Each counts itself, from records already in
     your account.", then a checkbox group of wide choice cards: the emoji on
@@ -4658,9 +4666,10 @@ accessibility, product and privacy, a first-time user) led to:
     - **iOS** gives the same links (iOS spec 06, 13).
 45. **From your other apps** (§6; D-45). No artboard draws the section in
     first run or the rows in New tracker. What it leaves open:
-    - **Plays only.** Songs played counts plays. Nothing suggests a tracker
-      of distinct artists, whose field differs between teal.fm's two
-      formats.
+    - **First listens only.** New artists and New albums (D-45 §11) count
+      a name the first time it shows up, by name and among the last 4,000
+      or so plays. Nothing counts how many different artists a week held,
+      and nothing suggests genres.
     - **A capped first import.** The 30 days are read at most 40 pages deep
       (about 4,000 records), so a very heavy listener starts with fewer
       whole days. The settings' row names the first day reached; nothing

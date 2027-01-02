@@ -1266,6 +1266,28 @@ send until the owner says so). No words changed ("People on Bluesky", "No one
 on Bluesky matches “x”."). The policy has a line for it, under January 3, the date the
 day's other changes had given it (`Terms.policyDate`, `terms.json`).
 
+**New artists and New albums, from the plays (2027-01-01; web D-45's 11, web
+plan P20.7).** Not carried (I-200, a number taken clear of the open pull
+requests). The web's catalogue of suggestions (05
+§2.28a, C-314) has two more entries after Articles published: New artists and
+New albums, over the three collections Songs played reads, each a number
+tracker whose connection counts new values (`metric` `distinct`) of a name:
+`artists.artistName` and `releaseName` in a teal.fm play, `artist` and
+`album` in a Rocksky scrobble. On the web an entry now has a `metric` and a
+source a `field`; such a row's figure is the different names played in its
+window, with the verb `played` ("12 played in the last 7 days · teal.fm");
+`trackedSuggestion` asks that a tracker count the same way, and for new
+values the same field; and `sameIdea` leaves the preset `music-artists` out
+of More ideas while New artists is suggested, where `sameLabel` alone left
+out Songs played. The app's `AppSuggestions` has the six, its `tracked` asks
+for a count, and `FirstRunState` goes by `sameLabel`: all as 05 describes, so
+no spec is edited. A tracker made from either row on the web is an ordinary
+connected one, which the app counts and shows as it does any (`Connections`
+has `distinct`). `Fixtures/first-run.json` is unchanged, because none of its
+plays names an artist or an album: `export-trackerkit-data.mjs` was run with
+Node 22 and wrote nothing (143 files). No Swift changed, and the session, on
+Linux, built nothing of the app.
+
 **“Not in a check-in” alone has no heading (2027-01-01; web spec §10.68,
 plan P28.4).** The owner, from a phone shot of the web's board grouped by
 check-in with every tracker under that one heading, asked whether it needs
@@ -4503,6 +4525,9 @@ your profile" at the end.
 **Raised by the web's Friends opening on All (2027-01-02): I-167**, under
 "Friends opens on All" at the end.
 
+**Raised by the web's New artists and New albums (2027-01-01): I-200**,
+under "New artists and New albums" at the end.
+
 **Raised by a group's members on the web (2027-01-02): I-169**, under "A
 group's members" at the end.
 
@@ -6055,6 +6080,26 @@ group's members" at the end.
   by a fixture. **Default: (a)**, until it can be built and seen on a Mac; (b)
   is what the owner asked of the web. Touches 13 §2.1 to §2.3, §2.5, 06.
 
+**New artists and New albums** (web D-45's 11, web plan P20.7, 2027-01-01)
+
+- **I-200 The web suggests New artists and New albums, and the app
+  doesn't.** Two more rows under From your other apps on the web, in first
+  run and in New tracker, for an account with recent teal.fm plays or
+  Rocksky scrobbles: each makes a number tracker counting the names in those
+  plays the first time each shows up (the front matter has the fields).
+  Options: (a) carry it: two entries in `AppSuggestions.catalogue`, a
+  metric on `Entry` and a field on `Source`, two more cases of
+  `AppSuggestion.Key` (and every `switch` over it), a reading that counts
+  different names through `Connections`' own counting, `unitFor` over a count
+  of new values with `artists` and `albums` in the three sources' `units` (the
+  web reads "1 artist" since it has them; the app "1 artists"), `tracked` by the way
+  of counting and the field, the web's `sameIdea` where `FirstRunState`
+  filters More ideas, and, in `export-trackerkit-data.mjs`'s first-run
+  scenarios, plays that name artists and albums, so `Fixtures/first-run.json`
+  holds the web's answers for them; (b) leave the app with six. **Default:
+  (a)** when a session next carries the web's changes, built and seen on a
+  Mac; (b) until then. Touches 05, 11, 12.
+
 **A group's members** (web spec §10.77, 2027-01-02)
 
 - **I-169 A long list of members.** In a group of 168 the web's page put
@@ -6511,6 +6556,15 @@ changed, and no spec: 13 describes what the app does. The three exporters were
 run with Node 22 and wrote nothing. The next free numbers are 325 for a ruling
 and 170 for an owner question (164, 165, 167 and 168 are the open branches' to
 take).
+
+**New artists and New albums (2027-01-01; web D-45's 11, web plan P20.7).**
+The front matter says what the web changed and that none of it is carried.
+§8: I-200 new, taken clear of the open pull requests (`main` gave away each lower
+number it had while it waited).
+No spec is edited: 05 §2.28a describes what the app does,
+which is the web before this. `export-trackerkit-data.mjs` was run and wrote
+nothing (143 files: the first-run oracle's plays name no artist or album),
+and no Swift changed or was compiled.
 
 **Times of day, 12-hour or 24-hour (2027-01-01; web D-64, plan P38.1).** The
 front matter says what the web changed and that none of it is carried. §8:

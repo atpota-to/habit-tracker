@@ -25,12 +25,13 @@
 // them when it arrived after picking had begun (`suggestionsAt`), so nothing
 // moves under a finger. An account with nothing recent elsewhere sees the
 // page as it always was. An idea with a suggestion's name ("Songs played",
-// "Books") is left out while the suggestion is offered.
+// "Books"), or counting what one counts under another name
+// (appSuggestions.js#sameIdea), is left out while the suggestion is offered.
 import { useId, useState } from 'react'
 import { Button, ChipRadio, ChipToggle, ChoiceCard, ChoiceGroup, Emoji, Field, Icons, RowIcon } from '../../ui'
 import { useScrollEdges } from '../../ui/scrollEdges.js'
 import { IDEAS, ideaGroups, pickedCount } from '../../utils/firstRunIdeas.js'
-import { SUGGESTIONS_NOTE, SUGGESTIONS_TITLE, moreSuggestionsWords, sameLabel, shownSuggestions } from '../../utils/appSuggestions.js'
+import { SUGGESTIONS_NOTE, SUGGESTIONS_TITLE, moreSuggestionsWords, sameIdea, shownSuggestions } from '../../utils/appSuggestions.js'
 import TrackerGlyph from '../shared/TrackerGlyph.jsx'
 import s from './FirstRun.module.css'
 
@@ -161,8 +162,9 @@ function MoreIdeas({ groups, picked, onToggle, have }) {
 export default function IdeasStep({ titleId, titleRef, picked, onToggle, custom, typed, onTyped, onAdd, notice, have, suggestions = [], suggestionsAt = 'top' }) {
   const noticeId = useId()
   const apps = suggestions.length ? <AppSuggestions suggestions={suggestions} picked={picked} onToggle={onToggle} /> : null
-  // "Songs played" is offered once: by the app that has the plays.
-  const offered = (i) => !suggestions.some((x) => sameLabel(x, i))
+  // "Songs played" is offered once: by the app that has the plays. So is an
+  // idea that counts what a suggestion counts, whatever it is called.
+  const offered = (i) => !suggestions.some((x) => sameIdea(x, i))
   const top = suggestions.length ? IDEAS.filter(offered) : IDEAS
   const groups = suggestions.length ? GROUPS.map((g) => ({ ...g, ideas: g.ideas.filter(offered) })).filter((g) => g.ideas.length) : GROUPS
   return (

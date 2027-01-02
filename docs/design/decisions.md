@@ -1745,12 +1745,14 @@ owner added that teal.fm's current format is being mended in another session,
 and that the suggestions should support it.
 
 Built the same day on the web (Phase 20), and in the iOS app on 2027-01-01 (iOS
-spec 00, C-314).
+spec 00, C-314). New artists and New albums (§11) were added on the web on
+2027-01-01, at the owner's word, and are not in the iOS app (iOS spec 00,
+I-200).
 
 **Defaults, for the owner to change.**
 
-1. **What is suggested** (`utils/appSuggestions.js#APP_SUGGESTIONS`), six
-   trackers, each an ordinary tracker that counts itself:
+1. **What is suggested** (`utils/appSuggestions.js#APP_SUGGESTIONS`), these
+   six and §11's two, each an ordinary tracker that counts itself:
    - **Songs played**: teal.fm's plays (`fm.teal.feed.play`, what its
      scrobblers write now, and the older `fm.teal.alpha.feed.play`) or
      Rocksky's scrobbles (`app.rocksky.scrobble`). One suggestion for the
@@ -1779,8 +1781,10 @@ spec 00, C-314).
 6. **A failed read shows nothing**, and so does being offline: no "couldn't
    read your other apps" line. The fixed ideas are all still there.
 7. **What is already tracked isn't suggested.** A live tracker that counts
-   the same records (one of the suggestion's collections, as a count, under
-   the same conditions) takes the suggestion away; an archived one doesn't.
+   the same records (one of the suggestion's collections, counted the same
+   way, under the same conditions) takes the suggestion away; an archived
+   one doesn't. Songs played doesn't take New artists away, nor the other
+   way round: they read the same plays and count different things (§11).
 8. **How far back one made in first run starts.** Songs played, Episodes
    watched, Links saved and Articles published start with the last 30 days;
    Books and Films with everything, as the Books tracker made by hand does
@@ -1800,15 +1804,77 @@ spec 00, C-314).
     pages (300 records) of each collection the account holds from the list,
     read as any connection's read is (straight from the account's host,
     `services/ownRepo.js`), kept in memory for five minutes and nowhere else. An account with only Bluesky costs the one request.
+11. **New artists and New albums** (2027-01-01, web). The owner asked whether
+    the teal.fm and Rocksky detection "could that suggest or work easily
+    with tracking unique artists listened to? or albums? and such?", and to
+    the answer
+    (the counter already counts new values; only the rows were missing):
+    "Build it".
+    - **Two more rows**, read from the same plays as Songs played and from
+      no other request: **New artists** (🎧, `artists`) and **New albums**
+      (💿, `albums`). Each is a number tracker whose connection counts "How
+      many new ones" (`metric: 'distinct'`): a name counts on the first day
+      it shows up among the plays read, and never again. So it is a count of
+      first listens, which a reach goal adds up ("100 new artists"). It is
+      not how many different artists a week held: see below.
+    - **The field is a name.** teal.fm's plays, in both collections:
+      `artists.artistName` (a play's artists are a list, and each counts)
+      and `releaseName`. Rocksky's scrobbles: `artist` (one text, so two
+      artists written "A, B" are one name) and `album`. Not MusicBrainz ids:
+      of the 400 newest plays on the owner's account on 2027-01-01, 57
+      carried neither an artist's nor a release's id (a play the scrobbler
+      couldn't match), and Rocksky's scrobbles carry an artist's id only
+      sometimes and an album's never. By name, two editions of an album are
+      one album, and two albums of the same name by different artists are
+      one too.
+    - **The row's figure is what was played, not what was new**: "12 played
+      in the last 7 days · teal.fm", the different names in the window. The
+      three pages read for a suggestion can't say which of them were heard
+      before; the tracker, which reads up to 40, can.
+    - **Last in the list.** What another app holds (books, films, links) is
+      offered before a second way of counting the same plays. An account
+      with only music sees all three rows; one with more finds these under
+      "Show n more".
+    - **New to what was read.** The tracker reads at most 40 pages (about
+      4,000 plays), newest first, so for a heavy listener "new" means not
+      among the last 4,000 or so plays. A count made while the read still
+      reached further back is kept (`trackerStore.js#toWrite`).
+    - **Already counted.** A tracker counting new values of the same field
+      over any of the three collections takes the row away, one made from
+      the catalogue's own idea of new artists among them (`music-artists`:
+      "Discover 100 new artists" until D-60 named it "New artists"; a
+      play's old `artistName` read as `artists.artistName`). Among first
+      run's ideas that one is left out while New artists is suggested
+      (`appSuggestions.js#sameIdea`, by what it counts and not only by its
+      name), as Songs played already was: the suggestion reads the
+      collection the account really writes. The idea carries a goal of 100
+      in the year and the suggestion none; a goal is one step away in the
+      tracker's settings.
+    - **One reads in the singular**, "1 artist", "1 album", as every unit
+      the app writes does (`connection.js#unitFor`, which takes a count of
+      new values too, for a unit in the source's `units`).
+    - **In first run** each starts with its last 30 days, as Songs played
+      does: the days in them on which a name first showed up.
 
 **What this doesn't settle.**
 
 - **Whether to suggest apps the account doesn't use.** It doesn't: nothing is
   an advert for teal.fm or Bookhive.
-- **Artists, albums, genres.** The music suggestion counts plays. A tracker of
-  distinct artists reads the artist's name from a path that differs between
-  teal.fm's two formats, which is the other session's fix; once it lands a
-  second music suggestion could be added.
+- **Genres, and how varied a week was.** §11 counts first listens. "How
+  many different artists this week" is another figure: a day's different
+  artists can't be added up into a week's (a name played on Monday and
+  Tuesday would count twice), so it needs a way of counting the connection
+  doesn't have, in the lexicon and in both apps. teal.fm's plays carry no
+  genre; Rocksky's lexicon has a field for one, empty in the scrobbles
+  read.
+- **Rocksky's own lists.** Rocksky also keeps `app.rocksky.artist` and
+  `app.rocksky.album` records in the account, which look like one for each
+  artist and album ever scrobbled. If that holds, counting them would be
+  New artists with no 4,000-play horizon. Seen on one account only, so not
+  used.
+- **Ids where a play has them.** A tracker keyed by MusicBrainz id would
+  tell two albums of one name apart, and drop every play without an id.
+  Names were chosen (§11).
 - **More apps.** The list is the four the owner named plus standard.site. Each
   new one is an entry in `APP_SUGGESTIONS` and a line in the form's known
   sources.
@@ -1821,6 +1887,13 @@ spec 00, C-314).
 the live network on 2026-12-31; the model, the store over a fake host and the
 screens in the preview harness were checked (plan, session log). Nothing was
 run against a real account, so no real repo's suggestions have been seen.
+For §11 the counting code itself (`deriveEntries`) was run over the owner's
+400 newest teal.fm plays (23 November 2026 to 1 January 2027, read from the
+public network), by name and by id, and the suggestions over the newest 300
+of them, where Songs played's figure was the one the owner's phone showed.
+Rocksky's shape was read
+from its published lexicon and about thirty scrobbles of three other
+accounts; the owner's has none. The rows were not seen in a browser.
 
 ---
 
