@@ -621,8 +621,7 @@ public struct CheckinSetup: Sendable {
         guard let t else { return "" }
         if inSpace(t) { return "In a space, so it can’t be added: anyone can look up a check-in" }
         if Connections.hasConnection(t) {
-            let collection = t.value["connection"]?.objectValue?["collection"]
-            return "Logs itself from \(TrackerPage.sourceName(jsString(collection))), so a check-in doesn’t ask it"
+            return "Logs itself from \(TrackerPage.sourceName(connection: t.value["connection"]?.objectValue)), so a check-in doesn’t ask it"
         }
         if Connections.logsItself(t, device: device) { return "Logs itself from Apple Health, so a check-in doesn’t ask it" }
         if jsTruthy(t.value["archivedAt"]) { return "Archived, so it isn’t asked" }

@@ -88,6 +88,7 @@ import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './a
 import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, invitedBy, referrerRef, socialNames, socialPath, ELSEWHERE } from './socialFixture.mjs'
 import { buildModeration, parseMarks } from './moderation.mjs'
 import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
+import { LINK_MODES, makeLinkNet, sampleLinks } from './links.mjs'
 import { NEWS_ACCOUNT, NEWS_BESIDE_MODES, NEWS_MODES, NEWS_OWNER_MODES, NEWS_TOKEN, buildNewsFixture, makeNewsNet, newsGrants, newsPath, newsRefusal, parseNews } from './news.mjs'
 import { FEEDBACK_OWNER_MODES, buildFeedbackFixture, feedbackGrants, feedbackPath, makeFeedbackNet, parseFeedback, FEEDBACK_MODES } from './feedback.mjs'
 import { makeCards } from './cards.mjs'
@@ -463,6 +464,9 @@ Flags
                        VITE_FEEDBACK_OWNER_DID), closed, empty, ask (a sign-in that may not
                        write feedback yet), partial, error. Targets: /feedback,
                        feedback:clock (an id or a title). --all lights it (open) by itself.
+  --links <mode>       the public index of links (who follows the account, what mentions it; D-69),
+                       faked in every run (links.mjs): error (it doesn't answer) | none (it knows
+                       of nothing). --variant followers has a tracker that counts it
   --news [mode]        updates about the app (D-68): its own account's host, with a publication and
                        its documents (news.mjs). Modes: open (the bare flag: five updates, the
                        account only reads them), writer (@ethogram.app is signed in on this device
@@ -623,6 +627,7 @@ function parseArgs(argv) {
     stripe: null,
     limits: null,
     feedback: null,
+    links: null,
     news: null,
     prices: null,
     report: null,
@@ -784,6 +789,10 @@ function parseArgs(argv) {
       // `--feedback moderator`: the word is the flag's, never a target.
       const word = FEEDBACK_MODES.includes(argv[i + 1]) ? argv[++i] : null
       o.feedback = parseFeedback(word)
+    }
+    else if (a === '--links') {
+      o.links = val()
+      if (!LINK_MODES.includes(o.links)) throw new Error(`--links must be ${LINK_MODES.join(' | ')}`)
     }
     else if (a === '--prices') {
       o.prices = val()
@@ -2284,13 +2293,15 @@ async function main() {
     // The other hosts' answers: the people's, and over them the feedback board's.
     const bffState = { blobs: 0, repos: {} }
     const people = fb ? makeFeedbackNet({ fb, liveRepo: repo, did: fixture.did, under: net }) : net
+    // Over those, the index of links' about the account.
+    const links = makeLinkNet({ rows: sampleLinks(now), did: fixture.did, mode: opts.links, under: people })
     // And over those the app's own account, which every launch asks for its
     // updates: in the sample account's own repo where that one publishes.
     const newsMode = opts.news || (opts.all ? 'open' : null)
     const news = buildNewsFixture({ me: fixture.did, mira: FRIENDS[0].did, now, mode: newsMode })
     const newsRepo = newsOwner ? repo : (bffState.repos[NEWS_ACCOUNT.did] = makeRepo({ did: NEWS_ACCOUNT.did, records: {} }))
     for (const o of news.rows) newsRepo.put(o.collection, o.rkey, o.value)
-    const reach = makeNewsNet({ mode: newsMode, repo: newsRepo, owner: newsOwner || NEWS_ACCOUNT.did, under: people })
+    const reach = makeNewsNet({ mode: newsMode, repo: newsRepo, owner: newsOwner || NEWS_ACCOUNT.did, under: links })
     // What holds a read on purpose until the shot (--appview hold, --pds
     // hold): a region still busy then is the state being shot.
     const holding = opts.appview === 'hold' || pds?.mode === 'hold'

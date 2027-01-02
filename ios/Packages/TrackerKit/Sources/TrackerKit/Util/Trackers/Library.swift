@@ -251,7 +251,7 @@ public enum Library {
     /// collection, Bookhive counted without the finished condition) is a
     /// plain connection. The date field and other conditions don't matter.
     public static func libraryOfConnection(_ conn: JSONValue?) -> LibraryID? {
-        guard let conn = conn?.objectValue, jsTruthy(conn["collection"]),
+        guard let conn = conn?.objectValue, jsTruthy(conn["collection"]), !Connections.isLinked(conn),
               !jsTruthy(conn["metric"]) || conn["metric"] == "count" else { return nil }
         let filters = (conn["filters"]?.arrayValue ?? []).compactMap(\.objectValue)
         return LibraryID.allCases.first { id in

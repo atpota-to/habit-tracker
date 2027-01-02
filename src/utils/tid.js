@@ -3,6 +3,8 @@
 //   and for list/dataset entry rkeys (many-per-day, append-only — see below).
 // - tidFrom: the same encoding from a given time and clock id (pure), for a
 //   TID that must come out the same every time (an imported workout's rkey).
+// - tidMillis: the moment a TID was made (pure), for a record known only by its
+//   address (utils/linkSources.js).
 // - deterministicEntryRkey: a stable rkey derived from (trackerUri, date) so
 //   re-logging the same day upserts the same entry record instead of duplicating.
 //
@@ -35,6 +37,17 @@ export function tidFrom(micros, clockId = 0) {
     n >>= 5n
   }
   return s
+}
+
+const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/
+
+// When a TID was made, in milliseconds since 1970; null for a key that isn't
+// one. Whoever wrote the record chose the key, so it says what they say.
+export function tidMillis(rkey) {
+  if (typeof rkey !== 'string' || !TID.test(rkey)) return null
+  let n = 0n
+  for (const c of rkey) n = (n << 5n) | BigInt(B32_SORTABLE.indexOf(c))
+  return Number((n >> 10n) / 1000n)
 }
 
 // Monotonic TID. Encodes (microsecond timestamp << 10 | clockId) as 13 chars.

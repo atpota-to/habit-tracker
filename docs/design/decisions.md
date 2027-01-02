@@ -78,6 +78,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-66 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 | D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-68 | Updates: the news about the app, written in it, in standard.site's records | `/updates`, Notifications, Settings, the landing's foot, the backend's scopes, link previews, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-69 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
 | D-71 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
 
@@ -143,7 +144,9 @@ D-68 (Updates) is the owner's of 2027-01-02, in one message that named the
 pieces (written in the app, from their account or the brand's, in everyone's
 notifications, a page of its own, standard.site); how each works is a default
 chosen while building, none yet reviewed.
-D-69 was left to a branch open that day (#278).
+D-69 (trackers that count records naming you) is the owner's of 2027-01-02: new
+Bluesky followers, with a goal, out of Microcosm's index. The rest is a default
+chosen while building, none yet reviewed.
 D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
 they want to see and that it not go too far; its numbered details are defaults
 chosen while building.
@@ -1605,7 +1608,9 @@ app's existing rules and is recorded here so they are not re-argued.
    P7.2's ink-on-white card is gone.
 2. **Which pages.** The five a visitor can open signed out (D-22): a
    profile, a tracker, a challenge, an entry and a group. Every other
-   address gets the app's own card and words.
+   address gets the app's own card and words. (Since 2027-01-02 also the
+   updates, D-68, the feedback board and each piece of feedback, and the
+   plain public pages: below.)
 3. **On the page's own address.** A link reader that asks for one of those
    pages is handed the app's shell with the page's tags; a person gets the
    app, as before. Nothing redirects, and no address changes.
@@ -1643,6 +1648,17 @@ and a check-in's summary are your profile. They keep `?ref=`, so they still
 credit you. Two defaults in it. A pasted invite shows the app's own card, not
 "Join @dame.is on Ethogram". And where a link opens is what it was: a tracker's
 own post still opens Home. Links already sent keep working (`api/share.js`).
+
+**Feedback and the plain pages too (the owner, 2027-01-02: the feedback board
+"does not have an OG image yet. And its routes probably need it as well, like
+dynamic to reflect the content").** `/feedback` shows the top four of the
+board with their votes and statuses, and a piece of feedback what it says, who
+sent it, its status and its votes. The defaults in it: what is finished or
+hidden isn't on the board's card, as on the page's Active; the board's card
+names nobody; when something can't be read it says what the board is for and
+never that there is no feedback. `/privacy`, `/terms`, `/contact` and
+`/create-account` show their own heading and a line. The leaderboard keeps the
+app's card: it names people, and only someone signed in sees it.
 
 **Not done, and the owner's to ask for.** A Share button on a tracker's
 page; a post's card in its tracker's colour and emoji (its params don't
@@ -3067,6 +3083,90 @@ records in the brand account's repo, and a row in everyone's Notifications.**
     and the post isn't written back into the record.
 12. **Nothing to like or reply to.** Feedback (D-61) is the place for that.
 13. **Not in the iOS app** (iOS spec 00, I-171).
+
+---
+
+## D-69 · Trackers that count records naming you
+
+A tracker that counts itself reads one kind of record in your own account:
+the posts you write, the songs you play. New followers can't be counted that
+way. A follow is a record in the account of whoever followed you, and all it
+says about you is your address, in one place inside it.
+
+**The owner, 2027-01-02:** "in addition to being able to … make a tracker that
+is linked to a specific lexicon, we could probably also do this for backlinks
+using microcosm or constellation … one that I think a lot of people would want
+is the ability to track how many new followers that they get and have a goal for
+new followers on Blue Sky." The design was left open, and so was which
+"pre-built trackers" to add.
+
+**Built: a connection can say where in other people's records you are named**,
+and then it counts those.
+
+- **New followers and Mentions** are ideas, made in one press like any other.
+  New followers starts with a goal for the year, 100.
+- **Anything else that names you** can be counted too. From another app lists
+  Bluesky followers and Bluesky mentions under From other people, and See what
+  else names you asks which other records do: starter packs, badges, someone's
+  guestbook.
+- **The tracker never says who.** It stores the kind of record and the place
+  (`connection.linkPath`, new and optional), and counts whoever it belongs to,
+  so a copy of it, or a challenge made from it, counts its new owner's.
+- **Who is asked:** Constellation, Microcosm's public index of which records
+  link to which, which the feedback board already asks (D-61). Each day is an
+  ordinary entry marked automatic, so goals, pace, streaks, metrics, trends,
+  challenges, XP and the free limits are what they are for any tracker that
+  counts itself.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Someone who unfollows comes off the day they followed.** The count is of
+   people who follow you still, by the day they began, and the picker says so.
+   Days from before the tracker was connected stay as they were brought in.
+2. **The day is the one in the record's own key**, which holds the moment it
+   was made. So nothing is read out of anyone's account. Seen on real follows:
+   three of four dates agreed with their keys to within seconds, and the
+   fourth said January for a follow whose key and place in the index both say
+   December.
+3. **A record whose key holds no moment isn't counted**, nor one from before
+   2022 or from the future. Nor are your own: a post where you mention
+   yourself is nobody naming you.
+4. **Followers are people and mentions are posts.** For anything else you pick:
+   each record, or each new person.
+5. **Starts from today**, with Bring in past history offered as for any source.
+   Up to 4,000 records are read.
+6. **An index that suddenly knows of nobody isn't believed** over days already
+   counted: it has lost its place, and the days stay.
+7. **Never offered:** who blocked, muted or listed you. They are public too, and
+   nothing this app should put in front of someone as a figure to watch.
+8. **Asked only when it is needed**: as the app opens with such a tracker
+   connected, while one is being set up, and on that one press. The privacy
+   policy says so (its date moved on; nobody is asked to agree again).
+9. **Not suggested by itself.** First run has New followers under More ideas,
+   Online. From your other apps (D-45) still looks only at your own account.
+10. **Not in the iOS app** (iOS spec 00, I-172): one made on the web shows its
+    days there and is left alone.
+
+**What can't be counted this way.** Likes, reposts, quotes and replies you get.
+Their records name your post and not you, so they would have to be asked for
+one post at a time.
+
+**What this doesn't settle.**
+
+- **Your total of followers**, as a reading rather than a count of new ones. It
+  is one more question to Bluesky, of another kind: nobody asked for it yet.
+- **Other special trackers.** The owner asked for some "that we've created to
+  help people track specific things". These two are the first; likes on one
+  post, or visits to a site, would each be their own study.
+- **How long Microcosm runs.** It is a free service somebody runs for everybody.
+  If it stops, these trackers keep the days they have and count no more.
+
+**What was and wasn't checked.** The index's answers for a real account were
+read (2027-01-02): how it orders them, that a page can come back short with more
+to come, how many it holds against Bluesky's own count (the same, 1,284), and
+the four keys above. The app's own code ran over a fake index that answers in
+the same way, in the check scripts and the harness. It has not asked the real
+one from a signed-in account.
 
 ## D-70 · Groups we host: how many people, never who
 

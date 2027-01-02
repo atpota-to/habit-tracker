@@ -44,6 +44,9 @@ import { boardFigure, boardMeasure, boardRows, boardSays, challengeColor, people
 import { isWorkout } from './workout.js'
 import { NEWS_PATH, NEWS_PUBLICATION_URI } from '../constants/news.js'
 import { NEWS_COPY, excerpt } from './newsEdit.js'
+import { FEEDBACK_SPACE_DEFAULTS } from '../constants/feedback.js'
+import { FEEDBACK_COPY, boardView, feedbackItems, replyWords, stateLabel, voteWords } from './feedback.js'
+import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../constants/legal.js'
 
 /* ==========================================================================
    Which card an address gets
@@ -59,6 +62,18 @@ const decode = (seg) => {
   }
 }
 
+// The public pages whose card needs no read: each one's own heading, and a
+// line on what is there. By address.
+const PLAIN_PAGES = {
+  [PRIVACY_PATH]: { emoji: '📄', title: 'Privacy policy', line: `What ${APP_NAME} keeps, who can see it and which services it uses.` },
+  [TERMS_PATH]: { emoji: '📄', title: 'Terms of use', line: `The terms you agree to when you use ${APP_NAME}.` },
+  [CONTACT_PATH]: { emoji: '✉️', title: 'Contact', line: `Questions about ${APP_NAME} or your privacy? We’d like to hear from you.` },
+  '/create-account': { emoji: '👋', title: 'Create an account', line: 'The same account works in Bluesky and other Atmosphere apps.' },
+}
+
+// The feedback board's page: app/nav.js#FEEDBACK_PATH, in a file that brings React.
+const FEEDBACK = '/feedback'
+
 /**
  * An app address (a path, with or without its query) as what its preview
  * looks up:
@@ -73,6 +88,9 @@ const decode = (seg) => {
  *                                                     the challenge or group as above, or null for the app
  *   { kind: 'news' }                                  /updates (D-68)
  *   { kind: 'update', rkey }                          /updates/:rkey
+ *   { kind: 'feedback' }                              /feedback (D-61)
+ *   { kind: 'feedbackItem', actor, rkey }             /feedback/:did/:rkey
+ *   { kind: 'plain', page }                           /privacy, /terms, /contact, /create-account
  *
  * `actor` is a DID or a handle, as the address has it. Everything that is
  * not one of these is `home`: a record in a space (never public), a private
@@ -108,6 +126,13 @@ export function previewTarget(address) {
     const rkey = decode(segs[1])
     return segs.length === 2 && rkey && rkey.toLowerCase() !== 'new' ? { kind: 'update', rkey } : home
   }
+  if (`/${first}` === FEEDBACK) {
+    if (segs.length === 1) return { kind: 'feedback' }
+    const actor = decode(segs[1])
+    const rkey = decode(segs[2] || '')
+    return segs.length === 3 && actor && rkey ? { kind: 'feedbackItem', actor, rkey } : home
+  }
+  if (segs.length === 1 && Object.hasOwn(PLAIN_PAGES, `/${first}`)) return { kind: 'plain', page: `/${first}` }
   if (first !== 'profile') return home
   const route = parseRecordRoute(pathname)
   if (!route) return home
@@ -128,8 +153,8 @@ export function previewTarget(address) {
 export function canonicalPath(address) {
   const raw = String(address || '/')
   const [pathname, query = ''] = raw.split('#')[0].split('?')
-  // A rewrite with nothing after `/updates/` hands over the slash (vercel.json).
-  const path = `/${pathname.replace(/^\/+/, '')}`.replace(/^(\/updates)\/+$/, '$1')
+  // A rewrite with nothing after `/updates/` or `/feedback/` hands over the slash (vercel.json).
+  const path = `/${pathname.replace(/^\/+|\/+$/g, '')}`
   const group = new URLSearchParams(query).get('group')
   return previewTarget(raw).kind === 'group' && group ? `${path}?group=${encodeURIComponent(group)}` : path
 }
@@ -576,6 +601,98 @@ export function updateCard(update) {
     panel: { eyebrow: NEWS_COPY.title, title: day, sub: '' },
     layout: 'words',
     words: { emoji: '📣', text: clip(update.title, 120), sub: clip(about, 90) },
+  }
+}
+
+/** A public page with no record behind it (`PLAIN_PAGES`): its name, and what is there. */
+export function plainCard(page) {
+  const { emoji, title, line } = PLAIN_PAGES[page]
+  return {
+    kind: 'plain',
+    meta: { title, description: line },
+    panel: { headline: APP_TAGLINE },
+    layout: 'words',
+    words: { emoji, text: title, sub: line },
+  }
+}
+
+/* ==========================================================================
+   Feedback (D-61)
+   ========================================================================== */
+
+const FEEDBACK_ROWS = 4
+
+/**
+ * The board's order before any of its feedback is read, as their URIs: what
+ * the page's own rules (feedback.js#boardView) leave once the moderators'
+ * records and the counts are in, pinned first, then by votes. So only the
+ * few a card may show are fetched.
+ */
+export function feedbackLeaders(uris, { space, counts = {}, moderation } = {}) {
+  const unread = (uris || []).map((uri) => ({ uri, value: { space: { uri: space?.uri }, title: uri } }))
+  return boardView(feedbackItems({ space, indexed: unread, counts, moderation })).map((i) => i.uri)
+}
+
+/**
+ * The feedback board: what it is for, and the top of it as anyone sees it
+ * (feedback.js#feedbackItems' items, in the board's order, less what a
+ * moderator hid and what is finished). `votes: null` is a count that couldn't
+ * be read, never a 0. With nothing to show, what the board is for.
+ */
+export function feedbackCard({ items = [] } = {}) {
+  const rows = boardView(items)
+    .slice(0, FEEDBACK_ROWS)
+    .map((i) => ({
+      title: clip(i.title, 90),
+      votes: i.votes,
+      line: [i.kindLabel, i.status ? stateLabel(i.state) : '', replyWords(i.replies)].filter(Boolean).join(' · '),
+    }))
+  return {
+    kind: 'feedback',
+    meta: { title: FEEDBACK_COPY.title, description: FEEDBACK_SPACE_DEFAULTS.description },
+    panel: { title: FEEDBACK_COPY.title, sub: FEEDBACK_SPACE_DEFAULTS.description },
+    layout: rows.length ? 'feedback' : 'words',
+    feedback: rows,
+    words: rows.length ? null : { emoji: '💬', text: FEEDBACK_COPY.empty.line, sub: '' },
+  }
+}
+
+// What a kind looks like. The kinds are the board's own tags, which its owner
+// can change: one not named here has the board's.
+const KIND_EMOJI = { bug: '🐞', suggestion: '💡', question: '❓' }
+
+/**
+ * One piece of feedback, drawn large: what it says, its kind, what a
+ * moderator said of it, and how many voted and replied (left out where the
+ * count couldn't be read). `item` is feedback.js#feedbackItems' own. null for
+ * one a moderator hid: the caller then draws the home card.
+ */
+export function feedbackItemCard({ item, person } = {}) {
+  if (!item || item.hidden) return null
+  const day = item.at ? DAY_YEAR.format(new Date(item.at)) : ''
+  const body = clip(item.body, 220)
+  return {
+    kind: 'feedbackItem',
+    meta: {
+      title: `${clip(item.title, 120)} · ${FEEDBACK_COPY.title}`,
+      description: body || `${item.kindLabel || FEEDBACK_COPY.title} from ${person.name}.`,
+    },
+    panel: { person, eyebrow: FEEDBACK_COPY.title, title: person.name, sub: day },
+    layout: 'one',
+    tiles: [
+      {
+        color: 'none',
+        emoji: Object.hasOwn(KIND_EMOJI, item.kind || '') ? KIND_EMOJI[item.kind] : '💬',
+        title: '',
+        meta: [clip(item.kindLabel, 30), item.status ? stateLabel(item.state) : ''].filter(Boolean).join(' · '),
+        value: '',
+        unit: '',
+        words: clip(item.title, 160),
+        sub: body,
+        foot: [item.votes == null ? '' : voteWords(item.votes), replyWords(item.replies)].filter(Boolean).join(' · '),
+        chart: null,
+      },
+    ],
   }
 }
 

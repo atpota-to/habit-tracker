@@ -138,7 +138,7 @@ src/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
     library/ palette/ feedback/ news/ invite/
-    invite/             Invite friends (P45, D-71; rule 28): InviteSheet.jsx (an
+    invite/             Invite friends (P45, D-71; rule 29): InviteSheet.jsx (an
                         app overlay), InviteCard.jsx (Friends and You),
                         InviteSlots.jsx (a place for each friend) and
                         InvitedBy.jsx (who asked, to a visitor), over
@@ -708,7 +708,18 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     somebody's typing: draw it only through `screens/news/Markdown.jsx`, which
     makes elements from data and never HTML, and lets a link through only by
     `markdown.js#safeHref`.
-28. **What inviting earns is the server's to say, and an invite's address has one
+28. **A connection may count other people's records** (D-69): one with a
+    `linkPath` counts the records that name its owner. Ask
+    `utils/linkSources.js#isLinked(connection)` before reading, wording or
+    comparing a source by its collection alone, and pass the whole connection
+    to `knownSource`, `sourceOf` and `trackerPage.js#sourceName`: New followers
+    and New follows name the same collection. Two connections read the same
+    records only when `sourceKey` agrees. Who they name is never stored. The
+    index is asked only through `services/linkIndex.js`, which throws on a
+    failure (rule 9), and only for what the person asked to count or to see:
+    nothing asks it at a launch with no such tracker. A new question to it goes
+    into the privacy policy first.
+29. **What inviting earns is the server's to say, and an invite's address has one
     maker** (D-71). No screen has a number of friends or months of its own: each
     asks `hooks/useInvites.js`, which passes on the supporter status's `invites`
     or null, and null says nothing about earning. The words are

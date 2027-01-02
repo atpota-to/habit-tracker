@@ -24,6 +24,27 @@
   align-self: flex-start;
 }
 
+/* The choice's two parts, records other people made and the account's own:
+   the gap of the cards around them, and more of one between the parts. */
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.sources + .sources {
+  margin-top: var(--s-4);
+}
+
+.sourcesTitle {
+  margin: 0;
+  padding: 0 6px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+}
+
 /* The suggestions under a field: their heading, the picks, a quiet line. */
 .suggest {
   display: flex;

@@ -14,6 +14,9 @@ public struct ConnectionConfig: LexiconObject {
     public var field: String? { get { read("field") } set { write("field", newValue) } }
     public var dateField: String? { get { read("dateField") } set { write("dateField", newValue) } }
     public var filters: [ConnectionFilter]? { get { read("filters") } set { write("filters", newValue) } }
+    /// Where in other people's records the owner is named, when it counts those
+    /// rather than the owner's own (`Connections.isLinked`).
+    public var linkPath: String? { get { read("linkPath") } set { write("linkPath", newValue) } }
     public var connectedAt: String? { get { read("connectedAt") } set { write("connectedAt", newValue) } }
     public var backfilledAt: String? { get { read("backfilledAt") } set { write("backfilledAt", newValue) } }
 

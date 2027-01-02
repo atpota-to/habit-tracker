@@ -43,7 +43,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-71, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-70's and D-71's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's and D-71's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -116,7 +116,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
     records, P10; `feedbackService.js`, the feedback board's records,
-    userinput.app's, P35; `newsService.js`, the updates', standard.site's, P42), `utils/` (pure models,
+    userinput.app's, P35; `newsService.js`, the updates', standard.site's, P42;
+    `linkIndex.js`, the public index of which records link to which, for that
+    board and for a tracker that counts records naming you, D-69), `utils/` (pure models,
     most asserted by a check script; `keptPictures.js`, the page's side of the worker's
     picture cache; `chunkFiles.js`, a lazy chunk's file asked for again when it
     didn't come; `bskyPictures.js`,
@@ -129,7 +131,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `countedSources.js`, what was last counted from a connected
     tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
-    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js`, `newsStore.js` (the updates, read), `newsWriter.js` (written) and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, `news.js`, the
+    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js`, `newsStore.js` (the updates, read), `newsWriter.js` (written) and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, `news.js`, `links.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
@@ -341,7 +343,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   lexicon's `#checkpoint` and `countFrom`; Counts' This year: the goal one
   pick writes, what is read back and in which year, what leaving it puts
   back), `check-timeprojgame` (time, projects, games),
-  `check-journalboard` (journals, boards), `check-connection` (also the proof that a source hasn't
+  `check-journalboard` (journals, boards), `check-links` (a tracker that counts
+  records naming you, D-69, `utils/linkSources.js` and the reads over a fake index:
+  a record's day from its key, what is left out and never offered, a short page, a
+  read that stops, its words in the form, on a page and in a challenge),
+  `check-connection` (also the proof that a source hasn't
   changed, and a mark of the counting code that holds `COUNTED_AS`), `check-glyphs` (a
   tracker's emoji and colour: its own emoji, the stand-in's
   order, a hex colour, a caller's kind never changing a tracker's mark, the
@@ -499,7 +505,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `og/board.js`'s colours against `tokens.css`, a face asked for as a JPEG
   where Bluesky's picture host would answer a WebP, a drawn card with no
   ink past a box's edge when its words are handles and tags, the faces'
-  widths against the font files);
+  widths against the font files; the feedback board's top and one piece of it
+  over the harness's board: a stranger's hide counting for nothing, a
+  moderator's host down);
   the harness's fakes `check-preview-social`; the store and its outbox end
   to end `check-sync` (the queue, sending again, a connected source read once or not at
   all, how the account is read, this
@@ -619,7 +627,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   someone who isn't here: Friends opens on All and says so, D-56, D-65),
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
-  your other apps; `/trackers/new/details?kind=auto`), `streaks` (with
+  your other apps; `/trackers/new/details?kind=auto`), `followers` (New followers, counted from
+  the fake index every run has, D-69; `"detail:New followers"`), `streaks` (with
   `--social`: Move three days a week, under way, and Three weeks of
   stretching, ended; Sam's Ten days a month to join; with `--spaces`, Morning
   run crew's two; D-67), …; `first-run` with
@@ -652,6 +661,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   answer, D-47: made-up figures, the real ones are Stripe's), `--pictures`
   (faces and covers as flat colours; an address the real servers wouldn't
   answer fails the run),
+  `--links error|none` (the public index of links failing, or knowing of nothing,
+  D-69; every run has the fake),
   `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]`
   (the feedback board over fake hosts, D-61; `/feedback`, `feedback:clock`),
   `--news [open|writer|switch|owner|setup|ask|empty|error]` (the updates about the
@@ -1338,6 +1349,8 @@ who won, and doing one again (P41.1 to P41.4, D-67), on the web only: "Won on
 days", below.
 Phase 42 is Updates, the news about the app, written in it (P42.1 to P42.3, D-68),
 on the web only: "Updates", below; the owner has still to set it up (P42.4).
+Phase 43 is trackers that count records naming you, new Bluesky followers first
+(P43.1, P43.2, D-69), on the web only: "Records that name you", below.
 Phase 44 is Groups we host (P44.1 to P44.3, D-70), on the group host, the
 server and the web: "Atmosphere Groups", below; its count waits for the owner (P44.4).
 Phase 45 is inviting friends (P45.1 to P45.4, D-71), on the server and the web:
@@ -1485,7 +1498,7 @@ choose its areas.
 **The ideas** (P34.1 to P34.4, D-60; first run's chips are D0a, the rest has
 no artboard: spec §6 "Ideas", §10.70; in the iOS app too, iOS spec 00's
 C-324, its screens only parsed). The tracker ideas first run and New tracker
-offer are one catalogue, `constants/onboardingPresets.js`: 159 presets in 23
+offer are one catalogue, `constants/onboardingPresets.js`: 161 presets in 23
 groups (`PERSONAS`, Fitness to Cutting back, each with the `starter` few an
 area template ticks) and Essentials, each a whole tracker, using every kind
 there is (workouts, forms, clocks, journals, projects, games, connected
@@ -1511,7 +1524,7 @@ each pick what will be made today (`trackerForm.js#ideaLine`: "A workout ·
 250 km in all by 31 Dec"). New tracker lists the ideas of the kind picked
 under the kinds (`ideasForKind`, `kindIdeasTitle`, five then "Show n more";
 none for a workout, Books or Films: `KINDS_WITHOUT_IDEAS`), and its search
-covers `SEARCH_PRESETS` (152). Every detail is a default the owner hasn't
+covers `SEARCH_PRESETS` (154). Every detail is a default the owner hasn't
 reviewed, the lists and their figures first. Preview: `--variant first-run`,
 `/trackers/new`.
 
@@ -1610,6 +1623,25 @@ with a live preview over the whole collection and Bring in past history (off by
 default). The consumer indexes `auto`/`backfill` into `trackerapp_entry_records`
 (`sql/015`), and the feed queries and your own items in Friends' All exclude
 `backfill=true` (`utils/feedItem.js`).
+
+**Records that name you** (P43, D-69; web only, iOS spec 00's I-172; no artboard,
+spec §6, §10.81). A connection may carry a **`linkPath`** (on `#connection`, the
+number and challenge lexicons): it then counts the records in *anyone else's* repo
+that name the tracker's owner at that place, asked of Constellation
+(`services/linkIndex.js`, the one file that asks it; `constants/links.js`). New
+followers is `{ collection: 'app.bsky.graph.follow', linkPath: '.subject', metric:
+'distinct', field: 'did' }`. Who they name is never stored, so a copy or a
+challenge's template counts its new owner's. `utils/linkSources.js` holds the rules
+(pure; `check-links`): `LINK_SOURCES` (followers and mentions), and a record's day
+from its key, a TID, so no record is read. **New followers and New follows share a
+collection**: ask `isLinked(connection)`, pass whole connections to `knownSource`,
+`sourceOf` and `sourceName`, and compare sources by `sourceKey` (architecture rule
+28). Someone who unfollows comes off the day they followed; an index that suddenly
+lists nothing is a failed read, not none. Likes, reposts and replies you get can't
+be counted so: they name a post, not you. Nothing asks the index at a launch with no
+such tracker; the privacy policy says when it is asked. Not seen with a signed-in
+account over the real index. Preview: `--variant followers` (`"detail:New
+followers"`), `--links error|none`.
 
 **Suggested from your other apps** (P20.1 to P20.4, D-45; in the iOS app too, iOS
 spec 00's C-314; no artboard, spec §6 "From your other apps", §10.45). First run's
@@ -2880,7 +2912,8 @@ scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scop
 **Link previews** (P19.1, D-44; `docs/OG.md`, read it before touching any of
 this). A link pasted anywhere shows a card and a title, and there are three
 kinds. A page a visitor can open signed out (a profile, a tracker, a
-challenge, an entry, a group, the updates) shows its own, on its own address; a `/s?…` link
+challenge, an entry, a group, the updates, the legal pages, Create an account), the
+feedback board and each piece of feedback (P19.6) show their own, on their own address; a `/s?…` link
 (the app made them until 2027-01-01, and `api/share.js` still answers them,
 keeping `?ref=` and never leaving the site) shows its params'; every other address shows the app's own. One look
 for all three, the Board: the light canvas, an ink panel saying who or what
@@ -2907,7 +2940,11 @@ something private is there; a form's private and off-profile columns never
 reach a card. Anything new a card says goes through the same filters
 (`feedItem.js#broadcastItemFields`, `entryOnProfile`), and
 `check-link-previews` fails when it doesn't. A group's card says its handle
-only: a group's name, about and members are not public.
+only: a group's name, about and members are not public. Feedback's cards go by
+the board's owner and the moderators they named alone (`og/read.js#boardOf`,
+rule 25): hidden gets the app's card, and a board that couldn't be read says
+what it is for, never that it is empty. A new public page gets its card in
+`previewTarget`, `PAGES` and a rule in `vercel.json`, or it shows the app's own.
 
 Every host `og/read.js` asks is named by a stranger, so it asks only https
 to a name (no address, no port, no credentials), follows no redirect (one
@@ -3210,7 +3247,8 @@ sign-in. The board exists since 2027-01-01 (plan P35.4): the owner made it
 and named a moderator at userinput.app, so the record has no tags and the
 app offers its own three kinds (`kindsOf`). Its reads were run against the
 real index and cache over Anisota's board and the real board's own records;
-this app has written no real record yet (P35.5), and
+a pasted link to the board or to one piece shows a card of its own (P19.6, "Link
+previews"); this app has written no real record yet (P35.5), and
 every detail of D-61 is a default the owner hasn't reviewed. Preview:
 `--feedback [mode]`; `check-feedback`.
 

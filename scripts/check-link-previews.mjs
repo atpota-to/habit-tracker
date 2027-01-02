@@ -4,7 +4,9 @@
  *
  *   utils/pagePreview.js  which card an address gets (a profile, a tracker,
  *                         a challenge, an entry, a group, an invite to the
- *                         app, a challenge or a group; the home card for
+ *                         app, a challenge or a group, the updates, the
+ *                         feedback board and what is on it, the legal pages
+ *                         and Create an account; the home card for
  *                         everything else: an editor, a log, a space, an
  *                         address that is none); the cards' words from the
  *                         fixture; that a preview is a broadcast surface (a
@@ -20,7 +22,9 @@
  *                         be asked, no redirect followed (one hop for a
  *                         picture), a size and a time; a failed read is
  *                         never read as none (`settled`); a face only when
- *                         it is a JPEG or a PNG
+ *                         it is a JPEG or a PNG; the feedback board's top
+ *                         and one piece of it (D-61), by the word of its
+ *                         owner and moderators alone
  *   og/tags.js            the address a rewrite hands over, a page's tags,
  *                         the shell wearing them (a stranger's words escaped)
  *   api/og.js             a page's card as a PNG, how long each is kept, the
@@ -55,6 +59,8 @@ const S = await import('./preview/socialFixture.mjs')
 const A = await import('./preview/appview.mjs')
 const { makeSocialNet } = await import('./preview/socialNet.mjs')
 const { buildModeration, parseMarks } = await import('./preview/moderation.mjs')
+const FB = await import('./preview/feedback.mjs')
+const { FEEDBACK_INDEX_URL, FEEDBACK_OWNER_DID, FEEDBACK_RECORDS_URL, FEEDBACK_SPACE_DEFAULTS, USERINPUT } = await import('../src/constants/feedback.js')
 const P = await import('../src/utils/pagePreview.js')
 const { cardFor, mayAsk, drawable } = await import('../og/read.js')
 const Tags = await import('../og/tags.js')
@@ -176,6 +182,36 @@ function network({ appview = null, pds = null, emoji = true, shell = true, first
   return { fetch, asked }
 }
 
+/**
+ * The same network with the feedback board on it (preview/feedback.mjs):
+ * `fb` the board's records, which a check may add to, `net` what to read
+ * from, `asked` every request as its whole address. `first` answers before
+ * the board's fakes do.
+ */
+function feedbackNetwork(mode = 'open', { first = null, ...rest } = {}) {
+  const fb = FB.buildFeedbackFixture(base, now, mode)
+  const own = (collection) => fb.own.filter((r) => r.collection === collection).map((r) => ({ uri: `at://${PREVIEW_DID}/${collection}/${r.rkey}`, cid: 'bafy', value: r.value }))
+  const fakes = FB.makeFeedbackNet({ fb, liveRepo: { list: own }, did: PREVIEW_DID, under: { handle: () => null, held: () => false } })
+  const asked = []
+  const net = network({
+    ...rest,
+    first: async (url, init) => {
+      asked.push(url.href)
+      const early = first ? await first(url, init) : undefined
+      if (early) return early
+      const q = url.searchParams
+      // The sample account's own feedback, on its own host.
+      if (q.get('repo') === PREVIEW_DID && String(q.get('collection')).startsWith('app.userinput.') && url.host !== new URL(FEEDBACK_RECORDS_URL).host) {
+        const row = own(q.get('collection')).find((r) => r.uri.endsWith(`/${q.get('rkey')}`))
+        return row ? json(row) : json({ error: 'RecordNotFound' }, 400)
+      }
+      const res = fakes.handle(url, 'fetch')
+      return res ? new Response(res.body, { status: res.status, headers: { 'content-type': res.contentType } }) : undefined
+    },
+  })
+  return { fb, net, asked, page: (id) => FB.feedbackPath(fb, id), person: (key) => FB.FEEDBACK_PEOPLE.find((p) => p.key === key) }
+}
+
 const read = (address, net = network(), opts = {}) => cardFor(address, { now, fetch: net.fetch, env: ENV, ...opts })
 // Every word a card carries.
 const wordsOf = (card) => JSON.stringify(card)
@@ -200,6 +236,12 @@ await check('previewTarget: the pages a visitor can open get their card', () => 
   eq(kind(`/profile/alex.sample.org/${NS}.folder/3abc`), 'profile', 'someone’s area opens their profile')
   eq(kind('/profile/alex.sample.org?ref=mira.sample.org'), 'profile', 'a referral code changes nothing')
   eq(kind('profile/alex.sample.org'), 'profile', 'with or without its first slash')
+  eq(P.previewTarget('/feedback'), { kind: 'feedback' })
+  eq(P.previewTarget('/feedback?tab=new&kind=bug'), { kind: 'feedback' }, 'the board, whatever it is showing')
+  eq(P.previewTarget(`/feedback/${encodeURIComponent(PREVIEW_DID)}/3abc`), { kind: 'feedbackItem', actor: PREVIEW_DID, rkey: '3abc' })
+  for (const page of ['/privacy', '/terms', '/contact', '/create-account']) eq(P.previewTarget(page), { kind: 'plain', page })
+  const nav = repo('../src/app/nav.js')
+  ok(/FEEDBACK_PATH = '\/feedback'/.test(nav), 'the board’s address is the app’s')
 })
 
 await check('previewTarget: everything else gets the home card', () => {
@@ -215,6 +257,7 @@ await check('previewTarget: everything else gets the home card', () => {
     '/friends/groups/members?group=longrun.sample.org',
     '/friends/groups/requests?group=longrun.sample.org',
     `/friends/groups?group=${encodeURIComponent(`at:space/${PREVIEW_DID}/${NS}.group/3abc`)}`,
+    `/feedback/${PREVIEW_DID}`, `/feedback/${PREVIEW_DID}/3abc/edit`, '/privacy/x', '/create-account/x', '/leaderboard', '/achievements',
     '/check-in/evening', '/trackers/new', '//evil.sample.org/profile/x', 'https://evil.sample.org/profile/x',
   ]) {
     eq(P.previewTarget(a).kind, 'home', a)
@@ -249,6 +292,7 @@ await check('canonicalPath: the address less everything but a group', () => {
   eq(P.canonicalPath('/friends/groups?ref=x&group=longrun.sample.org'), '/friends/groups?group=longrun.sample.org')
   eq(P.canonicalPath(`/friends/groups?group=${encodeURIComponent(SPACE)}`), '/friends/groups', 'never a space')
   eq(P.canonicalPath(''), '/')
+  eq(['/', '/updates/', '/feedback/', '/feedback'].map((a) => P.canonicalPath(a)), ['/', '/updates', '/feedback', '/feedback'], 'no slash at the end')
 })
 
 /* ------------------------------------------------------------------- words */
@@ -810,6 +854,140 @@ await check('api/page.js: the shell with the page’s tags, never kept at the ed
   }
 })
 
+/* ------------------------------------------------------------------ feedback */
+
+const rowsIn = (got) => (got.card.feedback || []).map((r) => r.title)
+
+await check('the feedback board: the top of it, as its page has it (D-61)', async () => {
+  const b = feedbackNetwork()
+  const got = await read('/feedback', b.net)
+  eq([got.settled, got.card.kind, got.card.layout], [true, 'feedback', 'feedback'])
+  eq(got.card.meta, { title: 'Feedback', description: FEEDBACK_SPACE_DEFAULTS.description })
+  eq(got.card.feedback, [
+    { title: 'Let a week start on Sunday', votes: 6, line: 'Suggestion · Planned · 1 reply' },
+    { title: 'An Apple Watch app', votes: 4, line: 'Suggestion · Backlog' },
+    { title: 'The running clock stops when the phone locks', votes: 3, line: 'Bug · Under review · 2 replies' },
+    { title: 'A photo didn’t upload on a slow connection', votes: 2, line: 'Bug · In progress · 1 reply' },
+  ], 'four of them: the kind, the status and the replies, with the votes beside')
+  // What is hidden or finished is neither shown nor asked about.
+  for (const id of ['spam', 'project', 'schedule']) ok(!b.asked.some((u) => u.includes(b.fb.items[id].rkey)), `${id}: nothing asked about it`)
+  // Its tags are its own with no read at all.
+  const w = feedbackNetwork()
+  const words = await read('/feedback', w.net, { depth: 'words' })
+  eq([words.settled, words.card.meta, w.asked], [true, got.card.meta, []], 'the page’s words wait for nobody')
+  // Pinned first, whatever its votes, then by votes, as the page sorts them.
+  const space = { uri: 'at://did:plc:owner/app.userinput.space/3a', value: {} }
+  const uris = ['a', 'b', 'c', 'd'].map((k) => `at://did:plc:${k}/${USERINPUT.discussion}/3${k}`)
+  const M = await import('../src/utils/feedback.js')
+  const mark = (uri) => ({ uri: `at://did:plc:owner/x/1`, did: 'did:plc:owner', value: { space: { uri: space.uri }, subject: { uri }, createdAt: now.toISOString() } })
+  const moderation = M.moderationOf({ statuses: [], pins: [mark(uris[3])], hides: [mark(uris[0])], locks: [] }, { spaceUri: space.uri, moderators: ['did:plc:owner'] })
+  eq(P.feedbackLeaders(uris, { space, moderation, counts: { [uris[0]]: { votes: 9 }, [uris[1]]: { votes: 1 }, [uris[2]]: { votes: 5 } } }), [uris[3], uris[2], uris[1]], 'the pinned one, then by votes, never the hidden one')
+})
+
+await check('the feedback board goes by its owner and the moderators they named, and nobody else', async () => {
+  const b = feedbackNetwork()
+  const omar = b.person('omar')
+  const watch = b.fb.items.watch
+  const at = new Date(now.getTime() - 1000).toISOString()
+  const space = b.fb.repos[FEEDBACK_OWNER_DID][USERINPUT.space][0]
+  const say = (collection, value) => ((b.fb.repos[omar.did][collection] ??= []).push({ uri: `at://${omar.did}/${collection}/3zzz`, cid: 'bafy', value: { space: { uri: space.uri }, subject: { uri: watch.uri }, createdAt: at, ...value } }))
+  say(USERINPUT.hide, {})
+  say(USERINPUT.status, { state: 'completed', status: 'completed' })
+  say(USERINPUT.member, { did: omar.did, role: 'moderator' })
+  const got = await read('/feedback', b.net)
+  ok(rowsIn(got).includes('An Apple Watch app'), 'a stranger’s hide and status count for nothing')
+  const lists = b.asked.filter((u) => u.includes('listRecords')).map((u) => new URL(u).searchParams.get('repo'))
+  eq([...new Set(lists)].sort(), [FEEDBACK_OWNER_DID, b.person('lena').did].sort(), 'only the owner’s and the moderators’ repos are asked')
+  ok(!isHome(await read(b.page('watch'), b.net)), 'and its own page has its card')
+})
+
+await check('the feedback board, when a read fails or there is nothing: what it is for, never "none"', async () => {
+  const bare = P.feedbackCard()
+  eq([bare.layout, bare.words.text], ['words', 'Found a bug, or want something the app doesn’t do? Say so here.'])
+  const same = (got, settled, why) => eq([got.settled, JSON.stringify(got.card) === JSON.stringify(bare)], [settled, true], why)
+  same(await read('/feedback', feedbackNetwork('empty').net), true, 'an empty board')
+  same(await read('/feedback', feedbackNetwork('closed').net), true, 'a board that isn’t made')
+  same(await read('/feedback', feedbackNetwork('error').net), false, 'the owner’s host down')
+  const failing = (test) => ({ first: (url) => (test(url) ? json({ error: 'down' }, 500) : undefined) })
+  const index = new URL(FEEDBACK_INDEX_URL).host
+  const lena = FB.FEEDBACK_PEOPLE.find((p) => p.key === 'lena').did
+  same(await read('/feedback', feedbackNetwork('open', failing((u) => u.searchParams.get('repo') === lena)).net), false, 'a moderator’s host down: what they hid isn’t known')
+  same(await read('/feedback', feedbackNetwork('open', failing((u) => u.host === index && u.pathname === '/links')).net), false, 'the index of it down')
+  same(await read('/feedback', feedbackNetwork('open', failing((u) => u.pathname.endsWith('/rpc/trackerapp_moderated'))).net), false, 'our index not saying who is taken down')
+  // A count alone: the piece is there, its figure isn't.
+  const b = feedbackNetwork('open', failing((u) => u.pathname === '/links/all'))
+  const uncounted = await read('/feedback', b.net)
+  eq([uncounted.settled, uncounted.card.feedback.length, uncounted.card.feedback.every((r) => r.votes === null && !/repl/.test(r.line))], [false, 4, true], 'no count read: the rows with no figure, never 0')
+  // One person's records the cache couldn't reach: the others are there.
+  const part = await read('/feedback', feedbackNetwork('partial').net)
+  eq([part.settled, rowsIn(part)], [false, ['Let a week start on Sunday', 'A photo didn’t upload on a slow connection', 'Save a tracker’s chart as a picture', 'A streak ended after a flight across time zones']])
+})
+
+await check('a piece of feedback: what it says, by whom, its status and its votes', async () => {
+  const b = feedbackNetwork()
+  const got = await read(b.page('sunday'), b.net)
+  eq([got.settled, got.card.kind, got.card.panel.title, got.card.panel.sub, got.card.panel.eyebrow], [true, 'feedbackItem', 'Tove Lind', '12 October 2026', 'Feedback'])
+  const [tile] = got.card.tiles
+  eq([tile.meta, tile.words, tile.foot], ['Suggestion · Planned', 'Let a week start on Sunday', '6 votes · 1 reply'])
+  ok(tile.sub.startsWith('My week starts on Sunday'), 'and the start of what they wrote')
+  eq(got.card.meta, { title: 'Let a week start on Sunday · Feedback', description: 'My week starts on Sunday, so a weekly goal is a day out for me. A setting for the first day of the week would fix it.' })
+  const words = await read(b.page('sunday'), b.net, { depth: 'words' })
+  eq([words.settled, words.card.meta], [true, got.card.meta], 'its page’s tags say the same')
+  const plain = await read(b.page('picture'), b.net)
+  eq([plain.card.meta.description, plain.card.tiles[0].meta, plain.card.tiles[0].foot], ['Suggestion from Ines Duarte.', 'Suggestion', '2 votes'], 'one with no more to it, and no status')
+  eq((await read(b.page('project'), b.net)).card.tiles[0].meta, 'Question · Closed', 'one that is closed still has its page')
+  eq((await read(b.page('photo'), b.net)).card.panel.title, 'Alex Rivera', 'one from an account of ours')
+  const n = feedbackNetwork('open', { first: (u) => (u.pathname === '/links/all' ? json({}, 500) : undefined) })
+  const uncounted = await read(n.page('sunday'), n.net)
+  eq([uncounted.settled, uncounted.card.tiles[0].foot], [false, ''], 'no count read: none is said')
+})
+
+await check('feedback a moderator hid, of another board or taken down gets the home card, byte for byte', async () => {
+  const b = feedbackNetwork()
+  const tove = b.person('tove')
+  const elsewhere = { uri: `at://${tove.did}/${USERINPUT.discussion}/3elsewhere`, cid: 'bafy', value: { $type: USERINPUT.discussion, space: { uri: 'at://did:plc:other/app.userinput.space/3a' }, title: 'Another app’s board', createdAt: now.toISOString() } }
+  b.fb.repos[tove.did][USERINPUT.discussion].push(elsewhere)
+  for (const [why, address] of [
+    ['hidden', b.page('spam')],
+    ['on another board', `/feedback/${tove.did}/3elsewhere`],
+    ['not there', `/feedback/${tove.did}/3nosuchrecord`],
+    ['no key at all', `/feedback/${tove.did}/${encodeURIComponent('a/b')}`],
+    ['nobody’s', '/feedback/did:plc:nobody7nobody7nobody7/3abc'],
+  ]) {
+    for (const depth of ['card', 'words']) {
+      const got = await read(address, b.net, { depth })
+      ok(isHome(got) && got.settled, `${why} (${depth}): the home card, settled`)
+    }
+  }
+  const down = { first: (u) => (u.pathname.endsWith('/rpc/trackerapp_moderated') ? json({ dids: [tove.did], uris: [] }) : undefined) }
+  const t = feedbackNetwork('open', down)
+  ok(isHome(await read(t.page('sunday'), t.net)), 'from an account that isn’t shown')
+  eq(rowsIn(await read('/feedback', t.net))[0], 'An Apple Watch app', 'nor is theirs on the board’s card')
+  // Who hid what must be known: with a moderator's host silent, or more hidden than is read, it isn't.
+  const lena = b.person('lena').did
+  for (const [why, first] of [
+    ['a moderator’s host down', (u) => (u.searchParams.get('repo') === lena && u.searchParams.get('collection') === USERINPUT.hide ? json({}, 502) : undefined)],
+    ['a list of hides with no end', (u) => (u.searchParams.get('repo') === lena && u.searchParams.get('collection') === USERINPUT.hide ? json({ records: [{ uri: `at://${lena}/${USERINPUT.hide}/3a`, value: {} }], cursor: 'more' }) : undefined)],
+    ['the index dark', (u) => (u.pathname.endsWith('/rpc/trackerapp_moderated') ? json({}, 500) : undefined)],
+  ]) {
+    const n = feedbackNetwork('open', { first })
+    const got = await read(n.page('sunday'), n.net)
+    ok(isHome(got) && !got.settled, `${why}: the home card, to be asked again`)
+  }
+})
+
+await check('the plain public pages: their own heading and a line, with nothing read', async () => {
+  const legal = repo('../src/screens/legal/LegalPage.jsx')
+  const create = repo('../src/screens/auth/CreateAccount.jsx')
+  for (const [page, title, source] of [['/privacy', 'Privacy policy', legal], ['/terms', 'Terms of use', legal], ['/contact', 'Contact', legal], ['/create-account', 'Create an account', create]]) {
+    const net = network()
+    const got = await read(page, net)
+    eq([got.settled, got.card.kind, got.card.meta.title, got.card.words.text, net.asked], [true, 'plain', title, title, []], page)
+    ok(got.card.meta.description && got.card.meta.description === got.card.words.sub, `${page}: a line on what is there`)
+    ok(source.includes(title), `${page}: the heading is the page’s own`)
+  }
+})
+
 /* ------------------------------------------------------------- the routing */
 
 await check('vercel.json: link readers, and only they, get api/page.js, on the pages that have a card', () => {
@@ -817,22 +995,24 @@ await check('vercel.json: link readers, and only they, get api/page.js, on the p
   eq(rewrites[0], { source: '/s', destination: '/api/share' }, 'the share page first')
   eq(rewrites[rewrites.length - 1].destination, '/index.html', 'the app last')
   const paged = rewrites.filter((r) => r.destination.startsWith('/api/page'))
-  eq(paged.map((r) => r.source), ['/profile/:tail*', '/challenge/:tail*', '/activity/:tail*', '/friends/groups', '/invite/:tail*', '/updates/:tail*', '/updates/:tail*'])
+  eq(paged.map((r) => r.source), ['/profile/:tail*', '/challenge/:tail*', '/activity/:tail*', '/friends/groups', '/invite/:tail*', '/updates/:tail*', '/updates/:tail*', '/feedback/:tail*', '/:tail(privacy|terms|contact|create-account)'])
   // The news about the app (D-68) is also asked for by what checks that a
   // page and a record are the same thing, under any name: whatever isn't a
   // browser opening a page (they all say `sec-fetch-dest`) gets its tags.
   eq(paged[6].missing, [{ type: 'header', key: 'sec-fetch-dest' }], 'the updates: and by whoever is no browser')
   eq([paged[6].destination, paged[6].has], ['/api/page?path=/updates/:tail*', undefined])
-  for (const r of paged.slice(0, 6)) {
-    eq(r.destination, `/api/page?path=${r.source}`, 'the address handed over as `path`')
+  for (const r of paged.filter((r) => r.has)) {
+    eq(r.destination, `/api/page?path=${r.source.replace(/\(.*\)$/, '')}`, 'the address handed over as `path`')
     eq([r.has.length, r.has[0].type, r.has[0].key], [1, 'header', 'user-agent'], `${r.source}: by its reader`)
-    eq(r.has[0].value, paged[0].has[0].value, 'one rule for all six')
+    eq(r.has[0].value, paged[0].has[0].value, 'one rule for all of them')
   }
   // Every kind of card has a way in, and nothing else is sent.
-  for (const [address, kind] of [['/profile/alex.sample.org', 'profile'], [`/profile/alex.sample.org/${NS}.number/3abc`, 'tracker'], [`/challenge/${PREVIEW_DID}/3abc`, 'challenge'], [`/activity/${PREVIEW_DID}/3abc`, 'entry'], ['/friends/groups?group=longrun.sample.org', 'group'], ['/invite/alex.sample.org', 'invite'], ['/invite/alex.sample.org/group/longrun.sample.org', 'invite'], ['/updates', 'news'], ['/updates/3my3pe4rh2223', 'update']]) {
+  const sent = (address) => paged.some((r) => new RegExp(`^${r.source.replace('/:tail*', '(?:/.*)?').replace(':tail(', '(')}$`).test(address.split('?')[0]))
+  for (const [address, kind] of [['/profile/alex.sample.org', 'profile'], [`/profile/alex.sample.org/${NS}.number/3abc`, 'tracker'], [`/challenge/${PREVIEW_DID}/3abc`, 'challenge'], [`/activity/${PREVIEW_DID}/3abc`, 'entry'], ['/friends/groups?group=longrun.sample.org', 'group'], ['/invite/alex.sample.org', 'invite'], ['/invite/alex.sample.org/group/longrun.sample.org', 'invite'], ['/updates', 'news'], ['/updates/3my3pe4rh2223', 'update'], ['/feedback', 'feedback'], [`/feedback/${PREVIEW_DID}/3abc`, 'feedbackItem'], ['/privacy', 'plain'], ['/terms', 'plain'], ['/contact', 'plain'], ['/create-account', 'plain']]) {
     eq(P.previewTarget(address).kind, kind)
-    ok(paged.some((r) => address.split('?')[0].startsWith(r.source.replace('/:tail*', ''))), `${address} is sent`)
+    ok(sent(address), `${address} is sent`)
   }
+  for (const address of ['/', '/sign-in', '/settings', '/feedbacks', '/privacy/x', '/create-accounts', '/friends', '/trackers']) ok(!sent(address), `${address} is the app’s`)
   // Vercel matches the whole header: the rule says so itself.
   const rule = new RegExp(`^${paged[0].has[0].value}$`)
   const readers = [
@@ -1026,6 +1206,37 @@ await check('api/og.js: an invite’s card, its face and its longest words insid
   }
 })
 
+await check('api/og.js and api/page.js: feedback and the plain pages draw, and nothing runs past its box', async () => {
+  try {
+    const b = feedbackNetwork()
+    use(b.net)
+    const home = await png('', DAY)
+    const board = await png(path('/feedback'), HOUR)
+    const item = await png(path(b.page('sunday')), HOUR)
+    const privacy = await png(path('/privacy'), HOUR)
+    const create = await png(path('/create-account'), HOUR)
+    const all = [home, board, item, privacy, create]
+    eq(new Set(all.map((x) => x.toString('base64'))).size, all.length, 'each draws a card of its own')
+    ok((await png(path(b.page('spam')), HOUR)).equals(home), 'a hidden one: the home card')
+    const ask = async (address) => (await page(new Request(`${APP}/api/page?path=${address}`, { headers: { 'user-agent': 'Twitterbot/1.0' } }))).text()
+    const html = await ask('/feedback/')
+    ok(html.includes('<title>Feedback · Ethogram</title>') && html.includes(`content="${APP}/api/og?path=${encodeURIComponent('/feedback')}"`) && html.includes(`<link rel="canonical" href="${APP}/feedback">`), 'the board’s tags')
+    const one = await ask(b.page('sunday'))
+    ok(one.includes('<meta property="og:title" content="Let a week start on Sunday · Feedback">') && one.includes(`path=${encodeURIComponent(b.page('sunday'))}"`), 'and one piece’s')
+    // Long words, handles and dashes in every place a card has for them.
+    const tove = b.person('tove')
+    const long = 'Say @alpha.example and @beta.example - #running #coffee when a weekly goal is counted :) and Donaudampfschifffahrtsgesellschaftskapitän'
+    for (const r of b.fb.repos[tove.did][USERINPUT.discussion]) Object.assign(r.value, { title: long, body: `${long} ${long}` })
+    for (const address of ['/feedback', b.page('sunday')]) {
+      const px = pixelsOf(await png(path(address), HOUR))
+      const canvas = px.at(2, 2)
+      for (const [x0, x1] of [[478, 488], [1166, 1198]]) for (let y = 0; y < px.h; y++) for (let x = x0; x <= x1; x++) if (px.at(x, y) !== canvas) throw new Error(`${address}: ink at ${x},${y}`)
+    }
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 await check('og/board.js: no text is handed over whole with such a word in it, and a cut text ends in an ellipsis', async () => {
   const B = await import('../og/board.js')
   const bio = 'An open protocol. Brought to you by the team at @bsky.example: @alex.example and @jim.example - #atproto #dev and friends :) (more)'
@@ -1128,7 +1339,10 @@ await check('og/board.js: the two faces’ widths are their font files’', asyn
 
 await check('copy: no em dashes in anything a card says', async () => {
   const cards = [P.homeCard(), P.groupCard({ handle: GROUP.handle }), P.shareCard({ kind: 'streak', title: 'Meditate', value: '21', unit: 'days' })]
-  for (const a of [`/profile/${H}`, pageOf('number', 'Run'), pageOf('time', 'Reading'), pageOf('project', 'Kitchen reno'), `/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`, activity('number', 'Run')]) cards.push((await read(a)).card)
+  for (const a of [`/profile/${H}`, pageOf('number', 'Run'), pageOf('time', 'Reading'), pageOf('project', 'Kitchen reno'), `/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`, activity('number', 'Run'), '/privacy', '/terms', '/contact', '/create-account']) cards.push((await read(a)).card)
+  const b = feedbackNetwork()
+  for (const a of ['/feedback', b.page('sunday'), b.page('picture')]) cards.push((await read(a, b.net)).card)
+  cards.push(P.feedbackCard())
   for (const c of cards) ok(!/—/.test(wordsOf(c)), `no em dash: ${wordsOf(c).slice(0, 80)}`)
 })
 

@@ -104,6 +104,28 @@
       "destination": "/api/page?path=/updates/:tail*"
     },
     {
+      "source": "/feedback/:tail*",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawler|Crawler|spider|Spider|facebookexternalhit|Facebot|meta-externalagent|WhatsApp|Cardyb|Embedly|Iframely|Mastodon|Pleroma|Akkoma|Misskey|Lemmy|Preview|vkShare|kakaotalk-scrap|Discourse|Google-InspectionTool|GoogleOther|ChatGPT-User|Claude-User|Perplexity-User).*"
+        }
+      ],
+      "destination": "/api/page?path=/feedback/:tail*"
+    },
+    {
+      "source": "/:tail(privacy|terms|contact|create-account)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawler|Crawler|spider|Spider|facebookexternalhit|Facebot|meta-externalagent|WhatsApp|Cardyb|Embedly|Iframely|Mastodon|Pleroma|Akkoma|Misskey|Lemmy|Preview|vkShare|kakaotalk-scrap|Discourse|Google-InspectionTool|GoogleOther|ChatGPT-User|Claude-User|Perplexity-User).*"
+        }
+      ],
+      "destination": "/api/page?path=/:tail"
+    },
+    {
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
