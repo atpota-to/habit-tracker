@@ -1603,7 +1603,9 @@ app's existing rules and is recorded here so they are not re-argued.
    P7.2's ink-on-white card is gone.
 2. **Which pages.** The five a visitor can open signed out (D-22): a
    profile, a tracker, a challenge, an entry and a group. Every other
-   address gets the app's own card and words.
+   address gets the app's own card and words. (Since 2027-01-02 also the
+   updates, D-68, the feedback board and each piece of feedback, and the
+   plain public pages: below.)
 3. **On the page's own address.** A link reader that asks for one of those
    pages is handed the app's shell with the page's tags; a person gets the
    app, as before. Nothing redirects, and no address changes.
@@ -1641,6 +1643,17 @@ and a check-in's summary are your profile. They keep `?ref=`, so they still
 credit you. Two defaults in it. A pasted invite shows the app's own card, not
 "Join @dame.is on Ethogram". And where a link opens is what it was: a tracker's
 own post still opens Home. Links already sent keep working (`api/share.js`).
+
+**Feedback and the plain pages too (the owner, 2027-01-02: the feedback board
+"does not have an OG image yet. And its routes probably need it as well, like
+dynamic to reflect the content").** `/feedback` shows the top four of the
+board with their votes and statuses, and a piece of feedback what it says, who
+sent it, its status and its votes. The defaults in it: what is finished or
+hidden isn't on the board's card, as on the page's Active; the board's card
+names nobody; when something can't be read it says what the board is for and
+never that there is no feedback. `/privacy`, `/terms`, `/contact` and
+`/create-account` show their own heading and a line. The leaderboard keeps the
+app's card: it names people, and only someone signed in sees it.
 
 **Not done, and the owner's to ask for.** A Share button on a tracker's
 page; a post's card in its tracker's colour and emoji (its params don't

@@ -3,8 +3,9 @@
 //
 //   /api/og?path=<an app address>   the card of that page, from its public
 //                                   records (og/read.js): a profile, a
-//                                   tracker, a challenge, an entry, a group.
-//                                   api/page.js names it as a page's og:image.
+//                                   tracker, a challenge, an entry, a
+//                                   group, an update, feedback; a plain
+//                                   page's has none. api/page.js names it as a page's og:image.
 //   /api/og?kind=…&title=…          a share link's card, from its params
 //                                   alone (src/utils/og.js builds them): the
 //                                   og:image of /s, and the thumb on a post
