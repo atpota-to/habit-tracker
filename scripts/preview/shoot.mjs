@@ -393,7 +393,9 @@ Flags
                        check-ins, likes, replies, follows, notifications, levels, standings,
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
   --appview <mode>     the AppView misbehaving (implies --social): hold (no answer before the
-                       shot: loading states) | error (every read 500) | empty (every read [])
+                       shot: loading states) | error (every read 500) | empty (every read []) |
+                       quiet (whoever the account follows has logged nothing for five days:
+                       Friends opens on All, D-65)
   --pds <mode>[:who]   the people's PDS misbehaving (with --social or --logged-out): error (every
                        read 502: a page's failed state) | hold (no answer before the shot);
                        :<who> (mira, a name, handle or DID; alex) narrows it to that repo,

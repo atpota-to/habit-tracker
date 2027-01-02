@@ -56,8 +56,10 @@
 //
 // `mode` stands in for an AppView that isn't answering well (shoot.mjs
 // --appview): 'error' answers every read 500, 'empty' answers [] (count 0)
-// as a freshly deployed AppView would; 'hold' is shoot.mjs's (it never lets
-// the answer go before the shot).
+// as a freshly deployed AppView would; 'quiet' answers as ever but for the
+// last five days of whoever the account follows, as if none of them had logged
+// a thing (D-65); 'hold' is shoot.mjs's (it never lets the answer go before the
+// shot).
 //
 //   const av = buildAppView(social, { log, warn, mode })
 //   av.handle({ method, url, headers, postData }) -> { status, contentType, headers, body }
@@ -71,7 +73,7 @@ import { COLLECTIONS } from '../../jetstream-consumer/src/collections.js'
 import { buildRow } from '../../jetstream-consumer/src/mapper.js'
 
 /** What --appview accepts (shoot.mjs). */
-export const APPVIEW_MODES = ['hold', 'error', 'empty']
+export const APPVIEW_MODES = ['hold', 'error', 'empty', 'quiet']
 
 /** The same-origin path the harness points VITE_SUPABASE_URL at. */
 export const APPVIEW_PATH = '/__appview'
@@ -913,6 +915,14 @@ export function buildAppView(social, { log = null, warn = null, mode = null, mod
   columns.set('trackerapp_xp_leaderboard', new Set(VIEW_COLUMNS.trackerapp_levels))
   columns.set('trackerapp_challenge_discovery', new Set(columns.get('trackerapp_challenge_records')))
   columns.set('trackerapp_challenge_standings', new Set(VIEW_COLUMNS.trackerapp_challenge_leaderboard))
+  // 'quiet': what whoever the account follows logged in the last five days isn't there yet.
+  if (mode === 'quiet') {
+    const followed = new Set((tables.get('trackerapp_follow_records') || []).filter((r) => r.did === social.did).map((r) => r.subject_did))
+    const since = new Date(social.now).getTime() - 5 * 86400000
+    for (const name of ['trackerapp_feed_entries', 'trackerapp_entry_records']) {
+      if (sources.has(name)) sources.set(name, sources.get(name).filter((r) => !followed.has(r.did) || Date.parse(r.created_at || r.indexed_at) < since))
+    }
+  }
   const said = new Set()
   const note = (msg) => {
     if (!log || said.has(msg)) return

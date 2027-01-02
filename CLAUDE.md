@@ -43,7 +43,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-66, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's and D-66's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's and D-66's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -336,7 +336,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   people `check-friends` (a card per sitting, a line for each log and a yes said
   twice, an automatic figure at the time it was counted; also your own rows in the feed yielding to the
   store, what was deleted here, and a list's rows arriving and leaving,
-  `utils/listPresence.js`),
+  `utils/listPresence.js`; also when All stands in for Following, D-65),
   `check-group-names` (what a group may not be called under our domain, the
   gate's calls and limit, the backend's copy, the Caddyfile's and
   `env.example`'s lists), `check-groups` (its dates are en-GB's; a challenge's window inside one
@@ -585,7 +585,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `bluesky` (with `--social`: the account counts its Bluesky follows and
   blocks here; with `first-run`, the profile step offers them),
   `no-follows` (with `--social`: it follows nobody here, and on Bluesky only
-  someone who isn't here: Friends' empty Following feed says so, D-56),
+  someone who isn't here: Friends opens on All and says so, D-56, D-65),
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
   your other apps; `/trackers/new/details?kind=auto`), …; `first-run` with
@@ -603,7 +603,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--motion` the reveal's frames), `--spaces` (`--spaces off`: a device
   where spaces don't work, no parts in the snapshot; `--spaces early`: a sign-in
   that may not keep D-50's collections yet), `--social` (a
-  fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
+  fake AppView; `--appview hold|error|empty|quiet`, the last with nothing from
+  the people you follow in five days, `--unread`, `--referrals <n>`),
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
@@ -1283,6 +1284,8 @@ only: Friends and the social graph, below.
 Phase 37 is You as your profile (P37.1, D-63), on the web only: "You", below.
 Phase 38 is times of day, 12-hour until the account picks 24-hour (P38.1, D-64), on
 the web only: Conventions, "Times of day", and the Time format row in Settings.
+Phase 39 is Friends opening on All when Following has nothing new (P39.1, D-65), on
+the web only: Friends and the social graph, below.
 Phase 40 is moderators' controls (P40.1 to P40.3, D-66), on the server, the
 web and the iOS app, and not turned on: "Moderation", below.
 The iOS app is built too: "The iOS app", below.
@@ -2317,8 +2320,14 @@ than once in one, the same yes or no shown once; spec §10.67); what their track
 by themselves in a day is a card of its own, at the time the index last heard of it
 (`dates.js#countedAt`, never an entry's noon UTC stamp; §10.75), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
-people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
-follows from Friends, below). **A press on a chip, its note or its route opens
+people, Invite (one press: the share sheet, else the link copied,
+`friends/share.js#shareInvite`), the groups strip and "You follow them on Bluesky" (Bluesky
+follows from Friends, below). **It opens on All where Following has nothing new**
+(D-65, spec §10.76; web only, iOS spec 00's I-167): nobody you follow logged anything
+in `QUIET_DAYS` (3), or you follow nobody, and a line over the feed says which
+(`hooks/useFriendsScope.js` over `friendsFeed.js#quietFollowing`). The stand-in is
+never saved, is judged once a visit, never on a failed, offline or dark read, and a
+press on Following is kept to until the app is closed. **A press on a chip, its note or its route opens
 what was logged as a sheet** (D-62, spec §6 "What a friend logged", §10.72;
 web only, iOS spec 00's I-162), wherever a `FriendCard` is drawn: the log in
 full, the tracker, the like and replies, Track this too (`LoggedSheet.jsx` over
@@ -2376,7 +2385,8 @@ setting**, turned on for follows in one press
 writes `…preferences` and never a follow, here or on Bluesky, so it stays
 live. It is a switch drawn as a button (Following all). Whoever was offered
 stays listed for the visit, buttons turned, so nothing moves under a press.
-In a Following feed with nobody in it, `BlueskyNone` says when none of the
+In a Following feed with nobody in it, and under the line where All stands in
+for it (D-65), `BlueskyNone` says when none of the
 accounts you follow there is here, with Follow them as they join.
 `utils/friendsBluesky.js` holds the rules and every word (pure;
 `check-friends`): `blueskyHere`, `blueskySuggestions`, `followAllWords`,

@@ -8,6 +8,9 @@ import { ownBlockRead } from './useOwnRecords.js'
 /** Items per AppView page. */
 export const FEED_PAGE = 40
 
+/** What a page of Following answers for: the viewer, who they follow and who they block (feedService#keptFollowing). */
+export const followingKey = (did, graph) => [did, graph.follows.join(','), graph.blocks.join(',')].join(' ')
+
 /**
  * The Global or Following feed from the AppView, or your own, paged. Salvaged from
  * `FeedView` (data-map §7.2).
@@ -58,7 +61,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE, strip = false 
   const latest = useRef({ followees })
   latest.current = { followees }
 
-  const keepKey = scope === 'following' ? [did, followKey, blockKey].join(' ') : null
+  const keepKey = scope === 'following' ? followingKey(did, graph) : null
   const [held] = useState(() => {
     const kept = strip && keepKey ? keptFollowing(keepKey) : null
     const out = kept && blocks.now('incoming', did)

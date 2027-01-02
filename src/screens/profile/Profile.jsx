@@ -110,7 +110,7 @@ import DiscoverSheet from '../friends/DiscoverSheet.jsx'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedSkeleton from '../friends/FeedSkeleton.jsx'
-import { inviteLink, profileLink, shareLink } from '../friends/share.js'
+import { profileLink, shareInvite, shareLink } from '../friends/share.js'
 import CheckinList from './CheckinList.jsx'
 import { ProfileHead, ProfileTabs } from './ProfileHead.jsx'
 import PublicTiles from './PublicTiles.jsx'
@@ -674,7 +674,6 @@ function NotHereState({ who }) {
   const { session } = useAuth()
   const signedOut = useSignedOut()
   const w = notHereWords({ who, app: APP_NAME, signedOut })
-  const invite = () => shareLink({ url: inviteLink(session), title: 'Track with me', text: 'Track habits and goals with me.' }, 'Invite link')
   return (
     <Empty
       icon={<Icons.people size={22} />}
@@ -682,7 +681,7 @@ function NotHereState({ who }) {
       live
       action={
         signedOut ? undefined : (
-          <Button variant="secondary" size="sm" onClick={invite}>
+          <Button variant="secondary" size="sm" onClick={() => shareInvite(session)}>
             {w.invite}
           </Button>
         )

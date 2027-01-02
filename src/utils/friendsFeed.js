@@ -119,6 +119,39 @@ export function itemTime(item) {
   return parse(item.createdAt) ?? parse(item.endedAt) ?? parse(item.startedAt) ?? (item.date ? parse(`${item.date}T12:00:00`) : null)
 }
 
+// ---- which view Friends opens on (D-65) --------------------------------------
+
+/** How long the people you follow can have logged nothing before Friends opens on All. */
+export const QUIET_DAYS = 3
+
+/** The newest of some items, in ms (`itemTime`), or null. */
+export function newestTime(items = []) {
+  let max = null
+  for (const it of items || []) {
+    const t = itemTime(it)
+    if (t != null && (max == null || t > max)) max = t
+  }
+  return max
+}
+
+/**
+ * Why All should stand in for Following, or null while Following has something
+ * to show: 'nobody' (you follow no one here) or 'quiet' (nobody you follow has
+ * logged anything in QUIET_DAYS). `following` is how many you follow, `newest`
+ * when the newest thing any of them logged was. Ask only of a read that came
+ * back: a failed one, or one made offline, says nothing (architecture rule 9).
+ */
+export function quietFollowing({ following = 0, newest = null, now = new Date() } = {}) {
+  if (!following) return 'nobody'
+  return newest == null || +now - newest > QUIET_DAYS * 86400000 ? 'quiet' : null
+}
+
+/** The line over All while it stands in for Following: why it is All you see. */
+export function standInWords(why) {
+  if (why === 'nobody') return 'You don’t follow anyone yet, so this is everyone.'
+  return why === 'quiet' ? 'Nothing new in Following, so this is everyone.' : ''
+}
+
 /**
  * "8:12 PM" today, "Yesterday 8:12 PM", "Sat 8:12 PM" within the week, else
  * "12 Oct 8:12 PM" (with the year when it differs).
