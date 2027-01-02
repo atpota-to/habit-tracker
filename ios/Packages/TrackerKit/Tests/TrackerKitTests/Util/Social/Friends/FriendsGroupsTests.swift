@@ -26,7 +26,8 @@ import Testing
     /// An entry around a challenge's value alone.
     static func card(_ value: JSONObject = [:], space: String? = nil, people: Int? = nil, including: String? = nil) -> ChallengeEntry {
         ChallengeEntry(uri: "at://x/c/y", challenge: B.challenge(value, uri: "at://x/c/y"), joined: false, space: space,
-                       lifecycle: .upcoming, when: "", kind: "Challenge", name: "", people: people, including: including)
+                       lifecycle: .upcoming, when: "", kind: space == nil ? "Challenge" : GroupKind.circle.challenge,
+                       spaceKind: space == nil ? nil : .circle, name: "", people: people, including: including)
     }
 
     // MARK: The list

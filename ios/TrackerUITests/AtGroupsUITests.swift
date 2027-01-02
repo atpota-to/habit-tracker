@@ -390,7 +390,7 @@ nonisolated final class AtGroupsUITests: XCTestCase {
         let make = app.buttons["Make the group"].firstMatch, name = app.textFields["Name"].firstMatch
         XCTAssertTrue(make.waitForExistence(timeout: 20))
         make.tap()
-        isInSight("Give the circle a name.", over: make, in: app)
+        isInSight("Give the group a name.", over: make, in: app)
         XCTAssertLessThan(name.frame.maxY, make.frame.minY)
         // A word: the keyboard corrects anything else once the field lets go.
         app.tapKeys("Swim")

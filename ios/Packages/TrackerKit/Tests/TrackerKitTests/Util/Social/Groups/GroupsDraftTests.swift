@@ -189,7 +189,7 @@ import Testing
 
         d.where = .group
         #expect(fields(d, FriendsBench.ME)?.allowlist == nil)
-        #expect(Self.blocker(d, step: .who) == "Name the new group, or pick one.")
+        #expect(Self.blocker(d, step: .who) == "Name the new circle, or pick one.")
         d.groupName = "Crew"
         #expect(Self.blocker(d) == "")
         d.start = "2026-09-01"

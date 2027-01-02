@@ -115,7 +115,7 @@ private let create = "org.atgrp.internal.createGroup"
     @Test func making() async throws {
         let sheet = try await AtGroupSheetRig.open(), model = await ready(sheet, name: " ")
         #expect(await model.create() == .fix(.name))
-        #expect(model.why == "Give the circle a name." && sheet.backend.takeCalls().isEmpty)
+        #expect(model.why == "Give the group a name." && sheet.backend.takeCalls().isEmpty)
         model.name = "Night Runs"
         model.address = "x"
         #expect(await model.create() == .fix(.address))
@@ -163,7 +163,7 @@ private let create = "org.atgrp.internal.createGroup"
         #expect(model.why == "This group host doesn’t let you start groups." && model.name == "Night Runs")
 
         await sheet.social.set(online: false)
-        #expect(model.page == .form(.own) && model.why == "You’re offline. Making a circle needs a connection.")
+        #expect(model.page == .form(.own) && model.why == "You’re offline. Making a group needs a connection.")
         sheet.clear()
         #expect(await model.create() == .stay && sheet.backend.takeCalls().isEmpty)
         model.stop()
