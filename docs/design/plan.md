@@ -218,6 +218,12 @@ lexicon field published by the push to `main`. The iOS app counts by the pick
 I-182). **The owner's to look at** with their own publications (P53.4). What it
 leaves open is spec §10.91.
 
+**Phase 56** (2027-01-02) is D-82: Coffee, a third tracker that keeps its records in
+another app, beside Books and Films. Brews, beans and gear in Arabica, on the web
+(P56.1 to P56.3). Nothing has been written to a real account yet, which is **the
+owner's to try first** (P56.4). Not in the iOS app (P56.6, iOS spec 00, I-184). What
+it leaves open is spec §10.94. (Phases 54 and 55 are two open pull requests'.)
+
 **Phase 47** (2027-01-02) is D-73: who may start a group on our own host. One,
 after logging on seven different days; five at a time for supporters, with no
 wait. Built on the server, in the host's gate and on the web (P47.1 to P47.3).
@@ -2255,6 +2261,29 @@ No artboard (spec §6 "Which publications", §10.91). One lexicon field
 - [ ] **P53.6** To ask for: several values for any condition; the publication named
   on the tracker's page; a tracker for each publication in one press.
 
+## Phase 56 · Coffee, kept in Arabica (D-82)
+
+No artboard (spec §6 "Coffee", §10.94). No lexicon of ours, SQL, consumer or
+storage change; the backend declares six more collections (`scopes.js`'
+`INTEGRATIONS.arabica`), so it is deployed with the web app.
+
+- [x] **P56.1** The records: Arabica's six collections as a library
+  (`utils/library.js`), what the page reads (`utils/coffee.js`, new, pure) and
+  every write (`utils/coffeeEdit.js`, new, pure). `check-coffee`, new, which holds
+  each write to Arabica's fields and limits.
+- [x] **P56.2** The screens: the page's brews, beans and gear (`CoffeeParts.jsx`),
+  Log a brew (`BrewSheet.jsx`), a bag and the gear (`BeanSheet.jsx`,
+  `GearSheet.jsx`), New tracker's thirteenth kind, the cup, the idea Coffee brews,
+  the suggestion (D-45), and every place that said "Books and Films".
+- [x] **P56.3** The permission asked at the first save, Delete account's line, the
+  privacy policy and the terms; the harness's `--variant coffee` and `coffee-new`.
+- [ ] **P56.4** The owner's: with a real account, allow it, log a brew with a new bag,
+  look at it in Arabica, change it there and see it here, then delete it here.
+- [ ] **P56.5** To ask for: making and saving a recipe ("save this brew as a
+  recipe"); photos once Arabica keeps them; a metric over brews (average stars,
+  grams of coffee a week); someone else's brews on their tracker's page.
+- [ ] **P56.6** iOS (iOS spec 00, I-184).
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -2262,6 +2291,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #PRNUM, claude/gracious-keller-bp1nn4 | P56.1 to P56.3: Coffee, kept in Arabica (D-82; web) | **The owner: "lets add nicer fuller support for tracking coffee via the same framework and lexicons as @arabica.social, similar to our richer integrations with" Bookhive "and such".** Built: a Coffee kind in New tracker, its page (your brews, your beans, your gear, under an ordinary count's head, trends and month), Log a brew, which starts from the last one, a bag's and the gear's sheets, an idea and a suggestion. **Worth knowing**: it is a third library by D-31's rules, so nothing of ours is stored beyond the day counts; permission is asked at the first save and not at sign-in; whatever reads Books and Films by the year now asks `yearlyLibraryOf`. **Found while building**: a planner that returned an object instead of a list made every save say "Logged." and write nothing, which only the harness's `--writes` showed, so `check-coffee` holds every plan to being a list that isn't empty. **Checked**: every check script, the backend's, real builds, the screens in both sizes and themes, axe on the page with no violation, and the iOS exporters, which leave Coffee out. **Not checked**: a real account, a real host, or a brew of ours opened in Arabica (P56.4). D-80 and D-81, Phases 54 and 55 and §10.92 and §10.93 are two open pull requests'. |
 | 2027-01-02 | #290, claude/quirky-davinci-p7hmf5 | P53.1 to P53.3: which publications an articles tracker counts (D-79; web, and the iOS core) | **The owner: "I have a couple of different publications and I want my tracker to only count blog posts that are for a specific publication. Or we could have it also optionally allow people to have it be across multiple publications."** Built: Every publication, or Only the ones I pick, in New tracker and on a tracker that already counts; the settings then say "Only in" with the names. **Worth knowing**: in the record it is a condition (`site is …`) whose other values are in a new `orEquals`, so the counting knows nothing of publications; an article can name its publication by its record or by its web address, and the two are one row; someone else's publication is named from their host, five seconds at most; a copy for someone else drops the pick. **Checked**: `check-connection` (349), two new cases in `check-sync` and the whole of it, the other scripts over what it touched, both apps' suites on Linux; the form in the harness in both themes and sizes with axe and a Tab walk, offline, loading, failed, nothing picked, and what a save writes. **Not checked**: a real account (P53.4); the iOS screens, which changed by one line, only parsed. |
 | 2027-01-02 | #283, claude/practical-brahmagupta-lg45wf | P50.1, P50.2: a plus in the middle of the tab bar (D-76; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,502 tests, all but the four that fail there only); the app was only parsed, never built or seen (P50.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. |
 | 2027-01-02 | #288, claude/intelligent-meitner-f6u25w | P22.18 | **A smaller first file** (the third round's last part, in so far as it goes in; each part merged as its review passes). The part was an app of its own for a visitor's first page, built, then attacked by a second and a third reader, and it did what it should: about a second sooner on slow 4G. It is not in: every public screen would have had a second place to keep in step, and a name missing there stopped the whole build, twice in one day. What it was built on is in, and serves everyone: 45 KB less to fetch and read before the app starts. Moved as they were, each function held against `main`'s own text; the first stylesheet is the same bytes. `POLICY_DATE` and `TERMS_VERSION` are written once, in `constants/legalFacts.js`. |

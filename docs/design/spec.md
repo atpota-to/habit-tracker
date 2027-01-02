@@ -2178,8 +2178,48 @@ Just you).
     "Kept in · Bookhive", "Counts · Books you finish", and Count the books
     you’ve already finished while it hasn't been done. The kind, the app
     and what it counts never change.
+- **Coffee** (D-82, P56; not drawn, §10.94). A third kind that keeps its
+  records in another app, by everything above: brews, beans and gear in Arabica
+  (`social.arabica.alpha.*`). What differs:
+  - **New tracker.** "Coffee", "Kept in Arabica", after Films, its glyph the
+    cup. Details asks the name, the colour and "Count the brews you’ve already
+    logged", over "Brews, beans and gear you add are saved to Arabica, where
+    anyone can see them."
+  - **The page** is a count's that fills itself in: the head by the day ("Today",
+    "1", "brew", "8 brews this week."), Trends, the month and the weekdays. Its
+    foot is "Log a brew". **Your brews** takes the history's place (the rail from
+    1000px): newest first, each row the beans as its title, "V60 · 15 g to 250 g
+    · 3:30", "Today, 7:40 AM" and its stars, six and then "Show all 38".
+    **Beans**, with "Add a bag": the open bags, last brewed first, each "Onyx ·
+    Ethiopia · Light" and "Roasted 12 days ago · 8 brews", then a folded
+    "Finished bags". **Gear**, at the foot once there is some: the brewers, then
+    the grinders, most used first, "Pour-over · 31 brews". Empty: "No brews yet",
+    "Log one with its beans, and the next starts from it."
+  - **Logging a brew.** One sheet: Beans (a select of the open bags, and "Add a
+    bag…", which opens its name and roaster under it), Brewer (the same, with its
+    kind), Recipe where there are any, Coffee and Water (or Yield for an
+    espresso) with the ratio under them ("Ratio 1:16.7"), Brew time and Water
+    temperature, Grinder and Grind setting, More details (Bloom water and time,
+    Filter and the pours; or Pressure and Pre-infusion; its meta "50 g bloom · 3
+    pours" while it is folded), Your stars, Tasting notes, the day and the Time of
+    day. It opens on the last brew's setup. Bare digits in a time are seconds, and
+    from a minute up the hint says what they read as ("That’s 3:30"). The foot is
+    "Log it", or Delete and Save on one of yours.
+  - **A bag** (from Beans, or "Add a bag"): Name, Roaster, Roast, Roasted on,
+    Origin, Process, Variety, Your stars, Your notes and Link, over them "This bag
+    is finished" on one you have. **A brewer or a grinder**: Name, a brewer's Kind,
+    Notes. One that
+    brews use says so in place of Delete: "11 brews use it, so it can’t be
+    deleted. Mark the bag finished instead."
+  - **Access.** Every account is asked once (D-82.7), at the first save and before
+    the form: "Saving to Arabica needs your account’s say-so once. You’ll go to
+    your account’s own page, then come back here.", Not now and "Let Ethogram save
+    to Arabica".
+  - **Elsewhere.** A row, a tile and Home read as any count's ("1 brew", the
+    week's bars), never "automatic", with Log. In the sheet behind the plus it
+    keeps its place once one is logged, as a count does.
 - **Ideas** (D-60, P34; first run's chips are D0a, the rest not drawn). The
-  catalogue is `constants/onboardingPresets.js`: 161 ideas in 23 groups, each
+  catalogue is `constants/onboardingPresets.js`: 162 ideas in 23 groups, each
   a whole tracker (its kind, unit, question, emoji and goal).
   - **A goal for the year.** An idea whose goal is "so much a year" is made
     as a total to reach by 31 December, planned from today (§6 "Pace toward
@@ -2209,8 +2249,8 @@ Just you).
     themselves" for From another app): five rows, each the idea's emoji,
     name and goal, then the text button "Show 6 more". Pressing one fills
     the draft and goes on to Details, as a searched idea does. A workout,
-    Books and Films list none. The search's rows say the kind too ("A count
-    · 8 times a day").
+    Books, Films and Coffee list none. The search's rows say the kind too ("A
+    count · 8 times a day").
   - **New area.** A template's checklist opens with its first few ticked
     (the group's `starter`), and any you already have; the rest are there to
     tick.
@@ -2222,14 +2262,15 @@ Just you).
   - **What is offered** (`APP_SUGGESTIONS`, in this order): Songs played
     (teal.fm's plays, `fm.teal.feed.play` or the older
     `fm.teal.alpha.feed.play`, or Rocksky's scrobbles; one row for the
-    three), Books and Films (D-31's trackers), Episodes watched (Popfeed's
+    three), Books and Films (D-31's trackers), Coffee (D-82's, over Arabica's
+    brews), Episodes watched (Popfeed's
     logs of a TV episode), Links saved (Semble's cards that are a link),
     Articles published (`site.standard.document`). Each is a number tracker
     counting records, with a name, an emoji, a colour and a unit of its own.
   - **By the dates inside the records**, a play's `playedTime`, a book's
     `finishedAt`, never by a collection being there or by when a record was
     written. The figure reads over the first window holding anything (plays
-    7 days then 30; episodes and links 30 then 90; articles 90 then a year;
+    7 days then 30; brews, episodes and links 30 then 90; articles 90 then a year;
     books and films a year), and one with nothing in its last window isn't
     offered. One a live tracker already counts isn't offered either.
   - **First run's first step.** A section headed "From your other apps" (an
@@ -2707,8 +2748,8 @@ Just you).
   · 2nd of 5"). **Groups**, tagged Beta ("A group keeps its name, members
   and roles in every app that supports Atmosphere Groups."): a group ("24
   members · Open to join", `GROUP_COPY`'s words) and two of its members
-  with their roles. The shorter items are Check-ins, Books and films,
-  Workouts and routes, and Agent access, a sentence or two each; reminders
+  with their roles. The shorter items are Check-ins, Books, films and
+  coffee, Workouts and routes, and Agent access, a sentence or two each; reminders
   are not among them while production has no scheduler to send one. Every
   sample is made up, each is a list named "Sample: …", and nothing in the
   section is a link or a control. On a phone the cards stack and a row's
@@ -5994,3 +6035,25 @@ accessibility, product and privacy, a first-time user) led to:
     - **Picking is web only** (iOS spec 00, I-182). Preview: `--social --variant
       publications "settings:Articles published/connection" --click "Change it"`,
       and `/trackers/new/details?kind=auto --click "Articles published"`.
+94. **Coffee** (§6; D-82, the owner, 2027-01-02; 92 and 93 are two open pull
+    requests'). No artboard: the page is a count's with Books' lists in it, the
+    sheets Books' and a form's. What it leaves open:
+    - **No real account has used it.** Nothing has been written to a real host,
+      and nobody has looked at a brew logged here inside Arabica.
+    - **The names say `alpha`.** If Arabica moves its records to other
+      collections, brews logged after that are in neither app's count until the
+      names here are changed too.
+    - **The permission is a second trip.** It reloads the page, which comes back
+      to the tracker with the sheet closed.
+    - **Its records are read whole** each time the page opens: six collections,
+      at most `MAX_PAGES` pages each. Someone with thousands of brews waits for
+      them, as on Books' shelf.
+    - **Recipes are only picked.** One can't be made, changed or saved from a
+      brew here (P56.5).
+    - **Arabica's likes, comments and its feed** aren't shown. A brew's own page
+      is a press away, "Open in Arabica".
+    - **A brew never answers a check-in.** Coffee counts itself, so no check-in
+      asks about it, as with Books.
+    - **Someone else's Coffee tracker** shows its days and not its brews.
+    - **Web only** (iOS spec 00, I-184). Preview: `--variant coffee
+      "detail:Coffee"`, and `--variant coffee-new` for its first day.

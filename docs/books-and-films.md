@@ -7,6 +7,8 @@ owner took it up the same day: what was decided is D-31 in
 `design/decisions.md`, what was built is P10.1 to P10.3 in `design/plan.md`,
 and how it looks is spec §6 "Books and films". Where this study and those
 differ, they win (TMDB, for one, was left out: Wikidata finds the films).
+Coffee followed by the same rules on 2 January 2027, kept in Arabica: D-82, P56,
+spec §6 "Coffee".
 
 **Short answer: yes, and it's a good fit.** Both apps pick up records from the
 network whatever app wrote them, both publish their schemas, and this app

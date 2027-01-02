@@ -119,7 +119,7 @@ await group('tiles · what a press does', () => {
   eq(as(darts), ['open', null, 'Open Darts'], 'a game opens its page')
   eq(as(books), ['library', null, 'Add a book to Books'], 'Books adds a book')
   eq(as(coffee), ['library', null, 'Log a brew in Coffee'], 'Coffee logs a brew (D-82)')
-  const counted = [{ rkey: 'x', value: { date: dayKey(NOW), value: 1 } }]
+  const counted = [E(coffee, TODAY, 1)]
   eq([tileOf(books, counted).settled, tileOf(coffee, counted).settled, tileOf(coffee, counted).mark], [true, false, null], 'a book added today goes last; a coffee keeps its place, as a count does')
   for (const t of [shed, songs, old, past]) ok(tileOf(t) === undefined, `${t.value.name} has no tile`)
   const overClock = { ...reading, overLimit: 10 }

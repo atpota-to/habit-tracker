@@ -244,7 +244,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 337 rulings (§7, C-1 to C-339, 336 and 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-181 (I-182 is taken).
+   free number, C-336, and a new question I-181 (I-182 and I-184 are taken).
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4415,3 +4415,7 @@ What the research could not confirm without Xcode, and what the build found:
   - The package, before #283 came in: 6,498 tests in 539 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing.
   - The next free numbers: C-336 (338 and 339 are taken) and I-181 (182 is).
+- 2027-01-02 (Linux cloud session, no Xcode), the web's Coffee, kept in Arabica (web plan P56, web D-82, web spec §10.94).
+  - Not carried (I-184, new). The exporters leave it out (`ios/Tools/export-trackerkit-data.mjs`, `preview-fixtures.mjs`), and were
+    run: one more name in `tracker-marks.json`, whose mark comes from a word the list had. No Swift changed or was compiled.
+  - The next free numbers are as they were: C-336 and I-181 (182 and 184 are taken, 183 by an open pull request).

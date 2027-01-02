@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-79 (there is no D-75), all
+- `docs/design/decisions.md`: product decisions D-1 to D-82 (there is no D-75; D-80 and D-81 in open pull requests), all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's and D-79's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's and D-82's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -104,7 +104,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   - `screens/<area>/`: one folder per place or flow (Status says which; `area/`
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
-    book and film sheets and a library tracker's page parts, P10; `palette/`
+    book, film and coffee sheets and a library tracker's page parts, P10, P56; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
     feedback board, P35; `news/` Updates, the news about the app, P42; `bluesky/` the list of
     Bluesky apps and its setting, P46; `invite/` Invite friends, its card, and who
@@ -478,6 +478,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-library` (`utils/library.js`: the records each save writes and the
   fields it keeps, a film's log, review and list items, the counts, the
   head's, row's and tile's words, the one tap, New tracker's two kinds);
+  coffee `check-coffee` (`utils/coffee.js`, `coffeeEdit.js`, D-82: which trackers
+  are Coffee, the page's rows, what a new brew starts from, what stops a save,
+  every write against Arabica's fields and limits, and a field nobody changed kept
+  as it was stored);
   the terms step and the account's email `check-terms` (`utils/terms.js`:
   when the terms are due, the words of the step, its newsletter tick only
   where an address is held; the two email sheets' words; the gate's order;
@@ -655,6 +659,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   on the challenge and Home), `library` (Books and Films over a Bookhive
   shelf and a Popfeed diary, the catalogue searches faked; `detail:Books`,
   `detail:Films`; not with `pace`, whose Books and Films share the names),
+  `coffee` (five weeks of brews, bags and gear in Arabica; `detail:Coffee`),
+  `coffee-new` (its first day: nothing kept, and a sign-in that has to allow it),
   `bluesky` (with `--social`: the account counts its Bluesky follows and
   blocks here; with `first-run`, the profile step offers them),
   `no-follows` (with `--social`: it follows nobody here, and on Bluesky only
@@ -939,7 +945,8 @@ cover number, time, list and dataset, not game or project.
   they are written only into the personal space, under the `space:` grants. No
   `transition:generic`. Reading any repo needs no scope, so "From another app"
   trackers work on the base grant. Writing any other app's records is asked for
-  when needed (as are Bookhive's and Popfeed's for a session from before D-33): `useWriteAccess(nsid)` / `oauthClient.requestAccess([nsid])` call
+  when needed (as are Bookhive's and Popfeed's for a session from before D-33, and
+  Arabica's for everyone, D-82): `useWriteAccess(nsid)` / `oauthClient.requestAccess([nsid])` call
   `POST /oauth/step-up`, which registers the NSID (`sql/025_oauth_scopes.sql`,
   `lib/scope-registry.js`) so the client metadata (`api/client-metadata.js`, now
   built per request) declares it, then sends the account back through OAuth with
@@ -1043,7 +1050,8 @@ columns are kept. The full track is never stored anywhere.
 **Books and films** (D-31) are records in Bookhive's and Popfeed's own
 collections in your repo, public there whatever the tracker's Who can see
 it says, so those trackers are never in a space and their sheets say where
-a book or film is saved. Their searches go to Bookhive and Wikidata.
+a book or film is saved. Their searches go to Bookhive and Wikidata. Coffee
+(D-82) is the same in Arabica's, and searches nothing.
 
 **What else the private space keeps** (D-50): the theme, the time format, haptics, the Bluesky app things open in, what new trackers
 start as, who can like and reply, Post to Bluesky as you log and the times set for
@@ -1410,6 +1418,8 @@ Phase 52 is inviting friends (P52.1 to P52.4, D-78), on the server and the web:
 "Inviting friends", below; `sql/042` is applied since 2027-01-02, and nobody has come by an invite yet.
 Phase 53 is which publications an articles tracker counts (P53.1 to P53.3, D-79), on
 the web, the iOS app counting by it with no picker: "Which publications", below.
+Phase 56 is Coffee, kept in Arabica (P56.1 to P56.3, D-82), on the web only:
+"Coffee", below; no real account has used it yet.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1563,7 +1573,7 @@ entries exist (changing them would re-read stored values;
 `utils/trackerForm.js#locksFor`). More holds Duplicate (`copyTracker`), Archive or Unarchive,
 Export CSV/JSON (`utils/exportData.js`) and Delete, which also deletes the
 tracker's entries from the PDS and says how many. New tracker is a flow at
-`/trackers/new` (`screens/create/`): What kind (ten kinds, the tenth A workout, plus From another app,
+`/trackers/new` (`screens/create/`): What kind (thirteen kinds, plus From another app,
 `utils/trackerForm.js#KINDS`) · Details · Goal · When and who, or every setting on
 one page at `/trackers/new/all`. **Folders** (`…folder`, embedded member AT-URIs)
 are **Areas** in the UI and have a page of their own (see Areas): New area is
@@ -1574,11 +1584,11 @@ choose its areas.
 **The ideas** (P34.1 to P34.4, D-60; first run's chips are D0a, the rest has
 no artboard: spec §6 "Ideas", §10.70; in the iOS app too, iOS spec 00's
 C-324, its screens only parsed). The tracker ideas first run and New tracker
-offer are one catalogue, `constants/onboardingPresets.js`: 161 presets in 23
+offer are one catalogue, `constants/onboardingPresets.js`: 162 presets in 23
 groups (`PERSONAS`, Fitness to Cutting back, each with the `starter` few an
 area template ticks) and Essentials, each a whole tracker, using every kind
 there is (workouts, forms, clocks, journals, projects, games, connected
-trackers, Books and Films). A name never carries its target. **A goal for the
+trackers, Books, Films and Coffee). A name never carries its target. **A goal for the
 year** is a preset goal `{ perYear }` (35 of them), built when the tracker is
 (`trackerDraft.js#presetFields` over `utils/presetGoal.js#presetGoal` and
 `utils/yearGoal.js`, both pure; `check-presets`) into D-30's pace goal: a
@@ -1599,8 +1609,8 @@ open at a time (`onboarding/IdeasStep.jsx`), and the last step says under
 each pick what will be made today (`trackerForm.js#ideaLine`: "A workout ·
 250 km in all by 31 Dec"). New tracker lists the ideas of the kind picked
 under the kinds (`ideasForKind`, `kindIdeasTitle`, five then "Show n more";
-none for a workout, Books or Films: `KINDS_WITHOUT_IDEAS`), and its search
-covers `SEARCH_PRESETS` (154). Every detail is a default the owner hasn't
+none for a workout, Books, Films or Coffee: `KINDS_WITHOUT_IDEAS`), and its search
+covers `SEARCH_PRESETS` (155). Every detail is a default the owner hasn't
 reviewed, the lists and their figures first. Preview: `--variant first-run`,
 `/trackers/new`.
 
@@ -1753,7 +1763,7 @@ ideas step and New tracker's From another app look at the other apps' records
 already in the account's repo and offer trackers that count them: Songs
 played (teal.fm's `fm.teal.feed.play`, then `fm.teal.alpha.feed.play`, then
 Rocksky's scrobbles: one suggestion for the three), Books and Films (D-31's
-trackers), Episodes watched (Popfeed), Links saved (Semble's link cards) and
+trackers), Coffee (D-82's), Episodes watched (Popfeed), Links saved (Semble's link cards) and
 Articles published (standard.site). `utils/appSuggestions.js` holds the
 rules and words (pure; `check-app-suggestions`): the catalogue
 (`APP_SUGGESTIONS`), `suggestionReads`, `suggestionsFrom(reads, { now })`,
@@ -1771,14 +1781,14 @@ for five minutes and nowhere else. A failed read or being offline shows
 nothing. Never ticked for you; three rows, then "Show n more". A tracker
 made from one in first run starts with some of its past, brought in quietly
 after create (`seedItemsFor`'s `past` → `seedOnboarding`): everything for
-Books and Films (`backfillConnectedTracker`), the last 30 days for the
+Books, Films and Coffee (`backfillConnectedTracker`), the last 30 days for the
 others (`importPastFrom(tracker, day)`: `syncConnectedTracker`'s `from`, a
 history import of only the days from that one on, which never stamps
 `backfilledAt`), so its settings read "The days before · From 1 Dec"
 (`connectionForm.js#pastFromOf`, `summaryRows`) with Bring in past history
 still offered. In New tracker a press fills the draft
-(`settings/ConnectionFields.jsx#SuggestedSources`), and Books and Films
-turn it into that kind. The form's known sources (`connection.js#KNOWN_SOURCES`)
+(`settings/ConnectionFields.jsx#SuggestedSources`), and Books, Films and
+Coffee turn it into that kind. The form's known sources (`connection.js#KNOWN_SOURCES`)
 name Rocksky and Semble, and deliberately not `site.standard.document`,
 which the landing's sample shows by its NSID (`check-welcome`). The privacy
 policy says what is read. Not checked against a real account. Preview:
@@ -2400,6 +2410,29 @@ and the one tap is Add or Log (`oneTap.js`' `library` action, opening the
 sheet). `docs/books-and-films.md` is the study behind it. Preview:
 `--variant library` (`detail:Books`, `detail:Films`; the searches faked,
 `--writes` shows a save); `check-library`.
+
+**Coffee** (P56, D-82; web only, iOS spec 00's I-184; no artboard, spec §6
+"Coffee", §10.94). The third library, by every rule above: brews, beans, roasters,
+brewers, grinders and recipes in Arabica's own collections
+(`social.arabica.alpha.*`, `library.js#ARABICA`), its tracker counting every brew on
+its `createdAt`. Four things are its own. **It is a count by the day**: whatever
+reads Books and Films by the year asks `library.js#yearlyLibraryOf`, never
+`libraryOf`, so its head, row, tile, trends and month are an ordinary count's.
+**Its rules are two pure modules**, `utils/coffee.js` (what the page reads) and
+`utils/coffeeEdit.js` (the sheets' drafts and every write), neither in the app's
+first file; each planner returns a plain list of ops (`saveLibrary` takes anything
+else for nothing to do), and a field nobody changed goes back as it was stored
+(Arabica keeps whole grams for a dose, tenths for a yield and a recipe, a
+temperature in either unit). **The permission is asked at the first save**
+(`INTEGRATIONS.arabica`, never at sign-in), before anything is typed. **What a brew
+names is made with it**: a new bag, brewer or grinder goes in the brew's commit, a
+roaster is matched by name, and what brews use can't be deleted. A new brew starts
+from the last one's setup, never its time, stars or notes. UI:
+`screens/library/CoffeeParts.jsx` (Your brews, Beans, Gear), `BrewSheet.jsx`,
+`BeanSheet.jsx`, `GearSheet.jsx` over `CoffeeFields.jsx#useCoffeeSheet`;
+`openLibrarySheet(tracker, { uri, add: 'bean' })`. No real account has used it.
+Preview: `--variant coffee` (`detail:Coffee`), `--variant coffee-new`;
+`check-coffee`.
 
 **Boards (custom dashboards).** An `app.ethogram.dashboard` record holds a
 title and an **ordered array of widget AT-URIs** (the folder pattern); each
