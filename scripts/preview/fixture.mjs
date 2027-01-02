@@ -304,6 +304,9 @@ export const CHECKIN_DEVICE_KEYS = {
 //   tiles         the board's tiles as Alex has picked them (D-58): each
 //                 picture on a tracker that doesn't start with it. With pace
 //                 its Books, Films and Sketchbook have a pick too
+//   times         five yes or nos to do so many times a week or a month (D-74):
+//                 none of four this month, one of two weeks done, one done for
+//                 the month, and one of fifteen times, in two rows
 //   only:<names>  the account keeps only the trackers named, joined by "+"
 //                 (only:Books, only:Posts+Kitchen reno), with their entries:
 //                 everything else that hangs off a tracker goes, as under
@@ -312,7 +315,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 are none of them logged day by day (Home's "Your trackers"
 //                 over "Nothing to log each day yet", spec §10.57). A name
 //                 the account doesn't have is refused
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'followers', 'publications', 'sittings', 'colours', 'tiles', 'other-apps', 'streaks', 'only:<names>']
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'followers', 'publications', 'sittings', 'colours', 'tiles', 'times', 'other-apps', 'streaks', 'only:<names>']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones and only:<names> (each read by its own pattern).
@@ -2159,6 +2162,35 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     }
   }
 
+  // ======================================================= times only
+  // D-74: yes or nos to do so many times a week or a month. The first is asked
+  // last in the evening check-in. Every day is worked out from the week and the
+  // month of `now`, so at the artboards' moment (Sunday 18 October) the week is
+  // on its last day and the month has 14 days left.
+  let timesAsked = null
+  if (has('times')) {
+    const weekday = (now.getDay() + 6) % 7
+    const daysOfMonth = (back) => new Date(now.getFullYear(), now.getMonth() - back, 0).getDate()
+    // The days back to the nth day of this month, or of the one `back` months before.
+    const monthDay = (n, back = 0) => {
+      let off = now.getDate() - n
+      for (let i = 0; i < back; i++) off += daysOfMonth(i)
+      return off
+    }
+    const weekDay = (i, back = 0) => weekday - i + 7 * back
+    const yesno = (createdOff, name, icon, color, prompt, frequency, timesPerPeriod, offs) => {
+      const t = tracker('number', createdOff, { name, prompt, inputMethod: 'toggle', scale: 0, color, icon, goal: { type: 'streak', cadence: { frequency, timesPerPeriod } }, visibility: 'public' })
+      for (const off of offs.filter((d) => d >= 0).sort((a, b) => b - a)) numberEntry(t, at(now, off, 18, 30), 1)
+      return t
+    }
+    // None yet this month, and one of four last month: no streak to say.
+    timesAsked = yesno(121, 'Out without my phone', '🚶', 'slate', 'Did you go out without your phone?', 'monthly', 4, [monthDay(20, 1)])
+    yesno(122, 'Call Mum', '📞', 'plum', 'Did you call Mum?', 'weekly', 1, [0, 1, 2, 3, 4, 5].map((w) => weekDay(2, w)))
+    yesno(123, 'Long walk', '🥾', 'moss', 'Did you take a long walk?', 'weekly', 3, [weekDay(1), weekDay(4), ...[1, 2, 3, 4].flatMap((w) => [weekDay(1, w), weekDay(3, w), weekDay(5, w)])])
+    yesno(124, 'Cook something new', '🍳', 'brick', 'Did you cook something new?', 'monthly', 3, [0, 1, 2].flatMap((m) => [monthDay(2, m), monthDay(6, m), monthDay(13, m)]))
+    yesno(125, 'Read before bed', '📖', 'kraft', 'Did you read before bed?', 'monthly', 15, [1, 2, 4, 5, 7, 9, 10, 13, 16].map((n) => monthDay(n)))
+  }
+
   // ======================================================== pace only
   // Books and Sketchbook are asked last in the evening check-in (its card
   // says the pace after the figure: "15 of 24 books, on pace").
@@ -2644,7 +2676,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     { id: 'morning', name: 'Morning', trackers: MORNING.map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
     // private-fields: Ride asked last, added this evening before it asks;
     // workouts: Running after it, added then too; pace: Books and Sketchbook.
-    { id: 'evening', name: 'Evening', trackers: [...EVENING, ...(has('private-fields') && ride ? [ride] : []), ...(running ? [running] : []), ...(paceBooks ? [paceBooks, paceSketch] : [])].map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
+    { id: 'evening', name: 'Evening', trackers: [...EVENING, ...(has('private-fields') && ride ? [ride] : []), ...(running ? [running] : []), ...(paceBooks ? [paceBooks, paceSketch] : []), ...(timesAsked ? [timesAsked] : [])].map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
     // Paused: live, it would ask for Mood by day and contradict D4's "Not
     // rated yet". Mood stays in the evening too.
     {

@@ -2301,6 +2301,10 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
+- **I-177 So many times a month** (web plan P48, web D-74, 2027-01-02): a yes or no
+  to do 4 times a month says "0 of 4 this month" on the web, over a slot for each time.
+  This app says "0 month streak" over the week's days, as both did; the web's is to
+  be carried here once it can be built and seen on a Mac.
 - **I-174 Admin, and how much the app is used** (web plan P45, web D-71,
   2027-01-02): the web's Settings has one Admin row in place of Moderation and
   People with full access, and its page shows an admin how much the app is used. This
@@ -2316,6 +2320,12 @@ stands on its default until you answer. These matter most:
   web has a page of updates at `/updates` and a row for each in Notifications.
   This app has neither; its default is to wait until the web's has been used,
   then show them here, with writing left to the web.
+- **I-179 The emoji and colour follow the name** (web plan P51, web D-77,
+  2027-01-02): on the web a new tracker takes its emoji and its colour from
+  the words of its name as it is typed, until you pick either, and the
+  emoji sheet takes one press. Here only first run's typed ideas do; New
+  tracker still asks for an emoji. Left so until it can be built and seen on a
+  Mac.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in
@@ -4337,3 +4347,15 @@ What the research could not confirm without Xcode, and what the build found:
     merged in, the package was 6,482 tests in 537 suites, all passing but the four `TypedNumberTests` checks that fail on
     Linux only. The exporters wrote `fixture-catalogues.json` (`sql/041`).
   - The next free numbers: C-335 and I-177.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's yes or nos to do so many times a month (web D-74, web plan P48).
+  - Not carried (I-177, new); 00's front matter says what the specs quote that changed. No Swift changed and nothing was
+    compiled. The exporters wrote nothing, and the harness's `times` variant is left out of the sample accounts.
+  - The next free numbers: C-335 and I-178.
+- 2027-01-02 (Linux cloud session, no Xcode), a tracker's emoji and colour from its name (web plan P51, web D-77, web
+  spec §10.89):
+  - On the web a new tracker takes both from its name as it is typed. Carried here in the core alone, for first run's
+    typed ideas, whose fixture is the web's own answer: `TrackerMark` over `Resources/tracker-words.json`, and
+    `FirstRun.ideaMark`. A typed idea has a colour now, where it had none, and `SetupStepView` draws it (parsed, not
+    compiled). `EmojiSearch.emojiForWords` is gone with the web's. New tracker and the one-press sheet are I-179 (new).
+  - The package: 6,490 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
+  - The next free numbers: C-335 and I-180.

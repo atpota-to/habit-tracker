@@ -208,6 +208,12 @@ export function Section() {
               />
             </div>
           </Spec>
+          <Spec caption="4 times a month, a slot a time">
+            <div className={s.tint} data-label="slate">
+              <span className={s.tintTitle}>Out without my phone</span>
+              <DayBoxes className={s.push} columns={4} days={['done', 'todo', 'todo', 'todo']} label="1 of 4 this month" />
+            </div>
+          </Spec>
         </div>
       </Group>
 

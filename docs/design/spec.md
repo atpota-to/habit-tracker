@@ -353,6 +353,10 @@ name and your own on You. Only a sheet takes the sheet title.
   on a touch screen follows a finger that swipes it away (below); a
   menu drops 4px as it opens and fades back as it closes (120ms); the undo
   strip's words for each new answer fade and rise 4px into place (220ms).
+  An emoji that changes while you look at it (New tracker's, as the name is
+  typed; D-77) crossfades: the new one grows in from a little small as the
+  old fades, 220ms, and its colour eases over the same time on the button,
+  the swatches and the preview. It never plays when a page is first drawn.
   The loading screen a new build held (the launch update gate, §10.5) gives
   way to the app in two beats: "Updating the app" fades as the line it took
   closes and what was under it moves up into place (300ms), then the loading
@@ -574,15 +578,16 @@ artboard.
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement, and the
-  goal's progress for a total that runs longer than a week (D-58). D5, DD3.
+  goal's progress for a total that runs longer than a week (D-58), or a slot for
+  each time a yes or no is to be done this week, month or year (D-74). D5, DD3.
   Its owner may pick another picture for it ("Trackers, board" in §6).
   `badge` is a small ink disc over its top right corner (§10.65).
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
   artboards drew none), and its meta gives way before the name wraps. A name
   of two lines is set 17px apart, so it reads as one name (§10.60). A yes or
-  no's streak reads "5 day streak" (week or month by its goal), not DD3's
-  "days running".
+  no's streak reads "5 day streak", not DD3's "days running"; one to do so many
+  times a week or a month reads "1 of 4 this month" (§10.86).
   Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
@@ -893,17 +898,28 @@ Just you).
   swatches and the Any colour circle.
   - **Pick an emoji** (a sheet on a phone, a dialog on desktop): a search
     over every emoji ("Search every emoji"), nine groups (Smileys, People,
-    Nature, Food, Travel, Activity, Objects, Symbols, Flags), "Suggested
-    for Guitar" from the tracker's name above the open group, and the foot
-    Cancel and "Use 🎸". A press chooses, the foot (or Enter, or a double
-    click) uses it. A search with no answer says "No emoji for “zzzz”. Try
-    another word."; one with more than 300 says "The first 300 of 412. Add a
-    word to narrow it."
-  - **An emoji is asked for when a tracker is made**, after its name: the
-    step's button reads "Pick an emoji" and opens the sheet. A workout, Books
-    and Films start with theirs (a run's runner, a ride's cyclist, books,
-    the clapperboard), which a pick replaces. Saving a tracker's settings
-    never asks: one without an emoji keeps its stand-in.
+    Nature, Food, Travel, Activity, Objects, Symbols, Flags), and "Suggested
+    for Guitar" from the tracker's name above the open group. One press uses
+    an emoji and closes the sheet (D-77); there is no foot. A search with no
+    answer says "No emoji for “zzzz”. Try another word."; one with more than
+    300 says "The first 300 of 412. Add a word to narrow it."
+  - **In New tracker both follow the name** (D-77): type "Guitar" and the
+    button wears 🎸 and the colour turns Plum, in the preview too, a third of
+    a second after the last key. "Whose pick wins" below has the order. An
+    emoji is never asked for and never holds the step back, and the button
+    always wears one.
+  - **Whose pick wins**, for each of the two: what you picked by hand, which
+    nothing changes after; then a workout's, Books' or Films' own, whatever
+    the name, and an idea's own while it keeps the name it came with; then
+    what the name's words mean; then the kind's stand-in (a count's 🔢). A
+    colour nobody picked is the one that goes with the emoji worn, so another
+    emoji brings its own colour along. A tracker that exists never changes
+    by its name: in its settings both are changed by hand.
+  - **How a name is read** (`utils/trackerMark.js` over our own word list,
+    `constants/trackerWords.js`): the longest phrase ("Blood pressure",
+    "Walk the dog"), then the first word that says what it is ("Guitar
+    practice"), then the first light word ("Morning", "Practice"); plurals
+    and -ing and -ed forms too. A name it doesn't know picks nothing.
   - **Pick a colour**: the tracker as two of its screens draw it (a solid
     card, a list row), the colour field and its hue, Hex, "Or one of these"
     (the seven), and the foot Cancel and "Use this colour". Under Hex, when
@@ -911,8 +927,8 @@ Just you).
     so the words on it stay readable." (or lighter). A hex that isn't one:
     "Use six letters or digits: 0 to 9 and A to F." A colour of your own
     prints its hex beside the Colour label.
-  - First run writes an emoji into every tracker it makes: the idea's own, a
-    typed idea's from its words, else its kind's.
+  - First run writes an emoji and a colour into every tracker it makes: the
+    idea's own, a typed idea's from its words (D-77), else its kind's.
 - **The running clock.** One clock runs at a time: starting one stops and
   logs the one running, and says so (a check-in's clock card warns first:
   "Starting it stops Reading at 42m."). Its strip sits at the bottom on a
@@ -3435,10 +3451,12 @@ Just you).
   counts for it.", "Unblocked Mira Okafor.", with Undo).
 - **The emoji and colour sheets** (D-37). Pick an emoji: the search takes
   focus on desktop (on touch nothing does, so the keyboard doesn't cover the
-  grid); the groups are a radiogroup, and every emoji is a radio in one
-  radiogroup, so Tab reaches the chosen one and the arrows walk the grid by
-  its rows and columns. Each is named by the emoji itself. Enter in the
-  search takes its first answer, Enter again uses it. Pick a colour: the
+  grid); the groups are a radiogroup, and every emoji is a button in one
+  group (pressed, for the one the tracker wears), a single Tab stop from which
+  the arrows walk the grid by its rows and columns without choosing. Each is
+  named by the emoji itself. When New tracker changes the two by itself it
+  says so, politely: "Emoji 🎸, colour Plum". Enter in the
+  search uses its first answer. Pick a colour: the
   field's thumb is a slider (arrows a step, Shift ten, Home and End the
   palest and the fullest, Page Up and Page Down the lightest and the
   darkest; it says "Saturation 80%, brightness 76%"), the hue a native
@@ -4959,7 +4977,8 @@ accessibility, product and privacy, a first-time user) led to:
       figure first, and "0 day streak" with none. It goes by the goal's
       cadence (`boardTiles.js#streakPeriod`): a weekly goal's tile said
       "days" over a count of weeks, and its row said "day" for a monthly
-      one. New tracker's preview and the app's own link card say it too. A
+      one (a yes or no's weekly or monthly goal says its count since,
+      §10.86). New tracker's preview and the app's own link card say it too. A
       challenge's figure keeps "2 days in a row".
     - **A name's two lines are 17px apart**, from 20 (15px type). The head's
       padding gives back what one line loses, so a tile whose name fits on
@@ -5745,6 +5764,51 @@ accessibility, product and privacy, a first-time user) led to:
       the server's words when a start is refused.
     - Seen in the preview harness, never with a real account or on the real
       host. Preview: `"/friends/groups/new-group?kind=own" --group-room 4`.
+86. **So many times a month** (D-74, the owner, 2027-01-02, with three phone
+    shots). No artboard: D5's and DD3's yes or no are kept every day. For a yes or
+    no with a goal of so many times a week, a month or a year
+    (`utils/timesGoal.js`, every rule and word):
+    - **The tile**: "0" "of 4 this month" over a slot for each time, soft until
+      it is done and the label's mark after, drawn with DayBoxes' `todo` and
+      `done`. One row to ten, two to twenty, a ProgressBar past that. Under the
+      figure, "3-month streak" once there is a whole period behind this one.
+      Once a period: "Done" or "Not yet" "this week", the word small enough to
+      keep its unit beside it on a phone's half tile.
+    - **The page's head**: "This month", "0" "of 4 times", the slots on the solid
+      (as faint as a bar's track there), and "4 to go, 14 days left." or "Done for
+      this month. 3-month streak." No week's Days done and missed.
+    - **Rows**: "0 of 4 this month" in the list, on Home and on the check-in's
+      card, where it is before the card's day; "0 of 4 in Oct" in Home's table of
+      the week, whose last column is 118px.
+    - **The slots are decoration** (`aria-hidden`): the words beside them say
+      both figures.
+    - What it leaves open: a count or an amount with a streak by the week or
+      month still says its streak, and a counter's ring reads a weekly amount as
+      today's; a journal, a form and a clock likewise. Your profile's tiles and
+      link cards still say the week's days to others. Whether a slot should say
+      which day filled it. Not in the iOS app (iOS spec 00, I-177). Preview:
+      `--variant times`, `"detail:Out without my phone"`, `"detail:Long walk"`.
+
+89. **The emoji and colour follow the name** (D-77; the owner, 2027-01-02). Not
+    drawn. §6 "Emoji and colour" says what it does. What it leaves open:
+    - **English only.** The word list is ours, about 1,500 words and phrases
+      for what people track. A name in another language picks nothing and
+      wears its kind's stand-in until an emoji is picked by hand, as an
+      unknown English one does.
+    - **A wrong guess is still possible** where a word has two meanings
+      ("Spring", "Bass"). The list is one line an emoji in
+      `constants/trackerWords.js`: a fix is moving a word.
+    - **The colour is worked out from Google's emoji pictures**, then set by
+      hand for the common ones (`PICKED_COLOURS`), since a picture's main
+      colour isn't always what it stands for. Apple draws a few in other
+      colours. Only the six named colours are ever picked.
+    - **Two trackers can come out alike.** Nothing looks at the emoji and
+      colours your other trackers wear.
+    - **Trackers made before keep what they have.** One with no emoji wears
+      D-37's stand-in, and its settings don't offer to change it by its name.
+    - **The iOS app** has the word list in its core, where first run's typed
+      ideas use it. Its New tracker still asks for an emoji (iOS spec 00,
+      I-179).
 91. **Which publications** (§6; D-79, the owner, 2027-01-02). No artboard: choice
     cards with a checkbox list in the second, as the workout's columns are listed.
     What it leaves open:

@@ -66,7 +66,7 @@ export function tileViewOf(tracker) {
 }
 
 // The pick a tile's own drawing already is, so it is never offered twice.
-const VIEW_OF_KIND = { __proto__: null, progress: 'progress', bars: 'week', boxes: 'week', line: 'week' }
+const VIEW_OF_KIND = { __proto__: null, progress: 'progress', times: 'progress', bars: 'week', boxes: 'week', line: 'week' }
 
 /** The drawing a tile starts with, in words: "The last note", "Today", "Progress". */
 function startLabel(tracker, model) {

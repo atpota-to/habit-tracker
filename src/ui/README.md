@@ -418,8 +418,9 @@ Any colour: a field of one hue's shades over a hue slider. Not drawn (D-37).
 
 #### Emoji (`Emoji.jsx`)
 An emoji drawn as a picture at a size, in the platform's emoji face (`--font-emoji`). D-37.
-- Props: `{ children, size = 20, spoken = false, className }`; `size` is the font size in px (a custom property, the one inline style); the box is square, 1.2 times the size, since an emoji's width differs by device.
+- Props: `{ children, size = 20, spoken = false, changes = false, className }`; `size` is the font size in px (a custom property, the one inline style); the box is square, 1.2 times the size, since an emoji's width differs by device.
 - Accessibility: `aria-hidden` (the row, heading or button around it carries the words) unless `spoken`, for a picker's cell whose button has no other words.
+- `changes` is for one that may become another while it is looked at (New tracker's, as the name is typed; D-77): the new one grows in as the old fades (`--dur-card`), never on the first draw; under reduced motion it only fades. Leave it off in a list, where a row drawn again isn't a change.
 
 #### ChipToggle, ChipToggleGroup (`ChipToggle.jsx`)
 Multi-select idea chips. Artboard: D0a; the second line is D-60's, with no artboard.
@@ -525,8 +526,8 @@ The top of a page and its one `h1`. Artboards: D1, D4, D11, D12, D15, D16, DD3, 
 
 #### SolidHero, SolidPanel (`SolidHero.jsx`)
 The top of a tracker's or a challenge's page, in its colour. Artboards: D6, D13.
-- Props: `SolidHero({ color, back, backActions, eyebrow, eyebrowIcon, icon, title, headingLevel = 1, titleId, description, figureLabel, value, unit, aside, progress: { value, max, mark? }, note, className })`; `SolidPanel({ as = 'div', className, children, ...rest })`; `back` is PageHeader's (`{ label, href, onClick, linkAs, state, plain, link }` or a node): `back.link` is a text link in the on-solid colour, its words on the title's edge at both sizes
-- States: the band is the label's solid with on-solid words (`data-surface="solid"`): the back row and buttons, an eyebrow (D13 "Public challenge · 6 people"), a 44px wash circle with the icon (D6), the title (28/32; 30/36 from 1000px), the figure (56px; 62 from 1000px) with its unit or `aside` words, an on-solid ProgressBar (decorative; `progress.mark` draws its mark, D-30, and `progress.partial` its partial, P10.4) and a note. The SolidPanel is a `--page` panel with a 32px top radius that rises over the band; from 1000px the band is a rounded card and the panel does not overlap.
+- Props: `SolidHero({ color, back, backActions, eyebrow, eyebrowIcon, icon, title, headingLevel = 1, titleId, description, figureLabel, value, unit, aside, progress: { value, max, mark? }, slots: { days, columns }, note, className })`; `SolidPanel({ as = 'div', className, children, ...rest })`; `back` is PageHeader's (`{ label, href, onClick, linkAs, state, plain, link }` or a node): `back.link` is a text link in the on-solid colour, its words on the title's edge at both sizes
+- States: the band is the label's solid with on-solid words (`data-surface="solid"`): the back row and buttons, an eyebrow (D13 "Public challenge · 6 people"), a 44px wash circle with the icon (D6), the title (28/32; 30/36 from 1000px), the figure (56px; 62 from 1000px) with its unit or `aside` words, an on-solid ProgressBar (decorative; `progress.mark` draws its mark, D-30, and `progress.partial` its partial, P10.4) or `slots` (DayBoxes on the solid, decorative: a slot for each time a goal asks for, D-74) and a note. The SolidPanel is a `--page` panel with a 32px top radius that rises over the band; from 1000px the band is a rounded card and the panel does not overlap.
 - Accessibility: the title is the page's heading; BackLink names itself "Back to Trackers".
 
 #### BackLink (`BackLink.jsx`)
@@ -606,8 +607,8 @@ Ratings or scores as a line with dots. Artboards: D2 context, D5 and DD3 "Mood",
 
 #### DayBoxes (`charts/DayBoxes.jsx`)
 A yes/no streak as day boxes. Artboards: D5 "Meditate", DD3 "Stretch".
-- Props: `{ days: ('done'|'missed'|'pending'|'future'|'todo')[], columns = 7, size = 'md', tone = 'tint', label, noun, className }`; the composed text says "5 of 6 days done", or "steps" when any box is `todo` (`noun` overrides)
-  - Done is filled with `--l-mark`; missed is a 2px outline mixed from the mark (D5's weight, visible in dark); pending is dashed (DashedOutline); future is a faint outline; `todo` is a soft filled box for project steps (D5 "Kitchen reno"). 14 days wrap to two rows; `size`: `'sm'` 13px · `'md'` 16px.
+- Props: `{ days: ('done'|'missed'|'pending'|'future'|'todo')[], columns = 7, size = 'md', tone = 'tint', label, noun, decorative = false, className }`; `decorative` hides it where the words beside it say both figures (the slots of "1 of 4 this month", D-74); the composed text says "5 of 6 days done", or "steps" when any box is `todo` (`noun` overrides)
+  - Done is filled with `--l-mark`; missed is a 2px outline mixed from the mark (D5's weight, visible in dark); pending is dashed (DashedOutline); future is a faint outline; `todo` is a soft filled box for project steps (D5 "Kitchen reno") and for a time not done yet (D-74); with `tone: 'solid'` it is as faint as ProgressBar's track there. 14 days wrap to two rows; `size`: `'sm'` 13px · `'md'` 16px.
 
 #### Ring (`charts/Ring.jsx`)
 A daily count against its target, "5/8". Artboards: D5, DD3 "Water".

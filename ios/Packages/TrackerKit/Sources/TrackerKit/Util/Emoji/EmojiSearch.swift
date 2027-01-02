@@ -71,15 +71,6 @@ public enum EmojiSearch {
         return out.isEmpty ? Array(EmojiCatalog.suggested.prefix(max(0, limit))) : out
     }
 
-    /// `emojiForWords(text)`: the one emoji a name's own words name, or ""
-    /// when they name none (web D-37). First run gives a typed idea its
-    /// emoji with it: "Guitar practice" is 🎸. Never the fallback row
-    /// `suggest` ends on, so a name that says nothing gets its kind's
-    /// stand-in instead (`TrackerGlyph.emoji(for:)`).
-    public static func emojiForWords(_ text: String) -> String {
-        wordEmojis(text, limit: 1).first ?? ""
-    }
-
     /// `wordEmojis(text, limit)`: what the words name, round-robin across
     /// them, best first; empty when they name nothing.
     static func wordEmojis(_ text: String, limit: Int) -> [String] {
