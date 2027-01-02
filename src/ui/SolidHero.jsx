@@ -47,7 +47,7 @@ import s from './SolidHero.module.css'
  *                  is under way and not yet counted, P10.4)
  *   slots          { days, columns }: in place of the bar, a slot for each
  *                  time the goal asks for, the ones done filled ("1 of 4
- *                  times", D-72; DayBoxes, decorative as the bar is)
+ *                  times", D-73; DayBoxes, decorative as the bar is)
  *   note           a 15px line at the foot
  */
 export default function SolidHero({

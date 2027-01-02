@@ -136,6 +136,12 @@ const EXPECT = {
   Books: 'book',
   Sketchbook: 'notes',
   Films: 'film',
+  // Alex, the times variant (D-73)
+  'Out without my phone': 'run',
+  'Call Mum': 'yesNo',
+  'Long walk': 'run',
+  'Cook something new': 'yesNo',
+  'Read before bed': 'book',
 }
 
 const TRACKER_NSIDS = new Map([C.number, C.time, C.list, C.dataset, C.game, C.project].filter(Boolean).map((nsid) => [nsid, nsid.split('.').pop()]))

@@ -199,7 +199,7 @@ await group('board tiles (D5, DD3)', () => {
   eq(`${none.value} ${none.unit}`, '0 day streak', 'daily, nothing logged: 0 day streak')
   ok(none.summary.startsWith('Stretch, 0-day streak, '), "daily: and so its link's name")
   eq(bt.rowReading(every('daily'), E('Stretch'), { now, ctx }), '5-day streak', 'daily: and its row')
-  // By the week or the month it is this period that is read, never 0 weeks (D-72; check-tile-views).
+  // By the week or the month it is this period that is read, never 0 weeks (D-73; check-tile-views).
   for (const [frequency, word] of [['weekly', 'week'], ['monthly', 'month']]) {
     const t = every(frequency)
     const empty = bt.tileModel(t, [], { now, ctx })

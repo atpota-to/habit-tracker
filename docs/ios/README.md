@@ -2301,6 +2301,10 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
+- **I-176 So many times a month** (web plan P47, web D-73, 2027-01-02): a yes or no
+  to do 4 times a month says "0 of 4 this month" on the web, over a slot for each time.
+  This app says "0 month streak" over the week's days, as both did; the web's is to
+  be carried here once it can be built and seen on a Mac.
 - **I-174 Admin, and how much the app is used** (web plan P45, web D-71,
   2027-01-02): the web's Settings has one Admin row in place of Moderation and
   People with full access, and its page shows an admin how much the app is used. This
@@ -4323,3 +4327,7 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
   - No file of the app target changed.
   - The next free numbers: C-335 and I-176.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's yes or nos to do so many times a month (web D-73, web plan P47).
+  - Not carried (I-176, new); 00's front matter says what the specs quote that changed. No Swift changed and nothing was
+    compiled. The exporters wrote nothing, and the harness's `times` variant is left out of the sample accounts.
+  - The next free numbers: C-335 and I-177.

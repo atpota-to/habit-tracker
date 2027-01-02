@@ -143,7 +143,7 @@ function TileChart({ tile }) {
 
 // The tile a new tracker starts with where that is its goal, as the board will
 // draw it on its first day: one that adds up over longer than a week (D-58), a
-// yes or no to do so many times a week or a month (D-72). Null for anything
+// yes or no to do so many times a week or a month (D-73). Null for anything
 // else, and for one that logs itself, which has nothing to count until it is
 // made.
 function firstTile(draft, now) {

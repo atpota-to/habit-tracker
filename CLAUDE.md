@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-72, all
+- `docs/design/decisions.md`: product decisions D-1 to D-73, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's and D-72's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's and D-73's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -336,7 +336,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   update, Duplicate, Track this too and a clone; picking how a tile is drawn),
   `check-tile-views` (`utils/tileViews.js`: which goals start as their
   progress, its figures against the page's head, what each kind of tracker
-  offers and draws, a pick that can't be drawn, the lexicons' words),
+  offers and draws, a pick that can't be drawn, the lexicons' words; and
+  `utils/timesGoal.js`, a yes or no to do so many times a week, a month or a
+  year: its count, slots and words, the same on every screen that says it, D-73),
   `check-goal-pace` (pace
   toward a goal: which goals take a date, the plan, behind and At this
   rate, the rate words, checkpoints (missed, undated goals, their marks),
@@ -614,6 +616,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   a near-white and a near-black among them, and one with no emoji; D-37),
   `tiles` (each picture of D-58 on a tracker that doesn't start with it; with
   `pace`, Books, Films and Sketchbook too),
+  `times` (five yes or nos to do so many times a week or a month, D-73:
+  `"detail:Out without my phone"`, none of 4 yet),
   `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
   Resting pulse; `--spaces off`, only the snapshot holds it), `workouts`
@@ -1364,6 +1368,8 @@ Phase 45 is Admin, one page for the app's own side, and how much the app is used
 (P45.1 to P45.3, D-71), on the server and the web: "Admin and Usage", below.
 Phase 46 is which Bluesky app things open in (P46.1, P46.2, D-72), on the web only:
 "Which Bluesky app", below.
+Phase 47 is a yes or no to do so many times a month showing this month (P47.1, D-73),
+on the web only: Trackers, below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1478,7 +1484,11 @@ absent = drawn to fit, and picking the default takes it away). Ask
 `utils/tileViews.js#drawnTile` for a tile of your own tracker, never
 `tileModel`, and draw it with `screens/shared/TilePicture.jsx` (architecture
 rule 24). The figure is the tile's own whatever the picture, but Progress
-brings the goal's. Each row reads
+brings the goal's. **A yes or no to do so many times a week, a month or a year** (D-73, spec
+§10.85; web only, iOS spec 00's I-176) starts as a slot for each time, "1 of 4 this
+month", never its streak of whole months: `utils/timesGoal.js#timesReading` is the one
+place that says where the period stands, for the tile, the page's head, the rows, Home
+and the check-in's card, and it is null for every other goal. Each row reads
 its figure and takes its one-tap action; search covers name and
 description; archived trackers wait, folded, at the foot, and only there, so
 a link to them names the list (`LIST_PATH`). A tracker's page is its

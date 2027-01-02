@@ -13,7 +13,7 @@
 // rating, the last session for a workout, the last note for a list, a trend
 // for a measurement, steps for a project, time this week for a time tracker.
 // A yes/no to do so many times a week, a month or a year has a slot for each
-// time (D-72, timesGoal.js): no one day is asked of it, and its streak is 0
+// time (D-73, timesGoal.js): no one day is asked of it, and its streak is 0
 // until a whole period is kept.
 // Where that would be the week's days and the goal adds up over longer than a
 // week (24 films by December, 100 km this month), this week's seven days say
@@ -360,7 +360,7 @@ export function baseTile(tracker, entries = [], { now = new Date(), weekOffset =
     const kept = days.filter((d) => d === 'done').length
     const times = thisWeek ? timesReading(tracker, entries, { now }) : null
     if (times) {
-      // So many times a week, a month or a year (D-72): this period's count,
+      // So many times a week, a month or a year (D-73): this period's count,
       // over a slot for each time, or over the week's days where they are
       // asked for (tileViews.js).
       const streak = timesStreak(times)

@@ -82,6 +82,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
 | D-71 | Admin: one page for the app's own side, and how much the app is used | Settings, Moderation, People with full access, the server's database (`sql/040`), the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-72 | Bluesky things open in the Bluesky app you pick, from a list we keep | a profile's More, a post's View, the composer, Settings, the preferences and private settings lexicons, the privacy policy | asked for by the owner 2027-01-02; built on the web; which apps are listed and the other numbered details are defaults |
+| D-73 | A yes or no to do so many times a month shows this month, a slot for each time | Trackers' board and list, a tracker's page, Home, the check-in's card, New tracker's preview | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -155,6 +156,8 @@ D-72 (which Bluesky app things open in) is the owner's of 2027-01-02, in one
 message that named Aturi's waypoints package, a list we curate and a setting for a
 default; which apps are on the list and how it works are defaults chosen while
 building, none yet reviewed.
+D-73 (a yes or no to do so many times a month) is the owner's of 2027-01-02, with
+three phone shots; what it looks like is a default chosen while building.
 
 ---
 
@@ -3334,3 +3337,48 @@ Settings has a row, Bluesky app, which is Ask each time until an app is picked.
 Not checked: whether each of the seven sites is up and takes these addresses
 today. The container this was built in can't reach most of them. Spec §10.84 has
 what else it leaves open.
+
+## D-73 · So many times a month: the tile shows this month
+
+**The owner, 2027-01-02**, with three phone shots of "Leave home without phone",
+a yes or no with the goal 4 times a month: "the default visualization of the
+tracker, should be better like reflect the current state of it. So like when I
+have 0 … it needs to have some sort of visualization that feels more like that,
+connected to it."
+
+**Before.** Such a tracker said its streak of whole months everywhere: "0 months"
+on its page, "0 month streak" on its tile over the week's seven days, four of them
+outlined as missed, and "Days done 0 of 5" under it. So it read 0 through the
+whole first month however often it was done, and its picture was of a week the
+goal says nothing about.
+
+**Built.** For a yes or no with a goal of so many times a week, a month or a year,
+what is said first is this period's count, "0 of 4 this month", and its picture is
+a slot for each time the goal asks for, filled as they are done: four empty slots
+at 0, one filled at 1, all four once it is kept. The same count is on its page (with
+"4 to go, 14 days left."), its row in the list, Home, and the check-in's card.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **The streak is second**, beside the count, and only once there is a whole
+   period behind this one: "3-month streak". The first month kept is no streak yet,
+   so a 0 is never printed.
+2. **Once a period is said in words**: "Not yet this week", "Done this week", over
+   one slot.
+3. **Up to ten slots are one row, up to twenty two rows**, and more than that is a
+   bar ("2 of 25 this month").
+4. **More than the goal asks for** fills the slots and keeps the true count: "5 of 4
+   this month".
+5. **Days left count today** until it is done today.
+6. **The week's days are still a pick** (D-58: This week, in Edit on the board), and
+   Last week always shows its days.
+7. **The page drops "This week: Days done, Days missed"** for these goals. A day
+   not done is no miss when four a month is the goal.
+8. **Home's table of the week** says "0 of 4 in Oct" at the end of the row; its
+   column is too narrow for "this month".
+9. **Every day is as it was**: a daily goal keeps its streak and its week of days.
+10. **Only a yes or no.** A count or an amount kept so many weeks or months, a
+    journal, a form and a clock read as they did.
+11. **Your own screens only.** Your profile, as others see it, and link cards still
+    say how many days this week.
+12. **Web only** (iOS spec 00, I-176).
