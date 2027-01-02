@@ -79,7 +79,8 @@ in memory); `scripts/check-accounts.mjs`, `scripts/measure.mjs`.
 |---|---|
 | `src/utils/accountDeletion.js` | pure: the orders, the tables, the flag, what follows a failure, every word |
 | `src/state/deletionStore.js` | the flag, `mayWrite`, the done note; it imports no other store |
-| `src/services/accountDeletionService.js` | the runner, `eraseAccountOnDevice` |
+| `src/services/accountDeletionRunner.js` | the runner; it comes with the pages that draw a deletion |
+| `src/services/accountDeletionService.js` | this device's part, `eraseAccountOnDevice`, which any launch may need: always in the app's first file, so no load that fails can stand in its way |
 | `src/screens/settings/DeleteAccount.jsx`, `DeletingAccount.jsx` | the page; what is drawn meanwhile, and Done |
 | `src/hooks/useBeginDeletion.js`, `useSignInHost.js` | the confirmation's presses; the host the account signs in at |
 | `src/screens/accounts/useForget.js` | Forget's two presses |
@@ -134,14 +135,19 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_frontend_sessions` | `user_did` | the DID is taken out and the row marked `data_deleted` for a year: it is how the person's other devices learn it (§9.3) |
 | `…_push_subscriptions`, `…_push_schedules`, `…_oauth_wanted`, `…_appstore_accounts`, `…_space_notify` (sql/029) | `did` | deleted |
 | `…_oauth_collections` | `requested_by` | the kind of record stays (every sign-in's scopes are checked against it), who asked becomes `deleted` |
+| `…_group_starts` (sql/041: who started which group on our host, D-73) | `did`; also `group_did`, a group's own account | deleted. The group itself stays (§6) |
 | `…_reports` | `reporter_did` | deleted: reports they **sent** |
-| `…_supporter_entitlements` | `did` | Stripe and the App Store: the account and the customer are taken off and the row stays; Patreon, 016's `legacy:<did>` rows and full access given by an admin (sql/037, D-55): deleted. §9.5, §9.6 |
+| `…_moderation_actions` (sql/038: what moderators did, D-66) | `subject_did`; `actor_did`, `lifted_by` | about them: what was lifted and every dismissal is deleted, **but whatever still stands is kept** (a hide, a limit or a stop), as the DID, the action, a hide's record address, who took it and when (its note and its count of reports cleared), so deleting and coming back doesn't lift it, and nor does a deletion that keeps the records (`recordsKept`). By them, as a moderator: the rows stay and their DID becomes `deleted` |
+| `…_supporter_entitlements` | `did` | Stripe and the App Store: the account and the customer are taken off and the row stays; Patreon, 016's `legacy:<did>` rows and full access given by an admin (sql/037, D-55): deleted. What inviting friends earned (sql/042, D-78): deleted. §9.5, §9.6 |
+| `…_invited_friends` (sql/042: who has counted for whom, D-78) | `referrer_did`; `friend_did` | friends **they** brought: deleted. Where they were the friend: the row stays, for the person who invited them, with who it was taken off |
 | `…_supporters` (view) | | the badge goes with the above; an Anisota member's goes as the account is no longer here |
 | `…_anisota_members` (view, sql/037) | | nothing of ours: it reads Anisota's table, which stays Anisota's |
 | `…_supporters_016` (016's old table) | `did` | deleted |
 | `…_appstore_notifications` | none | kept: Apple's log names a purchase, never an account |
 | `…_away_accounts` (§11) | `did` | deleted |
 | `…_terms_acceptances` (sql/034: that they accepted the terms, D-40), `…_account_emails` (sql/027_account_email, 028_email_sending and 034: the account's email address, its two email choices, how far the digest has got, and the mark that an address isn't to be kept, D-41) | `did` | deleted |
+| `…_account_seen` (sql/040: the first and the last day the account opened the app, D-71) | `did` | deleted |
+| `…_usage_opened` (sql/040: how many accounts opened the app in a day, a week, a month) | none | kept: numbers that name nobody |
 
 A table added later and not listed here fails `check-account-delete` (§16).
 
@@ -149,8 +155,9 @@ Private spaces are §6, and this device's copies §8.
 
 ### 3.3 What stays
 
-§13.1 has the list as it is said. Two of them by their names: books in
-Bookhive (`buzz.bookhive.book`) and films in Popfeed (`social.popfeed.feed.*`)
+§13.1 has the list as it is said. Three of them by their names: books in
+Bookhive (`buzz.bookhive.book`), films in Popfeed (`social.popfeed.feed.*`) and
+coffee in Arabica (`social.arabica.alpha.*`, D-82)
 are the person's own records in other apps, and stay as they do when such a
 tracker is deleted (D-31).
 
@@ -336,7 +343,7 @@ No answer waits, as offline does. (On iOS the question outlives the app, as
 
 ## 5. Deleting the records
 
-The runner is `accountDeletionService.js` over the pure `accountDeletion.js`;
+The runner is `accountDeletionRunner.js` over the pure `accountDeletion.js`;
 on iOS `AccountDeletionRunner` over `AccountDeletion`. It is made for one DID
 and reaches nothing that belongs to whichever account is in use (§6, §14).
 
@@ -565,7 +572,7 @@ again."
 | report drafts (`reportDraftKey`, session storage; `by` names who wrote it) | an unsent report | the tab's life | removed, theirs only |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |
-| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, `tracker-group-setup:*` (names a group, for as long as its sign-in takes), and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
+| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-news-v1` and `tracker-news-draft` (the news about the app, and an update being written; D-68), `tracker-community-v1` (the community challenges; D-81), `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, `tracker-group-setup:*` (names a group, for as long as its sign-in takes), and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
 
 When it was the account in use, it ends as `signOutEverywhere` does: the
 stores reset, the next account if one is signed in here, and
@@ -1414,12 +1421,12 @@ No line before the status has been asked for. Manage subscription is
 |---|---|
 | "11 trackers, 1,204 entries, your photos, and your check-ins, areas, boards and challenges" | a whole load came back; else "Your trackers, entries and photos, check-ins, areas, boards and challenges" |
 | "Your follows, likes, replies and blocks, your [App name] profile and your settings" | always |
-| "Your private space, and what you added to groups" | they have either |
+| "Your private space, and what you added to groups and circles" | they have either |
 | "What our server keeps under your account: sign-ins, reminders, reports you sent and supporter status" | always |
 | "What’s on this device" | always |
-| "2 groups you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it)." (one: "1 group you made, for everyone in it: …"; without a name: "A private group") | §6 |
+| "2 circles you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it)." (one: "1 circle you made, for everyone in it: …"; without a name: "A circle") | §6 |
 | "Challenges you made end for everyone. The trackers people joined with stay theirs." | they made one |
-| "You stay on the member list of groups you’re in until their owners remove you." | they are in someone else's; on iOS, someone else's private group (00 C-302) |
+| "You stay on the member list of circles you’re in until their owners remove you." | they are in someone else's circle (D-84; an Atmosphere Group is under This stays) |
 | "Your support through Stripe ends. The days left aren’t refunded." | Stripe's is live |
 | "Support through Stripe, if you pay that way, ends. The days left aren’t refunded." | the status couldn't be read |
 
@@ -1437,14 +1444,17 @@ rounded up; over 31,500, "about 2 days" (÷ 31,500).
 
 - "Posts you shared to Bluesky"
 - "Books in Bookhive and films in Popfeed" (with a tracker of either)
+- Web: "Brews, beans and gear in Arabica" (with a Coffee tracker, D-82; not in
+  the iOS app, 00 I-184)
 - Web: "Feedback you sent, and your votes and replies there" (D-61: the
   feedback board's records are userinput.app's, `app.userinput.*`, in the
   account; each piece is deleted from its own page. The iOS app has no
   feedback board, 00 I-161)
 - iOS, when something is saved to it: "What [App name] saved to Apple Health"
-- iOS, when they are in an Atmosphere Group or their groups couldn't be read:
+- When they are in an Atmosphere Group or their groups couldn't be read:
   "Atmosphere Groups you started or joined, and your place in them. Leave or
-  delete a group on its page first." (00 C-302)
+  delete a group on its page first." (the iOS app's since 00 C-302, the web's since
+  D-84)
 - "Copies others already made"
 - "What others wrote to you, and reports others sent about you, so they can be looked into"
 - "A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back" (when any support is or was theirs, or it couldn't be read)
@@ -1692,6 +1702,7 @@ what isn't there. What each promise rests on, at the longest:
 | "keep a mark that they ended for a year" | §9.3 |
 | "The App Store random ID: until you delete your [App name] data" | §3.2 |
 | the reports you sent go; those others sent about you stay | §3.2 |
+| "What still stands (a post still hidden, your account still kept off our feeds or not shown) we keep as one mark each, with your account’s ID and a hidden post’s address, after you delete your data" | §3.2: `sql/038`'s `trackerapp_forget_private` keeps a standing hide, limit or stop and clears its note and count |
 | "Deleting your [App name] data doesn’t take you out of a group or delete a group you started" | §6: an Atmosphere Group is an account of its own, and a deletion calls no group host, ours included |
 | "The group host keeps its own logs of requests for up to 30 days" | group-host keeps no line longer (`logs.sqlite`), and `group-host/setup.sh` holds the droplet's journal to 30 days in a day's files |
 | "its backups are kept for up to three weeks" | `group-host/backup.sh` keeps 14 days of snapshots, and each sits in DigitalOcean's daily backup of the droplet for 7 more |

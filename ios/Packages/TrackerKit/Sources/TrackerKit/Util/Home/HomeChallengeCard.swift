@@ -46,7 +46,7 @@ public struct HomeChallengeCard: Sendable, Hashable, Identifiable {
     /// The challenge's URI.
     public var id: String
     public var name: String
-    /// "Group challenge · 13 days left".
+    /// "Circle challenge · 13 days left".
     public var meta: String
     public var color: TrackerLabel
     public var figures: Figures
@@ -78,7 +78,8 @@ public extension HomeChallengeCard {
     ///     answer means nobody (`AppViewTrust`).
     ///   - pendingAt: when each tracker still to be asked today is asked
     ///     (`HomeCheckins.pendingAt`).
-    init(_ challenge: ChallengeRef, tracker: TrackerRef?, board: ChallengeBoard, online: Bool, configured: Bool, live: Bool,
+    /// `kind`: which shared space it is in, where it is in one.
+    init(_ challenge: ChallengeRef, kind: GroupKind? = nil, tracker: TrackerRef?, board: ChallengeBoard, online: Bool, configured: Bool, live: Bool,
          pendingAt: [String: Date?], now: Date, cal: JSCalendar, locale: Locale, viewer: UnitsViewer) {
         let v = challenge.challenge, status = board.status, lifecycle = ChallengeLifecycle(Groups.phaseOf(v, now: now, cal: cal))
         let space = SpaceURI.isSpace(challenge.uri) || !(challenge.space ?? "").isEmpty
@@ -138,8 +139,8 @@ public extension HomeChallengeCard {
 
         id = challenge.uri
         name = v.name.isEmpty ? "Challenge" : v.name
-        let kind = space ? "Group challenge" : Units.isString(v.raw["visibility"], "public") ? "Public challenge" : "Challenge"
-        meta = [kind, Groups.whenWords(v, now: now, cal: cal)].filter { !$0.isEmpty }.joined(separator: " · ")
+        let what = space ? (kind ?? .circle).challenge : Units.isString(v.raw["visibility"], "public") ? "Public challenge" : "Challenge"
+        meta = [what, Groups.whenWords(v, now: now, cal: cal)].filter { !$0.isEmpty }.joined(separator: " · ")
         color = TrackerLabel(rawValue: Groups.challengeColor(challenge, tracker: tracker)) ?? .grey
         isInSpace = space
     }

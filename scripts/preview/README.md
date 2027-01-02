@@ -32,11 +32,16 @@ PNG.
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`), and the other way round: a column the consumer writes that no migration adds is reported (`missingColumns`: production's upserts would fail), and without `sql/026_routes.sql`'s `route` on `trackerapp_entry_records` (a public route's polyline, null on every other entry) it refuses to start (`assertRouteColumn`). `mode` is `--appview`'s. |
 | `pictures.mjs` | The picture servers: the catalogue's covers, and with `--pictures` Bluesky's picture host and each host's `getBlob`. A flat colour at every address the real one knows, and a problem at any other |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. On every run, the account's own host (`OWN_PDS`, `ownHostAnswer`). |
+| `cards.mjs` | `/api/og?path=…` on every run: a link's card drawn as the edge function draws it (`og/read.js`, `og/board.js`), over the run's own fakes (D-78's Invite sheet shows one). |
 | `feedback.mjs` | `--feedback` (D-61): `buildFeedbackFixture(base, now, mode)` → the board's records in its owner's, the moderators' and five people's repos, and the account's own (each built by `src/utils/feedback.js`, as the app writes them); `makeFeedbackNet({ fb, liveRepo, did, under })` answers the link index, the record cache, those people's PDS and identity, and hands anything else to the social net; `feedbackGrants` is what the fake sign-in may write. `scripts/check-feedback.mjs` runs the app's own store over the same fakes. |
+| `news.mjs` | `--news` (D-68): `buildNewsFixture({ me, mira, now, mode })` → the app's own account with its publication and five updates (built by `src/utils/newsEdit.js`, as the app writes them); `makeNewsNet` answers that account's host and identity and hands anything else on. Every run has it, with a publication and nothing in it, since the app asks about updates a few seconds after a launch. |
+| `community.mjs` | `--community` (D-81): `buildCommunityFixture({ now, mode, owner })` → the app's own account's five challenges (two on now, one to come, two over), as New challenge writes them; `COMMUNITY_PEOPLE` who of the social fixture is in each and how many the index counts; `communityPath` serves the targets. The reads are `news.mjs#makeNewsNet`'s, the same account on the same host. Every run has that account with no challenge in it. |
+| `links.mjs` | On every run: a made-up answer for the public index of which records link to which (D-69): `sampleLinks(now)`, who follows and mentions Alex over the last months, and `makeLinkNet({ rows, did, mode, under })`, which answers `/links` and `/links/all` about Alex and hands anything else on (to `--feedback`'s fake, whose index is the same host). `--links error` and `--links none` are its modes (`LINK_MODES`). |
 | `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `routeParse.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
 | `deletion.mjs` | Delete account's states for `--variant deleting:<state>` and `deleted:<left>`: what the device holds, what the fake host and backend answer, what the page is made to do, and the words each is there on; and the fake's own answers to `com.atproto.repo.applyWrites` and `POST /account/delete`. |
+| `moderation.mjs` | `--moderator` and `--moderated` (D-66): `buildModeration(social, { marks, moderator, me, now, feedback })` → what moderators have done and the queue of reports, as one state per context: the fake `/moderation/review` (`review`), `rpc trackerapp_moderated` (`probe`) and the lists the fake index filters its rows by (`lists`, `moderatedRows`); `MODERATED_COLUMNS`, `MODERATED_VIEWS` and `MODERATED_CLOSED` (the board the app's key can no longer read) are sql/038's read rules, held to the SQL by `scripts/check-moderation.mjs`. |
 | `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce; and the refusal your own PDS gives for someone else's repo (`foreignRepo`). |
 | `serve-built.mjs` | A static server for a production build, answering as the hosting does, that can fail files under `/assets/` (gone for good, or a 404 the browser kept): for a run with `PREVIEW_URL` against what a deploy does to a page (How it works, 1). |
 
@@ -84,7 +89,9 @@ Gabarito and Rethink Sans with no font cache to fetch.
    `--mode kept` (it has it, and the browser kept a 404 for it until a
    `fetch()` asks past that; the harness intercepts requests, which turns
    the browser's own cache off, so the kept answer is played by the
-   server), `--times <n>` for only the first n. Build with the harness's
+   server), `--times <n>` for only the first n. `--page <older build>` answers
+   with that build's page under this one's code, as a worker taking over
+   between the two does. Build with the harness's
    settings, then point the run at it; `GET /__fault` lists what was asked
    for among the failing files. The VITE settings can't be read back off a
    build, so the run notes that they weren't checked.
@@ -348,6 +355,12 @@ accessibility tree).
                      never still (--click is a mouse's, which is): --swipe
                      "[data-toast-region] button:has-text('Open')=7,6" presses a toast's
                      Open as a thumb does. Takes --motion frames; not with --all
+--drag "<css>=<dx>,<dy>[,hold]"  a step: the element held for half a second, carried by
+                     dx and dy px in about half a second, then let go: a finger's (real
+                     touch events) with --size phone, a mouse's elsewhere. On the board,
+                     --click Edit --drag "li:has-text('Run')=0,260" takes a tile to another
+                     place (D-80). With ,hold it isn't let go of, so the shot has it in the
+                     air. Takes --motion frames; not with --all
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
 --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
@@ -369,7 +382,7 @@ accessibility tree).
                      private-fields and --variant areas (below); `early`: a sign-in that may
                      not keep check-ins, settings, clocks or boards there yet (D-50)
 --social             light the AppView up with the social fixture (below)
---appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
+--appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty | quiet
 --pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):
                      error (every read 502) | hold (no answer before the shot); :<who> narrows
                      it to one repo (a key, name, handle or DID; alex for the account's own),
@@ -379,10 +392,14 @@ accessibility tree).
 --fail-writes <k>    PDS writes fail (below): 5xx (transient) | 4xx (permanent), optionally
                      :<collection> (4xx:app.bsky.feed.post fails the composer's post alone)
 --referral <who>     a pending referral from one of the fixture people: a key (mira), a
-                     name, a handle or a DID; as if the app was opened with ?ref=<handle>
+                     name, a handle or a DID; as if the app was opened with ?ref=<handle>.
+                     With :app, :challenge or :group after it, as if an invite's own address
+                     was opened (D-78); nobody is a handle that leads nowhere
 --referrals <n>      n people (1 to 100) joined through the account's own link: rows in
                      trackerapp_referrals (implies --social), so the invites page's count
                      and the ladder's reached steps can be shot (below)
+--invites <n>[/<j>]  what bringing friends earns, in the fake BFF's status (D-78, below): n
+                     friends count, out of j who joined (1/2, 3, 10)
 --share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log)
                      and preferences.autoShareEnabled is true, so logging it opens the first
                      post's preview; trig is cadence (default) | goal | record | streak (below)
@@ -402,8 +419,20 @@ accessibility tree).
                      admin) or anisota-ended (a membership over ten days ago)
 --access <mode>      an admin's list of people with full access (D-55): list, alone (the only
                      admin, and nobody through Anisota), denied or fail; brings --stripe granted
+--hosted-groups <mode>  the groups on our own group host (D-70): list, crowd, stale, unset,
+                     nocount, none, denied or fail; brings --groups, and --access list unless
+                     --moderator is given
+--usage <mode>       how much the app is used (D-71, below): year | new | off | denied |
+                     fail; brings --access list
 --feedback [mode]    the feedback board over fake hosts (D-61, below): open (the bare flag) |
                      moderator | owner | setup | closed | empty | ask | partial | error
+--news [mode]        the updates about the app over a fake host (D-68, below): open (the bare flag) |
+                     writer | switch | owner | setup | ask | empty | error
+--community [mode]   community challenges over a fake host (D-81, below): open (the bare flag) |
+                     switch | host | empty | error
+--links <mode>       what the public index of links answers about Alex (D-69): without the
+                     flag, followers, mentions and a few other records; error (it fails)
+                     or none (nothing names Alex)
 --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
                      and custom boards (5/1, 5, -/1); brings --stripe configured
 --prices <set>       what the plans cost in that answer (D-47): usd ($5, $50; the default with
@@ -411,6 +440,10 @@ accessibility tree).
                      monthly (one plan), failed (Stripe didn't answer: null for each) or none
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
+--moderator          the account is a moderator (D-66, below; brings --social)
+--moderated <marks>  what a moderator did before the page opened (below; brings --social):
+                     stop:<person> | limit:<person> | hide:detail:<person>/<tracker> |
+                     hide:activity:<person>[/<tracker>] | hide:challenge:<Name>, comma separated
 --terms <mode>       what the fake BFF says about the terms (D-40, below): accepted | due |
                      fail. Without it the backend keeps no acceptances and nobody is asked
 --email <mode>       a fake BFF that keeps addresses (D-41, below): kept | news | unconfirmed |
@@ -524,6 +557,10 @@ board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashbo
 feedback:clock               one piece of feedback, /feedback/<did>/<rkey> (with --feedback): an id
                              (sunday, clock, photo, zones, picture, watch, project, schedule,
                              spam) or its title
+news:files                   one update, /updates/<rkey> (with --news; edit-news:files is its
+                             editor): an id (challenges, insights, files, colours, welcome)
+community:outside            one community challenge, /challenge/<did>/<rkey> (with --community): an id
+                             (outside, together, pages, stretch, pushups, notes)
 "/trackers/insights?scope=private&period=week"
                              Insights (D-51): ?scope= is area:<rkey>, checkin:<id> or private
                              (with --spaces), ?period= week, month or year, ?at= a period gone by
@@ -607,7 +644,8 @@ starts `space-`), and `--spaces off` adds `-spaces-off`
 without it), so a signed-out run with a variant needs its own `--out`. The
 run-wide flags add theirs, in this
 order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referral`, `-referrals-<n>`,
-`-stripe-<mode>`, `-access-<mode>`, `-bsky-profile`, `-pictures`, `-offline`, `-cold` (alone) or
+`-stripe-<mode>`, `-access-<mode>`, `-hosted-groups-<mode>`,
+`-usage-<mode>`, `-bsky-profile`, `-pictures`, `-offline`, `-cold` (alone) or
 `-first-load-<mode>[-warm]` (`-warm` with `--no-cold`), `-fail-writes-<kind>[-<collection>]`,
 `-report-<mode>`, `-share-<tracker>[-<trigger>]` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
 `friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`, `home-first-load-fail-phone-light.png`).
@@ -919,12 +957,28 @@ both gates from `docs/SPACES.md`:
   with Swimmers alone (Walkers invited you; Rowing's profile can't be read).
   The Notifications page lists the Walkers invite and, with `--group-session`,
   Jo waiting to join Long Run. Shortcuts: `group:longrun`, `group:walkers`.
+  `--group-room <mode>` (brings `--groups`) is whether you may start a group on
+  the app's own host (D-73): how many of its seven days you have logged on
+  (`0` to `7`), `full` (the one you may have), `supporter-full` (all five),
+  `stopped` or `fail`: `"/friends/groups/new-group?kind=own" --group-room 4`.
+  Without it you may.
+  A new group's address and name are held to the backend's own rules
+  (`backend/lib/group-names.js`), and the field says so as they are typed (D-83):
+  `"/friends/groups/new-group?kind=own" --groups --click 'sel:input[maxlength="63"]'
+  --type longrun` is taken, `support` can't be used, and with `--access list` the
+  account is an admin, who may use it.
   `--group-members <n>` (3 to 1000; brings `--groups`) gives Long Run and the
   private group Morning run crew that many members, made-up people with an
   admin and two pace setters among them and some with no name: the page's five
   and See all (`group:longrun --group-members 168 --click "See all, Members"
   --expect group-members`), and the whole list by its address,
   `"/friends/groups/members?group=longrun.groups.test"`.
+  `--group-requests <n>` (0 to 400; brings `--group-session`) leaves n people
+  waiting to join Long Run, Jo first, some with a message and every fifth a
+  long one: the page's three and See all (`group:longrun --group-requests 24
+  --click "See all 24, Waiting to join" --expect group-requests`), and the
+  whole list by its address,
+  `"/friends/groups/requests?group=longrun.groups.test"`.
 - **Profiles.** `app.bsky.actor.getProfiles` answers for the fixture account and
   the two group members, so the member list reads as people, not DIDs.
 
@@ -1139,8 +1193,7 @@ that differs from the artboard (see "Known gaps" below):
 Alex follows Mira, Jonas and Sam (the base fixture); Mira, Jonas, Sam, Ana,
 Tomas and blocked-one follow back. **Autumn kilometres** ranks Jonas 58.3,
 Mira 52.0, Alex 47.6, Ana 31.0, Sam 22.4, Tomas 9.8 (D13); Mira and Sam joined
-**Read every day** (a time board: its rows are in the view, which the app
-doesn't read for time yet). Alex's notifications: likes and replies on the
+**Read every day** (the longest streak: Mira 14, Sam 4, Alex 2). Alex's notifications: likes and replies on the
 Thursday and Saturday runs, the Thursday garden note and today's reading,
 follows, the invite, the joins. The leaderboard: Jonas, Mira, Priya, Ana, then
 Alex (2,870). Discovery: everyone's public trackers, most saved first (Jonas's
@@ -1188,7 +1241,7 @@ builds it from `getFollows`), and Notifications, which names people
 | Artboard | Draws | Renders | Where |
 |---|---|---|---|
 | D12 | 8 glasses, 30 days "Start any day · 1.2k joined" | "74 days left · 1.2k joined" | the lexicon: a challenge requires `startDate` and `endDate`, so a rolling "start any day" window has no record to say it; the fixture runs it 1 October to 31 December |
-| D12, DD5 | Read every day "17 of 18 days" | "10 of 18 days" | the base fixture: Alex reads on 10 of October's 18 days (`READING_DAYS_BEFORE` skips about a third of the days before this week; more reading days would move the 2870 XP that D16 and the checks pin) |
+| D12, DD5 | Read every day "17 of 18 days" | "2 days in a row" | the longest streak is what wins (D-67), and the base fixture has Alex reading on 10 of October's 18 days, two in a row at most (`READING_DAYS_BEFORE` skips about a third of the days before this week; more reading days would move the 2870 XP that D16 and the checks pin) |
 | D16 | "23 days checked in · only you see this" | "24 days checked in" | `utils/youSettings.js`: the longest current streak across your check-ins (the morning's 24, where D16 drew the evening's 23); "only you see this" left out on purpose (the Show my streak row says who sees it, and its sheet that check-in records stay public) |
 | D16 | "12 badges" | "11 badges" | the badges this fixture earns (`BADGES` tested against the derived stats) |
 | D16 | "Check-in times · 07:00 · 20:30" | "Check-ins · 3" | `utils/youSettings.js`: the row counts the check-ins (spec §10.9) |
@@ -1258,6 +1311,32 @@ and Settings shows "You were invited".
 ```
 node scripts/preview/shoot.mjs --referral mira --variant first-run / --click Running --click Next --tag invite
 node scripts/preview/shoot.mjs --referral miraokafor.bsky.social /settings --full
+```
+
+`--referral mira:app`, `mira:challenge` and `mira:group` seed what an invite's own
+address leaves (D-78, `utils/inviteLink.js`): the public pages, the landing and
+the sign-in then say who asked and to what, and first run's first step is the
+question. `--referral nobody` is an address anyone could type, whose handle
+leads nowhere: nobody is named, and the question is dropped.
+
+```
+node scripts/preview/shoot.mjs --referral mira:challenge --logged-out / "challenge:Easy rides" --size both
+node scripts/preview/shoot.mjs --referral mira:app --variant first-run / --social
+```
+
+## `--invites <counted>[/<joined>]` (what bringing friends earns)
+
+The supporter status answers as `backend/lib/invites.js` does (D-78): the steps, the
+days, how many friends count, how many joined, and with three or ten what that
+earned (`until`, and an active supporter through `invites`). With `--social` the
+friends are the fixture's people. Without the flag the status has no `invites`,
+as a backend without `sql/042`, and nothing on any screen mentions earning.
+The pictures in the Invite sheet are the real cards, drawn by `cards.mjs` over the
+run's fakes (`/api/og?path=…`), the same code the edge function runs.
+
+```
+node scripts/preview/shoot.mjs --social --invites 1/2 /friends /profile /settings/invites --size both
+node scripts/preview/shoot.mjs --social --invites 1/2 /friends --click "Invite friends" --tag sheet
 ```
 
 ## `--referrals <n>` (people who joined through your link)
@@ -1367,7 +1446,7 @@ node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "
 ## `--access <list|alone|denied|fail>`
 
 The account is an admin of People with full access (D-55): Settings has the
-row, and `/settings/access` answers a list (`list`: two admins, two people and
+Admin row with the page behind it (D-71), and `/settings/access` answers a list (`list`: two admins, two people and
 one whose profile can't be found), only Alex with nobody through Anisota
 (`alone`), not an admin after all (`denied`) or nothing (`fail`). A change is
 kept for the run, by the server's rules.
@@ -1376,6 +1455,23 @@ kept for the run, by the server's rules.
 node scripts/preview/shoot.mjs --social --access list /settings/access --click "Jonas Berg" --tag person
 node scripts/preview/shoot.mjs --social --access list /settings/access --click "Add people" --click "Who to add" --type row --press Enter --click "Add" --tag added
 node scripts/preview/shoot.mjs --social --access alone /settings/access --click "re:Alex Rivera" --tag last-admin
+```
+
+## `--hosted-groups <list|crowd|stale|unset|nocount|none|denied|fail>`
+
+The groups on the group host we run (D-70), for an admin (or, with
+`--moderator`, a moderator): Admin has the row (D-71), and `/settings/groups`
+answers nine groups with how many people are in each, one each switched off,
+taken down and moving here (`list`), 150 more (`crowd`), a count that stopped
+five hours ago (`stale`), the list with no counts (`unset`, no key yet;
+`nocount`, the count didn't come), no groups (`none`), a refusal (`denied`) or
+nothing (`fail`). The fake host's own five open, and say their names where
+anyone may read them.
+
+```
+node scripts/preview/shoot.mjs --hosted-groups list /settings/groups --full --size both --theme both
+node scripts/preview/shoot.mjs --hosted-groups list /settings/groups --click "Largest" --tag largest
+node scripts/preview/shoot.mjs --moderator --hosted-groups list /settings/admin --full
 ```
 
 ## `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]` (D-61)
@@ -1415,6 +1511,75 @@ node scripts/preview/shoot.mjs /feedback --feedback --click "Send feedback" --cl
 node scripts/preview/shoot.mjs feedback:clock --feedback ask --click "sel:main button[aria-pressed]" --tag allow
 node scripts/preview/shoot.mjs /feedback --feedback owner --click "More" --click "Moderators" --tag moderators
 node scripts/preview/shoot.mjs /feedback --feedback setup
+```
+
+## `--usage <year|new|off|denied|fail>` (D-71)
+
+The account is an admin, and `/api/admin/usage` answers made-up figures, the same
+ones at every run for a `--now`: most of a year of an app that grew (`year`), a week
+of one that has just begun counting who opens it (`new`), a database without
+`sql/040` (`off`), not an admin after all (`denied`) or nothing (`fail`). Add
+`--moderator` for both rows, or `--moderator` alone for someone who only moderates.
+
+```
+node scripts/preview/shoot.mjs /settings/admin --usage year --moderator --size both --theme both
+node scripts/preview/shoot.mjs "/settings/admin?by=month" /settings/admin/usage/opened --usage year
+```
+
+## `--news [open|writer|switch|owner|setup|ask|empty|error]` (D-68)
+
+The updates about the app, over a fake of the one thing they are read from:
+the host of the app's own account, `ethogram.app`, with a standard.site
+publication and five updates (one with a picture, signed by Mira; one signed by
+Alex; three from the app). Add `--social` for a signer's name and face.
+
+| Mode | What it shows |
+|---|---|
+| `open` (the bare flag) | them as anyone reads them, a visitor too (`--logged-out`) |
+| `writer` | `@ethogram.app` is signed in on this device beside Alex: Write an update, From, Edit, Delete |
+| `switch` | the same, but its server hasn't been asked yet: publishing offers the switch to it |
+| `owner` | Alex is the account that publishes (the dev server is started with `VITE_NEWS_OWNER_DID`) |
+| `setup` | the same, before the publication is made: "Set up updates" |
+| `ask` | `setup`, and the sign-in may not write them yet: the Allow sheet, then a fake trip that grants it |
+| `empty` | `writer`, with nothing published |
+| `error` | the host doesn't answer: "The updates didn’t load" |
+
+The file name ends `-news` or `-news-<mode>`. `--all` lights it for its own
+rows: the page, one update and the editor, and signed out the first two and the
+sign-in. A write lands in the fake host and reads back (`--writes` shows it).
+
+```
+node scripts/preview/shoot.mjs /updates news:challenges --news --social --size both --theme both
+node scripts/preview/shoot.mjs /updates/new --news writer --size both
+node scripts/preview/shoot.mjs /notifications --news --social
+node scripts/preview/shoot.mjs /updates --news ask --click "Set up updates" --tag allow
+node scripts/preview/shoot.mjs news:files --news writer --click "sel:main [aria-haspopup=menu]" --click "Delete" --tag delete
+```
+
+## `--community [open|switch|host|empty|error]` (D-81)
+
+The challenges the app itself hosts, over a fake of the one thing they are read
+from: the host of the app's own account, `ethogram.app`, with six challenges, one
+of them (`together`) a target everyone reaches together (D-81 §14).
+Add `--social` for the boards, how many are in, who, and what they have added up.
+
+| Mode | What it shows |
+|---|---|
+| `open` (the bare flag) | them as anyone reads them, a visitor too (`--logged-out`) |
+| `switch` | `@ethogram.app` is signed in on this device beside Alex: Start a community challenge, which switches to it |
+| `host` | Alex is the account that hosts them (the dev server is started with `VITE_COMMUNITY_OWNER_DID`): starting one, New challenge's words in that account |
+| `empty` | none yet |
+| `error` | the host doesn't answer: "The community challenges didn’t load" |
+
+The file name ends `-community` or `-community-<mode>`. `--all` lights it for its
+own rows: the page and one challenge, and the page signed out.
+
+```
+node scripts/preview/shoot.mjs /community /friends/groups /friends --community --social --size both --theme both
+node scripts/preview/shoot.mjs community:outside --community --social --click "Join"
+node scripts/preview/shoot.mjs community:together --community --social --size both --theme both
+node scripts/preview/shoot.mjs /community --community host --click "Start a community challenge"
+node scripts/preview/shoot.mjs /notifications --community --social
 ```
 
 ## `--limits <trackers>[/<boards>]`
@@ -1468,6 +1633,62 @@ presses it).
 node scripts/preview/shoot.mjs --social --report signed-out /friends --click "More: report or block" --click "Report Run 8.4 km" --click Spam --click "Send report" --size both --theme both
 node scripts/preview/shoot.mjs --social --report hold /friends --click "More: report or block" --click "Report Run 8.4 km" --click Spam --click "Send report" --tag busy
 node scripts/preview/shoot.mjs --social "challenge:100 km in November" --click "More: Jonas Berg" --click "Report this note" --tag note   # someone else's note
+```
+
+Share (P19.7) is the first row of the same menus, where the tracker or the log is
+public. Chromium has no share sheet here, so it reads "Copy link":
+
+```
+node scripts/preview/shoot.mjs --social /friends --click "More: report or block" --click "Copy a link"   # a card of several asks which
+node scripts/preview/shoot.mjs detail:Run --click "More: share"          # your own; detail:Mood, off your profile, has no three dots
+node scripts/preview/shoot.mjs detail:Run --click "Change or share the entry"
+```
+
+## `--moderator` and `--moderated <marks>` (D-66)
+
+Moderators' controls (`docs/MODERATION.md` §4). Both bring `--social`: the
+index is where a hide is enforced, so the fake one has to be lit.
+
+`--moderator` makes Alex a moderator: `/oauth/session` says
+`capabilities.moderator`, every menu that carries Report gains the
+moderator's items (the menu's name becomes "More: report, block or moderate
+Mira Okafor"), and `/settings/moderation` has a queue: two reports about one
+of Tomas's check-ins, one about a reply and one about Ben's account, and with
+`--feedback` one about a piece of feedback on the fake board, which the fake
+endpoint won't hide (400 `not_indexed`, as the real one). The fake
+`/moderation/review` acts as `sql/038` does (a stop replaces a limit, a limit
+asked for where a stop stands answers the stop as `already`, an action closes
+the reports it answers, an undo reopens them), and from that moment the fake
+index leaves the rows out, as production's read rules would: a stopped
+account's, a hidden record's, and what points at either (a hidden tracker's
+check-ins, the replies under them, everyone's place in a stopped account's
+challenge). With either flag the fake index is one with `sql/038` in: it
+refuses `trackerapp_challenge_leaderboard` by name (401, `42501`), so a board
+draws only if the app reads `trackerapp_challenge_standings`. Without
+`--moderator` the endpoint answers 403 `not_moderator` and nothing is drawn.
+
+`--moderated` is what stood before the page opened, by another moderator:
+`stop:Jonas` (nothing of his is shown), `limit:Sam` (off All, Following,
+Discover, Starting soon and the leaderboard; her profile still opens), and
+`hide:` with one of the harness's own shortcuts for a record
+(`hide:detail:Mira/Run` a tracker, `hide:activity:Mira` her newest check-in,
+`hide:challenge:100 km in November`). Alone, the viewer is anyone else: the
+page says it isn't available and offers nothing. With `--moderator` the same
+page has the button that undoes it, and Hidden lists all of it. A hidden
+challenge the account joined keeps a row on Groups and challenges ("A
+challenge that isn’t shown") and its page offers Remove it from your list:
+join one and hide it as steps, as the last line below does.
+
+```
+node scripts/preview/shoot.mjs --moderator /settings/moderation --size both --theme both
+node scripts/preview/shoot.mjs --moderator /settings/moderation --click "Check-in by Tomas Kral"     # a group of reports
+node scripts/preview/shoot.mjs --moderator --feedback /settings/moderation --click "Feedback by"    # a report about feedback: no Hide, Open it
+node scripts/preview/shoot.mjs --moderator /friends --click "nth:0:More: report, block or moderate Mira Okafor" --click "Keep Mira Okafor off feeds"   # the confirm
+node scripts/preview/shoot.mjs --moderator /friends --click "nth:0:More: report, block or moderate Mira Okafor" --click "Hide Run 8.4 km for everyone" --click Undo
+node scripts/preview/shoot.mjs --moderated "stop:Jonas,hide:detail:Mira/Run" person:Jonas detail:Mira/Run activity:Mira    # as anyone else
+node scripts/preview/shoot.mjs --moderator --moderated "stop:Jonas,limit:Sam,hide:detail:Mira/Run" /settings/moderation --click Hidden
+node scripts/preview/shoot.mjs --logged-out --moderated stop:Jonas person:Jonas                                            # a visitor
+node scripts/preview/shoot.mjs --moderator challenge:"100 km in November" --click Join --click "nth:1:Join" --click More --click "Hide for everyone" --goto /friends/groups   # one you joined, taken down
 ```
 
 ## `--terms <accepted|due|fail>` and `--email <kept|news|unconfirmed|none|fail>` (D-40, D-41)
@@ -1557,7 +1778,7 @@ differently for it. `--no-preload` shoots the route error on purpose;
 node scripts/preview/shoot.mjs --offline / /friends --social
 node scripts/preview/shoot.mjs --offline --social /friends --click Like --tag queued   # "Offline · 1 change to sync"
 node scripts/preview/shoot.mjs --offline /trackers --click "New tracker" --size desktop --tag new   # New tracker, offline
-node scripts/preview/shoot.mjs --offline /trackers --click New --tag new                            # the same on a phone ("+ New")
+node scripts/preview/shoot.mjs --offline /trackers --click "Log or start something" --click "New tracker" --tag new   # the same on a phone, from the plus
 node scripts/preview/shoot.mjs --offline --no-preload /trackers --click "New tracker" --size desktop --tag new-nopreload   # the route error
 ```
 
@@ -1637,7 +1858,7 @@ them wait (busy, or a row's shape).
 ```
 node scripts/preview/shoot.mjs --first-load fail / /trackers /profile /achievements --size both --theme both
 node scripts/preview/shoot.mjs --first-load fail / --click "Try again" --tag retry   # the recovery: the account loads
-node scripts/preview/shoot.mjs --first-load fail / --click Log --tag log            # the log sheet's picker
+node scripts/preview/shoot.mjs --first-load fail / --size desktop --click "Log something" --tag log   # the log sheet's picker
 node scripts/preview/shoot.mjs --first-load hold / /profile --size both              # the boot screen, held
 node scripts/preview/shoot.mjs --first-load fail --no-cold "/trackers/board?board=gone" \
   /profile/did:plc:preview7harness7fixturez/app.ethogram.number/gone        # a link the snapshot lacks: didn't load, not gone
@@ -1675,7 +1896,7 @@ node scripts/preview/shoot.mjs / --variant evening:2 --now 2026-10-18T20:40 --cl
 node scripts/preview/shoot.mjs --offline /trackers --goto checkin:evening --tag checkin   # opening it offline queues its occurrence: "1 change to sync"
 ```
 
-## `--appview <hold|error|empty>` and `--fail-writes <5xx|4xx>[:<collection>]` (P6.18)
+## `--appview <hold|error|empty|quiet>` and `--fail-writes <5xx|4xx>[:<collection>]` (P6.18)
 
 The loading, error and syncing states, which a well-behaved fake never
 reaches:
@@ -1688,6 +1909,9 @@ reaches:
   notifications", Try again; a screen that keeps what it shows keeps it).
 - `--appview empty`: every read answers `[]` (counts 0), a freshly deployed
   AppView with nothing indexed ("Nothing here yet").
+- `--appview quiet`: as ever, but whoever the account follows has logged
+  nothing in the last five days, so Friends opens on All and says why (D-65);
+  `--click Following` shows their older check-ins.
 - `--fail-writes 5xx`: every PDS write through the fake BFF (`createRecord`,
   `putRecord`, `deleteRecord`, `applyWrites`, the space writes) answers 503
   `{ success: false, … }`, which the outbox treats as transient: the change
@@ -1705,6 +1929,7 @@ reaches:
 node scripts/preview/shoot.mjs --appview hold /friends /notifications
 node scripts/preview/shoot.mjs --appview error /notifications /friends --size both
 node scripts/preview/shoot.mjs --appview empty /friends
+node scripts/preview/shoot.mjs --appview quiet /friends --size both --theme both   # All stands in for a quiet Following (D-65)
 node scripts/preview/shoot.mjs --social --fail-writes 5xx /friends --click Like --wait 1500   # "1 change to sync"
 node scripts/preview/shoot.mjs --social --fail-writes 4xx:app.ethogram.like /friends --click Like --wait 1500
 ```
@@ -1771,7 +1996,7 @@ it finds there, an older run's too.
 ```
 node scripts/preview/shoot.mjs / detail:Run /friends --size both --theme both --axe --aria --focus-walk 80 --out /tmp/a11y
 node scripts/preview/shoot.mjs --logged-out person:Mira --size both --theme both --axe --aria --focus-walk 80 --out /tmp/a11y
-node scripts/preview/shoot.mjs / --click Log --tag log --theme both --aria --focus-walk 40   # a sheet: its trap, the inert page behind
+node scripts/preview/shoot.mjs / --click "Log or start something" --tag plus --theme both --aria --focus-walk 40   # a sheet: its trap, the inert page behind
 node scripts/preview/shoot.mjs --all --axe notes --focus-walk 80 notes --out /tmp/a11y-all   # the whole pass, findings as notes (exit 0)
 node scripts/preview/a11y-report.mjs /tmp/a11y                                                # -> /tmp/a11y/a11y-report.md
 ```
@@ -1902,7 +2127,7 @@ once, `app/viewTransitions.js`).
 
 ```sh
 node scripts/preview/shoot.mjs /trackers --preload --motion 150,450,900 --motion-rate 0.25 --goto detail:Run --click Back   # a push, then Back
-node scripts/preview/shoot.mjs /trackers --preload --motion 400,800,1300 --motion-rate 0.25 --click New --click "sel:label:has-text('A count')" --click Next   # into a flow, a step
+node scripts/preview/shoot.mjs /trackers --preload --motion 400,800,1300 --motion-rate 0.25 --click "Log or start something" --click "New tracker" --click "sel:label:has-text('A count')" --click Next   # into a flow, a step
 node scripts/preview/shoot.mjs / --variant first-run --preload --motion 250,600 --motion-rate 0.25 --click Water --click Next   # a step kept in state
 ```
 
@@ -2000,13 +2225,15 @@ states the artboards draw; comma-separate to combine.
 | `dashboards` | two custom boards: **Weekly review** (Run weekly bars with the goal, Mood line, Water calendar, Reading time figure, Strength volume bars) and **Garden** (a Garden log calendar). Open one with `--variant dashboards "board:Weekly review"` (or `/trackers/board?board=<rkey>`) | P6.8 |
 | `connected` | records from other apps in the repo (Bluesky posts, some with a link card, likes and follows; teal.fm plays in `fm.teal.feed.play`, the collection it writes now, shaped as real ones: their artists a list (`artists.artistName`), dated by `playedTime`, no `createdAt`; the Bluesky profile, which the picker hides; and `xyz.statusphere.status`, an app it can't name), plus **Posts**, a number tracker counting the posts since it was connected 12 days ago, with the entries the sync writes, and **Links shared**, a count with nothing logged yet (its settings can connect it). Reach them with `--variant connected detail:Posts` and `detail:"Links shared"` | P6.9 |
 | `other-apps` | other apps' records in the repo with no tracker counting them (D-45), as those apps write them: a month of teal.fm plays in `fm.teal.feed.play` (the current format: `artists[]`, `playedTime`, no `createdAt`), six Bookhive books (four finished this year), eight Popfeed logs (films and TV episodes), six Semble cards (links and a note), and one standard.site document from long ago, which suggests nothing. Listed newest first, as a host lists them | first run's From your other apps (`--variant first-run,other-apps /`), New tracker's rows (`--variant other-apps "/trackers/new/details?kind=auto"`), and a suggested tracker's first 30 days (`--writes`) |
+| `followers` | plus **New followers** (D-69), a tracker that counts the records naming Alex: Bluesky follows from the run's fake index (`links.mjs`), connected 40 days ago with the 30 days before brought in, a goal of 100 by New Year's Eve counted from the start: 67 and on pace. Its entries are what the count writes, so the sync after load changes nothing. `detail:New followers`, `"settings:New followers"`, `--links error` | P43.2 |
+| `publications` | plus **Articles published** (D-79), a tracker that counts standard.site's articles in one of Alex's publications, Field notes, since it was connected 40 days ago, with the entries the count writes. The repo has 18 articles in Field notes, Slow kitchen, The allotment (Jonas's: its name is in his repo, so it needs `--social`, and is "Unnamed publication" without) and zine.example.org (a web address with no record, written two ways), and a third publication of Alex's, Long runs, with none. `"detail:Articles published"`, `"settings:Articles published/connection"`, `--pds hold` and `--pds error` | P53.1 |
 | `no-trackers` | onboarded (`onboardedAt` set, so first run doesn't open) with nothing to track: no trackers, entries, folders, boards, challenges, joins, occurrences or clock. Deleting a tracker takes it out of every check-in, so the check-ins record stays with Morning, Evening and Mood each naming none (the check-in route reads "Nothing to ask in this check-in", Check-ins "No trackers"), and this device keeps its times. Follows, blocks, the profile and the singletons stay; with `connected`, so do the other apps' records | P6.18: Home's "Nothing to track yet", the log sheet's empty picker, Trackers' "No trackers yet" list and board |
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `only:<names>` | the account keeps only the trackers named, joined by `+` (`only:Books`, `only:Posts+Kitchen reno`), with their entries. Everything else that hangs off a tracker goes, as under `no-trackers` (folders, boards, challenges, joins, occurrences, the clock), and each check-in keeps only the ones left, so one that asked only the others is there and asks nothing. The name is the tracker's, as another variant may add it (`library,only:Books`, `connected,only:Posts`); one the account doesn't have is refused, with the names it has | Home with trackers and none to log day by day (spec §10.57): Your trackers over "Nothing to log each day yet" |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line is the same either way) |
 | `metrics` | metrics on three trackers (P8.2, D-26), each a `#metric` in the record after its `goal`: **Run** "This month" (the amount, total, this month: 47.6 km) and "Longest day" (the amount, most, all time, at least 10 km: `targetValue` 100 at Run's scale 1; 10.0 km, met); **Strength** "This week’s volume" (its volume total, this week: 6,625 kg) and "Heaviest" (the weight column, most, all time: 107.5 kg); **Reading** "Fiction this week" (time in the Fiction category, this week: 2h 37m). Plus **Ride**, a dataset (`slate`, 🚴, in no check-in, folder, board or challenge) written in base units: a Distance column measuring distance (metres at scale 3) and a Moving time duration column in whole minutes, 2 to 4 rides a week on different days over the five weeks to today (16 rows, 12 to 48 km at 18 to 27 km/h, none after `now`), with four metrics: "This week’s distance" (at least 60 km, `targetValue` 60000000: 57.50 km, the bar nearly full), "Longest ride" (44.30 km), "Speed" (a ratio, distance over moving time, all time, at least 25 km/h: 6944444, m/s × 10^6; 22.5 km/h) and "Pace" (moving time over distance, this month, at most 2:30 /km: 150000, s/m × 10^6; 2:35 /km, an at-most draws no bar). Four makes Ride's list row fold "and 1 more". Reach it with `--variant metrics detail:Ride` and `settings:Ride/metrics` (named `tracker-ride-metrics`, `tracker-ride-edit-metrics-metrics`). With `measured` too the metric targets convert as the goal does (Longest day 100 → 10000000; a column's target by that column's factor, a total's by the unit's size alone, a count never; Ride is already in base) and with `--units imperial` read in miles, mph and /mi; with `legacy-extra` the running clock on Reading counts toward Fiction this week. With `--social` Mira's Run carries two (see `--social`), with `--spaces` Alex's and Rowan's Crew km one each (see `--spaces`). XP 2890 (Ride adds 20) | P8.2 |
 | `bluesky` | the account counts its Bluesky follows and blocks here (`preferences.bskyGraph`, D-36). Needs `--social` to have any: Priya and Ben, whom it follows on Bluesky, are in Following; it blocks Tomas on Bluesky; and one of each isn't here (the follow is of Greta, `person:Greta`). With `first-run` it is not on yet, and the profile step offers it. `--appview empty` is a server that can't count them, which is offered nowhere | P13.2 |
-| `no-follows` | the account follows nobody here (no `app.ethogram.follow`), and with `--social` nobody on Bluesky but Greta, who isn't here. Friends' Following feed has nobody in it, says "The account you follow on Bluesky isn’t here yet." and offers Follow them as they join; with `bluesky` too the setting is already on | P29.1: Friends with nobody followed (D-56) |
+| `no-follows` | the account follows nobody here (no `app.ethogram.follow`), and with `--social` nobody on Bluesky but Greta, who isn't here. Friends opens on All and says why (D-65); its Following feed (`--click Following`) has nobody in it. Both say "The account you follow on Bluesky isn’t here yet." and offers Follow them as they join; with `bluesky` too the setting is already on | P29.1: Friends with nobody followed (D-56) |
 | `areas` | Body, an area (P8.4, D-27), also holds **Resting pulse**, the personal space's tracker, after Weight. The public folder can't name it (the leak rule), so Body's whole order is its **private part**, an `app.ethogram.folderPart` with Body's rkey in the personal space (`fixture.mjs#areaParts`; see `--spaces`). No public record changes. With `--spaces` the part is served and the snapshot holds it (`folderParts`, the owner's cold paint); with `--spaces off` only the snapshot holds it (read on an earlier session) and no space is served, so the area page shows Body's public members and says its private trackers aren't available here; with neither the variant changes nothing. A no-op where there is no Body (`first-run`, `no-trackers`). Reach it with `--spaces --variant areas area:Body` (`folder-body-areas-with-spaces`). Combines with the rest (`areas,private-fields`) | P8.4 |
 | `private-fields` | brings `metrics` (P8.3, D-26), and needs `--spaces` (or `--spaces off`). **Ride** gains **Heart rate** (number, bpm, `visibility: 'private'`: its values never in a public entry, each row's private part a `…entryPart` in the personal space with the entry's rkey; see `--spaces`) and **Calories** (number, kcal, `'unlisted'`: in the entries, off the broadcast surfaces), and two metrics after its four: "Average heart rate" (Heart rate, the mean, this week: reads a private column) and "Calories this week" (Calories, total, this week: reads an off-your-profile one). Nothing is logged on Ride today, and it joins the **evening** check-in last (seven to ask; `evening:6` leaves its workout card to do, `evening:done` answers it at 21:14: 18.40 km, 47 min, Heart rate 136 in its part, Calories 410). **Strength** gains **RPE** (number, `'unlisted'`) with a value on every row (Squat 8, Bench 7, Row 7, Deadlift 9, Press 8, Chin-up 8). **Easy rides** (`challenge:"Easy rides"`), a public challenge of Alex's that Ride joined, reads Heart rate (`goal`: reach, `basis` field `hr`, the mean at most 140; its template Ride's columns without their visibility), so Ride has stopped counting there. The snapshot holds the parts (`entryParts`) and Ride's rows joined with them in the store's shape; `--spaces off` holds none. With `--social` Mira has **Swim** (see `--social`) | P8.3 |
 | `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
@@ -2014,17 +2241,21 @@ states the artboards draw; comma-separate to combine.
 | `routes` | brings `workouts` (P8.6, D-28). **Running**'s routes are Public (`routes: { visibility: 'public' }`) and **Cycling**'s in A private space (`'private'`); Pool swims keeps none (`updatedAt` unchanged on both). Their newest rows before today become **imports** (`fixture.mjs#RUN_ROUTES`: Running's five, Saturday's, Thursday's two, Tuesday's and the Saturday before; `RIDE_ROUTES`: Cycling's three, Friday's, Monday's and the Friday before), each from a synthetic GPX track (`routeLoop`, a closed loop from a made-up door in the North Atlantic, the row's distance within 0.1 %) read back by the app's own readers (`routeParse.js`, `route.js`): rkey `importRkey(sourceIdOf(parseGpx(…)), startedAt)`, a TID from the start and the source's hash, and the store's own keys in its order, `{ $type, tracker, trackerKind, date, startedAt, endedAt, fields, route (Running only), visibility, auto: true, createdAt }`, `createdAt` the start, imported minutes after each ended (no `backfill`). The same columns and figures, so this week still reads "27.5 km", "4 runs" and 83.6 km. A Running import's entry carries its route trimmed (`storedRoute(…, 'public')`: `{ polyline, trimmed: 500 }`, no point within 500 m of the start or the end, along the path or as the crow flies); a Cycling import's entry carries none: its route is its private part in the personal space with `--spaces` (see `--spaces`), and with `--spaces off` or neither flag there is no route anywhere. History reads the imports "Imported"; every other row, `evening:done`'s 21:14 run too, is the workouts variant's own. Yesterday's evening check-in also answers Running with that day's routed run, so `done:evening` draws the route on its summary and its post's card carries the coarse line; it is the one occurrence that names an import. XP 2900, as `workouts`: its imported runs fall on days whose four trackers were logged by hand, so scoring them as half changes nothing. Reach them with `detail:Running`, `history:Running`, `settings:Running/input` (named `tracker-running-routes`…) and `--spaces --variant routes detail:Cycling`; Import from a file with `--upload` (below). With `--social` Mira has a public **Running** of her own with three imported runs (see `--social`) | P8.6 |
 | `pace` | goals with a date to reach them by (P9.2 and P9.3, D-30), each with `startDate` and `checkpoints`. **Books** (number · value, `books`, scale 0, `mustard`, public): 24 in all by 70 days from `--now` (27 Dec at the artboards' moment), started 120 days back; checkpoints 8 (60 days ago), 12 "Halfway" (20 days ago) and 18 (30 days ahead); 15 books, one every eight days from 115 days ago, so its head reads "9 books to go, on pace for 27 Dec." with the bar's mark, Pace (To get there; At this rate left out, as its 23 would disagree) and Checkpoints (Reached, Reached, "3 books to go"). **Sketchbook** (list · note, `plum`, off your profile): 40 notes by 40 days from `--now`, started 30 days back; checkpoints 10 (15 days ago) and 20 "Half the book" (10 days ahead); 8 notes, so Pace's meta reads "8 of 40 notes", its line "4 notes behind the pace for 27 Nov." (the line bent through the 6 it had on the missed checkpoint's day) and the first checkpoint "Missed by 6 notes". Both are asked last in the evening check-in (Books' card: "15 of 24 books, on pace"), and Trackers' rows say their pace ("15 of 24 books · on pace"). **Films** (number · value, `films`, `slate`, public): 12 counting from its start (`countFrom: 'start'`) 100 days back, by 10 days ago, a checkpoint 6 (55 days ago); 9 since the start and 4 before it, so its head reads "Since 10 Jul", "9 of 12 films", "3 films to go, past 8 Oct.", and Pace offers Start again ("Started again, it would run from 9 Oct to 7 Jan 2027."). **Autumn kilometres** counts up to a target (1000 at scale 1, 100 km), so the challenge's page says its pace under your figure ("… gets you there.") and Home's card "Behind the pace, 3.7 km a day reaches 100 km.". Books and Films carry `reached` for the checkpoints they passed (D-46), so Achievements counts them. None is in a folder or a board. Reach them with `detail:Books`, `detail:Sketchbook`, `detail:Films`, `settings:Books/goal` (named `tracker-books-pace`…) and `checkin:evening` | P9.2, P9.3 |
 | `library` | Books and Films (P10, D-31), their records in Alex's repo as Bookhive and Popfeed write them. A Bookhive shelf (`buzz.bookhive.book`, `hiveId`s `bk_preview0001` on): Reading Piranesi (page 120 of 272) and The Left Hand of Darkness (started 3 days ago), three Want to read, six Finished (five this year, the newest 11 days back, with stars and one review) and Infinite Jest, Didn’t finish. A Popfeed diary: nine films over three months (`social.popfeed.feed.log` with `experiencedOn`), eight with stars and a review record (two in words), three rewatches, the Watched Movies list and an item for each, and a Movie Watchlist of three (Tokyo Story, Stalker, Close-Up). **Books** (kraft) and **Films** (plum), public, count them by the library's own connection with history brought in, and their entries are what the sync writes (so a read changes nothing): "This year", "5 books", "1 this month." and "9 films", "3 this month." at the harness's default `--now`. Reach them with `detail:Books`, `detail:Films`, `settings:Books` (named `tracker-books-library`, `tracker-films-library`…); the sheets with `--click "Add a book"` or `--click "Log a film"` (`sel:input[type=search]`, then `--type`), a row by its title (`sel:[role=dialog] button:has-text("Tokyo Story")` inside the sheet, since the page's own rows share the name). Bookhive's search (`/xrpc/buzz.bookhive.searchBooks`) and Wikidata's SPARQL are answered by fakes in `shoot.mjs` (`FAKE_BOOKS`, `FAKE_FILMS`), covers by `pictures.mjs` at the addresses the catalogue's own have (any other is a problem); `--writes` shows what a save sends. Not with `pace`, whose Books and Films share the names | P10 |
+| `coffee` | Coffee (P56, D-82), its records in Alex's repo as Arabica writes them (`social.arabica.alpha.*`): three roasters, two bags open (Chelbesa, House Espresso) and two finished (Red Brick, Sweetshop), a V60, an AeroPress and a Gaggia Classic, two grinders, the recipe One cup V60, and five weeks of brews, most mornings with an espresso some afternoons, the newest today. **Coffee** (kraft, ☕), public, counts them by the library's own connection with history brought in, and its entries are what the sync writes. Reach it with `detail:Coffee` (named `tracker-coffee-coffee`), `settings:Coffee`; the sheets with `--click "Log a brew"`, `--click "Add a bag"` or a row by its title; `--writes` shows what a save sends. Goes with `library` and `pace` | P56 |
+| `coffee-new` | Coffee on its first day: nothing in Arabica, and a sign-in that may not write there. `detail:Coffee` is the empty page; `--click "Log a brew"` asks once, `--click "Let Ethogram save to Arabica"` is answered in place as a trip already made, and the sheet under it asks for the first beans and brewer by name | P56 |
+| `streaks` | challenges won on days (D-67), beside the two October ones: **Move three days a week** (the most weeks with three days done, 21 September to 1 November, a yes or no counted with Run: 2 of 6 weeks, and 2 of 3 days of the one running) and **Three weeks of stretching** (the longest streak, 14 September to 4 October, so it has ended; counted with Stretch: 4 days). With `--social` Mira, Jonas, Sam and Ana are in the first and Jonas in the second, whose board he won, and Sam's **Ten days a month** (the longest run of 10-day months) is there to join from Groups. With `--spaces` Morning run crew has **Crew out the door** (the longest run of 2-day weeks) and **Crew September** (the most days, ended). The windows are `fixture.mjs#streakWindows(now)`, whole weeks around the moment |
 | `sittings` | With `--social`, what Jonas logged outside his check-in (D-59): a yes on Book at 13:43 and the same one again at 14:01 by another app, one card at 13:43; and two goes at Guitar ending at 19:40 and 19:52, one card with a line for each. `/friends`, `person:Jonas/checkins`, `activity:Jonas` | D-59 |
 | `colours` | Seven of the artboards' trackers in a colour of Alex's own (D-37), a hex in `color`: Water `#12A594`, Run `#C2267A` and Reading `#3E63DD` (drawn as picked, white words on them), Stretch `#FF66AA` (drawn a little lighter, ink words), Mood `#F7E36B` (pale: it wears a ring), Strength `#15161A` (near black) and Garden log `#EAF4EC` (near white), the two whose tint is held off the page. Kitchen reno has no emoji of its own, so it wears a project's. Nothing else changes: the trackers keep their rkeys, so its shots pair with the default's (`trackers-colours-…`, `tracker-mood-colours-…`). Shoot it in both themes: the roles are derived per theme (`src/utils/customColor.js`) | D-37 |
 | `tiles` | The board’s tiles as Alex has picked them (D-58), the tracker’s own `tile` field: Run and Stretch `calendar`, Water, Reading and Garden log `week`, Mood, Strength and Weight `year`, Meditate `figure`, Kitchen reno `progress`; with `pace` its Books `year`, Films `week` and Sketchbook `progress` too. Every picture at least once, on a tracker that doesn’t start with it. Nothing else changes, so its shots pair with the default’s (`trackers-board-tiles-…`) | D-58 |
+| `times` | yes or nos to do so many times a week or a month (D-74), all public, their days worked out from the week and the month of `--now`: **Out without my phone** (`slate`, 4 a month, none yet and one last month, so no streak; asked last in the evening check-in), **Call Mum** (`plum`, once a week, done on the week’s Wednesday, six weeks in a row), **Long walk** (`moss`, 3 a week, two done, four whole weeks behind it), **Cook something new** (`brick`, 3 a month, done for the month, three months in a row) and **Read before bed** (`kraft`, 15 a month, nine done: two rows of slots). `/trackers/board`, `/trackers/list`, `"detail:Out without my phone"`, `"settings:Out without my phone/goal"` | D-74 |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
 `legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards`, `metrics`,
-`private-fields`, `workouts`, `routes`, `pace` and `library` (which add or answer
+`private-fields`, `workouts`, `routes`, `pace`, `library` and `coffee` (which add or answer
 trackers); `all-archived` refuses `first-run`, `no-trackers`, `metrics`,
-`private-fields`, `workouts`, `routes`, `pace`, `library` and `evening:*`;
+`private-fields`, `workouts`, `routes`, `pace`, `library`, `coffee` and `evening:*`;
 `library` refuses `pace`; `only:<names>` refuses `first-run`, `no-trackers`
-and `evening:*` (none to keep, or tonight's answers gone). Everything else combines
+and `evening:*` (none to keep, or tonight's answers gone). `coffee-new` goes as `coffee` does. Everything else combines
 (`no-trackers,no-checkins`, `all-archived,depth`, `reminders-off,evening:2`,
 `metrics,measured`, `metrics,legacy-extra`, `metrics,private-fields`, which
 is `private-fields`, `private-fields,evening:done`, `areas,private-fields`,
@@ -2053,13 +2284,18 @@ node scripts/preview/shoot.mjs --social --variant bluesky /settings --click "Blu
 node scripts/preview/shoot.mjs --social --variant connected /friends --size both --theme both   # D-56: four you follow on Bluesky are here; See all 4, Follow all
 node scripts/preview/shoot.mjs --social --variant connected /friends --size phone --click "You follow them on Bluesky" --tag sheet
 node scripts/preview/shoot.mjs --social --variant connected /friends --size desktop --click "Follow all" --writes --tag on   # one write: preferences
-node scripts/preview/shoot.mjs --social --variant no-follows /friends --size both --theme both   # nobody followed, and nobody you follow on Bluesky here
+node scripts/preview/shoot.mjs --social --variant no-follows /friends --size both --theme both   # nobody followed, and nobody you follow on Bluesky here: All, and its line (add --click Following for the empty feed)
 node scripts/preview/shoot.mjs --social person:Greta --size both --theme both   # a profile that isn't here yet (add --logged-out for a visitor's)
 node scripts/preview/shoot.mjs --variant first-run,other-apps / --size both --theme both   # From your other apps, above the ideas
 node scripts/preview/shoot.mjs --variant first-run,other-apps / --click "Songs played" --click Books --click Next --click Next --click Done --writes   # the trackers and their past days
+node scripts/preview/shoot.mjs "/trackers/new/details?kind=auto" --click "Bluesky followers"   # a tracker that counts who follows you (D-69)
+node scripts/preview/shoot.mjs "/trackers/new/details?kind=auto" --click "See what else names you" --tag others
+node scripts/preview/shoot.mjs --variant followers "detail:New followers" --size both --theme both
+node scripts/preview/shoot.mjs --social --variant publications "settings:Articles published/connection" --click "Change it" --click "Slow kitchen" --size both --theme both   # which publications count (D-79)
 node scripts/preview/shoot.mjs --variant other-apps "/trackers/new/details?kind=auto" --click "Show 2 more" --click "Links saved"   # New tracker's rows, one pressed
 node scripts/preview/shoot.mjs --variant no-trackers / /trackers /trackers/board /check-in/evening --size both --theme both
-node scripts/preview/shoot.mjs --variant no-trackers / --click Log --tag log          # the log sheet's empty picker
+node scripts/preview/shoot.mjs --variant no-trackers / --size desktop --click "Log something" --tag log   # the log sheet's empty picker
+node scripts/preview/shoot.mjs --variant no-trackers / --click "Log or start something" --tag plus   # the plus with nothing to log
 node scripts/preview/shoot.mjs --variant all-archived / /trackers --size both --theme both
 node scripts/preview/shoot.mjs --variant library,only:Books / --size both --theme both               # one tracker, Books: Your trackers, Nothing to log each day yet
 node scripts/preview/shoot.mjs --variant "connected,only:Posts+Kitchen reno" / --size both --theme both   # one that counts itself and a project

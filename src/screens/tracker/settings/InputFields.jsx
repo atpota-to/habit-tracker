@@ -10,8 +10,8 @@
 // its unit is a select of that dimension's units, with how precise it is
 // read beside it (D-54, never locked: no stored figure changes); a typed unit
 // the app knows is offered as one ("Measure as distance"), never applied.
-import { useId, useRef } from 'react'
-import { Field, FieldLabel, Icons, Segmented, Select, Stepper } from '../../../ui'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Button, Field, FieldLabel, Icons, Segmented, Select, Stepper } from '../../../ui'
 import { MAX_RATING_LABELS, cleanCategories } from '../../../utils/trackerDraft.js'
 import { lockNote } from '../../../utils/trackerSettings.js'
 import { DIMENSIONS, recogniseUnit } from '../../../utils/units.js'
@@ -32,6 +32,8 @@ import {
   setPolarity,
   setPrecision,
   setTotals,
+  tapAddsWords,
+  tapStep,
 } from '../../../utils/trackerForm.js'
 import FieldsEditor, { MEASURE_FIXED_NOTE, MeasureOffer, MeasuredPair, MeasuresSelect, PrecisionField } from './FieldsEditor.jsx'
 import PicksEditor from './PicksEditor.jsx'
@@ -55,7 +57,7 @@ export function LockNote({ count, children }) {
   )
 }
 
-/** The unit and how precise (an amount), or the unit and each tap (a count). D8. */
+/** The unit and how precise (an amount), or the unit and, under it, what each tap adds (a count). D8. */
 export function UnitPrecision({ form }) {
   const measuresRef = useRef(null)
   const { draft, patchConfig, setDraft, locks } = form
@@ -80,7 +82,7 @@ export function UnitPrecision({ form }) {
         <MeasuredPair measure={dm} onUnit={(unit) => setDraft((d) => setMeasureUnit(d, unit))} onPlaces={(places) => setDraft((d) => setPlaces(d, places))} />
       ) : (
         <div className={s.pair}>
-          <div className={s.pairNarrow}>
+          <div className={k === 'count' ? s.pairWide : s.pairNarrow}>
             <Field
               label="Unit"
               value={c.unit || ''}
@@ -91,29 +93,49 @@ export function UnitPrecision({ form }) {
             />
           </div>
           {/* Counting records is whole numbers: only a total has a precision. */}
-          {(k !== 'auto' || draft.connection?.metric === 'sum') && (
+          {k !== 'count' && (k !== 'auto' || draft.connection?.metric === 'sum') && (
             <div className={s.pairWide}>
-              {k === 'count' ? (
-                <CountStep form={form} />
-              ) : (
-                <PrecisionField value={Number(c.scale) || 0} locked={scaleLocked} onChange={(scale) => setDraft((d) => setPrecision(d, scale))} />
-              )}
+              <PrecisionField value={Number(c.scale) || 0} locked={scaleLocked} onChange={(scale) => setDraft((d) => setPrecision(d, scale))} />
             </div>
           )}
         </div>
       )}
+      {k === 'count' && <CountStep form={form} />}
       <MeasureOffer offer={offer} onMeasure={measure} focusRef={measuresRef} />
     </div>
   )
 }
 
+/**
+ * What each tap adds (spec §10.95): a sentence, its figure behind Change. Most
+ * counts go up by one, and a large 1 to turn up, the only figure in New
+ * tracker's details, was taken for the goal, which the next step asks for.
+ */
 function CountStep({ form }) {
   const { draft, patchConfig } = form
   const id = useId()
+  const fieldRef = useRef(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (open) fieldRef.current?.focus()
+  }, [open])
+  if (!open) {
+    return (
+      <div className={s.tapRow}>
+        <span className={s.tapWords}>{tapAddsWords(draft)}</span>
+        <Button variant="outline" size="sm" aria-label="Change what each tap adds" onClick={() => setOpen(true)}>
+          Change
+        </Button>
+      </div>
+    )
+  }
+  const step = tapStep(draft)
+  const unit = (draft.config?.unit || '').trim()
+  // Change opened it, so a phone keeps the focus (utils/mobileAutofocus.js).
   return (
-    <div className={s.group}>
+    <div className={s.group} data-tap-focus="">
       <FieldLabel id={id}>Each tap adds</FieldLabel>
-      <Stepper label="Each tap adds" value={Math.max(1, Number(draft.config?.step) || 1)} min={1} max={100} surface="page" onChange={(step) => patchConfig({ step })} />
+      <Stepper ref={fieldRef} label="Each tap adds" value={step} unit={step === 1 ? undefined : unit || undefined} lessLabel="1 less" moreLabel="1 more" min={1} max={100} surface="page" onChange={(v) => patchConfig({ step: v })} />
     </div>
   )
 }
@@ -167,7 +189,7 @@ export function HowLogged({ form }) {
         </div>
       )}
       {/* One that logs itself changes under From another app, not here. */}
-      {/* Books and Films are kept in their app and never logged by hand: the row says where. */}
+      {/* Books, Films and Coffee are kept in their app and never logged by hand: the row says where. */}
       {draft.connection ? !libraryOf(draft) && <LockNote>Disconnect it under From another app to log it by hand.</LockNote> : locked && <LockNote count={locks.count} />}
     </div>
   )
@@ -336,7 +358,7 @@ export function KindConfig({ form, linkedName }) {
   // From another app: its source, counts and import (P6.9); in a tracker's
   // settings that is its own section (ConnectionSection).
   if (k === 'auto') return mode === 'settings' ? null : <ConnectionDraftFields form={form} tried={!!form.tried} />
-  // Books and Films (D-31): their connection is fixed, so New tracker asks
+  // Books, Films and Coffee (D-31, D-82): their connection is fixed, so New tracker asks
   // only whether to count what is already there; settings read it under
   // From another app (LibrarySection).
   if (LIBRARY_IDS.includes(k)) return mode === 'settings' ? null : <LibraryDraftFields form={form} />

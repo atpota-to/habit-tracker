@@ -448,10 +448,12 @@ never read as none or gone: the reason comes from 05's
 
 **`LoadNotice`** (TrackerKit value, `Util/Trackers/LoadNotice.swift`, port of
 the pure `loadNotice` the JSX exports): `LoadNotice.make(_ facts:
-LoadFacts, total: Int, online: Bool, stale: String = …) -> LoadNotice?`
+LoadFacts, total: Int, online: Bool, isOver: Bool = false, stale: String? = nil) -> LoadNotice?`
 over 05's `LoadFacts` (the store's `status`, `loadedAt`, `settledAt`), with
 `text`, `retry: Bool`, `offline: Bool`; `stale` defaults to `These may be
-out of date. The server didn’t answer.`
+out of date. The server didn’t answer.`, and to `These may be out of date.`
+alone when `isOver`: the account's session has ended, which the server did answer and
+the sign-in toast says (the web's `ended`, `c8fe5884`).
 
 - `total == 0` → nil (the screen's own empty or failed card says it).
 - `status == .error` (the first load failed, but trackers were made since):
@@ -581,8 +583,8 @@ Top to bottom, 16 pt gutters:
    screen's one `h1`) with, on the right, a 44 pt round search `IconButton`
    named `Search trackers` (toggles the search field; `aria-expanded` →
    `.accessibilityValue("Expanded"/"Collapsed")`; closing it also clears the
-   query) and an ink pill button `+ New` (`primary`, `sm`, `pill`, plus icon)
-   that opens New tracker (`openCreate()`, the flow cover).
+   query). No `+ New` there since web D-76: New tracker is behind the tab
+   bar's plus (11 §2.20).
 2. **Search field** (only once opened), full width, label and placeholder
    `Search trackers`, a clear button, and focus moves into it when it opens.
    Esc (hardware keyboard) on an empty field closes it.
@@ -591,7 +593,8 @@ Top to bottom, 16 pt gutters:
    Under it, the **load line** (`LoadNoticeView`, §1.5) over the list it
    didn't stop, its icon in line with the rows' text (20 pt above, 16
    below): `LoadNotice.make(store's LoadFacts, total: live + archived,
-   online:)` with the default `stale` words. Not drawn while a §2.7 state
+   online:, isOver:)` with the default `stale` words; `isOver` is the client's
+   `needsSignIn`, here and on the board alone. Not drawn while a §2.7 state
    replaces the list.
 4. **Tools row**: left, the count (13/18 at 600 `dim`, an announced status):
    `{n} tracker` / `{n} trackers`, or while searching `{n} match` /
@@ -893,7 +896,7 @@ label is `"{name}, {reading}"`; the action is a separate element.
 |---|---|
 | Tap a row | `openTracker(uri)` (push `.tracker(uri:)` on the Trackers stack) |
 | One-tap action | §2.5 |
-| `+ New` (phone) / sidebar New tracker (`N`) | `openCreate()` |
+| The tab bar's plus, then New tracker (phone) / sidebar New tracker (`N`) | `openCreate()` |
 | Search | `TrackersViewState.query`; clear with the field's clear button |
 | Group select | `TrackersViewState.group` (shared with Board) |
 | List / Board | `TrackersViewState.view` |
@@ -918,11 +921,10 @@ first match wins (`ListState(status:, total:, query:, online:, phone:)`):
   `Loading` container labelled `Loading your trackers` with four
   `SkeletonRow`s.
 - **No trackers yet**: title `No trackers yet`, message `Make one from
-  scratch, or start from a few ideas.`; on iPad two buttons, `+ New tracker`
+  scratch, or start from a few ideas.`; two buttons, `+ New tracker`
   (primary, `openCreate()`) and `Show me ideas` (secondary, replays first
-  run: `OnboardingState.show()`, file 11 §9); on a phone only `Show me
-  ideas` (the header's `+ New` is the way to make one: one ink button a
-  screen, spec §2.1).
+  run: `OnboardingState.show()`, file 11 §9). On a phone too since web D-76,
+  which took `+ New` out of its header.
 - **Nothing matches the search** (query set, no live match and no archived
   match): title `No trackers match` (announced), message `Nothing called
   “{query}” in a name or description.`, button `Clear search`.
@@ -940,7 +942,8 @@ When none of those applies:
   Try again after a failed first load when trackers were made since
   (offline `Your other trackers load once you’re back online.`), or
   `These may be out of date. The server didn’t answer.` with Try again after
-  a refresh that failed; the list draws as normal under it.
+  a refresh that failed, or `These may be out of date.` alone with Try again
+  where the account's session has ended; the list draws as normal under it.
 
 Offline with data: the list works as normal (every one-tap is OFF); the sync
 status (file 11 §2.6) says so in the header area.
@@ -3449,8 +3452,8 @@ only, with **Track this too** (D15) to make your own copy.
   can see it` `A private space` with the group's name as subtitle (opens the
   group when you are in it); `Whose it is` `See their profile` → their
   profile.
-- In a space: `PrivacyNote(kind: .space)` `Only the group’s members can ask
-  for it.` + the not-encrypted sentence.
+- In a space: `PrivacyNote(kind: .space)` `Only the circle’s members can ask
+  for it.` (the group’s, in an Atmosphere Group's: C-336) + the not-encrypted sentence.
 - **Once you track it** (one of your trackers names this one as its
   `source`: `store.trackers.first { $0.value.source?.uri == uri }`): a
   secondary `Tracking it` with a check icon (stroke 2.6), a link to your copy

@@ -1,5 +1,6 @@
 // Shell: the layout of the four places (spec §4; architecture.md). Under
-// 1000px a fixed TabBar at the bottom; from 1000px the Sidebar (brand, the
+// 1000px a fixed TabBar at the bottom, the plus in its middle opening the
+// sheet to log or start something (D-76); from 1000px the Sidebar (brand, the
 // four places, New tracker with N, the next check-in on pages other than
 // Home, Support the app for someone who isn't a supporter, your account and
 // the sync status). Which one shows is CSS, so the
@@ -45,7 +46,7 @@ import { effectiveProfile } from '../utils/profile.js'
 import { DESTINATIONS, Sidebar, TabBar } from '../ui'
 import { focusSearch, useShortcuts } from './keyboard.js'
 import { NEW_TRACKER_PATH, YOU_PATH, goBindings, openCreate, placeOf } from './nav.js'
-import { openLogSheet, openPalette, openShortcuts, openSupport } from './overlays.js'
+import { openAddSheet, openInvite, openLogSheet, openPalette, openShortcuts, openSupport } from './overlays.js'
 import { PALETTE_BUTTON, isApplePlatform, paletteKeys } from '../utils/shortcuts.js'
 import RunningClock from './RunningClock.jsx'
 import SyncStatus from './SyncStatus.jsx'
@@ -70,6 +71,10 @@ function useAccount() {
     href: YOU_PATH,
   }
 }
+
+// The tab bar's plus. Its sheet and the rest of its words load with it
+// (screens/add/, utils/addSheet.js, which check-shell holds to this).
+const ADD_LABEL = 'Log or start something'
 
 // G then a letter: the places (utils/shortcuts.js#GO_KEYS).
 const GO = goBindings()
@@ -151,6 +156,7 @@ function AppShell({ booting, tabs, children }) {
           search={booting ? undefined : { label: PALETTE_BUTTON, onClick: () => openPalette(), kbd: paletteKeys(apple), keys: apple ? 'Meta+K' : 'Control+K' }}
           newTracker={{ label: 'New tracker', href: NEW_TRACKER_PATH, kbd: keyboardShortcuts ? 'N' : null }}
           checkin={checkin}
+          invite={booting ? undefined : { label: 'Invite friends', onClick: () => openInvite(), dialog: true }}
           support={!booting && offerSupport ? { label: 'Support the app', onClick: () => openSupport(), dialog: true } : undefined}
           account={account || undefined}
           sync={<SyncStatus layout="sidebar" />}
@@ -168,7 +174,14 @@ function AppShell({ booting, tabs, children }) {
       </div>
       {tabs && (
         <div className={s.tabs}>
-          <TabBar items={items4} current={current} currentSub={currentSub} linkAs={Link} fixed />
+          <TabBar
+            items={items4}
+            current={current}
+            currentSub={currentSub}
+            linkAs={Link}
+            action={{ label: ADD_LABEL, onClick: booting ? undefined : () => openAddSheet() }}
+            fixed
+          />
         </div>
       )}
     </div>

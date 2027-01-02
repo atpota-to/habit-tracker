@@ -204,6 +204,7 @@ knownValues [`all`, `start`]. `node scripts/validate-lexicons.js` at
 | `#field` | dataset, game, challenge (the copies differ, 2.2) | `FieldDef` |
 | `#rollup` | dataset, game, challenge (the copies differ, 2.2) | `RollupDef` |
 | `#routeSettings` | dataset | `RouteSettings` |
+| `#precision` | number, dataset (web D-54) | `PrecisionDef` |
 | `#milestone` | project, challenge | `Milestone` |
 | `#scoring` | game | `ScoringRule` |
 | `#template` | challenge | `ChallengeTemplate` |
@@ -484,10 +485,16 @@ flow: `entry: { step }` when step > 1); `options` array(24) of `#entryOption`.
 **`#connection`** (number only): `collection` (required) nsid; `metric`
 enum[`count`,`distinct`,`sum`] default `count`; `field` string(128) dot-path;
 `dateField` string(128) default `createdAt`; `filters` array(8) of
-`#connectionFilter`; `connectedAt` datetime; `backfilledAt` datetime.
+`#connectionFilter`; `connectedAt` datetime; `backfilledAt` datetime. Since
+2027-01-02 (web D-69) also `linkPath` string(512): the connection counts the
+records in other people's repos that name its owner there, which this app reads
+and keeps and doesn't count (`Connections.isLinked`; 00's I-172).
 
 **`#connectionFilter`**: `path` (required) string(128); `op`
-enum[`eq`,`neq`,`contains`,`exists`,`absent`] default `eq`; `equals` string(256).
+enum[`eq`,`neq`,`contains`,`exists`,`absent`] default `eq`; `equals` string(256);
+since 2027-01-02 (web D-79) `orEquals` array(100) of string(256): more values,
+any of which will do as `equals` does (`neq`: none of them), which the app reads,
+keeps and counts by (`Connections.values(of:)`; 00's C-339).
 
 **`#field`** (dataset `fields`, game `roundFields`, challenge template), in
 lexicon key order: `key` (required) string(64); `label` (required)
@@ -497,7 +504,10 @@ string(32); `scale` int[0..6] default 0; `dimension` (dataset, challenge)
 known[`distance`,`elevation`,`length`,`mass`,`volume`,`temperature`,`speed`];
 `unitOverride` (dataset, challenge) string(16)
 known[`km`,`m`,`cm`,`mm`,`mi`,`yd`,`ft`,`in`,`kg`,`g`,`lb`,`oz`,`ml`,`L`,`fl oz`,`°C`,`°F`,`km/h`,`mph`]
-(`°` is U+00B0); `min` integer; `max` integer (rating); `labels` array(16) of
+(`°` is U+00B0); `precision` (dataset only, since 2027-01-01, web D-54)
+`#precision`: `unit` (required, `unitOverride`'s known values) and `places`
+(required, int[0..2]), read and kept here, not acted on (00 §8, I-155);
+`min` integer; `max` integer (rating); `labels` array(16) of
 string(40/20); `vocabulary` array(64) of string(80/40); `required` boolean
 default false; `visibility` (dataset only, last)
 known[`public`,`unlisted`,`private`], **no default**, absent = public.
@@ -596,6 +606,8 @@ Common keys (all six unless noted):
 | `icon` | string(64) | o | o | o | o | o | o |
 | `goal` | `#goal` | o | o | o | o | o | n/a (no goal) |
 | `reached` | array(500) of `#reached` | o | o | o | o | o | o |
+| `tile` | string(64) known[`progress`,`week`,`calendar`,`year`,`figure`] (web D-58), read and kept, not acted on (00 §8, I-159) | o | o | o | o | o | o |
+| `position` | integer (web D-80), read and kept, not acted on (00 §8, I-181) | o | o | o | o | o | o |
 | `source` | `#source` | o | o | o | o | o | o |
 | `share` | `#share` | (written, undeclared) | o | (written, undeclared) | (written, undeclared) | o | o |
 | `reminders` | array(16) `#reminder` | o | o | n/a | n/a | o | n/a |
@@ -613,7 +625,7 @@ it and the lexicon still accepts it); time `[clock]`; list
 Substrate-specific keys:
 
 - **number**: `unit` string(32); `scale` int[0..6] default 0; `dimension`
-  and `unitOverride` (after `scale`; the same knownValues and rules as on
+  `unitOverride` and `precision` (after `scale`; the same knownValues and rules as on
   `#field`, 2.2; only an amount, `inputMethod` absent or `value` and not
   connected, keeps them: 07 `measureRecord.cleanMeasure`); `rating`
   `#rating` (when inputMethod = rating); `presets` array(12) `#preset`;
@@ -717,7 +729,9 @@ still lists it, then the folder's other members in the folder's order.
 **challenge** (`tid`): `name` (R) string(200/100); `description`
 string(3000/1500); `substrate` (R) enum[`number`,`time`,`list`,`dataset`,`project`]
 (no `game`: new challenges never use it, `CHALLENGE_SUBSTRATES` excludes it);
-`goal` `#goal` (absent = "track together", no ranking); `template` `#template`;
+`goal` `#goal` (absent = "track together", no ranking); `winBy` string(64)
+known[`run`,`periods`], no default (absent = `run`; web D-67), read and kept
+here, not acted on (00 §8, I-170); `template` `#template`;
 `startDate` (R) datetime; `endDate` (R) datetime; `allowlist` array(500) of did
 (advisory); `icon` string(64); `visibility` enum default **`public`**;
 `createdAt` (R), `updatedAt`.
@@ -777,7 +791,9 @@ and `fieldKey` (dataset source).
 **preferences**: `hand` enum[`right`,`left`] default `right`; `theme`
 enum[`system`,`light`,`dark`] default `system`; `units`
 known[`metric`,`imperial`], no default (added at `ddecb23`, D-24: absent = the
-device's region decides; the read is 07's); `scheme`
+device's region decides; the read is 07's); `timeFormat` known[`12h`,`24h`]
+(since 2027-01-01, web D-64), read and kept here, not acted on (00 §8, I-163); `bskyApp`
+string(64), a Bluesky app's id or `ask` (since 2027-01-02, web D-72), the same (I-175); `scheme`
 enum[`sky`,`indigo`,`violet`,`ocean`,`emerald`,`rose`,`amber`,`slate`,`sunset`,`nebula`,`aurora`,`gold`]
 default `sky`; `uiStyle` enum[`default`,`anisota`] default `default`;
 `quickLog` `#quickLog`; `navOrder` array(8) of
@@ -1773,7 +1789,8 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | Path | Contents |
 |---|---|
 | `Model/JSON/JSONValue.swift` | `JSONValue`, `JSONObject`, accessors, `Codable`. |
-| `Model/JSON/JSONCoding.swift` | `TrackerJSON.encoder` / `.decoder` (shared configuration), `encode(_:) -> Data` and `decode(_:) -> JSONValue`, both through `OrderedJSON`. |
+| `Model/JSON/JSONCoding.swift` | `TrackerJSON.encoder` / `.decoder` (shared configuration), `encode(_:) -> Data` through `JSONByteWriter` and `decode(_:) -> JSONValue` through `OrderedJSON`. |
+| `Model/JSON/JSONByteWriter.swift` | `JSONByteWriter.write(_:) -> [UInt8]`: the bytes of `OrderedJSON(value).stringify()`, with neither that ordered copy nor a string made on the way (§4.2). |
 | `Model/JSON/OrderedJSON.swift` | `OrderedJSON` (`Member`, `ParseError`, `parse`, `init(_ JSONValue)`, `json`, `subscript(key:)`, `stringify(indent:)`): JSON with its key order, `JSON.parse` / `JSON.stringify` exactly (4.2). |
 | `Model/Lens/JSONConvertible.swift` | `JSONConvertible`, conformances for `String`/`Int`/`Double`/`Bool`/`Array`/`JSONValue`, `LexEnum`. |
 | `Model/Lens/LexiconObject.swift` | `LexiconObject`, `LexiconRecord`, `get`/`set`/`has`/`remove`, `merged(with:)`. |
@@ -1782,7 +1799,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Collections.swift` | `trackerNS`, `singletonRkey`, `TrackerCollection` (26 cases; `nsid`, `isSingleton`, `isSpaceOnly`, `substrate`, `appCollections`), `Substrate` extensions. |
 | `Model/Enums.swift` | Every string enum (section 4.5; ten added at `ddecb23`, `MeasureUnit` among them; `GoalCountFrom` at `42a9fe7`). |
 | `Model/Defs/Goal.swift` | `Goal`, `Checkpoint` (`#checkpoint`, `42a9fe7`), `ReachedMark` (`#reached`, web D-46), `Cadence`. |
-| `Model/Defs/TrackerDefs.swift` | `TrackerSource`, `ShareConfig`, `Reminder`, `RatingDef`, `Preset`, `EntryConfig`, `EntryOption`, `RouteSettings` (`#routeSettings`, `ddecb23`). |
+| `Model/Defs/TrackerDefs.swift` | `TrackerSource`, `ShareConfig`, `Reminder`, `RatingDef`, `Preset`, `EntryConfig`, `EntryOption`, `RouteSettings` (`#routeSettings`, `ddecb23`), `PrecisionDef` (`#precision`, web D-54). |
 | `Model/Defs/Connection.swift` | `ConnectionConfig`, `ConnectionFilter`. |
 | `Model/Defs/SchemaDefs.swift` | `FieldDef` (+ `dimension`, `unitOverride`, `visibility`), `RollupDef` (+ `dimension`), `ScoringRule`. |
 | `Model/Defs/Metric.swift` (new, `ddecb23`) | `MetricDef` (`#metric`). |
@@ -1955,6 +1972,15 @@ prints `"0"`. `OrderedJSONTests.negativeZeroReadsAsZero` pins it (`-0`,
 header names it. The Codable decoder differs from `decode` where no
 Swift-written snapshot goes (a repeated key keeps its FIRST value; `1e400`
 and a lone surrogate throw): `JSONCoding.swift`'s header lists it.
+
+`encode(_:)` writes its bytes itself (`JSONByteWriter`), since this app's own
+copy of an account is tens of thousands of small records written after every
+change: a text with nothing to escape goes out as the bytes it is held in, and
+the order worked out for one object's keys is tried on the next. They are the
+bytes of `OrderedJSON(value).stringify()`, which the preview's snapshot, every
+fixture and made-up values hold it to (`JSONByteWriterTests`), and the open
+containers are kept in a list of its own, as there, so a deep value needs no
+deep call stack.
 
 **Never `JSONSerialization`** for record or body JSON. On Linux it drops a
 raw U+FEFF at the start of a string (`"\u{FEFF}ab"` reads `"ab"`, a string
@@ -2258,6 +2284,8 @@ public enum GoalPeriod: String, LexEnum { case day, week, month, rolling }
 public enum GoalScope: String, LexEnum { case current, overall }
 public enum GoalCountFrom: String, LexEnum { case all, start }      // #goal.countFrom (P9.3; knownValues, open: absent or unknown = all)
 public enum ReachedKind: String, LexEnum { case goal, checkpoint, project }      // #reached.kind (web D-46; knownValues, open)
+public enum TilePicture: String, LexEnum { case progress, week, calendar, year, figure }  // a tracker's `tile` (web D-58; knownValues, open)
+public enum ChallengeWinBy: String, LexEnum { case run, periods }                // a challenge's `winBy` (web D-67; knownValues, open: absent = run)
 public enum CadenceFrequency: String, LexEnum { case daily, weekly, monthly, yearly }
 public enum PresetOp: String, LexEnum { case set, add }
 public enum EntryControlMethod: String, LexEnum { case manual, slider, dropdown, cycle }
@@ -2294,6 +2322,7 @@ public enum MeasureDimension: String, LexEnum {               // number.dimensio
     case distance, elevation, length, mass, volume, temperature, speed   // #rollup.dimension, #template.dimension
 }                                                              // not "Dimension" (Foundation)
 public enum UnitSystem: String, LexEnum { case metric, imperial }                   // preferences.units
+public enum TimeFormat: String, LexEnum { case twelveHour = "12h", twentyFourHour = "24h" }   // `timeFormat`, preferences and privateSettings (web D-64; knownValues, open)
 public enum FieldVisibility: String, LexEnum { case `public`, unlisted, `private` }  // dataset #field.visibility
 public enum RouteVisibility: String, LexEnum { case `public`, `private` }           // #routeSettings.visibility
 public enum FormEntryMode: String, LexEnum { case generic, workout }                // dataset entryMode, #template.entryMode
@@ -2408,6 +2437,7 @@ struct ConnectionFilter { path: String?; op: ConnectionFilterOp?; equals: String
 struct FieldDef {       // #field (dataset fields, game roundFields, challenge #template.fields: one lens, 2.2)
     key: String?; label: String?; type: FieldType?; unit: String?; scale: Int?
     dimension: MeasureDimension?; unitOverride: String?          // ddecb23: dataset and challenge copies
+    precision: PrecisionDef?                                     // web D-54: dataset copy only
     min: Int?; max: Int?; labels: [String]?; vocabulary: [String]?; required: Bool?
     visibility: FieldVisibility?                                 // ddecb23: dataset copy only
     var dimensionRaw: String? { read("dimension") }
@@ -2478,6 +2508,7 @@ public struct TrackerValue: LexiconObject {      // number, time, list, dataset,
     public var goal: Goal?                 { get { read("goal") }         set { write("goal", newValue) } }
     public var health: HealthLink?         { get { read("health") }       set { write("health", newValue) } }   // off-lexicon (00 C-8); `HealthLink` (with `directionRaw`, `aggregationRaw`) is 20's, Model/Defs/HealthLink.swift
     public var reached: [ReachedMark]?     { get { read("reached") }      set { write("reached", newValue) } }   // web D-46
+    public var tile: TilePicture?          { get { read("tile") }         set { write("tile", newValue) } }      // web D-58
     public var source: TrackerSource?      { get { read("source") }       set { write("source", newValue) } }
     public var share: ShareConfig?         { get { read("share") }        set { write("share", newValue) } }
     public var engagement: Engagement?     { get { read("engagement") }   set { write("engagement", newValue) } }
@@ -2496,6 +2527,7 @@ public struct TrackerValue: LexiconObject {      // number, time, list, dataset,
     public var dimension: MeasureDimension? { get { read("dimension") } set { write("dimension", newValue) } }   // ddecb23
     public var dimensionRaw: String?       { read("dimension") }
     public var unitOverride: String?       { get { read("unitOverride") } set { write("unitOverride", newValue) } }  // ddecb23; display only, owner's pin
+    public var precision: PrecisionDef?    { get { read("precision") }    set { write("precision", newValue) } }      // web D-54
     // number, time, dataset (ddecb23)
     public var metrics: [MetricDef]?       { get { read("metrics") }      set { write("metrics", newValue) } }      // at most 8
     // time
@@ -2551,15 +2583,15 @@ writers may consult it, readers never filter by it.
 public extension Kinds {
     /// Keys each tracker lexicon declares (plus `$type`). Informational / for tests; never used to strip.
     static let allowedKeys: [Substrate: Set<String>] = [
-      .number:  shared.union(["inputMethod", "unit", "scale", "dimension", "unitOverride", "rating", "presets", "entry",
-                              "reminders", "goal", "metrics", "connection"]),
+      .number:  shared.union(["inputMethod", "unit", "scale", "dimension", "unitOverride", "precision", "rating", "presets",
+                              "entry", "reminders", "goal", "metrics", "connection"]),
       .time:    shared.union(["inputMethod", "categories", "goal", "metrics", "reminders", "share"]),
       .list:    shared.union(["inputMethod", "vocabulary", "goal"]),
       .dataset: shared.union(["inputMethod", "entryMode", "sport", "routes", "fields", "rollups", "goal", "metrics"]),
       .game:    shared.union(["inputMethod", "format", "entryMode", "roundFields", "scoring", "resultMode", "rollups", "goal", "reminders", "share"]),
       .project: shared.union(["milestones", "startDate", "targetDate", "share"]),
     ]
-    private static let shared: Set<String> = ["$type", "name", "description", "prompt", "color", "icon", "reached", "source",
+    private static let shared: Set<String> = ["$type", "name", "description", "prompt", "color", "icon", "tile", "reached", "source",
                                               "engagement", "visibility", "archivedAt", "createdAt", "updatedAt"]
 }
 ```
@@ -2599,6 +2631,7 @@ public struct ChallengeValue: LexiconRecord {    // .challenge
     name: String (""); descriptionText: String?; substrate: Substrate?; goal: Goal?; template: ChallengeTemplate?
     startDate: String?; endDate: String?; allowlist: [String]?; icon: String?; visibility: TrackerVisibility?
     createdAt: String?; updatedAt: String?
+    winBy: ChallengeWinBy?                                // web D-67
     var effectiveVisibility: TrackerVisibility { visibility ?? .public }
 }
 public struct ChallengeTemplate: LexiconObject { // #template (+ off-lexicon icon)
@@ -2639,6 +2672,8 @@ public struct WidgetConfig: LexiconObject {
 }
 public struct PreferencesValue: LexiconRecord {  // .preferences, rkey self
     hand: Hand?; theme: ThemePreference?; units: UnitSystem?; scheme: PaletteScheme?; uiStyle: UIStyle?   // units: ddecb23
+    timeFormat: TimeFormat?                     // web D-64
+    bskyApp: String?                            // web D-72
     quickLog: QuickLogLayout?; navOrder: [NavTab]?; onboardedAt: String?
     defaultEngagement: Engagement?; defaultVisibility: TrackerVisibility?; showStreak: Bool?; haptics: Bool?
     autoShareEnabled: Bool?                     // off-lexicon
@@ -4090,7 +4125,7 @@ The Swift-side checks:
     the challenge),
     `UnitSystem` (preferences `units`); `MeasureUnit.allCases.map(\.rawValue)` equals
     number's, dataset's `#field` and challenge's `#field` `unitOverride`
-    lists; `GameEntryMode.allCases` equals game's `enum`.
+    lists, and both `#precision.unit` lists; `GameEntryMode.allCases` equals game's `enum`.
 14. `RouteValue`'s and `RouteSettings`'s properties are exactly the def's
     keys (`polyline`, `trimmed`; `visibility`), so a new key is a test
     failure, not a silent pass-through.
@@ -4972,6 +5007,35 @@ Web D-46, P21.3. §1.2, §2.2, §4.5 and §4.6: `#reached`, on the six tracker l
 `Kinds.allowedKeys`' shared keys. Suites: `LexiconFixtureTests`, `LensRoundTripTests`,
 `KindsTests`.
 
+## Update log (2027-01-01: how precise a measured figure is, and how a tile is drawn)
+
+Web D-54. §1.2, §2.2, §2.3 and §4.6: `#precision`, on number and the dataset's `#field`, is
+`PrecisionDef`; `TrackerValue.precision` and `FieldDef.precision`; `precision` is one of a number
+tracker's `Kinds.allowedKeys`. Web D-58. §2.3, §4.5 and §4.6: `tile`, on the six tracker lexicons,
+is `TilePicture`; `TrackerValue.tile`; one of `Kinds.allowedKeys`' shared keys. Both are read and
+kept, and neither is acted on (00 §8, I-155 and I-159). Suites: `LexiconFixtureTests`, `LensRoundTripTests`, `KindsTests`.
+
+## Update log (2027-01-02: how a challenge is won)
+
+Web D-67. §2.5, §4.5 and §4.7: `winBy`, on the challenge, is `ChallengeWinBy`;
+`ChallengeValue.winBy`. Read and kept, not acted on (00 §8, I-170). Suites:
+`LexiconFixtureTests`, `LensRoundTripTests`.
+
+## Update log (2027-01-02: which Bluesky app things open in)
+
+Web D-72. §2.7 and §4.7: `bskyApp`, on the preferences and on
+`app.ethogram.privateSettings`, is a plain `String?` (an app's id in the web's list, or
+`ask`; the lexicon names no values, since the list is the web's to change):
+`PreferencesValue.bskyApp` and `PrivateSettingsValue.bskyApp`. Read and kept, not acted on
+(00 §8, I-175). Suites: `LexiconFixtureTests`, `LensRoundTripTests`.
+
+## Update log (2027-01-01: how a clock time reads)
+
+Web D-64. §2.7, §4.5 and §4.7: `timeFormat`, on the preferences and on
+`app.ethogram.privateSettings`, is `TimeFormat`; `PreferencesValue.timeFormat` and
+`PrivateSettingsValue.timeFormat`. Read and kept, not acted on (00 §8, I-163). Suites:
+`LexiconFixtureTests`, `LensRoundTripTests`.
+
 ## Update log (2027-01-01: what else the private space keeps)
 
 Web D-50. §1.1, §3.1, §4.8: `app.ethogram.privateSettings` is
@@ -4981,3 +5045,10 @@ Web D-50. §1.1, §3.1, §4.8: `app.ethogram.privateSettings` is
 `PreferencesValue.inPrivateSpace` (00, C-319). The app reads and writes none of the private
 ones yet (00, I-148). Suites: `CollectionsTests`, `SpacesTests`, `LexiconFixtureTests`,
 `LensRoundTripTests`, `LeakRuleTests`.
+
+## Update log (2027-01-02: where a tracker was put on the board)
+
+Web D-80. §2.3, §4.5 and §4.6: `position`, on the six tracker lexicons, is an `Int?`
+(the lower the earlier): `TrackerValue.position`; one of `Kinds.allowedKeys`' shared keys.
+Read and kept, not acted on (00 §8, I-181). Suites: `LexiconFixtureTests`,
+`LensRoundTripTests`, `KindsTests`.

@@ -242,7 +242,7 @@ function deriveCounts(state) {
       if (v.date) days.add(v.date)
       if (v.date) daysOf?.add(v.date)
       if (sub === 'time') clockSeconds += Math.max(0, Number(v.value) || 0)
-      if (shelf) library[shelf] += Math.max(0, Number(v.value) || 0)
+      if (shelf && shelf in library) library[shelf] += Math.max(0, Number(v.value) || 0)
       const day = scoredDay(v)
       if (day !== null) mine.set(day, mine.get(day) || !v.auto)
       if (manyPerDay) {
@@ -488,7 +488,7 @@ export function computeXp(stats) {
     reached('checkpoint', 'Checkpoints reached', s.checkpointsReached, s.scoredCheckpoints),
     some('tracker', 'Trackers', s.trackers),
     areas,
-    { key: 'groupFolder', label: 'Groups you named', count: named, xp: named * XP.folder, each: XP.folder, ...(groupNames > named ? { of: groupNames } : {}) },
+    { key: 'groupFolder', label: 'Circles you named', count: named, xp: named * XP.folder, each: XP.folder, ...(groupNames > named ? { of: groupNames } : {}) },
     some('challengeCreated', 'Challenges started', s.challengesCreated),
     some('challengeJoined', 'Challenges joined', s.challengesJoined),
     some('follow', 'Following', s.follows),

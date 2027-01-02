@@ -54,9 +54,10 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         press("Done", in: app)
         XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
 
-        // New tracker, from Trackers.
+        // New tracker, from the plus over Trackers.
         app.tabBars.buttons["Trackers"].firstMatch.tap()
-        press("New", in: app)
+        app.tabBars.buttons["Log or start something"].firstMatch.tap()
+        reach("New tracker", in: app).tap()
         XCTAssertTrue(app.staticTexts["What do you want to track?"].waitForExistence(timeout: 10))
         reach("A count", beginning: true, in: app).tap()
         press("Next", in: app)
@@ -81,11 +82,12 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         press("Create Glasses", in: app)
         XCTAssertTrue(app.staticTexts["Glasses is ready."].waitForExistence(timeout: 10))
 
-        // A log, from Home.
+        // A log, from the plus over Home.
         app.navigationBars.buttons["Trackers"].firstMatch.tap()
         app.tabBars.buttons["Home"].firstMatch.tap()
-        press("Log", in: app)
+        app.tabBars.buttons["Log or start something"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Log something"].waitForExistence(timeout: 10))
+        reach("More trackers, or another day", in: app).tap()
         reach("Weight", in: app).tap()
         press("Set to 71.4 kg", in: app)
         XCTAssertTrue(app.staticTexts["Logged 71.4 kg of Weight"].waitForExistence(timeout: 10))

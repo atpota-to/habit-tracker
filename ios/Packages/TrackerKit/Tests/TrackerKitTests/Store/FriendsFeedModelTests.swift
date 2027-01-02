@@ -353,6 +353,9 @@ private let follows = "trackerapp_follow_edges", likes = "trackerapp_like_record
         #expect(feed.cards.map(\.card.actorDid) == [me] && feed.isSettled)
         gate.open()
         await again.value
+        // The refresh failed too, and the older page is asked for again by
+        // itself. Show older pressed while that is out does nothing more.
+        await social.until { feed.hasOlderFailed }
         social.net.mend(entries)
         feed.loadMore()
         await social.until { feed.cards.count == 2 }

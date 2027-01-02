@@ -39,6 +39,7 @@ import {
   abilitiesOf,
   aboutOf,
   buildRoster,
+  cleanAddressAnswer,
   configOf,
   confirmedOf,
   findGroupRows,
@@ -68,6 +69,7 @@ import {
   metaSpaceOf,
   membersSpaceOf,
 } from '../utils/atgroups.js'
+import { cleanRoom } from '../utils/groupRoom.js'
 import { ATGRP, TRACKER_SPACE_TYPE } from '../constants/groups.js'
 
 const CACHE_PREFIX = 'tracker-groups-'
@@ -117,6 +119,9 @@ const blank = () => ({
   handles: {}, // a handle typed or followed -> its DID
   asked: {}, // did -> when you asked to join, from this device
   host: undefined, // { url, host, domains } | null, once read
+  // Whether you may start a group there (utils/groupRoom.js#cleanRoom): null
+  // where the server didn't say, undefined until New group has asked
+  room: undefined,
   // What happened that the person should hear about, newest first, kept on
   // this device: [{ type: 'group_admitted', group, at }]. Notifications
   // reads these beside the invites and waiting requests.
@@ -458,6 +463,25 @@ export async function loadFound(blocked) {
   if (g === gen) finding = false
 }
 
+/**
+ * The names and pictures of these groups, four at a time, for a list of groups
+ * that are mostly nobody's here (Groups we host, D-70). What is held, being
+ * read or was refused isn't asked again. Each is read as this person, so a
+ * group that lets only its members read it stays closed.
+ */
+export async function loadProfiles(dids) {
+  const at = bound()
+  if (!at) return
+  const list = [...dids]
+  const next = async () => {
+    while (holds(at) && list.length) {
+      const d = list.shift()
+      if (!['ready', 'closed', 'loading', 'error'].includes(state.groups[d]?.profileState)) await loadProfile(d)
+    }
+  }
+  await Promise.all([next(), next(), next(), next()])
+}
+
 // ---- one group ----
 
 /** A group named by handle or DID, as its DID (resolving a handle through the backend once). */
@@ -754,6 +778,28 @@ export async function loadHost() {
   return state.host
 }
 
+/** Whether you may start a group there now (D-73): asked each time New group opens, since a day or a deleted group changes it. */
+export async function loadRoom() {
+  const at = bound()
+  if (!at) return
+  let room = null
+  try {
+    room = cleanRoom(await at.client.groupRoom())
+  } catch {}
+  if (holds(at)) set({ room })
+}
+
+/** Whether a new group there could have `handle` (utils/atgroups.js#cleanAddressAnswer), or null where nobody said. Kept nowhere. */
+export async function askAddress(handle) {
+  const at = bound()
+  if (!at) return null
+  try {
+    return cleanAddressAnswer(await at.client.groupAddress(handle))
+  } catch {
+    return null
+  }
+}
+
 /**
  * Start a group on the app's host, with you as founder and admin, and confirm
  * your place in it. Resolves its DID, or { error } with the host's reason.
@@ -769,6 +815,8 @@ export async function startGroup({ address, domain, name, description, joinPolic
     writeCache()
     return { did: out.did }
   } catch (e) {
+    // Another group of theirs took the place meanwhile, in the console or on another device.
+    if (e?.code === 'NoGroupRoom') loadRoom()
     return { error: groupErrorWords(e, 'Couldn’t start the group.'), code: e?.code || null }
   }
 }

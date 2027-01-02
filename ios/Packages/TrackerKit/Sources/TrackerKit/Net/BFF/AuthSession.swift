@@ -34,6 +34,9 @@ public protocol SignOutCoordinator: Sendable {
     @MainActor func switchStores(to did: String) async
     /// Whether that account's snapshot holds a clock running only on this device.
     @MainActor func deviceClock(of did: String) -> Bool
+    /// What this device's copy of an account about to open says of it, before
+    /// any store is bound; nil with none to paint.
+    @MainActor func copyAhead(of did: String) async -> OnboardingFacts?
     /// Drops another account's snapshot, check-in settings and spaces cache.
     @MainActor func forgetAccountOnDevice(_ did: String) async
 
@@ -106,7 +109,8 @@ public struct SignOutResult: Sendable, Hashable {
 
 @MainActor @Observable
 public final class AuthSession {
-    /// The first check is over: `isAuthenticated` means something.
+    /// The first check is over, or the launch went on without it
+    /// (`LaunchAhead`): `isAuthenticated` means something.
     public private(set) var isReady = false
     public private(set) var isAuthenticated = false
     public private(set) var session: BFFSessionInfo?
@@ -119,6 +123,10 @@ public final class AuthSession {
     public private(set) var signInReason: SignInReason?
     /// The accounts this device has signed in with, newest first.
     public private(set) var accounts: [DeviceAccount] = []
+    /// Whether the account is a moderator (web D-66; `useAuth().moderator`):
+    /// the backend's list names it. It only decides what is drawn; the server
+    /// checks every action itself.
+    public private(set) var moderator = false
     /// The newest version of the terms the account had accepted when it was
     /// opened, 0 for none; nil while that isn't known. The gate reads it
     /// (`Terms.isDue`).
@@ -206,14 +214,15 @@ public final class AuthSession {
     // MARK: Launch
 
     /// `ensureInit`: checks the saved session, once, and starts following the
-    /// client. Every caller waits for the same check.
+    /// client. Every caller waits for the same check, or for the app to open
+    /// ahead of it.
     public func start() async {
         if let starting { return await starting.value }
         watch()
         let task = Task {
             await self.oneAtATime {
                 await self.finishClearing()
-                await self.publish(await self.open())
+                await self.publish(await self.open(atLaunch: true))
             }
         }
         starting = task
@@ -226,7 +235,13 @@ public final class AuthSession {
     private func checkOthersOnce() {
         guard !hasCheckedOthers, isReady, !offline, accounts.contains(where: { $0.signedIn && !$0.active }) else { return }
         hasCheckedOthers = true
-        othersCheck = Task { await self.checkAccounts() }
+        othersCheck = Task {
+            // A launch that opened ahead has yet to hear from the backend: one
+            // that turns out to be offline asks once it is back.
+            if let did = session?.did { _ = await client.settled(as: did) }
+            guard !(await client.offline) else { return hasCheckedOthers = false }
+            await self.checkAccounts()
+        }
     }
 
     private func watch() {
@@ -263,6 +278,7 @@ public final class AuthSession {
         takeIn(heard)
         let wasOffline = offline, couldDo = capabilities
         capabilities = can
+        if moderator != can.moderator { moderator = can.moderator }
         offline = s.offline
         needsSignIn = s.needsSignIn
         signInReason = s.signInReason
@@ -285,6 +301,7 @@ public final class AuthSession {
         let did = result.authenticated ? result.session?.did : nil
         let isAgain = did != nil && isAuthenticated && did == session?.did && !status.offline && (offline || can != capabilities)
         capabilities = did == nil ? nil : can
+        moderator = did != nil && can.moderator
         // A warning about a clock was about the account it was given for.
         if did != session?.did { clockWarnedAt = nil }
         if let did { storesDid = did }
@@ -364,15 +381,26 @@ public final class AuthSession {
     /// The saved session, asked about. When it is over because its account's
     /// data was deleted, this device lets go of that one first, and the next
     /// account signed in here is asked about.
-    private func open() async -> InitializeResult {
+    ///
+    /// - Parameter atLaunch: the app may open before the answer (`LaunchAhead`).
+    private func open(atLaunch: Bool = false) async -> InitializeResult {
+        var ahead: (@Sendable (String, SavedSession) async -> Bool)?
+        if atLaunch { ahead = { [weak self] did, saved in await self?.opensAhead(did, saved) ?? false } }
         while true {
-            let result = await client.initialize()
+            let result = await client.initialize(ahead: ahead)
             let gone = await client.deletedAccounts()
             guard !gone.isEmpty else { return result }
             var isOver = false
             for did in gone { isOver = await letGo(of: did) || isOver }
             if !isOver { return result }
         }
+    }
+
+    /// `opensAhead`. This device's copy is what the app is about to paint, so
+    /// reading it here costs the launch nothing.
+    private func opensAhead(_ did: String, _ saved: SavedSession) async -> Bool {
+        let isDeleting = marks.note != nil || marks.stuck != nil || !marks.flags.dids().isEmpty
+        return LaunchAhead(did: did, saved: saved, isDeleting: isDeleting, copy: await coordinator.copyAhead(of: did)).opens
     }
 
     /// Lets go of every account the client heard was deleted. Never inside a

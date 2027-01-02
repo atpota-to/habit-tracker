@@ -7,8 +7,11 @@ each address shows; this file says how.
 | The address | What a link reader gets | The card |
 |---|---|---|
 | A page a visitor can open: a profile (also what its Share button gives), a tracker, a challenge, an entry, a group | the app's shell with that page's tags (`api/page.js`) | the page's own, from its public records (`/api/og?path=…`) |
+| The news about the app, and one update (`/updates`, `/updates/<rkey>`; D-68) | the app's shell with that page's tags, and the address of its record | the page's own; the list's needs no read |
+| The feedback board, and one piece of feedback (`/feedback`, `/feedback/<did>/<rkey>`; D-61) | the app's shell with that page's tags | the page's own: the top of the board, or what the feedback says |
+| The plain public pages (`/privacy`, `/terms`, `/contact`, `/create-account`, `/community`) | the app's shell with that page's tags | the page's own, its heading and a line; no read |
 | An old share link (`/s?…`, which the app made until 2027-01-01) | the share page's tags (`api/share.js`) | the share's own, from its params (`/api/og?kind=…`) |
-| Anything else (`/`, Settings, an editor, a space, an address that is none) | `index.html` and its default tags | the app's own (`/api/og`) |
+| Anything else (`/`, the sign-in, Settings, an editor, a space, an address that is none) | `index.html` and its default tags | the app's own (`/api/og`) |
 
 All three cards are one look, the Board. Everything is on the **frontend**
 Vercel project, the app's own origin, where links point.
@@ -17,9 +20,10 @@ Vercel project, the app's own origin, where links point.
 
 - **`src/utils/pagePreview.js`** (pure): which card an address gets
   (`previewTarget`), and each card as a model: `homeCard`, `profileCard`,
-  `trackerCard`, `challengeCard`, `entryCard`, `groupCard`, `shareCard`. A
+  `trackerCard`, `challengeCard`, `entryCard`, `groupCard`, `newsCard`,
+  `updateCard`, `feedbackCard`, `feedbackItemCard`, `plainCard`, `shareCard`. A
   model is words and figures (`meta` for the page's title and description,
-  `panel`, then `tiles`, `standings` or `words`), with no layout in it. The
+  `panel`, then `tiles`, `standings`, `feedback` or `words`), with no layout in it. The
   privacy rules live here.
 - **`og/read.js`**: `cardFor(address)` reads what a page's card needs, with
   no session, and hands it to those builders. It never throws: an address
@@ -59,7 +63,9 @@ An image can't follow the reader's theme, so the card is the light one.
   fills the area, two stack, three are two over one). A tracker, an entry
   and a share link show one large tile. A challenge shows its standings: a
   rank, initials, a name, a figure, and a bar that is the row's share of the
-  leader's. With nothing to chart, one tile of words.
+  leader's. The feedback board shows its top four: the votes under an arrow,
+  what each says, then its kind, its status and its replies. With nothing to
+  chart, one tile of words.
 - **The week** under a figure is the tracker's own drawing: bars for an
   amount or a time, day boxes for a yes or no (today still to log is a
   dashed outline), a line for a rating, boxes for a project's steps. A
@@ -134,11 +140,14 @@ no session:
   `utils/appViewService.js` and `utils/plcDirectoryService.js`.
 - **Bluesky's AppView**: a profile and a face (the app's own profile record
   wins field by field, `utils/profile.js`).
+- **Microcosm**, for the feedback board alone (D-61): its index says which
+  feedback there is and how many voted and replied, its cache has the few
+  pieces a card shows. The two addresses are `constants/feedback.js`'s.
 - **This app's AppView**: the views the app's own public pages read, through
   PostgREST with the anon key (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
   read from the function's environment): `trackerapp_tracker_discovery`,
   `trackerapp_feed_entries`, `trackerapp_levels`,
-  `trackerapp_challenge_leaderboard` (`sql/036`; the column `measure` says
+  `trackerapp_challenge_leaderboard` (`sql/039`; the column `measure` says
   what a total is) and a count of
   `trackerapp_challenge_participant_records`.
 
@@ -146,9 +155,17 @@ no session:
 |---|---|---|---|---|
 | A profile | `/profile/<actor>` and its tabs | face, name, `@handle`, level | up to four public trackers, those with something this week first | "Alex Rivera (@alex…)", the bio |
 | A tracker | `/profile/<actor>/<its collection>/<rkey>`, `/history` too | its owner | its figure this week, its goal, the week | "Run · Alex Rivera", its goal and what it is about |
-| A challenge | `/challenge/<did>/<rkey>` or its permalink | "Challenge", its name, its rule, people and dates | the top four of the board; the rule in words when there is no board | "Autumn kilometres · a challenge on Ethogram" |
+| A challenge | `/challenge/<did>/<rkey>` or its permalink | "Challenge" ("Community challenge" for the app's own, D-81), its name, its rule, people and dates | the top four of the board; the rule in words when there is no board | "Autumn kilometres · a challenge on Ethogram" |
 | An entry | `/activity/<did>/<rkey>` or its permalink | who logged it, the day | what was logged, in the Friends card's words; a public route as a line | "Run: 8 km · Alex Rivera" |
 | A group | `/friends/groups?group=<handle or DID>` | "Group", `@handle` | "Sign in to see this group." | "@longrun… · a group on Ethogram" |
+| An invite to the app | `/invite/<actor>` | the face and "Mira Okafor invited you", the app's line | the sample week, as on the app's own card | "Mira Okafor invited you to Ethogram" |
+| An invite to a challenge | `/invite/<actor>/challenge/<did>/<rkey>` | the challenge's, under "Mira invited you to" | the challenge's | "Mira Okafor invited you to Autumn kilometres on Ethogram" |
+| An invite to a group | `/invite/<actor>/group/<handle or DID>` | the group's, under "You’re invited to" | the group's | "You’re invited to @longrun…" |
+| The updates | `/updates` | the app's line, as on its own card | "Updates" and what they are, in words; no read | "Updates", what they are |
+| One update | `/updates/<rkey>`, read from the app's own account's host; no moderator is asked | "Updates", the day | its title and its summary | its title, its summary |
+| The feedback board | `/feedback`, whatever its query | "Feedback", what it is for | the top four as the page has them (pinned first, then by votes; nothing hidden or finished); with nothing to show, or a read failed, "Found a bug, or want something the app doesn’t do? Say so here." | "Feedback", what it is for; no read |
+| A piece of feedback | `/feedback/<did>/<rkey>` | who sent it, the day | its kind and status, its title, the start of its text, its votes and replies | "Let a week start on Sunday · Feedback", the start of its text |
+| A plain public page | `/privacy`, `/terms`, `/contact`, `/create-account`, `/community` (D-81: what it is, never which are on) | the app's line | its heading and a line on what is there | the same |
 
 Some things to know about what a card says:
 
@@ -170,6 +187,46 @@ Some things to know about what a card says:
   group that published an `org.atgrp.declaration` (it asked to be found)
   gets a card at all.
 
+**Feedback goes by its owner's word and the moderators' they named**
+(`docs/FEEDBACK.md`), here as on the page: statuses, pins and hides are read
+from those people's own repos (`og/read.js#boardOf`), since an index would
+answer with anyone's. With one of those repos unread, what they hid isn't
+known, so the board's card says only what the board is for and a piece of
+feedback gets the home card, both kept a minute. A count the index didn't give
+is left out, never a 0. The board's card counts at most the newest 50 pieces
+and reads the 8 that may lead, a few requests at a time. Its page isn't public
+signed out, so a visitor who follows the link lands on the sign-in, but the
+records are public and userinput.app shows them, so the cards say nothing that
+isn't.
+
+**Pages that keep the app's own card on purpose**: `/` and the sign-in, which
+it describes; Groups with no group named; and pages that are someone's own
+(Home's places, Settings, Notifications, Achievements, the leaderboard, which
+only people signed in see).
+
+### Invites
+
+An invite (D-78) has an address of its own, `/invite/…`
+(`utils/inviteLink.js`), since a page's address with `?ref=` on it would show
+the page's card and say nothing of who is asking. A person who opens one never
+stays there: `main.jsx` keeps who invited them on the device and goes to what
+the invite is to.
+
+**Anyone can type such an address**, so a card names somebody only when it would
+be true to:
+
+- The account uses this app: its own host lists records of ours
+  (`describeRepo`), as `friendsService.js#loadAccountHere` asks. Any other
+  handle gets the app's own card, or the challenge's with nobody named.
+- No moderator took it down.
+- Beside a challenge, only its maker or somebody who is in it, both of which its
+  page says already.
+- Beside a group, never: who is in one isn't public. A group that isn't declared
+  gets the app's own card, as its page does.
+
+A challenge's invite is the challenge's own card (`challengePage`), so whatever
+keeps that from showing keeps this from showing.
+
 ## What never reaches a card
 
 A preview is a broadcast surface, as the feeds and public profiles are
@@ -182,8 +239,14 @@ its page the app's own words:
 - anything **in a space**: a `/space/…` address, a group address that is a
   space URI. These ask nothing of the network at all;
 - a group with **no declaration**;
+- anything **a moderator took down** (D-66, `docs/MODERATION.md` §4): a
+  hidden tracker, check-in or challenge, a check-in on a hidden tracker, and
+  every page of an account that isn't shown. An account only kept off feeds
+  keeps its cards: its pages still open;
+- a piece of **feedback a moderator of the board hid**, and one that is on
+  another board;
 - an address that names **nothing** (no such handle, no such record), and
-  every address that isn't one of the five pages (an editor, a log, Settings).
+  every address that isn't one of the pages above (an editor, a log, Settings).
 
 And inside a card that is drawn:
 
@@ -227,17 +290,33 @@ not be copied to a function that runs beside anything private.
 
 **A failed read is never read as none** (architecture rule 9). `cardFor`
 says `settled: false` when a read failed: the account's host down or out of
-time (the home card, for want of an answer), or the index not answering (the
-page's own card, less what the index would have said: a tracker with no
-figure rather than a week of nothing, a challenge with no board and no count
-of people). An unsettled card is kept a minute, not an hour.
+time (the home card, for want of an answer), or one of the index's views not
+answering (the page's own card, less what that view would have said: a
+tracker with no figure rather than a week of nothing, a challenge with no
+board and no count of people). An unsettled card is kept a minute, not an
+hour.
+
+**The index is asked first whether the page is taken down**
+(`og/read.js#standing`: one GET to `rpc/trackerapp_moderated` naming the
+page's account and records, D-66). Hidden or not shown: the home card,
+settled. **When the index doesn't say, the card is the home card too,
+unsettled**: a hidden record's card is never drawn on a guess, and the cost is
+that while the index is down every page previews as the app's own card, asked
+again a minute later. That is the choice the app's own pages make (they wait,
+or say they didn't load) and blocks make (a failed block read fails closed).
+An index from before `sql/038` has no such function (PostgREST's `PGRST202`):
+nothing is hidden there, and the card draws. With no index configured at all,
+the same. A profile's tiles and a tracker's figures come from
+`trackerapp_profile_trackers` and `trackerapp_profile_entries`, a challenge's
+board from `trackerapp_challenge_standings`, each falling back to the view it
+stands beside where the index has no `sql/038`.
 
 ## A page's address
 
 A link reader fetches the page's own address and doesn't run the app, so the
 tags have to be in the HTML it is handed. `vercel.json` sends `/profile/…`,
-`/challenge/…`, `/activity/…` and `/friends/groups` to `api/page.js` when the
-request's `User-Agent` is a link reader's or a crawler's; everyone else gets
+`/challenge/…`, `/activity/…`, `/friends/groups`, `/updates…`, `/feedback…` and
+the five plain public pages to `api/page.js` when the request's `User-Agent` is a link reader's or a crawler's; everyone else gets
 `index.html`, as before.
 
 - **The rule** matches `bot`, `crawler`, `spider` and the readers that say
@@ -247,6 +326,12 @@ request's `User-Agent` is a link reader's or a crawler's; everyone else gets
   those apps' in-app browsers carry them, and a person must get the app. The
   readers of all five say `bot` (`Twitterbot`, `LinkedInBot`, `Slackbot`,
   `Discordbot`, `TelegramBot`).
+- **The updates have a second rule** (D-68): `/updates…` goes to `api/page.js`
+  also when the request has no `sec-fetch-dest` header, whatever it calls
+  itself. Every current browser sends that header and other programs don't,
+  and what checks that a page and a standard.site record are the same thing
+  may have any name. A person whose old browser sends none gets the app with
+  the tags in it. Not seen on Vercel yet (`docs/UPDATES.md`).
 - **The answer** is this deployment's `index.html` with the default tags
   swapped for the page's (`og/tags.js#dress`), so a reader that does run
   scripts, or a person the rule caught by mistake, still gets the app at the
@@ -259,7 +344,8 @@ request's `User-Agent` is a link reader's or a crawler's; everyone else gets
   `og:image` with its size and alt, and the `twitter:` four. A page with no
   card of its own claims no address and points at `/api/og`. A read that
   ran out of time says the app's words but points at the page's picture,
-  which asks again.
+  which asks again. The updates' pages add `<link rel="site.standard.publication">`
+  or `<link rel="site.standard.document">` with the record's address.
 - **Never kept at the edge**: `cache-control: public, max-age=0,
   must-revalidate` and `vary: user-agent`, since the same address answers a
   person with `index.html`.
@@ -269,21 +355,36 @@ request's `User-Agent` is a link reader's or a crawler's; everyone else gets
 ## The links the app gives
 
 Every link the app gives is a page's own address
-(`src/utils/appLink.js#buildAppLink`), so what it shows where it is pasted is
-that page's card. None goes through `/s` since 2027-01-01.
+(`src/utils/appLink.js#buildAppLink`) or an invite's
+(`src/utils/inviteLink.js#invitePath`, D-78),
+so what it shows where it is pasted is that address's card. None goes through `/s` since 2027-01-01.
 
 | What is shared | The link | Its card when pasted |
 |---|---|---|
 | A profile (`friends/share.js#profileLink`) | `/profile/<handle>` | the profile, with its public trackers |
-| The app, as an invite (`#inviteLink`, `referralInvitePayload`) | `/?ref=<handle>` | the app's own |
-| A challenge (`challengeInvitePayload`) | `/challenge/<did>/<rkey>?ref=<handle>` | the challenge and its standings |
+| The app, as an invite (`#inviteLink`, `referralInvitePayload`) | `/invite/<handle>` | who is asking |
+| A challenge (`challengeInvitePayload`) | `/invite/<handle>/challenge/<did>/<rkey>` | the challenge and its standings, and who is asking |
+| A group (`groupInvitePayload`) | `/invite/<handle>/group/<handle or DID>` | the group, where it is declared |
+| A tracker, yours or anyone's (`friends/share.js#trackerLink`, P19.7) | `/profile/<did>/<nsid>/<rkey>?ref=<handle>` | the tracker |
+| One log (`#entryLink`, P19.7) | `/activity/<did>/<rkey>?ref=<handle>` | the log |
 | A chart (`chartSharePayload`) | `/profile/<did>/<nsid>/<rkey>?ref=<handle>`, its tracker | the tracker |
 | A board, a check-in's summary | `/profile/<handle>?ref=<handle>` | the profile |
 | A tracker's own post (`accountabilityPost`) | `/?ref=<handle>` | the app's own |
 
-`?ref=` is who shared it, so a sign-up through the link is credited to them.
+`?ref=`, or the name in an invite's address, is who shared it, so a sign-up
+through the link is credited to them, when the person says so. Invites given
+before 2027-01-02 (`/?ref=<handle>`) still count. An invite stands over a plain
+`?ref=` link opened after it.
 Share on a profile carries none, as the owner asked (2027-01-01). Nothing else
 rides in a link: no title and no figure.
+
+**Share is offered where the link has a card of its own, and nowhere else**
+(`src/utils/recordShare.js`): a public tracker, and a log that shows on its
+owner's profile. One off the profile or in a space would give the app's own
+card, so the menus have no Share for it. Before P19.7 these addresses had their
+cards and nothing in the app gave the links. Asked on the live site as Slack's
+and iMessage's readers on 2027-01-02, both kinds answer with their own title and
+picture, `?ref=` and all.
 
 **A Bluesky post the app composes doesn't depend on its link's card.** It
 carries its own title and picture (below), so a check-in's post still shows

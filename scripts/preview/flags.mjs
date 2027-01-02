@@ -80,9 +80,10 @@ export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags 
 /**
  * --stripe <mode>: what the fake BFF's /api/stripe/status says. 'anisota' and
  * 'granted' have full access without paying (D-55), and 'anisota-ended' had it
- * until ten days ago.
+ * until ten days ago; 'invites' earned it by bringing friends (D-78), and
+ * 'invites-ended' had.
  */
-export const STRIPE_MODES = ['off', 'configured', 'supporter', 'ended', 'appstore', 'appstore-ending', 'patreon', 'anisota', 'granted', 'anisota-ended']
+export const STRIPE_MODES = ['off', 'configured', 'supporter', 'ended', 'appstore', 'appstore-ending', 'patreon', 'anisota', 'granted', 'anisota-ended', 'invites', 'invites-ended']
 /** What each says of this account's support, as backend/lib/supporters.js#supporterUnion words it. */
 const SUPPORT_OF = {
   supporter: { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] },
@@ -93,6 +94,8 @@ const SUPPORT_OF = {
   anisota: { active: true, tier: 'cocoon', source: 'anisota', sources: ['anisota'] },
   granted: { active: true, tier: 'member', source: 'grant', sources: ['grant'] },
   'anisota-ended': { active: false, tier: 'caterpillar', source: 'anisota', sources: [] },
+  invites: { active: true, tier: null, source: 'invites', sources: ['invites'] },
+  'invites-ended': { active: false, tier: null, source: 'invites', sources: [] },
 }
 const supportOf = (stripe, now) => {
   const s = SUPPORT_OF[stripe]
@@ -122,6 +125,68 @@ export function accessAnswer(route, { http, postData, access, me, people, state 
     else list.delete(b.did)
   }
   return say({ success: true, people: [...list].map(([did, role]) => ({ did, role })), anisota: access === 'alone' ? 0 : 12 })
+}
+
+/**
+ * --usage <mode>: how much the app is used (D-71), and what /api/admin/usage
+ * answers an admin. Made-up figures, the same for the same --now.
+ *   year    a year of it, opens counted for the last three weeks
+ *   new     its first week: opens counted since yesterday
+ *   off     the database hasn't sql/040
+ *   denied  not an admin
+ *   fail    the figures aren't answered
+ */
+export const USAGE_MODES = ['year', 'new', 'off', 'denied', 'fail']
+const two = (n) => String(n).padStart(2, '0')
+const keyOfDay = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+export function usageAnswer(route, { usage, me, people = {}, now = new Date() }) {
+  if (route !== '/api/admin/usage' || !usage) return null
+  const say = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  if (usage === 'denied') return say({ success: false, error: 'NOT_ADMIN' }, 403)
+  if (usage === 'off') return say({ success: false, error: 'NOT_SET_UP' }, 503)
+  if (usage === 'fail') return say({ success: false, error: 'UNAVAILABLE' }, 503)
+  const back = (days) => keyOfDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days))
+  const first = back(usage === 'new' ? 6 : 330)
+  const counted = back(usage === 'new' ? 1 : 20)
+  // A bucket's figures: bigger the longer it is and the later, uneven from one to the next, and today's only part way.
+  const row = (start, end, size, i, part) => {
+    if (keyOfDay(end) < first) return null
+    const age = Math.max(0, Math.round((now - start) / 86400000))
+    const grown = usage === 'new' ? 0.5 : Math.max(0.12, 1 - age / 380)
+    const n = (base, step) => Math.round(base * grown * part * (0.78 + (((i * step) % 9) / 20)))
+    const people = Math.round(62 * grown * size.people * (0.9 + ((i * 5) % 7) / 34))
+    return {
+      d: keyOfDay(start),
+      opened: keyOfDay(end) < counted ? null : people,
+      logging: Math.round(people * 0.58),
+      logs: n(148 * size.sum, 4),
+      auto: n(39 * size.sum, 7),
+      people: n(2.4 * size.sum, 2),
+      trackers: n(6 * size.sum, 5),
+      social: n(21 * size.sum, 4),
+      challenges: Math.max(0, n(1.6 * size.sum, 7) - (size.sum === 1 && i % 3 ? 1 : 0)),
+    }
+  }
+  const day = Array.from({ length: 56 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+    return row(d, d, { people: 1, sum: 1 }, i + 1, i ? 1 : 0.6)
+  })
+  const monday = now.getDate() - ((now.getDay() + 6) % 7)
+  const week = Array.from({ length: 27 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), monday - 7 * i)
+    return row(d, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6), { people: 1.9, sum: 6.6 }, i + 1, i ? 1 : 0.7)
+  })
+  const month = Array.from({ length: 24 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    return row(d, new Date(now.getFullYear(), now.getMonth() - i + 1, 0), { people: 3.1, sum: 28 }, i + 1, i ? 1 : 0.5)
+  })
+  const who = [people.mira, me, people.jonas, people.priya, people.sam, people.rowan, 'did:plc:previewnobodyknowsthis'].filter(Boolean)
+  const top = (most) => who.map((did, i) => ({ did, logs: Math.max(1, Math.round(most / (i + 1) ** 0.7)), trackers: Math.max(1, 9 - i) }))
+  const rows = (list) => list.filter(Boolean).reverse()
+  return say({
+    success: true,
+    usage: { timeZone: 'America/New_York', today: keyOfDay(now), first, counted, totals: usage === 'new' ? { people: 36, trackers: 118, logs: 164 } : { people: 412, trackers: 2086, logs: 31240 }, day: rows(day), week: rows(week), month: rows(month), top: { day: top(9), week: top(41), month: top(168) } },
+  })
 }
 
 // What goes on billing them in each (docs/design/account-deletion.md §9.2).
@@ -263,6 +328,45 @@ export function parseReferrals(spec) {
   const n = Number(String(spec || '').trim())
   if (!Number.isInteger(n) || n < 1 || n > REFERRALS_MAX) throw new Error(`--referrals ${spec}: want a whole number from 1 to ${REFERRALS_MAX}`)
   return n
+}
+
+/**
+ * --invites <counted>[/<joined>]: what the same status answers about bringing
+ * friends (D-78), as backend/lib/invites.js#invitesOf words it: so many count
+ * of so many who joined (as many as count, without the second). Whoever
+ * supports the app another way has what they earned waiting. Without the flag
+ * the answer is a backend's with no sql/042: nothing is offered.
+ */
+export const INVITE_STEPS = [{ friends: 3, months: 3 }, { friends: 10, months: 12 }]
+export const INVITES_MAX = 30
+export function parseInvites(spec) {
+  const m = /^(\d+)(?:\/(\d+))?$/.exec(String(spec || '').trim())
+  const counted = m ? Number(m[1]) : NaN
+  const joined = m?.[2] ? Number(m[2]) : counted
+  if (!m || joined < counted || joined > INVITES_MAX) throw new Error(`--invites ${spec}: want <counted>[/<joined>], as 1/3 or 0, at most ${INVITES_MAX}`)
+  return { counted, joined }
+}
+/** `friends`: who joined, as DIDs, from socialFixture.mjs#invitedBy. */
+export function invitesOf(invites, { stripe, friends = [], now = new Date() }) {
+  if (!invites) return undefined
+  const { counted, joined } = invites
+  const given = [...INVITE_STEPS].reverse().find((s) => counted >= s.friends)?.months || null
+  const until = new Date(now)
+  until.setUTCMonth(until.getUTCMonth() + (given || 0))
+  const over = stripe === 'invites-ended'
+  if (over) until.setTime(now.getTime() - 10 * 86400000)
+  const other = !!SUPPORT_OF[stripe]?.active && stripe !== 'invites'
+  return {
+    steps: INVITE_STEPS,
+    days: 3,
+    joined,
+    counted,
+    given: other ? null : given,
+    until: given && !other ? until.toISOString() : null,
+    waiting: other ? given : null,
+    granted: false,
+    friends: friends.slice(0, joined).map((did, i) => ({ did, state: i < counted ? 'counted' : (i - counted) % 3 === 2 ? 'before' : 'started' })),
+  }
 }
 
 /**
@@ -476,9 +580,10 @@ const unauthorized = (body) => json(body, 401)
  * out, a public page reads the owner's PDS and the AppView directly and
  * never needs these, so shoot.mjs answers with this AND records a problem:
  *   /oauth/proxy, /oauth/upload-blob          backend/api/oauth/*.js
- *   /moderation/report                        backend/api/moderation/report.js
+ *   /moderation/report, /moderation/review    backend/api/moderation/*.js
  *   /spaces/read                              backend/api/spaces/read.js
  *   /api/stripe/*                             backend/api/stripe/*.js
+ *   /api/admin/*                              backend/api/admin/*.js
  *   /push/* (not GET /push/config)            backend/api/push/*.js
  * `{ response, what }`: the 401 and a few words naming the call.
  */
@@ -487,7 +592,7 @@ export function signedOutRefusal(route, { http = 'GET', xrpc = '' } = {}) {
   if (route === '/oauth/proxy' || route === '/oauth/upload-blob') {
     return { response: unauthorized({ success: false, error: 'Missing or invalid authorization header' }), what: `${route}${xrpc ? ` (${xrpc})` : ''}` }
   }
-  if (route === '/moderation/report' || route === '/spaces/read' || route === '/api/stripe/status' || route === '/api/admin/access' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
+  if (route === '/moderation/report' || route === '/moderation/review' || route === '/spaces/read' || route === '/api/stripe/status' || route === '/api/admin/access' || route === '/api/admin/groups' || route === '/api/admin/usage' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
     return { response: unauthorized({ success: false, authenticated: false, error: 'Missing authorization' }), what: `${verb} ${route}` }
   }
   if (route.startsWith('/api/stripe/')) return { response: unauthorized({ error: 'Missing session token' }), what: `${verb} ${route}` }
@@ -648,7 +753,9 @@ export function parseLimits(spec) {
  * never overwrite each other: -accounts, -social, -appview-<mode>, -pds-<mode>[-<who>],
  * -unread, -referral, -referrals-<n>, -stripe-<mode>,
  * -limits-<trackers>-<boards> (`no` for no limit), -prices-<set>, -access-<mode>,
- * -terms-<mode>, -feedback[-<mode>] (bare for `open`), -email-<mode>, -bsky-profile,
+ * -hosted-groups-<mode>, -usage-<mode>,
+ * -moderator, -moderated-<marks>,
+ * -terms-<mode>, -feedback[-<mode>], -news[-<mode>] and -community[-<mode>] (bare for `open`), -email-<mode>, -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
  * the default, sent), -share-<tracker>[-<trigger>], and last
@@ -676,9 +783,15 @@ export function flagSuffix(sc = {}) {
     sc.limits && `limits-${sc.limits.trackers ?? 'no'}-${sc.limits.boards ?? 'no'}`,
     sc.prices && `prices-${sc.prices}`,
     sc.access && `access-${sc.access}`,
+    sc.hostedGroups && `hosted-groups-${sc.hostedGroups}`,
+    sc.usage && `usage-${sc.usage}`,
     sc.terms && `terms-${sc.terms}`,
     sc.feedback && (sc.feedback === 'open' ? 'feedback' : `feedback-${sc.feedback}`),
+    sc.news && (sc.news === 'open' ? 'news' : `news-${sc.news}`),
+    sc.community && (sc.community === 'open' ? 'community' : `community-${sc.community}`),
     sc.email && `email-${sc.email}`,
+    sc.moderator && 'moderator',
+    sc.moderated && `moderated-${words(sc.moderated)}`,
     sc.bskyProfile && 'bsky-profile',
     sc.pictures && 'pictures',
     sc.offline && 'offline',
@@ -747,6 +860,8 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     or patreon (a patron)
  *                                     and, with --prices, what each plan
  *                                     costs (PRICE_SETS; `usd` without it)
+ *                                     and, with --invites, what bringing
+ *                                     friends has earned (invitesOf)
  *   /api/stripe/create-checkout-session, /api/stripe/create-portal-session
  *                                     a form POST the app navigates with:
  *                                     answered 204, so the page stays put
@@ -761,7 +876,7 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     shoot.mjs's: the request is held)
  * `state` is per browser context ({ blobs: 0 }).
  */
-export function bffExtra(route, { http, xrpc = '', postData, query = null, stripe, limits = null, prices = null, access = null, now = new Date(), failWrites = null, report = null, state }) {
+export function bffExtra(route, { http, xrpc = '', postData, query = null, stripe, groups = false, limits = null, prices = null, invites = null, friends = [], access = null, now = new Date(), failWrites = null, report = null, state }) {
   const failed = failedWrite(route, { http, xrpc, postData, failWrites })
   if (failed) return failed
   const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
@@ -776,7 +891,9 @@ export function bffExtra(route, { http, xrpc = '', postData, query = null, strip
       admin: !!access && access !== 'denied',
       ...(limits ? { limits } : {}),
       // JSON leaves an undefined `prices` out: the answer of a backend from before them.
+      groups: groups ? { free: 1, supporters: 5 } : null,
       prices: pricesOf(stripe, prices),
+      invites: invitesOf(invites, { stripe, friends, now }),
       billing: billingOf(stripe),
     })
   }
@@ -1277,7 +1394,7 @@ export async function serverEnv(origin) {
  * exactly when --social is on (without it, that origin's requests would go
  * to Vite unanswered). `env` null (unreadable) gives no reasons.
  */
-export function serverEnvProblems(env, { origin, bffPath, appviewPath, social, feedbackOwner = '' }) {
+export function serverEnvProblems(env, { origin, bffPath, appviewPath, social, feedbackOwner = '', newsOwner = '', communityOwner = '' }) {
   if (!env) return []
   const out = []
   if (env.VITE_BACKEND_URL !== `${origin}${bffPath}`) out.push(`VITE_BACKEND_URL is ${JSON.stringify(env.VITE_BACKEND_URL || '')}, want ${origin}${bffPath}`)
@@ -1285,6 +1402,10 @@ export function serverEnvProblems(env, { origin, bffPath, appviewPath, social, f
   if (social && (!lit || !env.VITE_SUPABASE_ANON_KEY)) out.push(`--social needs VITE_SUPABASE_URL=${origin}${appviewPath} and a VITE_SUPABASE_ANON_KEY (it has ${JSON.stringify(env.VITE_SUPABASE_URL || '')})`)
   if (!social && lit) out.push(`VITE_SUPABASE_URL points at the fake AppView (${appviewPath}) but --social is off: add --social, or restart the server without it`)
   // --feedback owner | setup: the build names the sample account as the board's owner, and no other run's does.
+  // --news owner | setup | ask: and as the one that publishes the updates.
+  if ((env.VITE_NEWS_OWNER_DID || '') !== newsOwner) out.push(newsOwner ? `--news owner, setup and ask need VITE_NEWS_OWNER_DID=${newsOwner} (it has ${JSON.stringify(env.VITE_NEWS_OWNER_DID || '')})` : `VITE_NEWS_OWNER_DID is set (${env.VITE_NEWS_OWNER_DID}) but this run doesn't publish the updates: restart the server without it`)
+  // --community host: and as the one that hosts the community challenges.
+  if ((env.VITE_COMMUNITY_OWNER_DID || '') !== communityOwner) out.push(communityOwner ? `--community host needs VITE_COMMUNITY_OWNER_DID=${communityOwner} (it has ${JSON.stringify(env.VITE_COMMUNITY_OWNER_DID || '')})` : `VITE_COMMUNITY_OWNER_DID is set (${env.VITE_COMMUNITY_OWNER_DID}) but this run doesn't host the community challenges: restart the server without it`)
   if ((env.VITE_FEEDBACK_OWNER_DID || '') !== feedbackOwner) out.push(feedbackOwner ? `--feedback owner and setup need VITE_FEEDBACK_OWNER_DID=${feedbackOwner} (it has ${JSON.stringify(env.VITE_FEEDBACK_OWNER_DID || '')})` : `VITE_FEEDBACK_OWNER_DID is set (${env.VITE_FEEDBACK_OWNER_DID}) but this run doesn't own the feedback board: restart the server without it`)
   return out
 }

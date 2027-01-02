@@ -56,17 +56,21 @@ public struct HTTPRequest: Sendable {
     /// a timer counts them; past it `send` throws `URLError(.timedOut)`. nil
     /// is the platform's own (60 s without a byte).
     public var timeout: TimeInterval?
+    /// Seconds without a byte after which it is given up too; nil is `timeout`,
+    /// else the platform's own.
+    public var idle: TimeInterval?
     /// False answers a redirect itself (its status and `Location`) instead of
     /// what it points at.
     public var followRedirects: Bool
 
     public init(method: HTTPMethod, url: URL, headers: [String: String] = [:], body: Data? = nil,
-                timeout: TimeInterval? = nil, followRedirects: Bool = true) {
+                timeout: TimeInterval? = nil, idle: TimeInterval? = nil, followRedirects: Bool = true) {
         self.method = method
         self.url = url
         self.headers = headers
         self.body = body
         self.timeout = timeout
+        self.idle = idle
         self.followRedirects = followRedirects
     }
 }
@@ -215,7 +219,7 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
         r.httpMethod = request.method.rawValue
         r.httpBody = request.body
         r.httpShouldHandleCookies = false
-        if let timeout = request.timeout { r.timeoutInterval = max(0.001, timeout) }
+        if let timeout = request.idle ?? request.timeout { r.timeoutInterval = max(0.001, timeout) }
         for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }
         return r
     }

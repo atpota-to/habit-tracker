@@ -6,7 +6,8 @@ mended on both sides in three rounds, on 25 and 26 December, and each mend was
 read and tried again by someone else; two in the backend followed with the
 groups, on 28 December; three on the 31st, one in a connection's paths, one in a
 challenge's rule, and one that went with the helper it was in; and on 1 January
-the nine with two people running one group, and one in the iOS app's load. First
+the nine with two people running one group, one in the iOS app's load, and three
+in a moderator's controls. First
 what is still a fault, with why it is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
 
@@ -114,12 +115,6 @@ apps have the fault, so mend both.
   read is everything up to the newest row (`notificationStore.js#markAllRead`).
   Run as far as the row, read from there. iOS was right (00 C-292). *Left:* it
   takes a group that means harm, and clearing the site's data ends it.
-- **AD. Friends' strip calls an Atmosphere Group "A private group"**, with no
-  picture: it lists the space the group keeps its trackers in and asks that space
-  for a name, which it doesn't have (`useFriendsGroups.js`). New tracker's Which
-  space says "A group" for the same reason (`useCreateTracker.js`). Read. iOS was
-  right (00 C-294). *Left:* the group's own page and its list name it, and what
-  is made there goes to the right place.
 - **AE. New group opens on the private form when its host is slow or quiet.**
   Asked for a group of its own (`?kind=own`), it shows the private group's form
   until the host has said where groups can be made, then swaps it under whoever
@@ -136,10 +131,6 @@ apps have the fault, so mend both.
   (`AtGroupsSection.jsx#InviteRow`). Run on iOS, which was the same and now says
   how it begins, as a group to find does its about; read on the web. *Left:* the
   invites people write are short.
-- **AM. Private spaces counts groups it doesn't list.** Its row in You and
-  Settings says "2 groups" for one private group and an Atmosphere Group's space,
-  and its page lists the one (`spacesView.js#spacesRowValue`). Run on iOS, which
-  was the same and now counts what is listed; read on the web. *Left:* a number.
 - **AQ. A group you left is listed again.** Your groups are the members spaces your
   host lists (`groupService.js#myGroupDids`), and it may go on listing one once your
   confirmation in it is deleted: a repo may be there with nothing in it. Run in
@@ -165,17 +156,6 @@ apps have the fault, so mend both.
   refresh's own by then). Read. iOS was the same, and is mended (`FeedModel.read`).
   *Left:* it takes a press within the second a refresh lasts, and the next one puts
   it right.
-
-Not a fault, but a difference:
-
-- **AR. A challenge in an Atmosphere Group says "Private group · 3 people"**, over
-  a lock, on the web; iOS says "Group · 3 people" with no lock (00 C-301). The web
-  has one word for a challenge in any space (`groups.js#eyebrowFor`).
-- **AU. Delete account says less of Atmosphere Groups on the web.** Someone in one
-  reads "You stay on the member list of groups you’re in until their owners remove
-  you.", though they can leave it on its page, and nothing says that the group they
-  started stays (`utils/accountDeletion.js#goesLines`, `staysLines`). iOS says both
-  under "This stays" (00 C-302). What is deleted is the same.
 
 Small, in the words:
 
@@ -218,10 +198,26 @@ meets it:
 
 ## 2. Mended
 
-On 25 and 26 December 2026, but for the first six sections (two of 1 January,
-three of 31 December, one of 28 December). *Both*: mended in both apps.
+On 25 and 26 December 2026, but for the first ten sections (one of 2 January 2027,
+five of 1 January, three of 31 December, one of 28 December). *Both*: mended in both apps.
 *Web*: iOS never had it. A C- number is the ruling in `port/00-conventions.md`
 §7 that says what holds now.
+
+### A group or a circle, 2 January 2027
+
+*Web*, with the two names (web D-84, 00 C-336); iOS had its own right.
+
+- AD. Friends listed an Atmosphere Group as "A private group", or under the name of
+  a challenge in it, and led to a page that said it wasn't one of your groups; New
+  tracker's Which space had no name for it. Both say the group's own, and Friends
+  leads to its page (`useFriendsGroups.js`, `useSpaceKind.js#useSpaceName`).
+- AM. Private spaces' row counted an Atmosphere Group's space its page doesn't list.
+  It counts circles (`spacesView.js#spacesRowValue`).
+- AR. A challenge in an Atmosphere Group said "Private group · 3 people". It says
+  Group, and one in a private group Circle (`groups.js#eyebrowFor`).
+- AU. Delete account told someone in an Atmosphere Group that only its owners could
+  remove them, and nothing of the group they started. That line is for circles, and
+  what of a group stays is under This stays (`accountDeletion.js#staysLines`).
 
 ### Two people running one group, 1 January
 
@@ -270,6 +266,45 @@ wins: a moment, rather than as long as a sheet is open. Checks:
   now deleted only when a load begun after the one that found it so finds it so
   again (`Store/Pure/StrayParts.swift`). Run on Linux against the package's fake
   host: `PartsStoreTests`, `AreasStoreTests`.
+
+### A moderator's page that went by the older of two answers, 1 January 2027
+
+*Both.* AZ. For a moderator whose queue was loaded,
+`src/hooks/useModerated.js#said`, as first written for D-66, took what stood
+in their queue, else the index's answer only when it was read BEFORE the
+queue (`a.at < mod.loadedAt`), else "not taken down". So a page asked about
+before the queue loaded kept saying "isn’t available" for up to ten minutes
+after that moderator undid it, and what another moderator took down after
+this one's queue loaded opened for them as if nothing stood. Found while the
+page gate was ported; the port went the other way (an index answer counted
+only when read at or after the queue, and a moderator's own action was
+written over the held answers), so the two apps disagreed. The web's hook was
+rewritten the same day and the app changed to it: what stands in the
+moderator's own list is down without asking; an answer asked before they
+last acted on that account (`moderationStore.js`' `touched`) is asked for
+again; otherwise an answer is good for ten minutes, stamped with when it
+was asked (C-325). iOS: `ModeratedReads` over `ModeratorStore.touched`,
+held by `ModeratorStoreTests`.
+
+### A short address that skipped the probe, 1 January 2027
+
+*Web.* `/challenge/<handle>/<rkey>` and `/activity/<handle>/<rkey>` asked
+the index with `at://<handle>/…`, which never matches, so a hidden
+challenge or check-in opened at those addresses. The route now resolves the
+handle to a DID before the screen reads (`src/app/RecordRoute.jsx#ShortRecordRoute`),
+and `moderator.js#probeKeys` holds a page given a handle. iOS never had it:
+a record page's address is nil until its handle has resolved
+(`RecordUriRule.facts`), and the page models are built only then (28 §5).
+
+### A list's filter that compared a record with a word, 1 January 2027
+
+*Web.* `src/utils/moderator.js#itemsShown` and `trackersShown`, as first
+written for D-66, compared the account's standing action, a whole record,
+with the word `'stop'`, so a stopped account's rows were never dropped from
+a moderator's lists before the index was read again. Read, while the model
+was ported; mended the same day on the web (the comparison is on the
+action's `action`), before anything was released. `Fixtures/moderator.json`
+holds both functions now, so the port follows the mended one.
 
 ### A challenge's window inside one month, 31 December
 

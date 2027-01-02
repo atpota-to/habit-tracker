@@ -214,14 +214,32 @@ extension SocialWorld {
         await social.until { strip.entries.count == 3 && strip.groups.contains { $0.members == 2 } }
         #expect(strip.entries.map(\.name) == ["Yours", "October km", "Next"] && strip.entries.map(\.joined) == [false, true, false])
         // Nobody named them yet; only a group you own is asked who is in it.
-        #expect(Set(strip.groups) == [FriendsGroup(uri: crew, mine: true, name: "A private group", members: 2),
-                                      FriendsGroup(uri: theirs, mine: false, name: "A private group", members: nil)])
+        #expect(Set(strip.groups) == [FriendsGroup(uri: crew, mine: true, name: "A circle", members: 2),
+                                      FriendsGroup(uri: theirs, mine: false, name: "A circle", members: nil)])
         await social.settle()
         #expect(social.repo.calls.filter { $0.nsid == listMembers }.map { $0.input["space"] } == [.string(crew)])
         #expect(social.net.asked("com.atproto.repo.getRecord").count == 1)
         // Yours to come, which you haven't joined.
         await social.until { strip.featured != nil }
         #expect(strip.featured?.name == "Next")
+        strip.stop()
+    }
+
+    /// A challenge you joined that a moderator took down isn't in the strip
+    /// (web D-66, `useFriendsGroups`).
+    @Test func theStripLeavesOutOneAModeratorTookDown() async throws {
+        let social = try await SocialWorld()
+        let hers = "at://\(mira)/\(TrackerCollection.challenge.nsid)/km", hidden = "at://\(mira)/\(TrackerCollection.challenge.nsid)/hid"
+        social.net.put(mira, .challenge, "km", value("October km", "2026-10-01", "2026-10-31"))
+        social.net.put(mira, .challenge, "hid", value("Hidden", "2026-10-01", "2026-10-30"))
+        social.net.answer(ModerationService.probe) { _ in ["dids": [], "uris": [.string(hidden)]] }
+        await social.world.signIn()
+        social.store.participations = [hers, hidden].enumerated().map { StoreVectors.row("challengeParticipant", "p\($0.offset)", ["challenge": .string($0.element)]) }
+        let strip = FriendsGroupsModel(social.cx)
+        strip.start()
+        await social.until { strip.entries.map(\.name) == ["October km"] }
+        await social.settle()
+        #expect(strip.entries.map(\.name) == ["October km"])
         strip.stop()
     }
 

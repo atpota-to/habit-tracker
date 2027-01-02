@@ -57,6 +57,7 @@ import * as R from '../src/utils/route.js'
 import { emojiFor } from '../src/utils/trackerGlyph.js'
 import { itemReading } from '../src/utils/readings.js'
 import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
+import { seeAllLabel } from '../src/utils/format.js'
 
 // The times below are written as the artboards write them (20:30); how each reads
 // by default, 8:30 PM, is check-time-format's (D-64).
@@ -1062,7 +1063,7 @@ check('Friends and Bluesky (D-56): the words', () => {
   eq(B.namesLine([priya], 4), 'Priya Nair and 3 more')
   eq(B.namesLine([{ handle: 'quiet.bsky.social' }, priya]), '@quiet.bsky.social and Priya Nair', 'a handle where there is no name')
   eq([B.namesLine([]), B.namesLine([{}], 3)], ['', ''], 'nothing until a name is known')
-  eq([B.seeAllLabel(7), B.moreLine(23), B.moreLine(0)], ['See all 7', 'And 23 more.', ''])
+  eq([seeAllLabel(7), B.moreLine(23), B.moreLine(0)], ['See all 7', 'And 23 more.', ''])
   eq([B.noneHereLine(1), B.noneHereLine(42)], ['The account you follow on Bluesky isn’t here yet.', 'None of the 42 accounts you follow on Bluesky are here yet.'])
   // The switch as a button: four states, each read out beginning with what is seen.
   const states = [B.followAllWords(), B.followAllWords({ on: true }), B.followAllWords({ none: true }), B.followAllWords({ on: true, none: true })]
@@ -2035,6 +2036,34 @@ check('a chip\'s sheet: its tracker\'s record, its own route, and where its week
   ok(!adds('number', { inputMethod: 'value' }), 'the latest reading again')
   ok(!adds('number', { inputMethod: 'value', goal: { type: 'reach', aggregation: 'latest' } }))
   ok(adds('number', { inputMethod: 'value', goal: { type: 'reach', aggregation: 'sum' } }))
+})
+
+// ---------------------------------------------------------------- what Friends opens on (D-65)
+
+check('All stands in for Following when nobody you follow has logged in three days, or you follow nobody', () => {
+  const ago = (h) => +NOW - h * 3600000
+  const why = (following, newest) => F.quietFollowing({ following, newest, now: NOW })
+  eq(why(0, null), 'nobody')
+  eq(why(0, ago(1)), 'nobody', 'whatever a page held')
+  eq(why(3, null), 'quiet', 'they have shared nothing at all')
+  eq(why(3, ago(1)), null)
+  eq(why(3, ago(72)), null, 'three days to the minute is not yet quiet')
+  eq(why(3, ago(73)), 'quiet')
+  eq(F.QUIET_DAYS, 3)
+  const items = [{ createdAt: '2026-10-14T09:00:00Z' }, { createdAt: '2026-10-17T09:00:00Z' }, { createdAt: 'x' }]
+  eq(F.newestTime(items), Date.parse('2026-10-17T09:00:00Z'), 'by when it was logged, in any order')
+  eq([F.newestTime([]), F.newestTime(null), F.newestTime([{ createdAt: 'x' }])], [null, null, null])
+  eq(F.standInWords('quiet'), 'Nothing new in Following, so this is everyone.')
+  eq(F.standInWords('nobody'), 'You don’t follow anyone yet, so this is everyone.')
+  eq(F.standInWords(null), '')
+})
+
+check('a stand-in is never kept, and only a press is', () => {
+  const src = readFileSync(new URL('../src/hooks/useFriendsScope.js', import.meta.url), 'utf8')
+  eq(src.match(/writeScope\(/g).length, 2, 'its definition, and pick')
+  ok(/const pick = useCallback\(\(scope\) => \{\s+pressed = true\s+writeScope\(scope\)/.test(src))
+  const page = readFileSync(new URL('../src/screens/friends/Friends.jsx', import.meta.url), 'utf8')
+  ok(/const read = feed\.configured && feed\.online && feed\.settled && !feed\.refreshing && !feed\.failed/.test(page), 'a read that failed, or was made offline, tells nothing (rule 9)')
 })
 
 console.log(`check-friends: ${passed} passed, ${failed} failed`)

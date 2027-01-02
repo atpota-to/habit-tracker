@@ -72,6 +72,21 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
+- **The plus in the tab bar (web D-76, C-335; `port/11` §2.20), on 2 January 2027, in a cloud
+  session with no Mac**: between Trackers and Friends, a disc that opens one sheet to log a
+  tracker or start something. Its core is built and tested on Linux; **its screens were only
+  parsed, never built, run or seen**.
+- **A group or a circle (web D-84, C-336), on 2 January 2027, in a cloud session with no
+  Mac**: a private group is called a circle on every screen that names one. Its core is built
+  and tested on Linux; **its screens were only parsed, never built, run or seen**.
+- **Moderators' controls (web D-66, `port/28`, C-325 to C-329), on 1 January 2027, in a cloud
+  session with no Mac**: an account the server names can hide a record for everyone, keep an
+  account off feeds or stop showing it, from the menus that carry Report and from a Moderation
+  page in Settings, and nobody is told. Carried twice that day: as first written, then again
+  after a review changed the web and `sql/038`. **Only TrackerKit was built and tested, on Linux. The
+  app's Swift was only parsed, never built, run or seen**: the first Mac session builds it and
+  looks at it (28 §9). On the server it is on since 2027-01-02 (`docs/SETUP.md` §9b), so a
+  moderator signed in to this app is drawn all of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
   what came after `d56a583` (#179), the commit most specs name, so the fixes of 25
   and 26 December, new trackers starting Public (web D-35, C-282), your Bluesky
@@ -126,6 +141,35 @@ an iPad:
    account whose check-ins ask no live tracker (no fixture is one: the
    exporter leaves the harness's `only:<names>` out), the list and the board
    have no `Not in a check-in` heading (C-323): only the core changed for it.
+10. A launch signed in, twice (the first after this update still waits for the server):
+   the app is up at once, on a slow network too, and the trackers are read behind it.
+   In airplane mode it says it is offline only once it has asked. With the session ended
+   meanwhile, the page stays, with the sign-in toast.
+11. On a device, with a tracker reading Apple Health that isn't copied: the app ended by
+   the phone, not swiped away, then a walk or a workout saved, and the app left closed.
+   The tracker has it at the next opening, in airplane mode too. The account is read when
+   the app comes into view, once.
+
+**Then a group or a circle** (web D-84, C-336), words changed on Linux on 2 January 2027 and
+only parsed. Build it, run `TrackerTests`, then `GroupsUITests`, `AtGroupsUITests`,
+`ChallengeUITests`, `FriendsUITests`, `RemoteTrackerTests` and `DeleteAccountUITests`, and
+look at New group (`-groups`, and with `-spaces` alone: `What are you making?` and no such
+question), Groups and challenges with both sections, the last step of Start something
+together, and a challenge in each kind on its page, on Friends and on Home.
+
+**Then the plus in the tab bar** (web D-76, C-335; `port/11` §2.20), written on Linux on
+2 January 2027 and only parsed. Build it, run `WindowSizeTests`, `AppRouterTests` and
+`OverlayTests`, then `AddSheetUITests`, `HomeUITests` and `PhoneSideUITests`, and look at:
+
+1. The disc in the system's glass bar, in light and dark, upright and on its side, with
+   Increase Contrast and at the largest text size: its size (36 pt was worked out, never
+   seen), that it is centred with no word under it, and that the bar tints it like a place
+   that isn't the one you're in.
+2. A press on it: the sheet comes up and the lit place doesn't move, on a page further in
+   and on one that asks before it is left (a check-in's setup).
+3. The sheet (`-sheet add`): eight tiles, one, none; the corner marks; a glass of water
+   logged by the press, its toast and Undo; Invite friends' share sheet over it.
+4. The five items while the app loads, and nothing moving when it lands.
 
 **The first TestFlight build waits on the owner**: 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the app's ids with their
@@ -140,6 +184,24 @@ there, the page said "Sign-in was cancelled. Try again when you’re ready."
 **Nobody has yet typed a password on the host's page and come back into the
 app**: that is the first thing to do in the TestFlight build, or before it on a
 simulator.
+
+**A moderator's controls were written on 1 January 2027, on Linux (web D-66,
+`port/28-moderation.md`), and the app has not been compiled since.** The
+package builds and its tests pass there; every app file touched or added
+was parsed (`swiftc -frontend -parse`), which proves only that it is Swift.
+So the first thing a Mac session does is build the app and mend what the
+compiler says: the files most likely to need it are the new ones
+(`Screens/Moderation/`, `Screens/Settings/ModerationView.swift`) and the
+eight menus that gained a moderator's items. Three `switch`es over a page's
+state had to learn `.takenDown` (`RemoteTrackerView`, `ActivityView`,
+`ChallengeView`), and two tests over `AppRoute` its new case. Since the
+review the same day, `TakenDownView` is generic over a button of the page's
+own (its four call sites, one with `OffYourList`), and `ChallengeListItem`'s
+state has `.down`, which no `switch` in the app names today (the rows ask
+`== .missing`, `== .loading`, `== .down`). Then run both
+test targets and look at 28 §9's screens with `-moderator` and `-moderated`.
+It is on since 2027-01-02, with two moderators named (`docs/SETUP.md` §9b),
+so a moderator signed in sees it in any build made from now on.
 
 **The app's mark changed on 31 December 2026 (D-42)**, the web's and this
 app's at once: the icon, and the mark beside the name, are a tilted sheet on
@@ -190,9 +252,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 323 rulings (§7, C-1 to C-323). §4 says where
+   concurrency rules (§6) and 338 rulings (§7, C-1 to C-339, 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-325, and a new question I-170.
+   free number, C-337, and a new question I-190.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -753,6 +815,7 @@ give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
 | `port/25-health-opt-in.md` | I-12 decided: the Apple Health opt-in flow; where figures go, sensitive types, every entry point and its exact copy, the consent gate (`HealthGate`) and device file, App Review, privacy label and manifest |
 | `port/26-health-history.md` | How far back Apple Health fills a tracker in, and which past workouts: the step, what is kept, reading and copying years; amends 20 and 25; settles I-105 |
 | `port/27-bluesky-graph.md` | Your Bluesky follows and blocks counted here, live (web D-36): the rules, the reads, the store, the screens and their exact words; amends 01, 02, 03, 06, 11 and 13 |
+| `port/28-moderation.md` | What a moderator can do (web D-66): the pure model and its fixture, the session's capability, the probe, the queue and the actions, the five reads that ask a new view first, the page gate, the menus' items, the confirm, the Moderation page, the preview flags; amends 02, 03, 06, 11, 12 and 13 |
 
 Beside them: [app-review.md](app-review.md) (the review notes, the privacy
 label, the lines the policy needs, the release build) and
@@ -2190,9 +2253,29 @@ clean-up is its row of the account-change hub (C-129).
   and 24 §10.4's eight sandbox steps, logged here. After F7.3; needs S0.7
   deployed and N6.5.
 
+- [ ] **F7.5** Moderators' controls (web D-66; `port/28-moderation.md`, 00's
+  C-325 to C-329). **Written on 1 January 2027 on Linux, and again after
+  the web's review that day; not built.**
+  TrackerKit is done and tested there: `Moderator` (held to
+  `src/utils/moderator.js` by `Fixtures/moderator.json`), `TakenDown`,
+  `ModerationService`, the five reads' new views, `ModeratorStore`,
+  `ModeratorActions`, `ModeratedReads`, `TakenDownModel` and
+  `TakenDownList`, the page models' `.takenDown` states, the three lists of
+  challenges you joined, Settings' row, and the preview's fakes. The app's
+  part is written and parsed only: `Screens/Moderation/` (`ModeratorHandle`
+  with `@AsModerator`, `ModerateSheet`, `TakenDownView`),
+  `Screens/Settings/ModerationView.swift`, the route and the overlay, the
+  queue's loader in `AppEffects`, and the items in eight menus. What is
+  left is a Mac's: build it (the app's folders are synchronized, so the new
+  files need no project change), run `TrackerTests` and `TrackerUITests`,
+  open every screen of 28 §9 with `-moderator` and `-moderated`, in both
+  themes and sizes, and add UI tests for the menus, the page, and a
+  taken-down challenge's row and its Remove it from your list. The
+  server's part is on since 2027-01-02 (`docs/SETUP.md` §9b).
+
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 166 (I-1 to I-163, I-166, I-167 and I-169), each with its options, the
+`00-conventions.md` §8 lists 185 (I-1 to I-163, I-166, I-167, I-169 to I-177 and I-179 to I-189), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2233,7 +2316,7 @@ stands on its default until you answer. These matter most:
   web's You to show your profile and feed in place of settings, and it does.
   The app's You is still a head, the level card, Your week and the settings
   rows. Not carried: it is a screen to be built and seen on a Mac.
-- **I-167 New artists and New albums under From your other apps** (web
+- **I-189 New artists and New albums under From your other apps** (web
   D-45's 11, plan P20.7, 2027-01-01): on the web an account with recent
   teal.fm plays or Rocksky scrobbles is offered two more trackers, which
   count the artists' and the albums' names in those plays the first time
@@ -2253,6 +2336,64 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
+- **I-177 So many times a month** (web plan P48, web D-74, 2027-01-02): a yes or no
+  to do 4 times a month says "0 of 4 this month" on the web, over a slot for each time.
+  This app says "0 month streak" over the week's days, as both did; the web's is to
+  be carried here once it can be built and seen on a Mac.
+- **I-183 Community challenges** (web plan P55, web D-81, 2027-01-02): on the web
+  the challenges the app itself hosts have a page, a section on Groups and
+  challenges, a place on Friends and a line in Notifications. This app opens and
+  joins one as the public challenge it is; its default is to wait until the
+  web's first one has been run.
+- **I-180 Inviting friends** (web plan P52, web D-78, 2027-01-02): one sheet for
+  invites to the app, a challenge or a group, and months as a supporter for
+  bringing friends. Default: the app keeps its `?ref=` links and its question,
+  and only says rightly how someone earned their support (C-338).
+- **I-174 Admin, and how much the app is used** (web plan P45, web D-71,
+  2027-01-02): the web's Settings has one Admin row in place of Moderation and
+  People with full access, and its page shows an admin how much the app is used. This
+  app keeps its Moderation row and shows no figures; its opens are counted, by the
+  session check it already makes.
+- **I-176 Who may start a group** (web plan P47, web D-73, 2027-01-02): on the
+  app's own host one group after logging on seven different days, five for a
+  supporter. The server holds this app to it, and the app says the server's
+  words when it refuses. The web also shows the days so far in place of New
+  group's form, and five groups among what support gives. Not carried until it
+  can be seen on a Mac.
+- **I-171 The news about the app** (web plan P42, web D-68, 2027-01-02): the
+  web has a page of updates at `/updates` and a row for each in Notifications.
+  This app has neither; its default is to wait until the web's has been used,
+  then show them here, with writing left to the web.
+- **I-179 The emoji and colour follow the name** (web plan P51, web D-77,
+  2027-01-02): on the web a new tracker takes its emoji and its colour from
+  the words of its name as it is typed, until you pick either, and the
+  emoji sheet takes one press. Here only first run's typed ideas do; New
+  tracker still asks for an emoji. Left so until it can be built and seen on a
+  Mac.
+- **I-181 Trackers dragged into your own order** (web plan P54, web D-80,
+  2027-01-02): on the web's board a tile can be dragged to another place in its
+  group. An order made there for an area or a check-in shows here too; one made for
+  the trackers in neither doesn't yet, and nothing here is dragged.
+- **I-185 What each tap of a count adds** (web plan P7.23, web spec §10.95,
+  2027-01-02): on the web a count's details say "Each tap adds 1" as a sentence
+  with Change, after somebody typed their goal there, and its plus says what it
+  added, with Undo, wherever it is. Here the details have the stepper and the
+  plus logs in silence but for the sheet behind the tab bar's. Worth doing at the
+  next session that touches the app, the Undo first.
+- **I-186 A sheet opens with the keyboard down** (web plan P7.24, web spec §10.96,
+  2027-01-02): on the web no sheet takes keyboard focus as it opens on a touch
+  device, since the keyboard covered it. Here the system moves a sheet above the
+  keyboard, so New board's name, a note's words and New area's name still take it.
+  Left so until you have seen them on a phone.
+- **I-187 A check or a cross by a group's address** (web plan P57, web D-83,
+  2027-01-02): on the web New group says as you type whether the address can be
+  had. Here it says so once Make is pressed. An admin starting a group with a name
+  kept for us works here too, since the server decides. Worth doing at the next
+  session on a Mac.
+- **I-188 Sharing one tracker or one log** (web plan P19.7, web D-44, 2027-01-02):
+  on the web the three dots on a log, a tracker and a public tile begin with Share,
+  its own page's link. Here those menus have none. Worth doing at the next session
+  on a Mac.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in
@@ -3933,7 +4074,7 @@ What the research could not confirm without Xcode, and what the build found:
     themselves. Both are the server's, so the app's limits and badge follow with no change.
   - Carried (C-322): the Support sheet says how someone who doesn't pay came by it, where it would have said "You
     support the app on the web"; what ended is said by name (`SupportReading.via`, `LimitsWords.ended`), held to the web
-    by `limits.json`, whose exporter has five more readings. `Terms.policyDate` is January 3, 2027, as the web's.
+    by `limits.json`, whose exporter has five more readings. `Terms.policyDate` is January 3, 2027, as the web's (January 4 since D-71).
   - Not carried (I-156): the admin's page.
   - Checked: TrackerKit's suite on Linux. No file of the app's own changed, so nothing was left to parse; the sheet has
     not been seen on a Mac with either source.
@@ -4109,15 +4250,246 @@ What the research could not confirm without Xcode, and what the build found:
     changed and no exporter reads any of it. The app was not built, run or seen. To look at on a Mac: Friends, where
     someone's songs or posts counted today should have a time and sit among today's cards.
   - The next free numbers are still C-325 and I-167.
+- 2027-01-02 (Linux cloud session, no Xcode), Friends opens on All on the web (web D-65, web plan P39.1):
+  - The owner, from a phone shot of the web's Friends: the button at the top right made no sense, and an empty or quiet
+    Following might show All. The web's button says Invite and opens the share sheet; Friends opens on All where nobody
+    you follow has logged anything for three days, or you follow nobody, and says so in a line over the feed.
+  - Not carried: I-167 is the owner's question, and `00-conventions.md`'s front matter says what 13 §2 quotes that
+    changed. No Swift changed; the three exporters were run and wrote nothing.
+  - The next free numbers: C-325 and I-170 (I-164, I-165 and I-168 are the open branches' to take).
+- 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-66, plan Phase 40: this is
+  P40.3; `port/28-moderation.md`, new; 00's C-325 to C-329). **Only TrackerKit was built and tested. The app
+  was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,
+  the second after the web's review changed the web and `sql/038` under it.
+  - TrackerKit, new: `Util/Social/Moderator.swift` (the port of `src/utils/moderator.js`, every word) and
+    `TakenDown.swift`; `Services/ModerationService.swift` (the probe `rpc trackerapp_moderated`, a GET for 20
+    things or fewer; the queue and the actions at `/moderation/review`); `Store/Social/ModeratorStore.swift`,
+    `ModeratorActions.swift`, `ModeratedReads.swift`, `TakenDownModel.swift`;
+    `Store/Preview/PreviewModeration.swift`. Changed: `BFFCapabilities.moderator` and `AuthSession.moderator`;
+    `AppViewClient.execute(_:onView:)` and the five reads that ask sql/038's views first (`FeedService`,
+    `LevelingService`, `ChallengeService`); `.takenDown(stopped:)` on `RemoteTrackerPage`, `ActivityPage` and
+    `ChallengePageModel`, `down` on `ProfilePage.Blocks`, and their models' gates; the feeds', a profile's and
+    Discover's lists through `itemsShown` and `trackersShown`; `OverlayQueue.Kind.moderate`;
+    `SettingsRows.RowID.moderation`; `Paths.moderationPath`; the preview's `-moderator` and `-moderated`.
+  - The app, written and parsed only: `Screens/Moderation/ModeratorHandle.swift` (`@AsModerator`),
+    `ModerateSheet.swift`, `TakenDownView.swift`; `Screens/Settings/ModerationView.swift`; `AppRoute.moderation`
+    with its deep link and mover; `OverlayPayload.moderate`; the queue's loader in `AppEffects`; Settings' row;
+    a moderator's items in eight menus (a check-in's card, a reply, a challenge's note, a profile's head and its
+    tracker tiles, Discover's tile, someone else's tracker, a challenge); the taken-down state on a tracker, a
+    check-in, a challenge and a profile; a stopped profile's head with no name or face for anyone but a
+    moderator; "Kept off feeds" on a limited profile for a moderator alone.
+  - `export-trackerkit-data.mjs` was run with Node 22: it wrote `Fixtures/moderator.json` (from
+    `src/utils/moderator.js`), its line in the fixtures' `README.md`, both `preview-worlds-*.json` and
+    `Tracker/Resources/Preview/fixture-catalogues.json`; run again at the end, 136 files, 0 written.
+  - The second pass, after the review: what can be hidden (`Moderator.canHide`: never a record in a space, so
+    the report sheet offers only the account's actions and Dismiss for one); what a page may ask the index
+    (`probeOwner`, `probeKeys`: by DID and `at://<did>/…` only, never the viewer's own); the toast for what
+    another moderator had done already, with no Undo (`alreadyWords`); an index from before `sql/038` asked
+    again after five minutes (`AppViewClient.missingFor`, the five reads and the probe), and at once where the
+    older name refuses the app's key; the challenges you joined (`TakenDownList` in `ChallengeListModel`,
+    `JoinedChallengeModel` and `FriendsGroupsModel`, and Remove it from your list on a taken-down challenge's
+    page, `ChallengePageModel.removeTakenDown()`; C-329); the page gate by the web's rewritten rule (C-325
+    reworded); the preview's fake index held to `sql/038` as the harness's is (sixteen tables, what points at a
+    hidden record, a hidden tracker's check-ins, the leaderboard closed to the app's key, a limit over a stop
+    answering `already`).
+  - Checked on Linux (Swift 6.4.1), at the end: `swift test --package-path ios/Packages/TrackerKit`, **6,225
+    tests in 512 suites; all pass but `TypedNumberTests.groupedAsItsLanguageGroups`, 4 issues, Linux's own**.
+    Of them the six new suites are 69 tests: `ModeratorTests` (the fixture), `ModerationProbeTests`,
+    `ModeratedViewsTests`, `ModerationReviewTests`, `ModeratorStoreTests` and `PreviewModerationTests`; four
+    more are in `ChallengeListModelTests`, `JoinedChallengeModelTests`, `GroupRowsModelTests` and
+    `ChallengePageModelTests` (a taken-down challenge in each list, and the page's Remove with its Undo). Six
+    older tests in `FeedServiceTests` and `ChallengeServiceTests` named the views a profile and a challenge
+    read before sql/038; they name the new ones now, and `ModeratedViewsTests` holds the fall back to the old.
+  - Run again over the merges with `main` (its ranked challenge board, whose two reads go through the board's
+    view, `ChallengeService.standings`; its terms and email beside `moderator` in the session's capabilities;
+    its two email rows beside Moderation in Settings): **6,329 tests in 525 suites, the same 4 issues alone**.
+    The exporter wrote `preview-worlds-london.json` again, then nothing. And once more over the merge that
+    brought Trackers grouped by area (C-320): **6,330 tests in 525 suites, the same 4 issues**, the exporter
+    writing nothing (142 files). And over the one that brought first run's check-in line (C-321): **6,331
+    tests in 525 suites, the same 4 issues**, the exporter again writing nothing. And over the one that brought
+    full access (C-322), challenges of any kind and the tile's picture: **6,335 tests in 525 suites, 34 issues**,
+    the same 4 and 30 that `main` has by itself at `6dabc01a` (run there too, in a worktree: `LexiconFixtureTests`
+    27, `LensRoundTripTests` 3). They are the web's `tile` (D-58) and `precision` (D-54) on the lexicons with no
+    place in `Kinds.allowedKeys` or the lens tables; nothing of this work's, and left for whoever carries I-155
+    and I-159. The exporter wrote the two `preview-worlds` files again, then nothing (144 files). And over the one
+    that brought the ideas (C-324) and a card per sitting: **6,362 tests in 526 suites, the same 34 issues**
+    (`main`'s own log says of the 30 that they are its lexicons', not a change's), the exporter writing
+    `preview-worlds-london.json` once more (146 files).
+  - Parsed with `swiftc -frontend -parse`, 28 files, none with a word from the compiler: the 22 app files
+    changed, the 4 added, and `TrackerTests/App/DeepLinkTests.swift` and `AppRouterTests.swift`, which learned
+    the new route. A parse proves only that a file is Swift: names, types and calls are unchecked. No file name
+    is twice in a target, and no app type has a TrackerKit type's name (C-25).
+  - The Xcode project needs no change: `project.yml` gives the app's folders as synchronized
+    (`type: syncedFolder`), so a file under `ios/Tracker/` is in the target as it stands. `xcodegen` isn't
+    installed in this session and wasn't run.
+  - Not done: no test was added to `TrackerTests` or `TrackerUITests` for the menus, the sheet or the page
+    (none could be run here); nothing was shot. F7.5 in the build plan says what a Mac is to do.
+  - Web faults found, all mended on the web the same day, before anything was released (web-faults.md): AZ (a
+    moderator's page could go by the older of two answers; the web's hook was rewritten and both apps go by
+    one rule now, C-325), a short address that skipped the probe, and a list's filter that compared a record
+    with a word.
+  - **Feedback** (web D-61, which reached `main` while this was open; the board isn't in this app, I-161). The web
+    reports feedback through the same private sheet, so a report about it is in this queue too, and its record is
+    userinput.app's, which the index never holds. `Moderator.canHide` and `canModerateTarget` now take only one of
+    this app's own records (`indexedPrefix`), `feedbackSubject` and `feedbackElsewhere` are ported,
+    `subjectTitle` says "Feedback by …", and `moderationFailure` words the backend's new 400 `not_indexed`.
+    `moderator.json` gained those rows (another app's records among what may be moderated, hidden and titled, and
+    `feedback`), `ModeratorTests` a test. The queue's sheet says the one line under its choices
+    (`ModerationView`, parsed only). Over that merge: **6,363 tests in 526 suites, the same 34 issues**. Over the
+    next, which brought the web's D-64 (times of day; not in this app, I-163): 40 issues, the six new ones
+    `LexiconFixtureTests`' too, for `timeFormat` on `preferences` and `privateSettings`, lexicons this branch
+    doesn't touch (the lens tables don't know the key yet, as with `tile` and `precision`).
+  - The next free numbers: C-330 and I-170. `main` took C-311 to C-324 and I-147 to I-169 while this was written, and D-49 to D-65 on the web, so what is here was renumbered before `main` was merged in again, fourteen times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, then C-322 to C-326, then C-323 to C-327, and are C-325 to C-329 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 (with §10.59, §10.60 and §10.61 in turn), then D-55 (Phase 29, §10.62), then D-59 (Phase 33, §10.66), then D-61 (Phase 35, §10.71), then D-64 (Phase 38, §10.74), then D-65 (Phase 39, §10.75 and §10.76); it is D-66, Phase 40 and §10.78 now, and its migration, written as `sql/036`, is `sql/038`. No question was added.
+- 2027-01-01 (Linux cloud session, no Xcode), how fast an account is read and kept, after the web's own (`c8fe5884`).
+  - **The account read once, straight from its host** (C-330; 02 §2.5, §2.10; 03 §3.5a). Your own public records come
+    from your host itself, the entries and the check-ins' occurrences in ranges side by side, and a launch reads them
+    once where an account with a private space read them twice. Measured over a pretend host that answers after 60 ms,
+    in its time and not a phone's: 3.7 s before and 0.8 s now with three years of entries
+    (236 requests before and 128 now where there is a private space).
+  - **What this device keeps, written quicker and not for nothing** (01 §4.2; 02 §3.6). The snapshot is written as
+    bytes by a writer of its own, byte for byte what it was over the preview's snapshot, every fixture and made-up
+    values: 10 ms at three years of entries where it took 73 (a release build on this machine). And a load that
+    brought nothing the file doesn't already say writes nothing; a change made here always does.
+  - **A launch's other reads** (C-331; 02 §2.11, §2.23a). A source in your repo is read once for every tracker that
+    counts it: three over one of 1,950 records ask for 21 pages of it where they asked for 63. A count asked for while another runs is made after it, and a book or film saved over records read
+    hours ago changes only its own days. Who is in an Atmosphere Group is read by the screens that show it; a launch
+    reads the group's own repo and your own confirmation, and nobody is said to have not confirmed before their host
+    was asked.
+- 2027-01-01 (Linux cloud session, no Xcode), the launch, and what the system starts the app for. On top of PR #223.
+  - **A launch on the saved session** (C-332; 03 §2.2 "Opening ahead", 02 §2.4 and §3.9, 11 §2.1): where no answer
+    could have drawn another page, the app opens on this phone's copy while `/oauth/session` is asked beside it, as the
+    web does since `c8fe5884`. Nothing with the token leaves before the answer, nor in a launch that stays on its
+    loading screen until it comes. Over the tests' transport, with that
+    answer held back, the app was up with its trackers and only that one request had been made; before, it showed the
+    loading screen for as long as the answer took, 8 s at most. The same 28 requests made up that launch before and
+    after, what was queued still sent before the account's records are read.
+  - **A start for Apple Health** (C-333; 20 §5.4, 02 §3.9) paints this phone's copy and doesn't read the account, unless
+    what changed is copied to it. Six trackers logged each day for 1, 3 and 5 years, over the
+    package's fake server: 46, 90 and 134 requests a wake before (58, 102 and 146 with a private space), 3 now.
+  - A group of yours whose member list isn't in yet is spoken of as yours on its page (C-294), as on the web; and someone
+    let in before everyone in it was asked isn't held as not having confirmed.
+  - The app target's part, parsed and not compiled: `App/AppContainer.swift`, `App/Effects/AppEffects.swift`,
+    `Platform/Background/BackgroundTasks.swift`, `Screens/Groups/AtGroupRoleSheets.swift`,
+    `Screens/Moderation/ReportSheet.swift` and `Screens/Trackers/TrackersViewModel.swift`; in its tests, `Platform/HealthEngineTests.swift#startedByAChange`.
+  - `PrecisionDef`, `TilePicture` and `TimeFormat` (01 §2.2, §2.3, §2.7): the model reads the web's `precision` (D-54),
+    `tile` (D-58) and `timeFormat` (D-64) and does nothing with any of them (I-155, I-159, I-163). The tests over
+    `lexicons/` that the entries above found failing on `main` pass since.
+    Someone else's `tile` no longer comes with Track this too, nor a column's `precision` with a challenge, as on the web.
+  - Merged over `main`'s moderators' controls, which took C-325 to C-329 the same day, so these rulings, written as
+    C-325 to C-328, are C-330 to C-333. Its queue and its actions ask `BFFClient.token(for:)` for the session, so a
+    launch that opens ahead holds them like any other call. Who is a moderator is what the last check said until this
+    one answers; a launch then refused, or offline, reads the queue once it is signed in and online (`ModeratorQueueLoader`).
+  - The package, over `main` at `8ae8cde5`: 6,406 tests in 531 suites, all passing but the four `TypedNumberTests`
+    checks that fail on Linux only. The exporters wrote nothing (145 files).
+  - Over the merge with the moderators' controls: 6,481 tests in 537 suites, the same four alone failing. One of the feed's tests
+    (`FriendsFeedModelTests.oneOfYoursOverAPageThatDidntCome`) failed now and then, on `main` too by its reading: it pressed
+    Show older while the model was asking for that page again by itself. It waits for that now.
+  - The next free numbers: C-334 and I-170.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's Updates (web plan P42, web D-68, web spec §10.80):
+  - The owner asked for a way to announce new features from inside the app. On the web it is a page at `/updates`, kept as
+    standard.site's records in the app's own account, and a row in everyone's Notifications. Not carried (I-171, new); 00's
+    front matter says what the specs quote that changed. No Swift changed and nothing was compiled.
+  - The next free numbers: C-334 and I-172.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's trackers that count records naming you (web D-69).
+  - The app counts none of them, and must not take one for your own records: New followers and New follows name the same
+    collection (C-334; `Connections.isLinked`, `LinkedConnectionTests`). Its days show as the web counted them, its
+    settings say it catches up in a browser, and it can be disconnected there.
+  - The two ideas that make one are left out of the app's catalogue by the exporter (`presetsHere()`), and the harness's
+    `followers` variant out of its sample accounts. `Terms.policyDate` is January 4, 2027.
+  - The app target's part, parsed and not compiled: `Screens/Tracker/TrackerPageViewModel.swift` and
+    `Screens/TrackerSettings/ConnectionSection.swift`.
+  - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The exporters
+    wrote the presets, their fields, the marks and the terms.
+  - The next free numbers: C-335 and I-174.
+- 2027-01-02 (Linux cloud session, no Xcode), the Bluesky app things open in on the web (web D-72, web plan P46).
+  - Not carried (I-175, new): the app still opens bsky.app. The model reads and keeps the account's pick, `bskyApp`, on
+    the preferences and the private settings, and nothing acts on it; 00's front matter says what the specs quote that changed.
+  - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
+  - No file of the app target changed.
+  - The next free numbers: C-335 and I-176.
+- 2027-01-02 (Linux cloud session, no Xcode), with the web's D-73: who may start a group on the app's host.
+  - The server decides, so this app is held to it with no screen changed. A refused start says the server's own words,
+    how many days there are so far among them (`AtGroups.errorWords`, `NoGroupRoom`), and one that couldn't be checked
+    says so. New group here shows its form first and the refusal after it; the web shows the days in its place (I-176).
+  - `Util/Social/AtGroups/AtGroupWords.swift` is the one file changed, with its test. Before the entries above were
+    merged in, the package was 6,482 tests in 537 suites, all passing but the four `TypedNumberTests` checks that fail on
+    Linux only. The exporters wrote `fixture-catalogues.json` (`sql/041`).
+  - The next free numbers: C-335 and I-177.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's yes or nos to do so many times a month (web D-74, web plan P48).
+  - Not carried (I-177, new); 00's front matter says what the specs quote that changed. No Swift changed and nothing was
+    compiled. The exporters wrote nothing, and the harness's `times` variant is left out of the sample accounts.
+  - The next free numbers: C-335 and I-178.
+- 2027-01-02 (Linux cloud session, no Xcode), a tracker's emoji and colour from its name (web plan P51, web D-77, web
+  spec §10.89):
+  - On the web a new tracker takes both from its name as it is typed. Carried here in the core alone, for first run's
+    typed ideas, whose fixture is the web's own answer: `TrackerMark` over `Resources/tracker-words.json`, and
+    `FirstRun.ideaMark`. A typed idea has a colour now, where it had none, and `SetupStepView` draws it (parsed, not
+    compiled). `EmojiSearch.emojiForWords` is gone with the web's. New tracker and the one-press sheet are I-179 (new).
+  - The package: 6,490 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
+  - The next free numbers: C-335 and I-180.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's inviting friends (web plan P52, web D-78, web spec §10.90).
+  - Not carried (I-180, new) but for one thing: whoever earned what supporters have by bringing friends was told "You support
+    the app on the web. You can change it there." `SupportReading.Via.invites` has the web's words for it (C-338, new).
+  - `Terms.policyDate` is January 5, 2027. The exporters wrote `limits.json`, `terms.json` and the preview's table catalogue.
+  - The core alone changed, and no app file.
+  - The next free numbers: C-335 and I-181 (C-338 was taken clear of the open pull requests).
+- 2027-01-02 (Linux cloud session, no Xcode), the plus in the tab bar (web D-76, its P50.1 and P50.2; C-335, 11 §2.20).
+  - **What it is**: a disc between Trackers and Friends that opens one sheet, your trackers as tiles and then New tracker,
+    New challenge, New group and Invite friends. A count goes up by its step and a yes or no is done by the press itself, with
+    Undo; anything else opens its own sheet, its clock or its page. Home's Log and Trackers' New are gone from a phone; an
+    iPad is as it was. With no trackers, Trackers' empty card has New tracker on a phone too.
+  - **The core**, built and tested here: `Util/Trackers/AddSheet.swift`, held to the web's `utils/addSheet.js` by
+    `Fixtures/add-sheet.json` (`export-trackerkit-data.mjs`), and `Store/TrackerStore+AddSheet.swift` (`logNow`, and what its
+    Undo writes). `OverlayQueue.Kind.add` needs an account, as the rest do.
+  - **The app, parsed and not compiled**: `App/PlaceTabs.swift` (`BarItem`), `App/TabPressGuard.swift`, `App/AppRouter.swift`,
+    `App/BootPlaces.swift`, `App/Overlays/OverlayCenter.swift` and `OverlayHost.swift`, `App/Preview/PreviewSheet.swift`
+    (`-sheet add`), `Screens/Add/AddSheetView.swift` (new), `Screens/Home/HomeHeader.swift`,
+    `Screens/Trackers/TrackersHeader.swift` and `TrackersStateViews.swift`; in its tests `AppRouterTests`, `WindowSizeTests`, `OverlayTests`,
+    `HomeUITests`, `PhoneSideUITests` and the new `AddSheetUITests`.
+  - **To look at first on a Mac**: the disc's size and place in the system's bar. It is a picture, since the system draws a
+    tab's symbol at its own size, and nobody has seen it there.
+  - The package: 6,502 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+    exporters wrote nothing more on a second run (148 files).
+  - The next free numbers: C-336 and I-181.
+- 2027-01-02 (Linux cloud session, no Xcode), the publications a tracker of your articles counts (web plan P53, web D-79, web spec §10.91).
+  - The count is carried (C-339, new): a condition may have more values than one (`orEquals`), which the core reads, keeps
+    and counts by, so the two apps write the same days. A tracker's settings say "Only in · 2 publications"; Track this
+    too leaves the pick behind. New: `Util/Connections/Publications.swift`, `PublicationsTests`.
+  - Picking them is not (I-182, new).
+  - The app target's part, parsed and not compiled: `Screens/TrackerSettings/ConnectionFields.swift`, which says a
+    condition's other values under its field.
+  - The package, before #283 came in: 6,498 tests in 539 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+    exporters wrote nothing.
+  - The next free numbers: C-336 (338 and 339 are taken) and I-181 (182 is).
+- 2027-01-02 (Linux cloud session, no Xcode), the web's trackers dragged into your own order (web D-80, web plan P54, web
+  spec §10.92):
+  - Not carried (I-181, new): nothing is dragged here. An order made on the web for an area or a check-in shows, since both
+    were always read; one made for the trackers in neither doesn't yet.
+  - The model reads and keeps the new `position` on all six trackers (`TrackerValue.position`, `Kinds.allowedKeys`), and a
+    copy leaves it out (`copyTracker`). A new field of a tracker goes into the tests' table too (`Support/Lexicons.swift`):
+    without it `LexiconFixtureTests` and `LensRoundTripTests` fail, as they did here at first.
+  - The package: 6,510 tests in 541 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+    exporters wrote nothing. No file of the app target changed.
+  - The next free numbers: C-336 (338 and 339 are taken) and I-183.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's community challenges (web plan P55, web D-81, web spec §10.93).
+  - Not carried (I-183, new): a community challenge is an ordinary public one, which the app already opens, joins and ranks.
+  - `Terms.policyDate` is January 6, 2027, and the exporter wrote `terms.json`. `ChallengeValue` keeps the new `sharedTarget`
+    (a target everyone reaches together, web D-81 §14), with its lens in the tests' table (`Support/Lexicons.swift`).
+  - The package: 6,510 tests in 541 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. No file
+    of the app target changed.
+  - The next free numbers: C-336 (338 and 339 are taken) and I-186.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's Coffee, kept in Arabica (web plan P56, web D-82, web spec §10.94).
+  - Not carried (I-184, new). The exporters leave it out (`ios/Tools/export-trackerkit-data.mjs`, `preview-fixtures.mjs`), and were
+    run: one more name in `tracker-marks.json`, whose mark comes from a word the list had. No Swift changed or was compiled.
+  - The next free numbers: C-336 (338 and 339 are taken) and I-186.
 - 2027-01-01 (Linux cloud session, no Xcode), New artists and New albums on the web (web D-45's 11, plan P20.7):
   - The owner asked whether the teal.fm and Rocksky detection could track unique artists or albums, and said to build
     the two suggestions. They are on the web, two more rows under From your other apps.
   - Not carried: `00-conventions.md`'s front matter says what changed on the web (a metric on a catalogue entry, a
-    field on a source, `trackedSuggestion` by the way of counting, `sameIdea`), and I-167 is the owner's question
+    field on a source, `trackedSuggestion` by the way of counting, `sameIdea`), and I-189 is the owner's question
     (default: carried when a session next carries the web's changes).
   - `export-trackerkit-data.mjs` was run and wrote nothing (143 files): the first-run oracle's plays name no artist
     or album, so `Fixtures/first-run.json` and `AppSuggestionsTests` stand. No Swift changed, and nothing of the
     package or the app was compiled or run.
-  - The next free numbers, with what `main` had taken meanwhile (C-323, the heading over the trackers no check-in asks;
-    C-324, the ideas; I-161, the feedback board; I-162, what a friend logged; I-166, You as your profile; I-169, a group's
-    members): C-325 and I-170.
+  - Brought over `main` many times while its pull request waited, and renumbered each time. The next free numbers:
+    C-337 and I-190.

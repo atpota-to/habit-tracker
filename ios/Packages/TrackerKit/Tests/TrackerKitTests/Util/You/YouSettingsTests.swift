@@ -87,7 +87,7 @@ import Testing
         #expect(TrackerForm.visibility["unlisted"]?.title == "Off your profile")
         #expect(TrackerForm.visibility["space"]
             == TrackerVisibilityWords(title: "A private space", description:
-                "Only you, or a group you pick. It can't be moved out later."))
+                "Only you, or a group or circle you pick. It can't be moved out later."))
     }
 
     /// No em dash, no exclamation mark, and never "private" or "encrypted"
@@ -386,7 +386,7 @@ import Testing
         let namedRows = YouSettings.xpRows(named.sources, locale: Self.locale)
         #expect(namedRows.first { $0.key == "folder" }?.detail == "2 areas × 8 XP")
         #expect(namedRows.first { $0.key == "groupFolder" }
-            == XPRow(key: "groupFolder", title: "Groups you named", detail: "1 group named × 8 XP", xp: 8, xpText: "8 XP"))
+            == XPRow(key: "groupFolder", title: "Circles you named", detail: "1 circle named × 8 XP", xp: 8, xpText: "8 XP"))
         #expect(YouSettings.xpRowsTotal(namedRows) == named.xp)
     }
 
@@ -396,7 +396,7 @@ import Testing
         let rows = YouSettings.xpRows(sources, locale: Self.locale)
         #expect(rows.map { "\($0.title) / \($0.detail) / \($0.xpText)" } == [
             "Logging / 2 days, up to 40 XP each / 50 XP", "Trackers / 2 trackers × 20 XP / 40 XP",
-            "Areas / 1 area × 8 XP / 8 XP", "Groups you named / 1 group named × 8 XP / 8 XP",
+            "Areas / 1 area × 8 XP / 8 XP", "Circles you named / 1 circle named × 8 XP / 8 XP",
         ])
     }
 

@@ -1,6 +1,6 @@
 /* The Bluesky composer (P6.14): the sheet anatomy of D4b and D14. A message
-   field, the mentions as chips, the link card as Bluesky draws it, Copy link,
-   the one privacy sentence, and why Post waits. */
+   field, the mentions as chips, the link card as Bluesky draws it, Copy link
+   and the way to another app, the one privacy sentence, and why Post waits. */
 .body {
   display: flex;
   flex-direction: column;
@@ -43,6 +43,13 @@
 
 .chips .chipQuiet > span:first-child {
   padding: 10px 0;
+}
+
+/* Copy link, and the way to another app. */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
 }
 
 /* The link card: how Bluesky will draw it under the post. */

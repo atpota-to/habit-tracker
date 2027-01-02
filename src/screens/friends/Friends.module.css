@@ -100,6 +100,11 @@
   scrollbar-width: none;
 }
 
+/* The Invite card under it (D-78), 14px below the cards it pads. */
+.inviteCard {
+  margin-top: 9px;
+}
+
 .gcRow::-webkit-scrollbar {
   display: none;
 }
@@ -180,6 +185,14 @@
 
 .gcCard[data-tone='neutral'] .gcSmall {
   color: var(--ink-3);
+}
+
+/* When one you aren't in starts or ends (a community challenge, D-81). */
+.gcWhen {
+  margin-top: auto;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
 }
 
 .gcMembers {
@@ -580,6 +593,16 @@
   color: var(--dim);
 }
 
+/* Over All while it stands in for Following: one with the .feedNote above it. */
+.bskyNone[data-note] {
+  padding: 0 calc(var(--gutter-title) - var(--gutter)) var(--s-1);
+}
+
+.bskyNone[data-note] .bskyNoneWords {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+
 .quiet {
   padding: var(--s-1) var(--s-1) var(--s-3);
   font-size: var(--fs-secondary);
@@ -625,6 +648,11 @@
   line-height: var(--lh-secondary);
   font-weight: var(--fw-semibold);
   color: var(--l-ink-deep);
+}
+
+.featuredShared {
+  align-self: stretch;
+  margin-top: var(--s-3);
 }
 
 .featuredJoin {

@@ -63,7 +63,7 @@ import Testing
 
     @Test func whyItCantBeInAnArea() {
         #expect(WhoWords.areasBlocked(nil, partWritable: false) == nil)
-        #expect(WhoWords.areasBlocked(.group, partWritable: true) == "A tracker in a group’s space can’t be in an area.")
+        #expect(WhoWords.areasBlocked(.group, partWritable: true) == "A tracker in a group or circle can’t be in an area.")
         #expect(WhoWords.areasBlocked(.personal, partWritable: false) == "Your private space isn’t available here, so this tracker can’t join an area.")
         #expect(WhoWords.areasBlocked(.personal, partWritable: true) == nil)
         #expect(WhoWords.areaName("") == "An area" && WhoWords.areaName("Body") == "Body")

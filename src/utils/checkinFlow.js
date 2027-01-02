@@ -69,6 +69,7 @@ import {
   weekStart,
 } from './checkin.js'
 import { paceClause, paceReading } from './trackerPage.js'
+import { timesReading, timesWords } from './timesGoal.js'
 import { isReadOnly } from './limits.js'
 import { clockTime } from './timeOfDay.js'
 
@@ -792,6 +793,9 @@ export function cardMeta(tracker, kind, entries, date, { locale, partsState } = 
     return target != null ? `Goal ${fmtShort(target, scale)} a day` : null
   }
   if (kind === 'yesno') {
+    // So many times a week, a month or a year (D-74): where that stood before the card's day.
+    const times = isDay(date) ? timesReading(tracker, (entries || []).filter((e) => e?.value?.date && e.value.date < date), { now: dayNoon(date) }) : null
+    if (times) return timesWords(times)
     const n = runOfDays(entries, date)
     return n > 1 ? `${n}-day streak` : null
   }

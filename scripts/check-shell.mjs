@@ -37,7 +37,9 @@
 //   state/celebrationStore.js  a celebration taken back (retractCelebration)
 //   utils/mobileAutofocus.js  autoFocusedField over fake elements: what a
 //                     touch device blurs (a field that mounted focused) and
-//                     keeps (data-tap-focus, a time or date picker, a radio)
+//                     keeps (data-tap-focus, a time or date picker, a radio);
+//                     sheetFocus: what a sheet gives focus to as it opens,
+//                     never a keyboard field on touch, and who may opt out
 //   utils/keyboardFill.js  what covers the page under a bottom sheet on an
 //                     iPhone while the keyboard is up: when the keyboard is
 //                     up (not a toolbar, not a pinch), where the fill goes
@@ -127,7 +129,7 @@
 // Shaped like check-checkin.mjs: ok(cond, what) inside group(name, fn), a
 // final count, exit 1 on any failure. Plain Node: the modules are imported as
 // they ship (React and React Router load but nothing renders).
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -374,6 +376,20 @@ await group('nav · publicPageOf (the public pages signed out, P6.19)', () => {
     ['/privacy/x', null],
     ['//privacy', null],
     ['/privacy-policy', null],
+    // The news about the app (D-68): the page and each update, never what writes one.
+    ['/updates', 'updates'],
+    ['/updates/', 'updates'],
+    ['/Updates?ref=miraokafor.bsky.social', 'updates'],
+    ['/updates/3my3pe4rh2223', 'update'],
+    ['/updates/new', null],
+    ['/updates/NEW/', null],
+    ['/updates/3my3pe4rh2223/edit', null],
+    ['//updates', null],
+    ['/community', 'community'],
+    ['/community/', 'community'],
+    ['/community/outside', null],
+    ['//community', null],
+    ['/updates/%E0%A4%A', null],
     // Every other route.
     ...['/', '/friends', '/friends/groups', '/friends/groups/new', '/trackers', '/trackers/board', '/trackers/insights', '/trackers/new', '/check-ins', '/check-in/evening']
       .concat(['/settings', '/notifications', '/achievements', '/leaderboard', '/sign-in', '/create-account', '/feed', '/nowhere'])
@@ -397,6 +413,7 @@ await group('nav · tabForPath', () => {
     ['/friends', 'friends'],
     ['/friends/groups', 'friends'],
     ['/friends/groups/members', 'friends'],
+    ['/friends/groups/requests', 'friends'],
     ['/challenge/did:plc:jonas/c1', 'friends'],
     ['/activity/did:plc:mira/e1', 'friends'],
     ['/profile', 'you'],
@@ -411,6 +428,10 @@ await group('nav · tabForPath', () => {
     [`/space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2`, 'trackers'],
     ['/settings', 'you'],
     ['/settings/blocked', 'you'],
+    ['/settings/moderation', 'you'],
+    ['/settings/groups', 'you'],
+    [nav.ADMIN_PATH, 'you'],
+    [nav.usagePath('logs', 'day'), 'you'],
     ['/settings/spaces', 'you'],
     ['/settings/invites', 'you'],
     [nav.DELETE_ACCOUNT_PATH, 'you'],
@@ -435,7 +456,8 @@ await group('nav · tabForPath', () => {
 // 2027-01-01: Home's bell opened Notifications in You, and Back went there).
 await group('nav · placeOf, openerOf, fromHere', () => {
   const at = (pathname, state, key = 'k1') => ({ pathname, key, state: state || null })
-  ok(eq(Object.keys(nav.YOU_PARENTS), ['home', 'you', 'settings']), 'the pages a page under You can name')
+  ok(eq(Object.keys(nav.YOU_PARENTS), ['home', 'you', 'settings', 'admin']), 'the pages a page under You can name')
+  ok(eq(nav.YOU_PARENTS.admin, { href: '/settings/admin', label: 'Admin' }) && nav.placeOf(at('/settings/access', { from: 'admin' }), ME) === 'you', 'Admin is one, for its own pages (D-71)')
   ok(eq(nav.YOU_PARENTS.home, { href: '/', label: 'Home' }), 'Home is one of them')
   ok(nav.openerOf(at('/notifications', { from: 'home' })) === 'home', 'the link said Home, and the app pushed the page')
   ok(nav.openerOf(at('/notifications', { from: 'home' }, 'default')) === null, 'a visit’s first page was opened by nothing')
@@ -509,6 +531,7 @@ await group('nav · flowOf (the boot screen of a flow)', () => {
     ['/trackers/newer', null],
     ['/friends/groups', null],
     ['/friends/groups/members', null],
+    ['/friends/groups/requests', null],
     ['/profile/edit', null],
   ]
   for (const [p, want] of cases) ok(nav.flowOf(p) === want, `${p} → ${want}`)
@@ -534,6 +557,8 @@ await group('pageTransition · which way a route change moves', async () => {
     [run, `${run}/history`, 'PUSH', 'forward'],
     ['/profile', '/settings', 'PUSH', 'forward'],
     ['/settings', '/settings/blocked', 'PUSH', 'forward'],
+    ['/settings', '/settings/moderation', 'PUSH', 'forward'],
+    ['/settings/admin', '/settings/admin/usage/logs', 'PUSH', 'forward'],
     ['/friends', mira, 'PUSH', 'forward'],
     ['/settings', nav.DELETE_ACCOUNT_PATH, 'PUSH', 'forward'],
     ['/profile/did:plc:mira', '/profile/did:plc:mira/followers', 'PUSH', 'forward'],
@@ -547,6 +572,8 @@ await group('pageTransition · which way a route change moves', async () => {
     ['/friends/groups', '/friends', 'PUSH', 'back'],
     ['/friends/groups', '/friends/groups/members', 'PUSH', 'forward'],
     ['/friends/groups/members', '/friends/groups', 'POP', 'back'],
+    ['/friends/groups', '/friends/groups/requests', 'PUSH', 'forward'],
+    ['/friends/groups/requests', '/friends/groups', 'POP', 'back'],
     // Flows rise and fall; one flow to another is further in.
     ['/', '/check-in/evening', 'PUSH', 'present'],
     ['/trackers', '/trackers/new', 'PUSH', 'present'],
@@ -766,6 +793,7 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
     ['/friends', 'sign-in'],
     ['/friends/groups', 'sign-in'],
     ['/friends/groups/members', 'sign-in'],
+    ['/friends/groups/requests', 'sign-in'],
     ['/trackers/board', 'sign-in'],
     ['/trackers/insights', 'sign-in'],
     ['/check-in/evening', 'sign-in'],
@@ -786,6 +814,7 @@ await group('gate · signedOutScreen, screensAhead (what loads once the first sc
   const ways = ['SignIn', 'CreateAccount', 'Landing', 'Privacy', 'Terms', 'Contact']
   for (const p of ['/', '/sign-in', '/create-account', '/terms', '/trackers']) ok(eq([...out(p).names].sort(), [...ways].sort()) && out(p).rest === false, `a visitor at ${p}: the ways in, the landing and the legal pages, and no screen of the app's`)
   for (const p of ['/profile/did:plc:mira', `/profile/did:plc:mira/${NS}.number/run9`, nav.challengePath(CH), nav.activityPath(ENTRY)]) ok(eq([...out(p).names].sort(), [...ways, 'Profile', 'Tracker', 'Challenge', 'Activity'].sort()) && out(p).rest === false, `at ${p}: what it leads to besides`)
+  for (const p of ['/updates', '/updates/3my3pe4rh2223']) ok(eq([...out(p).names].sort(), [...ways, 'News', 'NewsItem'].sort()), `at ${p}: the updates and one of them (D-68), never what writes them`)
   for (const phase of gate.GATE_PHASES.filter((x) => x !== 'booting' && x !== 'signed-out')) {
     const { names, rest } = gate.screensAhead(phase, '/')
     ok(rest === true, `${phase}: every screen of the app's`)
@@ -873,6 +902,17 @@ await group('overlays · store and holdsCompose', () => {
   overlays.closeAllOverlays()
 })
 
+await group('overlays · a moderator’s confirm (D-66)', async () => {
+  overlays.closeAllOverlays()
+  const target = { type: 'account', did: 'did:plc:them', handle: 'them.example.com' }
+  const choice = { key: 'stop', action: 'stop', confirm: true }
+  const a = overlays.openModerate(target, choice)
+  const o = overlays.getOverlays().open.find((x) => x.id === a)
+  ok(o?.kind === 'moderate' && eq(o.payload, { target, choice }), 'openModerate opens a moderate overlay with whose it is and what to do')
+  ok(!overlays.overlaysBusy(), 'it holds no draft: an app update needn’t wait')
+  overlays.closeAllOverlays()
+})
+
 await group('overlays · the import sheet (P8.6)', async () => {
   overlays.closeAllOverlays()
   const RUNS = `at://${ME}/${NS}.dataset/running`
@@ -887,9 +927,16 @@ await group('overlays · the import sheet (P8.6)', async () => {
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
   ok(
-    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'feedback', 'import', 'library', 'log', 'newArea', 'newBoard', 'palette', 'report', 'support', 'who']),
-    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, Search and commands and what it makes, and the feedback form (D-61) too',
+    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'add', 'compose', 'feedback', 'import', 'invite', 'library', 'log', 'moderate', 'newArea', 'newBoard', 'palette', 'referral', 'report', 'support', 'who']),
+    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, the plus’s sheet, a moderator’s confirm, Search and commands and what it makes, the feedback form (D-61), Invite friends and who invited you (D-78) too',
   )
+  // An invite is to something a link can open, or to the app.
+  const inv = overlays.openInvite({ kind: 'challenge', id: null })
+  ok(overlays.getOverlays().open.find((x) => x.id === inv)?.payload.to === null, 'Invite friends never opens on something in a space')
+  overlays.closeOverlay(inv)
+  const by = overlays.openReferral({ did: 'did:plc:mira', ref: 'mira.test' })
+  ok(overlays.openReferral({ did: 'did:plc:mira', ref: 'mira.test' }) === by, 'who invited you is asked by one sheet')
+  overlays.closeOverlay(by)
   // The feedback form (D-61): an overlay, so an app update waits for a draft.
   const fbk = overlays.openFeedbackForm()
   ok(overlays.findOverlay('feedback', (p) => p.uri === null) === fbk, 'Send feedback opens as an overlay, with nothing to edit')
@@ -932,6 +979,18 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(/lazy\(\(\) => loadChunk\(\(\) => import\('\.\.\/screens\/tracker\/workout\/ImportSheet\.jsx'\)\)\)/.test(host), 'OverlayHost draws it lazily')
   ok(/new Set\(OVERLAY_NEEDS_ACCOUNT\)/.test(host), 'and closes it signed out (OVERLAY_NEEDS_ACCOUNT)')
   ok(/lazy\(\(\) => loadChunk\(\(\) => import\('\.\.\/screens\/library\/LibrarySheet\.jsx'\)\)\)/.test(host), 'and draws the library sheet lazily')
+})
+
+await group('overlays · the plus’s sheet (D-76)', async () => {
+  overlays.closeAllOverlays()
+  const a = overlays.openAddSheet()
+  ok(overlays.getOverlays().open.find((x) => x.id === a)?.kind === 'add', 'openAddSheet opens the sheet')
+  ok(overlays.openAddSheet() === a && overlays.getOverlays().open.length === 1, 'one at a time: two fast presses open one')
+  ok(!overlays.overlaysBusy(), 'it holds no draft: an app update needn’t wait')
+  overlays.closeAllOverlays()
+  const ahead = gate.screensAhead('ready', '/').names
+  ok(ahead[4] === 'AddSheet' && SCREENS.includes('AddSheet'), 'its code comes right after the places’')
+  for (const p of ['/', '/profile/did:plc:mira']) ok(!gate.screensAhead('signed-out', p).names.includes('AddSheet'), `and never for a visitor at ${p}`)
 })
 
 await group('overlays · Search and commands (D-49)', async () => {
@@ -1359,10 +1418,12 @@ await group('permalinks · isFlowPath (the new flows)', () => {
     '/friends/groups/new-group',
     `/profile/${ME}/${NS}.number/run1/edit`,
     `/profile/${ME}/${NS}.number/run1/edit/goal`,
+    '/updates/new',
+    '/updates/3my3pe4rh2223/edit',
   ]) {
     ok(isFlowPath(p), `${p} is a flow`)
   }
-  for (const p of ['/', '/trackers', '/check-ins', '/friends', `/profile/${ME}/${NS}.number/run1`, '/settings'])
+  for (const p of ['/', '/trackers', '/check-ins', '/friends', `/profile/${ME}/${NS}.number/run1`, '/settings', '/updates', '/updates/3my3pe4rh2223'])
     ok(!isFlowPath(p), `${p} is not`)
   ok(isFlowPath('/', { firstRun: true }), 'first run is busy anywhere')
   ok(isFlowPath('/', { busy: true }), 'an overlay draft is busy anywhere')
@@ -1485,7 +1546,7 @@ await group('celebrationStore · retractCelebration', () => {
 })
 
 await group('mobileAutofocus · autoFocusedField (what a touch device blurs)', async () => {
-  const { autoFocusedField, opensKeyboard } = await load('src/utils/mobileAutofocus.js')
+  const { autoFocusedField, opensKeyboard, sheetFocus } = await load('src/utils/mobileAutofocus.js')
   // Fake elements: a tag, attributes and a parent; closest() knows "[attr]" only.
   const el = (tag, attrs = {}, parent = null) => {
     const e = { nodeType: 1, tagName: tag.toUpperCase(), parentElement: parent }
@@ -1510,8 +1571,8 @@ await group('mobileAutofocus · autoFocusedField (what a touch device blurs)', a
   const amount = el('input', { type: 'text', inputmode: 'decimal', 'data-tap-focus': '' }, dial)
   ok(!blurred(amount), 'the amount field a tap opened keeps focus')
   ok(!blurred(dial, amount), '…also when its wrapper is the node added')
-  const sheet = el('div', { 'data-tap-focus': '' })
-  ok(!blurred(el('textarea', {}, sheet)), 'a field inside a data-tap-focus wrapper (the note sheet) keeps focus')
+  const change = el('div', { 'data-tap-focus': '' })
+  ok(!blurred(el('textarea', {}, change)), 'a field inside a data-tap-focus wrapper (what each tap adds) keeps focus')
 
   // Add a time focuses the new time: a picker, not the keyboard (home-checkin-2).
   for (const type of ['time', 'date', 'datetime-local', 'month', 'week']) ok(!blurred(el('input', { type })), `type="${type}" opens a picker and keeps focus`)
@@ -1528,6 +1589,38 @@ await group('mobileAutofocus · autoFocusedField (what a touch device blurs)', a
   ok(autoFocusedField(el('div'), el('input')) === null, 'focus outside the node added: nothing is blurred')
   ok(autoFocusedField(el('div'), null) === null && autoFocusedField({ nodeType: 3 }, el('input')) === null, 'no active element, or a text node added: nothing')
   ok(opensKeyboard(el('input', { type: 'email' })) && !opensKeyboard(el('select')), 'opensKeyboard: an email field yes, a select no')
+
+  // A sheet opens, and changes its step, with no keyboard over it (spec §8).
+  const panel = el('div', { role: 'dialog' })
+  const name = el('input', { type: 'text' }, panel)
+  ok(sheetFocus(name, panel, true) === panel, 'sheetFocus: on touch a text field gives its turn to the sheet')
+  ok(sheetFocus(el('textarea', {}, panel), panel, true) === panel, '…a note\'s words too')
+  ok(sheetFocus(name, panel, false) === name, '…and with a mouse the field takes it')
+  for (const type of ['radio', 'date']) {
+    const choice = el('input', { type }, panel)
+    ok(sheetFocus(choice, panel, true) === choice, `…type="${type}" opens no keyboard, so it takes it on touch`)
+  }
+  const button = el('button', {}, panel)
+  ok(sheetFocus(button, panel, true) === button, '…and so does a button')
+  const search = el('input', { 'data-tap-focus': '' }, panel)
+  ok(sheetFocus(search, panel, true) === search, '…and a field marked data-tap-focus (Search and commands)')
+  ok(sheetFocus(null, panel, true) === panel && sheetFocus(undefined, panel, false) === panel, '…no field: the sheet')
+  ok(sheetFocus(null) === null, '…nothing at all: nothing')
+
+  // Who may mark a field: a sheet that did would open with the keyboard over it.
+  const src = path.join(ROOT, 'src')
+  const marked = readdirSync(src, { recursive: true })
+    .filter((f) => f.endsWith('.jsx') && readFileSync(path.join(src, f), 'utf8').includes('data-tap-focus='))
+    .map((f) => f.split(path.sep).join('/'))
+    .sort()
+  const may = [
+    'screens/friends/PeopleSearch.jsx', // Find people, in Friends' header
+    'screens/palette/Palette.jsx', // pinned to the top; the one sheet
+    'screens/tracker/settings/ConnectionFields.jsx', // a condition just added
+    'screens/tracker/settings/InputFields.jsx', // Change, what each tap adds
+    'ui/AmountInput.jsx', // the big number, tapped to type it
+  ]
+  ok(eq(marked, may), `data-tap-focus is on fields a tap opens in the page, and in no sheet but Search and commands (${marked.join(', ')})`)
 })
 
 await group('keyboardFill · what covers the page under a sheet while the keyboard is up', async () => {
@@ -1781,6 +1874,7 @@ else if (bundled) {
       ['updateTracker', () => store.updateTracker(run, { name: 'Run far' }), undefined],
       ['setGoal', () => store.setGoal(run, { type: 'reach', target: 20 }), undefined],
       ['toggleArchive', () => store.toggleArchive(run), { ok: false }],
+      ['arrangeTrackers', () => store.arrangeTrackers([reading.uri, run.uri], run.uri), undefined],
       ['deleteTracker', () => store.deleteTracker(run), undefined],
       ['createChallenge', () => store.createChallenge({ name: 'Autumn', substrate: 'number' }), null],
       ['updateChallenge', () => store.updateChallenge(challenge, { name: 'Winter' }), undefined],
@@ -3546,7 +3640,8 @@ else {
   // `gone`: files the server doesn't have. `kept`: files it has, for which the
   // browser kept a failure, until something asks past it. `stubborn`: a
   // browser that answers a link from what it kept even after that.
-  const pretend = ({ gone = [], kept = [], stubborn = false, chrome = true } = {}) => {
+  // `page`: the stylesheets the page itself came with, in and drawn from.
+  const pretend = ({ gone = [], kept = [], stubborn = false, chrome = true, page = [] } = {}) => {
     const server = { gone: new Set(gone) }
     const keeps = new Set(kept)
     const asked = []
@@ -3577,6 +3672,7 @@ else {
       },
       querySelectorAll: () => head.filter((l) => l.rel === 'stylesheet'),
     }
+    for (const href of page) head.push(Object.assign(doc.createElement(), { rel: 'stylesheet', href, sheet: { cssRules: [{}] } }))
     const fetch = async (url, init) => {
       const there = !server.gone.has(url)
       asked.push(`fetch ${url} ${init?.cache} ${there ? 200 : 404}`)
@@ -3740,6 +3836,36 @@ else {
     const loading = p.files.load(board)
     ok(board.calls === 1, 'the import is made at once')
     ok((await outcome(loading)) === 'Board' && p.asked.every((a) => a.startsWith('link')), 'and nothing is fetched')
+  })
+
+  // The new code under the old page (data-map §5.5): each stylesheet named by its hash.
+  await group('chunkFiles · a page that came with another build’s stylesheet', async () => {
+    const [OLD, OWN, ADDON] = ['/assets/index-Cj9HaVYU.css', '/assets/index-CftRWARi.css', 'chrome-extension://abc/dark.css']
+    const hrefs = (p) => p.head.map((l) => l.href).join(' ')
+    const whole = pretend({ page: [OWN] })
+    ok(whole.files.page(OWN) === null && !whole.asked.length && hrefs(whole) === OWN, 'one that has this build’s waits for nothing, and nothing is asked')
+    ok(pretend({ page: [OLD] }).files.page('') === null, 'nor does the dev server’s, whose code names none')
+
+    const mixed = pretend({ page: [OLD, ADDON] })
+    const coming = mixed.files.page(OWN)
+    ok(hrefs(mixed) === `${OLD} ${ADDON}`, 'the other’s stays while this build’s is on its way')
+    ok((await coming) === true && hrefs(mixed) === `${OWN} ${ADDON}` && mixed.styled(OWN), `then this build’s has its place, and what an extension put there is left: ${hrefs(mixed)}`)
+    ok(mixed.files.page(OWN) === null, 'once')
+    ok((await outcome(mixed.files.load(mixed.chunk('Board', BOARD)))) === 'Board' && mixed.head[0].href === OWN, 'and a screen’s own styles come after it')
+
+    const late = pretend({ page: [OLD] })
+    const slow = late.files.page(OWN)
+    const board = late.files.load(late.chunk('Board', BOARD))
+    ok((await slow) && (await outcome(board)) === 'Board' && late.head[0].href === OWN, 'as they do when the two are asked for at once')
+
+    const kept = pretend({ page: [OLD], kept: [OWN] })
+    ok((await kept.files.page(OWN)) === true && hrefs(kept) === OWN, 'one the browser kept a failure for is had past it')
+    const gone = pretend({ page: [OLD], gone: [OWN] })
+    ok((await gone.files.page(OWN)) === false && hrefs(gone) === OLD, 'and where the server hasn’t got it the page keeps what it came with')
+    ok((await outcome(gone.files.load(gone.chunk('Home', ['assets/Home.js'])))) === 'Home', 'and its screens still load')
+
+    const main = readFileSync(path.join(ROOT, 'src/main.jsx'), 'utf8')
+    ok(/const first = \[[^\n]*pageStyles\(\)\]\.filter\(Boolean\)\nif \(first\.length\) Promise\.all\(first\)\.then\(draw\)\nelse draw\(\)/.test(main), 'main.jsx draws nothing before it, and at once where there is nothing to wait for')
   })
 
   await group('chunkFiles · every lazy chunk goes through it', () => {

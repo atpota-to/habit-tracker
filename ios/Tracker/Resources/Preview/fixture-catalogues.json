@@ -33,6 +33,7 @@
       "updated_at",
       "withheld"
     ],
+    "trackerapp_account_seen": ["did","first_day","last_day"],
     "trackerapp_appstore_accounts": ["app_account_token","created_at","did"],
     "trackerapp_appstore_notifications": [
       "environment",
@@ -142,6 +143,7 @@
       "ended_at",
       "entry_date",
       "fields",
+      "first_seen_at",
       "handle",
       "id",
       "indexed_at",
@@ -172,6 +174,7 @@
       "ended_at",
       "entry_date",
       "fields",
+      "first_seen_at",
       "handle",
       "id",
       "indexed_at",
@@ -243,6 +246,8 @@
       "uri"
     ],
     "trackerapp_group_declarations": ["cid","collection","created_at","did","handle","id","indexed_at","type","uri"],
+    "trackerapp_group_starts": ["did","group_did","started_at"],
+    "trackerapp_invited_friends": ["counted_at","friend_did","id","referrer_did"],
     "trackerapp_levels": [
       "active_days",
       "auto_entries",
@@ -276,6 +281,20 @@
       "subject_did",
       "type",
       "uri"
+    ],
+    "trackerapp_moderation_actions": [
+      "action",
+      "actor_did",
+      "created_at",
+      "id",
+      "lifted_at",
+      "lifted_by",
+      "note",
+      "reports",
+      "subject_collection",
+      "subject_did",
+      "subject_type",
+      "subject_uri"
     ],
     "trackerapp_notifications": [
       "actor_did",
@@ -352,6 +371,7 @@
     ],
     "trackerapp_referrals": ["handle","referrals","referrer_did"],
     "trackerapp_reports": [
+      "action_id",
       "created_at",
       "details",
       "id",
@@ -453,6 +473,7 @@
       "uri",
       "visibility",
       "vocabulary"
-    ]
+    ],
+    "trackerapp_usage_opened": ["people","start","unit"]
   }
 }

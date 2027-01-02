@@ -14,7 +14,7 @@
 // it (state/trackerStore.js#acceptReferral).
 
 import { supabase } from './supabase.js'
-import { buildAppLink } from '../utils/appLink.js'
+import { readInvitePath } from '../utils/inviteLink.js'
 
 const REFERRALS_VIEW = 'trackerapp_referrals'
 const PENDING_REF_KEY = 'tracker-pending-ref'
@@ -25,8 +25,9 @@ const PENDING_REF_KEY = 'tracker-pending-ref'
 // scored server-side — the inverse of streaks/dashboards, which are local-only).
 export const REFERRAL_XP = 100 // XP granted per confirmed referral
 // The two rungs below are the legacy ladder's, and nothing offers them now:
-// a colour scheme changes nothing visible and there are no supporter perks
-// yet, so the invites page shows only rewards that exist (D-23,
+// a colour scheme changes nothing visible, and time as a supporter is counted
+// and given by the server (D-78: utils/invites.js), by its own rule and numbers.
+// So the invites page shows only rewards that exist (D-23,
 // utils/referrals.js#OMITTED_REWARDS).
 export const PREMIUM_SCHEMES_AT = 3 // was: all premium color schemes, free
 export const SUPPORTER_AT = 10 // was: supporter-tier perks, free
@@ -125,36 +126,69 @@ export async function loadReferralLeaderboard({ limit = 25 } = {}) {
   }
 }
 
-// ---- invite link + ref capture ---------------------------------------------
-// The link a user shares. Prefer the handle (human-readable) over the DID.
-export function buildInviteLink({ handle, did, path, params } = {}) {
-  return buildAppLink({ ref: handle || did, path: path || '/', params })
-}
+// ---- the invite's address, and who it credits --------------------------------
+// What is kept: the inviter's handle or DID; for an invite's own address, what
+// it was to after a '#' ("mira.example#challenge"), which no handle or DID can
+// hold; and, once they have been asked about it, "#asked".
+const INVITED_TO = ['app', 'challenge', 'group']
+const keep = (ref, to = '', asked = false) => localStorage.setItem(PENDING_REF_KEY, [ref, to, asked ? 'asked' : ''].join('#').replace(/#+$/, ''))
 
-// Read a `?ref=` param off the current URL, stash it durably (it must survive
-// the OAuth redirect to the PDS and back), and strip it from the address bar so
-// it isn't re-processed. Safe to call on every load. Returns the captured ref.
-export function captureRefFromUrl() {
+/**
+ * At boot, before anything else reads the address: who invited this person,
+ * kept on the device (it must live through the trip to their host and back),
+ * and the address turned into the one the invite opens, so the router and
+ * every script after this see only that. An invite's own address
+ * (utils/inviteLink.js), or any address with `?ref=`, which links made before
+ * 2027-01-02 and posts about a tracker or a challenge carry. `known`: someone
+ * has signed in on this device, so an invite to the app shows who invited them
+ * rather than the front page.
+ */
+export function captureRefFromUrl({ known = false } = {}) {
   if (typeof window === 'undefined') return null
   try {
     const url = new URL(window.location.href)
-    const ref = url.searchParams.get('ref')
+    const invite = readInvitePath(url.pathname)
+    const ref = invite?.ref || url.searchParams.get('ref')
+    // An invite's address that names nobody is the app's.
+    if (!ref && /^\/invite(\/|$)/.test(url.pathname)) window.history.replaceState({}, '', '/')
     if (!ref) return getPendingRef()
-    localStorage.setItem(PENDING_REF_KEY, ref)
+    // Whoever invited them stands over whoever's shared link they open after.
+    if (invite || !getPendingInvite()) keep(ref, invite ? invite.to?.kind || 'app' : '')
     url.searchParams.delete('ref')
-    window.history.replaceState({}, '', url.pathname + (url.search || '') + (url.hash || ''))
+    const path = !invite ? url.pathname + url.search : invite.to || !known ? invite.path : `/profile/${encodeURIComponent(ref)}`
+    window.history.replaceState({}, '', path + (url.hash || ''))
     return ref
   } catch {
     return null
   }
 }
 
-export function getPendingRef() {
+const pending = () => {
   try {
-    return localStorage.getItem(PENDING_REF_KEY) || null
+    return (localStorage.getItem(PENDING_REF_KEY) || '').split('#')
   } catch {
-    return null
+    return ['']
   }
+}
+/** Who invited this person, as the link named them, or null. */
+export const getPendingRef = () => pending()[0] || null
+/**
+ * The invite they opened, `{ ref, to: 'app' | 'challenge' | 'group' }`, or null:
+ * a link that only names who shared it (`?ref=`) invited nobody to anything.
+ */
+export function getPendingInvite() {
+  const [ref, to] = pending()
+  return ref && INVITED_TO.includes(to) ? { ref, to } : null
+}
+/** What that invite was to ('challenge' or 'group'), else 'link': the record's `via`. */
+export const getPendingVia = () => (['challenge', 'group'].includes(pending()[1]) ? pending()[1] : 'link')
+/** Have they been asked who invited them? Once is enough: Settings keeps the question. */
+export const pendingAsked = () => pending()[2] === 'asked'
+export function markPendingAsked() {
+  const [ref, to] = pending()
+  try {
+    if (ref) keep(ref, to, true)
+  } catch {}
 }
 export function clearPendingRef() {
   try {

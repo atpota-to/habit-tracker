@@ -37,6 +37,11 @@ on a server of its own) — plus **Supabase**.
   added there, or as `ethogram.app` from the app's board, More → Moderators.
   The web app takes one optional build setting, `VITE_FEEDBACK_OWNER_DID`,
   only where another account should own the board.
+- ▢ **Updates, the news about the app** (D-68, `docs/UPDATES.md`): deploy the
+  backend (`INTEGRATIONS.standard`) and the web app, then sign in as
+  `@ethogram.app`, open Settings → Updates and press **Set up updates**. The
+  web app takes one optional build setting, `VITE_NEWS_OWNER_DID`, only where
+  another account should publish them.
 - ▢ **Reminders** (optional): the VAPID keys and `CRON_SECRET` are set on the
   production backend (checked 2026-12-18). What calls `/push/send` every
   5 minutes can't be seen from the repo (§8; `backend/vercel.json` has no
@@ -84,10 +89,36 @@ on a server of its own) — plus **Supabase**.
   only. Its first group, `community.ethogram.app`, was started in its console
   and resolves, and `GROUP_HOST_URL` points the app at it. Not yet tried: New
   group from the app with a real account.
-- ⬜ **The gate on that host** (D-48, 2027-01-01): what refuses an offensive or
-  an official-looking group name from any app. Written, not on the droplet yet:
-  `group-host/README.md`, "Putting the gate in". Until then only our backend
-  refuses them, so our app does and the host's console and other apps don't.
+- ✅ **The gate on that host** (D-48, D-73), on the droplet since 2027-01-02:
+  what refuses an offensive or an official-looking group name from any app, and
+  asks our server who may start one. Asked from outside that day: it calls
+  `ethogram-help` not available and `a-free-one` available, as it should, the
+  host alone called both available an hour before, and starting a group with
+  nobody signed in is refused.
+- ✅ **Who may start a group there** (D-73, 2027-01-02; `docs/GROUPS.md`): one
+  after logging on seven days, five for supporters. Nobody has started one
+  under it yet, nor been refused one (plan P47.6). How it was turned on:
+  1. ✅ **`sql/041_group_starts.sql` is applied** (2027-01-02, on
+     `zdzjtziydmwkxbzlkwxv`, as `trackerapp_041_group_starts`, its header
+     shortened), before the backend that reads it. Checked there: both functions
+     are the file's, by hash; every log has the day it first came; the app's key
+     can read neither the list nor the function. Everything there had been
+     indexed again on 1 January, so days are counted from then and nobody reaches
+     seven before 7 January (UTC).
+  2. ✅ **`GROUP_GATE_SECRET`** is on the backend since that day, set so that it can
+     be revealed in Vercel: the droplet needs the same value.
+  3. ✅ The backend and the web app go by the rule from the merge of #284.
+  4. ✅ **The gate**, with the same secret in the droplet's `.env`. Our server
+     answers it (`{"asks":true}` there). The first try stopped at `setup.sh`'s
+     own question to our server, and went through once the secret was pasted
+     again.
+- ✅ **The count of groups on that host** (D-70, 2027-01-02), for Admin's
+  Groups we host: how many people are in each, never who. `setup.sh` counted
+  once and started the timer, and the gate gives the count to nobody without
+  the key (asked from outside). ⬜ **Left: open Groups we host signed in**: the
+  droplet and the backend must hold the same `GROUP_HOST_CENSUS_KEY`, and the
+  figures showing is what proves it (`group-host/README.md`, "Counting the
+  groups").
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
   group stays hidden until there is one.
@@ -104,6 +135,39 @@ on a server of its own) — plus **Supabase**.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
+- ✅ **`sql/040_usage.sql` is applied** (D-71, 2027-01-02, on
+  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_040_usage`), just before the backend and
+  the web app that use it were merged, for Admin's Usage: how many people open the
+  app, and every other figure there (§9c). Checked there: its three functions are
+  the file's, by hash (its comments were shortened as it was sent); the app's key
+  can read neither table nor call any of them; the figures come back; and, in a
+  transaction rolled back, an open counted once and not twice. Opens are counted
+  from 1 January 2027, Eastern time. Not seen yet: the page signed in.
+- ✅ **`sql/043_challenge_together.sql` is applied** (D-81 §14, 2027-01-02, with the
+  owner's OK, as `trackerapp_043_challenge_together`), just before the web app that
+  reads it was merged. Checked there: its one function is the file's, by hash; it
+  runs as whoever calls it; and the app's key may call it. Not seen yet: a total,
+  since no public challenge was indexed that day. It adds up the board, which a
+  scheduled job in the database (`trackerapp-leaderboard-refresh`) works out again
+  every five minutes.
+- ✅ **`sql/042_invite_rewards.sql` is applied** (D-78, 2027-01-02, with the
+  owner's OK), over 041's live versions of the two functions it makes again.
+  Checked there: both of its functions are the file's, by hash; the view has
+  every table of 041's and its own; the app's keys can read neither the table
+  nor the view, nor call either function; and it answers for an account with no
+  friends. Not seen yet: Invite friends signed in, which should say "Bring 3
+  friends…", and anyone counted (there was no referral record that day).
+- ✅ **`sql/039_challenge_streaks.sql` is applied** (D-67, 2027-01-02, on
+  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_039_challenge_streaks`), after `038` and
+  just before the web app that reads it was merged: the public board for a
+  challenge won by the longest streak or by the weeks or months that count. It
+  replaces the challenge leaderboard view alone, writes nothing, can be run
+  again, and needed no change to the consumer. Checked there: what was applied is
+  the file's text, by hash; `038`'s view over the board came back word for word,
+  and the board is still closed to the app's key; and the view's own query, run
+  over made-up rows and not the tables, gave the longest run, the weeks that
+  count and a total as it should. No public challenge was indexed yet, so no real
+  standings have been seen.
 - ✅ **`sql/036_challenge_kinds.sql` is applied** (D-57, 2027-01-01, on
   `zdzjtziydmwkxbzlkwxv`, as `trackerapp_036_challenge_kinds`), just after the
   web app that reads it was merged. It replaces the challenge leaderboard view
@@ -121,6 +185,13 @@ on a server of its own) — plus **Supabase**.
   (no other view reads it), make it from that migration's text (in
   `supabase_migrations.schema_migrations`), and set `security_invoker = true` on
   it, which that text leaves out.
+- ✅ **Moderators' controls are on** (D-66, `docs/MODERATION.md` §4) since
+  2027-01-02: #227 deployed, `sql/038_moderation_actions.sql` applied
+  (migration `trackerapp_038_moderation_actions`), then `MODERATOR_DIDS` set
+  to two accounts, `ethogram.app` and the owner's, and the backend
+  redeployed (§9b has what was checked). `trackerapp_private` must stay **out**
+  of the API's Exposed schemas. Nothing has been hidden yet, and nobody has
+  used the controls signed in (plan P40.6).
 - ✅ **The lexicons publish themselves from `main`** (§7, "Publishing the
   lexicons") since 2027-01-01, with the secret `ETHO_GRAM_PASSWORD`. The first run
   wrote 13 changed schemas and `app.ethogram.privateSettings`, new: the trackers'
@@ -222,7 +293,13 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/034_terms_and_email.sql` | `trackerapp_terms_acceptances` (who accepted which version of the terms, D-40); on `trackerapp_account_emails`, `withheld` (set by hand for someone who asked us not to keep their address; a trigger then clears the address and both choices at every write) and an address that may be empty only on such a row (D-41); 032's `trackerapp_account_dids` and 031's `trackerapp_forget_private` again, with both tables; after `027_account_email`, `028_email_sending` and 032, before the backend that reads them, and again after any re-run of 028, 031 or 032 | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/035_level_scoring.sql` | the `trackerapp_levels` view under D-46's scoring (`src/utils/leveling.js`); after 023, with the web app that has the same rules | (a view, `security_invoker`) |
 | `sql/036_challenge_kinds.sql` | `trackerapp_challenge_leaderboard` again (D-57): besides 025's totals and days it scores an average, a form's or a workout's rows or one of its columns, and a project's steps, and says which in a new column, `measure`; after 025, before or after the web app that reads it | (a materialized view, public SELECT) |
+| `sql/039_challenge_streaks.sql` | `trackerapp_challenge_leaderboard` again (D-67): 036's, with a challenge won on days scored by its longest run or by how many days, weeks or months count (`measure` `run` or `periods`), a No never a day; after 036, before or after 038 (whose view over the board it puts back), before or after the web app that reads it, and again after any re-run of 036. **Applied 2027-01-02** | (a materialized view; public SELECT until 038, which closes it) |
+| `sql/040_usage.sql` | how much the app is used (D-71, §9c): `trackerapp_account_seen` (the first and the last day each account opened the app) and `trackerapp_usage_opened` (a number for each day, week and month), `trackerapp_seen`, which counts an open, `trackerapp_usage`, which answers the admins' page, and 038's `trackerapp_account_dids` and `trackerapp_forget_private` again. After 038; before or after the backend that reads it (without it opens aren't counted and the page says so), and again after any re-run of 028, 031, 032, 034 or 038. **Applied 2027-01-02** | both on, **no policies**, service-role only |
 | `sql/037_full_access.sql` | full access without paying (D-55): the `grant` provider on `…_supporter_entitlements`, `trackerapp_set_access` (the only thing that writes one), the private view `trackerapp_anisota_members` over Anisota's `public.membership_tiers`, and 027's `trackerapp_supporters` and 028's `trackerapp_delete_account` again; after 034, before the backend that reads it, and again after any re-run of 027_supporters_apple or 028_account_deletion | (views and functions; the members' view is service-role only) |
+| `sql/038_moderation_actions.sql` | `trackerapp_moderation_actions` (what moderators hid, who is kept off feeds and who isn't shown, D-66; `docs/MODERATION.md` §4) and `action_id` on `trackerapp_reports`; the schema `trackerapp_private` with the three functions the read rules ask (never expose it); the "Public read access" policy of sixteen index tables made again to leave out hidden records, stopped accounts and what points at either; the challenge leaderboard closed to the app's key, read through `…_challenge_standings` from then on; `trackerapp_feed_entries` and `trackerapp_tracker_discovery` again, less the accounts kept off feeds, and five new views (`…_profile_entries`, `…_profile_trackers`, `…_xp_leaderboard`, `…_challenge_discovery`, `…_challenge_standings`); `trackerapp_moderated`, `trackerapp_moderate`, `trackerapp_moderation_lift`; `trackerapp_forget_private` and `trackerapp_account_dids` again. After 035, and **after** the backend and the web app that know it are deployed (a build from before it can't read a challenge's board once it is in). **Applied 2027-01-02** | the table on, **no policies**, service-role only; the views `security_invoker` |
+| `sql/041_group_starts.sql` | who may start a group on our own host (D-73): `trackerapp_group_starts` (who started which, and when), `first_seen_at` on `…_entry_records` (the day a log first reached us, by our clock; the consumer never writes it, and the column's default fills it), `trackerapp_group_room`, which answers for one account, and 040's `trackerapp_account_dids` and `trackerapp_forget_private` again. After 040, **before** the backend that asks it, and again after any re-run of 028, 031, 032, 034, 038 or 040. **Applied 2027-01-02** | on, **no policies**, revoked from anon/authenticated → service-role only |
+| `sql/042_invite_rewards.sql` | supporter status earned by inviting friends (D-78; `docs/SUPPORTERS.md`, "Earned by inviting friends"): `trackerapp_invited_friends` (who has counted for whom), the `invites` provider on `…_supporter_entitlements`, `trackerapp_invites` (counts, and gives what is earned), and `trackerapp_account_dids` and `trackerapp_forget_private` again with the table in them; after 037 and 041, before or after the backend that reads it, and again after any re-run of 028, 031, 032, 034, 038, 040 or 041. **Applied 2027-01-02** | on, **no policies**, revoked from anon/authenticated → service-role only |
+| `sql/043_challenge_together.sql` | one target everyone in a challenge reaches together (D-81 §14): `trackerapp_challenge_together`, which adds up the board of each challenge asked about, read through 038's `…_challenge_standings`, so a hidden challenge and a stopped account are out of it. After 038; before or after the web app that reads it (without it a total is said to be not online yet), and never again after a re-run of an older file: it names the view and holds nothing. **Applied 2027-01-02** | (a function, runs as its caller; the app's key may call it) |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
@@ -375,12 +452,17 @@ import the same repo twice.
 | `ENABLE_SPACES` | optional, `true` for private spaces (atproto Spaces, `docs/SPACES.md`) |
 | `ENABLE_GROUPS` | optional, `true` for Atmosphere Groups (needs `ENABLE_SPACES`; `docs/GROUPS.md`) |
 | `ENABLE_EMAIL` | optional, `true` to ask each account's host for its email address at sign-in (`account:email`) and keep it (D-41, `docs/EMAIL.md`; needs `sql/027_account_email`, `028_email_sending` and `034`). Off, nothing is asked for or kept |
+| `MODERATOR_DIDS` | optional, the accounts that moderate (D-66, §9b): DIDs separated by commas or spaces. Unset, nobody does: `/moderation/review` answers 403 to everyone |
 | `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
+| `GROUP_GATE_SECRET` | optional, what the gate in front of our own group host asks `/groups/gate` with (D-73; `group-host/README.md`): any long random words, the same there. Unset, that answers 503, and the gate starts no group |
+| `GROUP_DAYS`, `FREE_GROUPS`, `SUPPORTER_GROUPS` | optional, who may start a group on that host (D-73, `docs/GROUPS.md`): 7 days, 1 group and 5 unless set. Needs `sql/041` |
+| `GROUP_HOST_CENSUS_KEY` | optional, only with a group host of our own: the key its count of groups is read with, the same as in the droplet's `.env` (D-70, `group-host/README.md` "Counting the groups"). Unset, Groups we host shows no figures |
 | `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
 | `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in, and signing in as a group: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
 | `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in, and signing in as a group: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in (not a group's, which brings no session back) forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
 | `STRIPE_PORTAL_CONFIGURATION` | optional, the billing portal configuration for this app; the Stripe account is shared with Anisota, whose own is the default (`docs/SUPPORTERS.md`) |
+| `USAGE_TIME_ZONE` | optional, whose midnight a day starts at on the admins' Usage page (D-71, §9c): a name such as `Europe/London`. Unset or not a zone, Eastern time (`America/New_York`) |
 | `FREE_TRACKERS`, `FREE_BOARDS` | optional, the free limits (D-43): active trackers and custom boards without supporting the app. Unset, no limit; neither applies until Stripe can take a payment |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `app.ethogram` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
 | `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, only on a backend with its own Supabase project, never one sharing production's `SUPABASE_URL`: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge, and production's session tokens work there too) |
@@ -707,7 +789,8 @@ generated key pair.
 Sign-in asks only for what the app writes (`backend/lib/scopes.js`, D-33): its
 own `app.ethogram.*` records, image uploads, Bluesky posts, and Bookhive's and
 Popfeed's records for Books and Films, plus reading the account's email address
-(`account:email`, read only). A tracker that needs to write any other
+(`account:email`, read only). A Coffee tracker asks for Arabica's six at its first
+save (D-82), and a tracker that needs to write any other
 app's records asks for that one collection later, and the person signs in once
 more to allow it (`POST /oauth/step-up`).
 
@@ -823,6 +906,87 @@ RFC 8058 one-click headers) and atpotato's postal address.
    The answer says how many accounts would get it. Send it with
    `"dryRun": false`; the same `issue` sent again within a day doesn't send
    twice. If the answer has `next`, repeat with `"after": "<next>"`.
+
+## 9b. Moderators (D-66) — ✅ on since 2027-01-02
+
+`docs/MODERATION.md` §4 says what a moderator can do and where it is enforced.
+How it was turned on, in this order, which is the order for another project
+too:
+
+1. **Deploy first**: merge the work, so the backend and the web app that
+   know `sql/038` are live. Until the SQL is in, the endpoint answers `503
+   not_configured`, the apps read the older views, and nothing is hidden: it
+   changes nothing for anyone.
+2. **Apply `sql/038_moderation_actions.sql`** (after 036; before or after
+   037, which it neither needs nor touches). It changes who the
+   index serves which rows to, so read its header first; it is idempotent.
+   It also closes the challenge leaderboard to the app's key: a build from
+   before step 1 (a tab left open since) says a challenge's board didn't load
+   until it reloads, which the app does at its next launch. An app open on
+   the new build picks the new views up within five minutes, with no reload.
+   Supabase's advisor will then flag `trackerapp_challenge_standings` as a
+   view that runs as its owner: it is the one that is meant to
+   (`docs/MODERATION.md` §4).
+3. **Leave `trackerapp_private` out of Exposed schemas** (Project Settings →
+   API). The file makes that schema for the three functions the read rules
+   ask. Exposed, anyone could ask for the whole list of who is hidden.
+4. **Set `MODERATOR_DIDS`** on the backend (Production): the brand account's
+   DID and each moderator's, separated by commas. A DID, not a handle: a
+   handle can change hands. Then **Redeploy**: a changed environment variable
+   goes live only with one (§3).
+5. Sign in as one of them: Settings has an Admin row with Moderation in it, and every More menu
+   that carries Report has the moderator's items. Someone signed in before
+   the Redeploy sees them at their next launch.
+
+**What was checked on 2027-01-02**: the functions, the sixteen read rules
+and the new views in the project are the repo's file, compared by hash with
+it run on a test Postgres; the app's key reads every row it read before, and
+can't read the moderators' list or the leaderboard under the standings, nor
+act. Then, in one transaction rolled back at the end, so nobody ever saw it:
+a tracker hidden took its check-ins with it, an account kept off feeds was
+gone from the feed, Discover and the leaderboard and still on its profile, an
+account stopped was gone whole, and undoing each put every row back. The
+endpoint answers 401 to someone not signed in.
+
+Who moderates and who has full access without paying (`/settings/access`,
+D-55) are two lists on purpose (the owner's word): being on one says nothing
+about the other.
+
+To take someone off the list, remove their DID and Redeploy; what they did
+stands until another moderator undoes it. After any re-run of a migration
+`038`'s header names (010, 011, 013, 014, 017, 018, 021, 030, 032, 033 and
+the others there), run `038` again: each of those makes a read rule or a feed
+view again without it. 020, 022, 025 and 036 make the leaderboard again,
+readable around the rules: once `038` is in, their `DROP` is refused while
+`trackerapp_challenge_standings` stands on it, so drop that view, run the
+older file, then run `038` again. After `038`, run `041` again, which knows
+two tables more.
+
+Going back: `DROP POLICY` and re-create "Public read access" `USING (true)` on
+the sixteen tables (`038` §4 lists them), `GRANT SELECT ON
+trackerapp.trackerapp_challenge_leaderboard TO anon, authenticated`, and run
+`033` and `014_tracker_discovery` again for the two feed views. The five new
+views can stay; nothing older reads them.
+
+## 9c. How much the app is used (D-71)
+
+Settings → Admin → Usage, for an admin (`docs/SUPPORTERS.md`, "Full access
+without paying"). It needs one migration and nothing else.
+
+1. **Apply `sql/040_usage.sql`** in the SQL editor, after `038` (done on
+   2027-01-02). It can be run
+   again. It starts the count of who opens the app with everyone already here:
+   their first day is when they accepted the terms or first signed in, and
+   today's, this week's and this month's numbers start from the sessions used in
+   them. Opens from before it can't be known.
+2. **Deploy the backend** that has `api/admin/usage.js` (a push to `main` does).
+   Either order is safe.
+3. Days start at midnight Eastern time (`America/New_York`, the owner's). To move
+   that, set **`USAGE_TIME_ZONE`** (§3) and Redeploy: a day already counted isn't
+   counted again.
+
+Check it: `select * from trackerapp.trackerapp_usage_opened order by start desc;`
+goes up by one the first time each account opens the app in a day.
 
 ## 10. Private spaces, private fields, routes and areas (optional)
 

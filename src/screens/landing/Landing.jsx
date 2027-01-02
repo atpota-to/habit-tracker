@@ -64,7 +64,9 @@ import DataLevels from './DataLevels.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import Features from './Features.jsx'
 import IosSoon from './IosSoon.jsx'
-import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
+import InvitedBy from '../invite/InvitedBy.jsx'
+import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legalFacts.js'
+import { NEWS_PATH } from '../../constants/news.js'
 import s from './Landing.module.css'
 
 const SIGN_IN = '/sign-in'
@@ -231,6 +233,7 @@ export default function Landing() {
             <div className={s.board}>
               <div className={s.hero} data-surface="dark">
                 <div className={s.heroHead}>
+                  <InvitedBy />
                   <h1 id={titleId} className={s.title}>
                     Track anything in your life, alone or with friends.
                   </h1>
@@ -304,7 +307,9 @@ export default function Landing() {
             <IosSoon className={s.panel} />
           </section>
 
-          <nav className={s.legal} aria-label="Legal">
+          <nav className={s.legal} aria-label="More">
+            <Link to={NEWS_PATH}>Updates</Link>
+            <span aria-hidden="true">·</span>
             <Link to={PRIVACY_PATH}>Privacy policy</Link>
             <span aria-hidden="true">·</span>
             <Link to={TERMS_PATH}>Terms of use</Link>

@@ -270,6 +270,8 @@ enum LensTables {
             "share": LensProp(\TrackerValue.share),
             "engagement": LensProp(\TrackerValue.engagement),
             "visibility": LensProp(\TrackerValue.visibility),
+            "tile": LensProp(\TrackerValue.tile),
+            "position": LensProp(\TrackerValue.position),
             "archivedAt": LensProp(\TrackerValue.archivedAt),
             "createdAt": LensProp(\TrackerValue.createdAt),
             "updatedAt": LensProp(\TrackerValue.updatedAt),
@@ -283,6 +285,7 @@ enum LensTables {
             "connection": LensProp(\TrackerValue.connection),
             "dimension": LensProp(\TrackerValue.dimension),
             "unitOverride": LensProp(\TrackerValue.unitOverride),
+            "precision": LensProp(\TrackerValue.precision),
             "metrics": LensProp(\TrackerValue.metrics),
             "categories": LensProp(\TrackerValue.categories),
             "vocabulary": LensProp(\TrackerValue.vocabulary),
@@ -346,6 +349,7 @@ enum LensTables {
             "challenge": .of(ChallengeValue.self, [
                 "name": LensProp(\ChallengeValue.name), "description": LensProp(\ChallengeValue.descriptionText),
                 "substrate": LensProp(\ChallengeValue.substrate), "goal": LensProp(\ChallengeValue.goal),
+                "winBy": LensProp(\ChallengeValue.winBy), "sharedTarget": LensProp(\ChallengeValue.sharedTarget),
                 "template": LensProp(\ChallengeValue.template), "startDate": LensProp(\ChallengeValue.startDate),
                 "endDate": LensProp(\ChallengeValue.endDate), "allowlist": LensProp(\ChallengeValue.allowlist),
                 "icon": LensProp(\ChallengeValue.icon), "visibility": LensProp(\ChallengeValue.visibility),
@@ -389,7 +393,8 @@ enum LensTables {
             ]),
             "preferences": .of(PreferencesValue.self, [
                 "hand": LensProp(\PreferencesValue.hand), "theme": LensProp(\PreferencesValue.theme),
-                "units": LensProp(\PreferencesValue.units), "scheme": LensProp(\PreferencesValue.scheme),
+                "units": LensProp(\PreferencesValue.units), "timeFormat": LensProp(\PreferencesValue.timeFormat),
+                "bskyApp": LensProp(\PreferencesValue.bskyApp), "scheme": LensProp(\PreferencesValue.scheme),
                 "uiStyle": LensProp(\PreferencesValue.uiStyle), "quickLog": LensProp(\PreferencesValue.quickLog),
                 "navOrder": LensProp(\PreferencesValue.navOrder), "onboardedAt": LensProp(\PreferencesValue.onboardedAt),
                 "defaultEngagement": LensProp(\PreferencesValue.defaultEngagement),
@@ -421,7 +426,8 @@ enum LensTables {
             ]),
             "privateSettings": .of(PrivateSettingsValue.self, [
                 "checkinTimes": LensProp(\PrivateSettingsValue.checkinTimes), "theme": LensProp(\PrivateSettingsValue.theme),
-                "haptics": LensProp(\PrivateSettingsValue.haptics),
+                "timeFormat": LensProp(\PrivateSettingsValue.timeFormat), "haptics": LensProp(\PrivateSettingsValue.haptics),
+                "bskyApp": LensProp(\PrivateSettingsValue.bskyApp),
                 "defaultVisibility": LensProp(\PrivateSettingsValue.defaultVisibility),
                 "defaultEngagement": LensProp(\PrivateSettingsValue.defaultEngagement),
                 "autoShareEnabled": LensProp(\PrivateSettingsValue.autoShareEnabled),
@@ -519,15 +525,17 @@ enum LensTables {
                 "field": LensProp(\ConnectionConfig.field), "dateField": LensProp(\ConnectionConfig.dateField),
                 "filters": LensProp(\ConnectionConfig.filters), "connectedAt": LensProp(\ConnectionConfig.connectedAt),
                 "backfilledAt": LensProp(\ConnectionConfig.backfilledAt),
+                "linkPath": LensProp(\ConnectionConfig.linkPath),
             ]),
             "connectionFilter": .of(ConnectionFilter.self, [
                 "path": LensProp(\ConnectionFilter.path), "op": LensProp(\ConnectionFilter.op),
-                "equals": LensProp(\ConnectionFilter.equals),
+                "equals": LensProp(\ConnectionFilter.equals), "orEquals": LensProp(\ConnectionFilter.orEquals),
             ]),
             "field": .of(FieldDef.self, [
                 "key": LensProp(\FieldDef.key), "label": LensProp(\FieldDef.label), "type": LensProp(\FieldDef.type),
                 "unit": LensProp(\FieldDef.unit), "scale": LensProp(\FieldDef.scale),
                 "dimension": LensProp(\FieldDef.dimension), "unitOverride": LensProp(\FieldDef.unitOverride),
+                "precision": LensProp(\FieldDef.precision),
                 "min": LensProp(\FieldDef.min), "max": LensProp(\FieldDef.max), "labels": LensProp(\FieldDef.labels),
                 "vocabulary": LensProp(\FieldDef.vocabulary), "required": LensProp(\FieldDef.required),
                 "visibility": LensProp(\FieldDef.visibility),
@@ -539,6 +547,9 @@ enum LensTables {
             ]),
             "routeSettings": .of(RouteSettings.self, [
                 "visibility": LensProp(\RouteSettings.visibility),
+            ]),
+            "precision": .of(PrecisionDef.self, [
+                "unit": LensProp(\PrecisionDef.unit), "places": LensProp(\PrecisionDef.places),
             ]),
             "scoring": .of(ScoringRule.self, [
                 "key": LensProp(\ScoringRule.key), "aggregation": LensProp(\ScoringRule.aggregation),

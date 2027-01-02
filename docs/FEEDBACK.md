@@ -43,7 +43,16 @@ form and the Allow sheet each say so.
   (which records link to the board, and to each piece of feedback) and
   Slingshot (each record). Both are public services that aren't ours; while
   they can't be reached the board says it didn't load. The privacy policy
-  names them, since they see the address of whoever opens the board.
+  names them, since they see the address of whoever opens the board. Questions to
+Constellation go through `services/linkIndex.js`, which a tracker counting
+records that name you asks too (D-69).
+
+A link to the board, or to one piece of feedback, shows a card of its own
+where it is pasted (`docs/OG.md`, D-44): the top four, or what the feedback
+says with its status and votes. `og/read.js` reads the same records by the
+same rules, on the server, so what a moderator hid is on neither; a card
+already drawn is kept up to an hour, and a service that showed one keeps its
+own copy.
 
 Nothing is kept on the device. A count you just moved is shown as moved for
 two minutes while the index catches up.
@@ -100,7 +109,10 @@ Signed in as the owner or a moderator:
   delete it.
 - **A report** (More → Report, on anything someone else wrote) is the app's
   private report, not a record: it arrives where every report does
-  (`docs/MODERATION.md`).
+  (`docs/MODERATION.md`). The app's own moderators (D-66) have it
+  in their queue, where it can be dismissed and its account acted on; it
+  is hidden here, by the board's moderators, since the app's index holds
+  none of these records (`docs/MODERATION.md`, "Feedback").
 
 The statuses, in the words the app uses: Open, Under review, Backlog,
 Planned, In progress, Done, Declined, Duplicate, Closed. The last four are

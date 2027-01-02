@@ -1,4 +1,4 @@
-// A private group's page (plan P6.10; not drawn: built from D12's rows), at
+// A circle's page (D-84: the code's "private group"; plan P6.10; not drawn: built from D12's rows), at
 // /friends/groups?group=<space uri>, opened from its row on Groups and
 // challenges (every group row leads somewhere, as D12's chevrons say).
 //
@@ -67,18 +67,19 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { useGroup, useGroupBoard } from '../../hooks/useGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { parseSpaceUri } from '../../utils/spaceUri.js'
-import { boardRows, challengeColor, challengeUnit, colorTrackerFor, memberWords, phaseOf } from '../../utils/groups.js'
+import { boardFormat, boardRows, challengeColor, colorTrackerFor, memberWords, phaseOf, resultNotes } from '../../utils/groups.js'
 import { GROUP_NAME_MAX, addedWords, boardLine, deleteGroupWords, groupPlace, trackersInSpace } from '../../utils/spacesView.js'
+import { NAMELESS_CIRCLE } from '../../utils/groupKind.js'
 import { MEMBERS_SHOWN, personName } from '../../utils/groupMembers.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
-import { MemberRows, MembersLoading, WHO_NEEDS_NET, useMemberRows, usePrivateMembers } from './members.jsx'
+import { MemberRows, PeopleLoading, WHO_NEEDS_NET, useMemberRows, usePrivateMembers } from './members.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Groups.module.css'
 import g from './GroupPage.module.css'
 
-const DELETE_NEEDS_NET = 'Deleting the group needs a connection.'
+const DELETE_NEEDS_NET = 'Deleting the circle needs a connection.'
 // A member's row opens their tracker in the group where the board knows it.
 const memberHref = (did, r) => (r?.trackerUri ? trackerPath(r.trackerUri) : profilePath(did))
 
@@ -101,10 +102,10 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
   const part = (participations || []).find((p) => p.value?.challenge === challenge.uri)
   const yours = (part && (trackers || []).find((t) => t.uri === part.value?.tracker)) || null
   const color = challengeColor(challenge, colorTrackerFor(challenge, yours, trackers, spaceOf))
-  const rows = boardRows(board.ranked, v, { hrefFor: memberHref })
+  const rows = boardRows(board.ranked, v, { hrefFor: memberHref, notes: ended && !board.partial ? resultNotes(board.ranked, v) : null })
   const place = groupPlace(board.ranked)
-  // The viewer's unit for a measured challenge ("km", "mi"), else the template's words.
-  const unit = v.substrate === 'time' ? '' : challengeUnit(v)
+  // The viewer's unit for a measured challenge ("km", "mi"), else the template's words; none for one won on days, whose rows say theirs.
+  const { unit } = boardFormat(v)
   const counted = rows.some((r) => r.value)
   let foot
   if (!reading) {
@@ -127,7 +128,7 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
         Couldn’t load its standings.
       </ReadFailed>
     ) : (
-      <p className={g.line}>Nobody in the group has joined it yet.</p>
+      <p className={g.line}>Nobody has joined it yet.</p>
     )
   } else {
     const shown = rows.length > 1 && counted
@@ -135,8 +136,12 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
       ? boardLine(board.ranked, v)
       : rows.length === 1
         ? rows[0].you
-          ? 'Only you so far. The standings show once someone else joins.'
-          : 'One member has joined so far.'
+          ? ended && !board.partial
+            ? 'Nobody else joined it.'
+            : 'Only you so far. The standings show once someone else joins.'
+          : ended && !board.partial
+            ? 'One member joined it.'
+            : 'One member has joined so far.'
         : 'Nobody has logged anything for it yet.'
     foot = (
       <>
@@ -169,18 +174,18 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
   )
 }
 
-export function ChallengesBlock({ group, now, owner, desk, myDid, onRetry }) {
+export function ChallengesBlock({ group, kind = 'circle', now, owner, desk, myDid, onRetry }) {
   const { trackers, participations } = useTrackers()
   const list = group.challenges || []
   const start = owner ? (
     <Button variant="secondary" size="sm" href={NEW_CHALLENGE_PATH} linkAs={Link} state={{ group: group.uri }} icon={<Icons.plus size={18} />}>
-      Start one in this group
+      {`Start one in this ${kind}`}
     </Button>
   ) : null
   let body
   if (!list.length && group.challengesState === 'loading') {
     body = (
-      <Loading label="Loading the group’s challenges">
+      <Loading label={`Loading the ${kind}’s challenges`}>
         <SkeletonText lines={2} />
       </Loading>
     )
@@ -195,7 +200,7 @@ export function ChallengesBlock({ group, now, owner, desk, myDid, onRetry }) {
       )
   } else {
     body = (
-      <ul className={g.challenges} role="list" aria-label="The group’s challenges">
+      <ul className={g.challenges} role="list" aria-label={`The ${kind}’s challenges`}>
         {list.map((c) => (
           <GroupChallenge key={c.uri} challenge={c} myDid={myDid} now={now} trackers={trackers} participations={participations} />
         ))}
@@ -229,16 +234,16 @@ function MembersBlock({ group, name, owner, authority, myDid, online, loaded, on
   let body
   if (!group.memberList) {
     body = !loaded ? (
-      <MembersLoading />
+      <PeopleLoading />
     ) : owner ? (
       <ReadFailed onRetry={onRetry} offline="The members need a connection." className={s.line}>
         Couldn’t load the members.
       </ReadFailed>
     ) : (
-      <p className={s.line}>Only the group’s owner can see who’s in it.</p>
+      <p className={s.line}>Only the circle’s owner can see who’s in it.</p>
     )
   } else {
-    body = named ? <MemberRows rows={rows} menuFor={members.menuFor} describedBy={offline ? netId : undefined} label="Members" /> : <MembersLoading count={shown.length} />
+    body = named ? <MemberRows rows={rows} menuFor={members.menuFor} describedBy={offline ? netId : undefined} label="Members" /> : <PeopleLoading count={shown.length} />
   }
   const inner = (
     <>
@@ -260,7 +265,7 @@ function MembersBlock({ group, name, owner, authority, myDid, online, loaded, on
           </p>
         </div>
       ) : (
-        <p className={s.line}>Only the group’s owner can add or remove people.</p>
+        <p className={s.line}>Only the circle’s owner can add or remove people.</p>
       )}
     </>
   )
@@ -315,8 +320,8 @@ function AddSheet({ open, onClose, group, initial = null }) {
         setPeople([])
         onClose?.()
       }}
-      title={`Add people to ${group.name || 'the group'}`}
-      description="They can open the group and everything in it, and join its challenges."
+      title={`Add people to ${group.name || 'the circle'}`}
+      description="They can open the circle and everything in it, and join its challenges."
       initialFocus={touch ? undefined : searchRef}
       footer={
         <>
@@ -346,7 +351,7 @@ function AddSheet({ open, onClose, group, initial = null }) {
           </p>
         )}
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
-          Members can open the group and everything in it.
+          Members can open the circle and everything in it.
         </PrivacyNote>
       </div>
     </ResponsiveSheet>
@@ -389,7 +394,7 @@ function NameSheet({ open, onClose, uri, initial = '' }) {
     <ResponsiveSheet
       open={open}
       onClose={onClose}
-      title="Name the group"
+      title="Name the circle"
       initialFocus={touch ? undefined : fieldRef}
       footer={
         <>
@@ -409,7 +414,7 @@ function NameSheet({ open, onClose, uri, initial = '' }) {
           value={value}
           maxLength={GROUP_NAME_MAX}
           autoComplete="off"
-          error={tried && !clean ? 'Give the group a name.' : undefined}
+          error={tried && !clean ? 'Give the circle a name.' : undefined}
           onChange={(e) => setValue(e.target.value)}
         />
         {!online && (
@@ -453,16 +458,16 @@ export default function GroupPage({ uri }) {
     const waiting = status === 'idle' || status === 'checking'
     return (
       <Screen name="groups" labelledBy={titleId} data-tabbar={tabbar}>
-        <ScreenHeader back={back} title={waiting ? 'A private group' : 'This group isn’t open to you'} titleId={titleId} />
+        <ScreenHeader back={back} title={waiting ? NAMELESS_CIRCLE : 'This circle isn’t open to you'} titleId={titleId} />
         <ScreenBody className={s.body}>
           {waiting ? (
-            <Loading label="Loading the group">
+            <Loading label="Loading the circle">
               <SkeletonText lines={3} />
             </Loading>
           ) : (
             <Empty
               icon={<Icons.people size={22} />}
-              title="It isn’t one of your groups"
+              title="It isn’t one of your circles"
               live
               action={
                 <Button variant="secondary" href={GROUPS_PATH} linkAs={Link}>
@@ -478,7 +483,7 @@ export default function GroupPage({ uri }) {
     )
   }
 
-  const name = called || 'A private group'
+  const name = called || NAMELESS_CIRCLE
   const unnamed = owner && !called && storeStatus === 'ready'
   // What deleting it takes: your trackers in it and their entries.
   const mineInIt = trackersInSpace(trackers, uri, spaceOf).map((t) => ({ name: t.value?.name, entries: (entriesByTracker?.[t.uri] || []).length }))
@@ -519,7 +524,7 @@ export default function GroupPage({ uri }) {
   )
   const note = (
     <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.spaceNote}>
-      Only members can open a group.
+      Only members can open a circle.
     </PrivacyNote>
   )
   // Offline it stays in reach and the line beside it says why (architecture rule 8).
@@ -534,7 +539,7 @@ export default function GroupPage({ uri }) {
         aria-describedby={offline ? delId : undefined}
         icon={<Icons.close size={18} />}
       >
-        Delete the group
+        Delete the circle
       </Button>
       <p id={delId} className={g.netLine} role="status">
         {offline ? DELETE_NEEDS_NET : ''}
@@ -559,7 +564,7 @@ export default function GroupPage({ uri }) {
             </Button>
           ) : undefined
         }
-        kicker={group.members ? `Private group · ${memberWords(group.members)}` : 'Private group'}
+        kicker={group.members ? `Circle · ${memberWords(group.members)}` : 'Circle'}
         title={name}
         titleId={titleId}
       />
@@ -572,7 +577,7 @@ export default function GroupPage({ uri }) {
             {phone && del && <div className={s.groupDelete}>{del}</div>}
           </MainColumn>
           {desk && (
-            <Rail label="About this group" className={s.rail}>
+            <Rail label="About this circle" className={s.rail}>
               <Card pad="md" className={s.startCard}>
                 {note}
                 {del}

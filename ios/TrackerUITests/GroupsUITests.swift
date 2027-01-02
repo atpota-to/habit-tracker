@@ -66,7 +66,7 @@ nonisolated final class GroupsUITests: XCTestCase {
         app.buttons["Add them"].tap()
         XCTAssertTrue(says(app, "is in Morning run crew now").waitForExistence(timeout: 20))
 
-        let more = app.buttons["More for Rowan"].firstMatch, remove = app.buttons["Remove from group"].firstMatch
+        let more = app.buttons["More for Rowan"].firstMatch, remove = app.buttons["Remove from circle"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10))
         more.tap()
         XCTAssertTrue(remove.waitForExistence(timeout: 10))
@@ -87,7 +87,7 @@ nonisolated final class GroupsUITests: XCTestCase {
     /// Its owner deletes it, once asked, with what they kept in it.
     @MainActor func testAGroupIsDeleted() {
         let app = open(Self.crew)
-        let delete = app.buttons["Delete the group"].firstMatch, question = app.staticTexts["Delete Morning run crew?"].firstMatch
+        let delete = app.buttons["Delete the circle"].firstMatch, question = app.staticTexts["Delete Morning run crew?"].firstMatch
         XCTAssertTrue(says(app, "103 km together").waitForExistence(timeout: 60))
         for answer in ["Keep it", "Delete it and 1 tracker"] {
             scroll(app, to: delete)
@@ -110,12 +110,12 @@ nonisolated final class GroupsUITests: XCTestCase {
             XCTAssertTrue(crew.waitForExistence(timeout: 60), state)
             crew.tap()
             XCTAssertTrue(says(app, "103 km together").waitForExistence(timeout: 20), state)
-            let line = app.staticTexts["Only the group’s owner can add or remove people."].firstMatch
+            let line = app.staticTexts["Only the circle’s owner can add or remove people."].firstMatch
             scroll(app, to: line)
-            XCTAssertEqual(app.staticTexts["Only the group’s owner can see who’s in it."].exists, !people, state)
-            try assertReads(app, ["Private group" + (people ? " · 3 members" : ""), "Morning run crew", "Crew 400 km", "Members"]
-                            + (people ? ["You", "Rowan", "Owner", "Imani"] : []) + ["Only the group’s owner can add or remove people."], state)
-            for theirs in ["Add people", "Delete the group", "Start one in this group", "More for Imani"] {
+            XCTAssertEqual(app.staticTexts["Only the circle’s owner can see who’s in it."].exists, !people, state)
+            try assertReads(app, ["Circle" + (people ? " · 3 members" : ""), "Morning run crew", "Crew 400 km", "Members"]
+                            + (people ? ["You", "Rowan", "Owner", "Imani"] : []) + ["Only the circle’s owner can add or remove people."], state)
+            for theirs in ["Add people", "Delete the circle", "Start one in this circle", "More for Imani"] {
                 XCTAssertFalse(app.buttons[theirs].exists, "\(state): \(theirs)")
             }
             try auditThemes(app, state)
@@ -126,7 +126,7 @@ nonisolated final class GroupsUITests: XCTestCase {
     /// page opens.
     @MainActor func testANewGroup() {
         let app = open("/friends/groups/new-group")
-        let create = app.buttons["Create the group"].firstMatch
+        let create = app.buttons["Create the circle"].firstMatch
         XCTAssertTrue(create.waitForExistence(timeout: 60))
         // Return in the search adds the top match and never makes the group.
         let people = app.searchFields["Who’s in it"].firstMatch
@@ -136,9 +136,9 @@ nonisolated final class GroupsUITests: XCTestCase {
             .waitForExistence(timeout: 20))
         people.typeText("\n")
         XCTAssertTrue(app.buttons["Remove Mira Okafor"].waitForExistence(timeout: 10))
-        XCTAssertFalse(says(app, "Give the group a name.").exists)
+        XCTAssertFalse(says(app, "Give the circle a name.").exists)
         create.tap()
-        XCTAssertTrue(says(app, "Give the group a name.").waitForExistence(timeout: 5))
+        XCTAssertTrue(says(app, "Give the circle a name.").waitForExistence(timeout: 5))
         let name = app.textFields["Name"].firstMatch
         name.tap()
         name.typeText("Sunday swims")
@@ -150,7 +150,7 @@ nonisolated final class GroupsUITests: XCTestCase {
         // The bar's keyboard is over it on a phone.
         app.buttons["Create Sunday swims"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Sunday swims"].firstMatch.waitForExistence(timeout: 30))
-        XCTAssertTrue(app.buttons["Start one in this group"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Start one in this circle"].firstMatch.waitForExistence(timeout: 20))
     }
 
     /// The board, one nobody has filled yet, and one that didn't answer.
@@ -167,13 +167,13 @@ nonisolated final class GroupsUITests: XCTestCase {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         let pages: [(route: String, here: String, reads: [String])] = [
             ("/friends/groups", "Your challenges",
-             ["Groups and challenges", "Your challenges", "Autumn kilometres", "Read every day", "Private groups", "New group, Private groups",
-              "Morning run crew", "Only members can open a group."]),
+             ["Groups and challenges", "Your challenges", "Autumn kilometres", "Read every day", "Circles", "New circle, Circles",
+              "Morning run crew", "Only members can open a circle."]),
             (Self.crew, "103 km together",
-             ["Private group · 3 members", "Morning run crew", "Challenges", "Crew 400 km", "Rank 1, Rowan", "Rank 2, You", "Rank 3, Imani",
-              "103 km together", "Members", "You", "Rowan", "More for Rowan", "Imani", "Add people", "Delete the group"]),
-            ("/friends/groups/new-group", "Make a private group",
-             ["Make a private group", "Name", "Who’s in it", "Create the group"] + (isPad ? ["How it will look"] : [])),
+             ["Circle · 3 members", "Morning run crew", "Challenges", "Crew 400 km", "Rank 1, Rowan", "Rank 2, You", "Rank 3, Imani",
+              "103 km together", "Members", "You", "Rowan", "More for Rowan", "Imani", "Add people", "Delete the circle"]),
+            ("/friends/groups/new-group", "Make a circle",
+             ["Make a circle", "Name", "Who’s in it", "Create the circle"] + (isPad ? ["How it will look"] : [])),
             ("/leaderboard", "1st, Jonas Berg", ["Leaderboard", "1st, Jonas Berg", "2nd, Mira Okafor", "Show more"]),
         ]
         for page in pages {
@@ -187,7 +187,7 @@ nonisolated final class GroupsUITests: XCTestCase {
     /// Nothing is cut or past the side at the largest text, and it is all read.
     @MainActor func testTheLargestText() throws {
         for (route, here) in [("/friends/groups", "Your challenges"), (Self.crew, "103 km together"),
-                              ("/friends/groups/new-group", "Make a private group"), ("/leaderboard", "1st, Jonas Berg")] {
+                              ("/friends/groups/new-group", "Make a circle"), ("/leaderboard", "1st, Jonas Berg")] {
             let app = open(route, ["-social", "-spaces", Self.size, "UICTContentSizeCategoryAccessibilityXXXL"])
             XCTAssertTrue(says(app, here).waitForExistence(timeout: 60), route)
             try assertFits(app, route)

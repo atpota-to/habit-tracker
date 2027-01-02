@@ -103,6 +103,17 @@
   margin: var(--s-3) 6px 0;
 }
 
+/* What it is about, in its maker's words, paragraphs as they typed them. */
+.about {
+  margin: 0 6px var(--s-4);
+  max-width: 62ch;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 /* Why there is nothing to do here (archived, tracked automatically, invite only). */
 .reason {
   margin: 0 6px var(--s-4);
@@ -166,6 +177,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
+  min-width: 0;
+}
+
+/* Starts and Ends side by side, one under the other where they don't fit. */
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.dates > * {
+  flex: 1 1 140px;
   min-width: 0;
 }
 

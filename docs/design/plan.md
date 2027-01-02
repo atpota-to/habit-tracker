@@ -68,7 +68,7 @@ first run's first step and in New tracker's From another app. Built 2026-12-31
 on the web (P20.1 to P20.3) and 2027-01-01 in the iOS app (P20.4, not yet built on a
 Mac). Nothing has been run against a real account yet (P20.5). New artists
 and New albums, two more suggestions over the same plays (P20.7, D-45 §11,
-2027-01-01), are on the web only (P20.8, iOS spec 00's I-167).
+2027-01-01), are on the web only (P20.8, iOS spec 00's I-189).
 **The app's mark** (2026-12-31, D-42) replaced P7.2's dot everywhere the web
 draws it, and `brand/` holds the kit; the artboards still draw the dot (spec
 §10.42). The iOS app has the same icon and mark, written on Linux, built on a
@@ -102,8 +102,8 @@ tried in Safari, on a phone or with a real account (P22.6). A third round goes i
 part at a time (P22.13 on); what comes after it is P22.7's list.
 **Phase 23** (2027-01-01) is what a group may not be called under our domain
 (D-48): offensive names and ones that pass for us, a company or a sign-in page are
-refused, by a gate in front of our group host and by the backend. Merging puts the
-backend's half live; **the gate needs the owner to send it to the droplet** (P23.2).
+refused, by a gate in front of our group host and by the backend, both live since
+2027-01-02 (P23.2).
 
 **Phase 24** (2027-01-01) is D-49: Search and commands, a palette over the
 signed-in app (`⌘K` or `Ctrl K`, the sidebar's Search, `/` where a page has no
@@ -162,16 +162,130 @@ chunk's file that fails once is asked for again past what the browser kept
 (`utils/chunkFiles.js`), and no screen is drawn while a stylesheet is
 missing. Why the phone's stylesheet failed is not known, and the repair has
 been run in Chromium only (spec §10.69).
+The same look came again on 2027-01-02 from another cause, an older page under
+newer code, mended too (P7.22).
 
 **A group's members** (2027-01-02, P7.19, the owner's ask): a group's page
 shows the first five, whoever runs it first, and See all opens everyone, with
-a search. Both kinds of group. Web only (iOS spec 00, I-169); what it leaves
-open is spec §10.77.
+a search. Both kinds of group. Waiting to join is the same, with three
+(P7.20). Web only (iOS spec 00, I-169); what it leaves open is spec §10.77.
+
+**A goal typed as what each tap adds** (2027-01-02, P7.23, a person's feedback):
+a count's details say "Each tap adds 1" as a sentence with Change, where a large
+figure was taken for the goal, and a count's plus says what it added, with Undo,
+wherever it is. Web only (iOS spec 00, I-185); what it leaves open is spec §10.95.
 
 **Phase 38** (2027-01-01) is D-64: a time of day reads 12-hour until the
 account picks 24-hour, a Time format setting under Units. Built on the web
 (P38.1), its lexicon field published by the push to `main`. Not in the iOS app
 (P38.2, iOS spec 00, I-163). What it leaves open is spec §10.74.
+
+**Phase 41** (2027-01-02) is D-67: a challenge can be won by the longest
+streak, in days, weeks or months, or by the most weeks or months with enough
+days done; a yes or no won that way counts with any tracker; an ended
+challenge says who won and can be done again. Built on the web (P41.1 to
+P41.3), and `sql/039`, its public board, applied the same day (P41.4). Not in
+the iOS app (P41.5, iOS spec 00, I-170). What it leaves open is spec §10.79.
+
+**Phase 42** (2027-01-02) is D-68: Updates, the news about the app, written in
+it and kept as standard.site records in the brand account's repo, with a page
+at `/updates` and a row in everyone's Notifications. Built on the web (P42.1
+to P42.3). **The owner's to do before anyone sees one** (P42.4,
+`docs/UPDATES.md`): deploy the backend and the web app, sign in as
+`@ethogram.app`, press Set up updates, write the first. Not in the iOS app
+(P42.6, iOS spec 00, I-171). What it leaves open is spec §10.80.
+
+**Phase 43** (2027-01-02) is D-69: a tracker can count the records in other
+people's accounts that name you, new Bluesky followers first, with a goal. Built
+on the web (P43.1, P43.2), its lexicon field published by the push to `main`. Not
+in the iOS app (P43.3, iOS spec 00, I-172), which leaves one alone. What it
+leaves open is spec §10.81.
+
+**Phase 44** (2027-01-02) is D-70: Groups we host, a page in Settings for a
+moderator or an admin, with the groups on our own group host and how many
+people are in each, never who. Built on the host, the server and the web (P44.1
+to P44.3), and the host counts since that day. **Left: the owner to open the page
+signed in** (P44.4), which is what shows that the droplet and the backend hold the
+same key. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
+open is spec §10.82.
+**Phase 50** (2027-01-02) is D-76: a plus in the middle of a phone's tab bar,
+in both apps, which opens one sheet to log a tracker (a count or a yes or no
+by the press itself) or start something. Built on the web; the iOS app's part
+was written on Linux, its core tested and its screens never built (P50.3).
+What it leaves open is spec §10.88.
+
+**Phase 46** (2027-01-02) is D-72: what opens on Bluesky opens in the Bluesky app
+you pick, from a list we keep, or asks each time. Built on the web (P46.1,
+P46.2), its lexicon field published by the push to `main`. **The owner's to look
+at:** the seven apps on the list, each opened once for real (P46.3). Not in the
+iOS app (P46.4, iOS spec 00, I-175). What it leaves open is spec §10.84.
+
+**Phase 53** (2027-01-02) is D-79: a tracker of your articles counts every
+publication, or only the ones you pick. Built on the web (P53.1, P53.2), its
+lexicon field published by the push to `main`. The iOS app counts by the pick
+(P53.3, its core tested on Linux); picking there isn't built (P53.5, iOS spec 00,
+I-182). **The owner's to look at** with their own publications (P53.4). What it
+leaves open is spec §10.91.
+
+**Phase 56** (2027-01-02) is D-82: Coffee, a third tracker that keeps its records in
+another app, beside Books and Films. Brews, beans and gear in Arabica, on the web
+(P56.1 to P56.3). Nothing has been written to a real account yet, which is **the
+owner's to try first** (P56.4). Not in the iOS app (P56.6, iOS spec 00, I-184). What
+it leaves open is spec §10.94.
+
+**Phase 57** (2027-01-02) is D-83: New group says as you type whether an address can
+be had, with a check or a cross in the field, and an admin may use an address or a
+name kept for us. Built on the server and the web (P57.1, P57.2); nothing to do on the
+droplet. **The owner's to try** (P57.3). What it leaves open is spec §10.97.
+
+**Phase 58** (2027-01-02) is D-84: the two kinds of group have two names. An
+Atmosphere Group is a group; a private group on someone's account is a circle. Words
+only, in both apps (P58.1, P58.2), the iOS one written on Linux (P58.3). What it
+leaves open is spec §10.99.
+
+**Phase 47** (2027-01-02) is D-73: who may start a group on our own host. One,
+after logging on seven different days; five at a time for supporters, with no
+wait. Built on the server, in the host's gate and on the web (P47.1 to P47.3).
+On since that day, the gate on the droplet too, which holds other apps to it
+(P47.4; `docs/SETUP.md`'s status). **Left: seeing it with a real account**
+(P47.6). In the iOS app only the refusal's words (P47.5, iOS spec 00, I-176). What it leaves
+open is spec §10.85.
+
+**Phase 48** (2027-01-02) is D-74: a yes or no to do so many times a week, a month
+or a year shows where that period stands, "0 of 4 this month" over a slot for each
+time, in place of a streak of whole months. Built on the web (P48.1); not in the iOS
+app (P48.2, iOS spec 00, I-177). What it leaves open is spec §10.86.
+
+**Phase 51** (2027-01-02) is D-77: a new tracker's emoji and colour follow its
+name as it is typed, until either is picked by hand, and the emoji sheet takes
+one press. Built on the web (P51.1 to P51.3); no lexicon or server change. In the
+iOS app only first run's typed ideas have it (P51.4, iOS spec 00, I-179). What it
+leaves open is spec §10.89. D-75, Phase 49, §10.87 and I-178 are
+unused.
+
+**Phase 54** (2027-01-02) is D-80: with Edit on, the board's tiles are dragged into
+your own order, each in its own group, and the sheet's words say displayed. Built
+on the web (P54.1, P54.2), its lexicon field published by the push to `main`. Not in
+the iOS app (P54.3, iOS spec 00, I-181), and not tried on a real phone (P54.4). What
+it leaves open is spec §10.92.
+
+**Phase 52** (2027-01-02) is D-78: inviting friends. An invite is to the app, a
+challenge or a group, with a card of its own; Invite friends is on Friends, You
+and the sidebar; whoever was invited is told by whom and asked first; and
+friends who use the app earn months as a supporter, 3 for 3 and a year for 10.
+Built on the server and the web (P52.1 to P52.4), with `sql/042` applied on
+2027-01-02; nobody has looked at it signed in yet (P52.5). Not in
+the iOS app (P52.7, iOS spec 00, I-180). What it leaves open is spec §10.90.
+
+**Phase 55** (2027-01-02) is D-81: community challenges, which the app itself
+hosts for everyone on it: a page of their own (`/community`), a section on Groups
+and challenges, a place on Friends and a line in everyone's Notifications. Any
+public challenge the app's own account makes is one. Any challenge can also have
+one target everyone in it reaches together. Built on the web (P55.1, P55.2,
+P55.6), with one field on the challenge lexicon, one function in the database
+(`sql/043`), and nothing new in the consumer or the server.
+The owner has still to start the first one (P55.3, `docs/COMMUNITY.md`). Not in
+the iOS app (P55.4, iOS spec 00, I-183). What it leaves open is spec §10.93.
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -227,6 +341,16 @@ How precise beside its unit (D-54), so water can be kept in whole fl oz. The
 lexicon change is published by the push to `main`. Web only (iOS spec 00,
 I-155).
 
+**Phase 40** (2027-01-01) is D-66: moderators act on reports in the app
+(`docs/MODERATION.md` §4). A moderator, an account the backend's
+`MODERATOR_DIDS` names, can hide a record for everyone, keep an account off
+feeds or stop showing it, from the More menus that carry Report and from a
+Moderation page in Settings; the index enforces it in its own read rules, so
+every client honours it; the person isn't told. Built on the server, in SQL,
+on the web and in the iOS app (P40.1 to P40.3), and on since 2027-01-02
+(P40.4, `docs/SETUP.md` §9b). Left: a first look at it signed in as a
+moderator (P40.6, the owner's), and what it leaves open, spec §10.78.
+
 **Home with trackers and none to log day by day** (2027-01-01, P7.12). An
 account whose only trackers count themselves, are Books or Films, are
 projects or are past the free limit opened Home on a greeting and nothing
@@ -270,6 +394,12 @@ Web only (iOS spec 00, I-162). What it leaves open is spec §10.72.
 others see it (your trackers, your check-ins, your badges), and the settings
 list that filled it is on `/settings` alone, a press away. Web only (P37.1; iOS
 spec 00, I-166). What it leaves open is spec §10.73.
+
+**Phase 39** (2027-01-02) is D-65, the owner's ask: Friends opens on All when
+nobody you follow has logged anything for three days, or you follow nobody,
+with a line that says so; and the button at its top right says Invite and opens
+the share sheet. Web only (P39.1; iOS spec 00, I-167). The three days are a
+default the owner hasn't reviewed (P39.3). What it leaves open is spec §10.76.
 
 Besides Phase 8, what is left is not code
 the plan can schedule:
@@ -818,8 +948,33 @@ straight from the primitives if it's just rows. Note which in the PR.
   `screens/groups/members.jsx`, `GroupMembers.jsx`; spec §10.77). Both kinds
   of group; going in and back asks no member's host again. Web only (iOS spec
   00, I-169).
-- [ ] **P7.20** What P7.19 leaves: see it over a real group of that size, and
-  ask the owner whether Waiting to join should be shortened the same way.
+- [x] **P7.20** Waiting to join the same way (the owner, asked after P7.19:
+  "yes"): the newest three on the group's page, a long message cut, and See
+  all 24 to everyone waiting at `/friends/groups/requests?group=`
+  (`GroupRequests.jsx`, `requests.jsx`; the page both lists share is
+  `PeoplePage.jsx`; spec §10.77). Web only (I-169).
+- [ ] **P7.21** What P7.19 and P7.20 leave: see both over a real group of that
+  size, on a phone.
+- [x] **P7.22** An older page under newer code (the owner's phone, 2027-01-02:
+  You's tiles one a row with no space between them; spec §10.69, data-map
+  §5.5). Opened as an update's worker took over, a page could be the build
+  before's with the new `/app.js`, and nothing reloaded it. The entry carries
+  its stylesheet's name (`vite.config.js#ownStyles`) and puts that one in the
+  page before the first drawing (`utils/chunkFiles.js#pageStyles`).
+  `check-shell`, `check-build`, and `serve-built.mjs`'s new `--page`. Web only:
+  the iOS app has no such files. Not seen in Safari.
+- [x] **P7.23** A person's feedback, with a phone shot: two trackers with "+26"
+  buttons, where 26 was the goal they meant to set, and no way to take back a
+  press. What each tap adds is a sentence with Change
+  (`settings/InputFields.jsx#CountStep`), and a count's own plus goes through
+  `hooks/logNow.js#stepNow`, with a toast and Undo (spec §6 "What each tap
+  adds", §10.95). Web only (iOS spec 00, I-185).
+- [x] **P7.24** No keyboard over a sheet that just opened (the owner, with a phone
+  shot of New board). On a touch device a sheet takes focus itself, as it opens
+  and as its steps change (`utils/mobileAutofocus.js#sheetFocus`, in
+  `ui/Sheet.jsx`), and the sheets that were let off the rule no longer are; Add
+  an account no longer opens on an error (spec §8, §10.96). Web only (iOS spec
+  00, I-186).
 
 ## Phase 8 · Units, metrics, Areas and workouts (D-24 to D-28)
 
@@ -1200,11 +1355,26 @@ each item can merge on its own.
   `friends/share.js` over `appLink.js#buildAppLink`; `og.js#shareUrl` is gone),
   and the same in the iOS app (`AppLinks.shareURL` is gone). `/s` stays for the
   links already out there. `docs/OG.md`, "The links the app gives".
-- [ ] **P19.3** Not built, each the owner's to ask for: a Share button on a
-  tracker's page; a tracker's own post opening its page rather than Home; a
-  composed post's card in its tracker's colour and emoji; a
-  group's card saying more than its handle (needs groups to publish a public
-  profile).
+- [x] **P19.6** Feedback and the plain public pages have cards of their own.
+  `/feedback` the top of the board, `/feedback/:did/:rkey` what it says, its
+  status and its votes (`pagePreview.js#feedbackCard`, `feedbackItemCard`,
+  `og/read.js#boardOf` by the owner's and the moderators' word alone, a
+  `feedback` layout in `og/board.js`), and `/privacy`, `/terms`, `/contact`
+  and `/create-account` their heading (`plainCard`, no read); two rules in
+  `vercel.json`. `docs/OG.md`; D-44. Not seen deployed, nor over real
+  feedback: the board has none yet.
+- [x] **P19.7** Share behind the three dots, for one tracker or one log: its own
+  page's address, so the card is that page's (`utils/recordShare.js`,
+  `friends/share.js#trackerLink` and `entryLink`, `shared/shareItems.jsx`). On a
+  friend's card (`FriendCard`, a card of several asks which, `ShareSheet.jsx`),
+  the sheet a chip opens, a tracker's page (yours and anyone's), a history row, a
+  journal entry, today's sessions, and the tiles of a profile and Discover. Spec §6
+  "Sharing a link", §10.98.
+- [ ] **P19.8** Not in the iOS app (iOS spec 00, I-188).
+- [ ] **P19.3** Not built, each the owner's to ask for: a tracker's own
+  post opening its page rather than Home; a composed post's card in its
+  tracker's colour and emoji; a group's card saying more than its handle (needs
+  groups to publish a public profile).
 
 ## Phase 20 · Trackers suggested from your other apps (D-45)
 
@@ -1253,7 +1423,7 @@ each item can merge on its own.
   while New artists is suggested, by what it counts and not only its name. No lexicon, SQL, server or counting-code change
   (`COUNTED_AS` stays 1).
 - [ ] **P20.8** New artists and New albums in the iOS app (iOS spec 00,
-  I-167): `AppSuggestions.swift`'s catalogue and its `tracked`, and first
+  I-189): `AppSuggestions.swift`'s catalogue and its `tracked`, and first
   run's More ideas. `Fixtures/first-run.json` holds no play with an artist's
   or an album's name, so the exporter wrote nothing and the app's tests
   stand; the oracle needs such plays when this is carried.
@@ -1327,8 +1497,9 @@ What was measured, how, and the whole list: `docs/performance.md`.
 - [ ] **P22.6** Look at it where it runs: `docs/performance.md`, "After a deploy of
   this work". An iPhone with the app installed, Safari, and an account with a real
   host (the owner's).
-- [ ] **P22.7** What is left, in `docs/performance.md`'s order: the iOS app's launch,
-  an entry of its own for visitors, then the small ones.
+- [ ] **P22.7** What is left, in `docs/performance.md`'s order: an entry of its own for
+  visitors (built and tried, not in: why is there), then the small ones. The iPhone app's launch is built and waits for a Mac
+  (`docs/ios/README.md`, what to do first on a Mac, 10 and 11).
   The database items there need the owner's word first.
 - [x] **P22.8** The launch: the app opens on the saved session and sends nothing with
   the token until the session check has answered, the look for a new build starts in
@@ -1365,6 +1536,14 @@ What was measured, how, and the whole list: `docs/performance.md`.
   opened before it still finds the screens it hasn't loaded (`scripts/keep-files.mjs`);
   and a file's name says what is in it, so no device keeps an old one under a name that
   is still in use (`vite.config.js#namesHold`). `check-build`.
+- [x] **P22.16** The iPhone app's launch, what it reads and what Apple Health starts it
+  for, as `docs/performance.md` says under "The iPhone app" (iOS spec 00's C-330 to
+  C-333). Tested on Linux; the app itself is still to be built and seen on a Mac.
+- [x] **P22.18** The app's first file without Home's, a profile's and a tracker page's
+  models, the legal pages’ words and a deletion’s run: 493 KB compressed to 447
+  (`utils/homeWords.js`, `profileTabs.js`, `whyMissing.js`, `constants/legalFacts.js`,
+  `services/accountDeletionRunner.js`; `MonthSection.jsx` out of `TrackerBody.jsx`, so
+  someone else's tracker doesn't bring your own page's code). `check-terms`.
 
 ## Phase 23 · Group names under our domain (D-48)
 
@@ -1374,12 +1553,11 @@ What was measured, how, and the whole list: `docs/performance.md`.
   it, five new groups a day for one person), the backend's refusals
   (`InvalidHandle`, `NameNotAllowed`), New group's words and focus on the web and in
   iOS. `check-group-names`, `check-atgroups`, the backend's `check-groups`.
-- [ ] **P23.2** The gate on the droplet, and the three questions that show it works:
-  `group-host/README.md`, "Putting the gate in" (the owner's; no session can reach
-  the droplet).
+- [x] **P23.2** The gate on the droplet, and the three questions that show it works:
+  `group-host/README.md`, "Putting the gate in" (by the owner, 2027-01-02; no session
+  can reach the droplet).
 - [ ] **P23.3** Report on a group's page, so that what gets past the lists is heard
   of (`docs/GROUPS.md`, "Left out"). Not asked for yet.
-
 ## Phase 24 · Search and commands, and the keys (D-49)
 
 Spec §6 "Search and commands", §8 "Keys", §10.53; architecture rule 20.
@@ -1723,7 +1901,6 @@ First run's chips are D0a; the rest has no artboard (spec §6 "Ideas",
 - [ ] **P34.6** On a Mac: build the iOS app and run `FirstRunViewModelTests`,
   `NewTrackerViewModelTests`, `ChoosingTests`, `SuggestionTests` and the
   first-run UI tests, then look at first run and New tracker in a simulator.
-
 ## Phase 35 · Feedback (D-61)
 
 No artboard (spec §6 "Feedback", §10.71). No lexicon, SQL or consumer change:
@@ -1824,6 +2001,449 @@ preferences and private settings lexicons; nothing server side.
 - [ ] **P38.2** iOS: the same words and the row, or the system's own 12 or 24
   hours (iOS spec 00, I-163).
 
+## Phase 39 · Friends opens on All (D-65)
+
+No artboard: D11 opens on Following and draws the invite as a round glyph.
+Nothing is stored that wasn't, and nothing server side changed.
+
+- [x] **P39.1** The web. `hooks/useFriendsScope.js` (the view, kept on the
+  device; when All stands in, judged once a visit) over
+  `utils/friendsFeed.js#quietFollowing`, `newestTime`, `standInWords`;
+  `useFriendsFeed.js` gives `newest` and `others`; `Friends.jsx` draws the line
+  and the Invite button, one press over `share.js#shareInvite`, in place of the
+  menu. `check-friends`; the harness's `--appview quiet`
+  (`check-preview-social`).
+- [ ] **P39.2** The iOS app (iOS spec 00, I-167): the owner's to say.
+- [ ] **P39.3** The owner's look at the defaults (D-65), three days first, on
+  a phone with the real index.
+
+## Phase 40 · Moderators' controls (D-66)
+
+`docs/MODERATION.md` §4 is the design; spec §6 "Moderators" the words.
+
+- [x] **P40.1** The server. `sql/038_moderation_actions.sql`: the private
+  table of what moderators did, the read rules of sixteen index tables made
+  again to leave out hidden records, stopped accounts and what points at
+  either (through three functions in `trackerapp_private`, never exposed),
+  the feeds' views less the accounts kept off them, five new views, the
+  challenge leaderboard closed to the app's key and read through its view,
+  the probe `trackerapp_moderated`, the two functions that write (a limit
+  never lowering a stop), and account deletion knowing the table (what still
+  stands is kept). `backend/lib/moderators.js`, `api/moderation/review.js`,
+  `capabilities.moderator` in `/oauth/session`, the email digest leaving out
+  what was taken down (`lib/email-runs.js#moderatedFor`).
+  `check-moderation-sql` (the real SQL in PGlite), `check-moderation`,
+  `check-account-sql`, `check-account-delete`, `check-session`,
+  `check-oauth-scopes`.
+- [x] **P40.2** The web. `utils/moderator.js` (the model and every word),
+  `services/moderationService.js`, `state/moderationStore.js`,
+  `hooks/useModerator.js` and `useModerated.js`, the menus' items
+  (`screens/moderation/items.jsx#moderatorItems`), the confirm
+  (`ModerateSheet.jsx`, the `moderate` overlay), the taken-down states
+  (`TakenDown.jsx`) on a profile, a tracker, a check-in and a challenge,
+  `/settings/moderation` and its Settings row, the reads moved to the new
+  views with a fallback (`services/views.js`), link previews asking the probe
+  (`og/read.js#standing`), the two short addresses resolving a handle before
+  they ask (`RecordRoute.jsx#ShortRecordRoute`), and the lists of challenges
+  you joined asking too (`useTakenDown`). The harness's `--moderator` and
+  `--moderated`.
+  `check-moderation`, `check-link-previews`, `check-preview-social`,
+  `check-shell`, `check-you`.
+- [x] **P40.3** The iOS app: the same controls, model and words
+  (`docs/ios/README.md`'s session log says what was run where).
+- [x] **P40.4** Turn it on (`docs/SETUP.md` §9b), in this order: deploy this
+  work, apply `sql/038`, keep `trackerapp_private` out of Exposed schemas, set
+  `MODERATOR_DIDS`, Redeploy the backend. Done 2027-01-02.
+- [ ] **P40.5** Not built: telling the person and an appeal; a note with an
+  action; a count on the You tab or a push for a new report; a menu that
+  scrolls within itself on a phone (spec §10.78); the Moderation page in
+  Search and commands (D-49).
+- [ ] **P40.6** See it on a real account (the owner's: it takes a moderator's
+  sign-in): hide a check-in and see it leave All for another account; open its
+  address signed out; paste a hidden tracker's link somewhere that previews;
+  undo it.
+
+## Phase 41 · Won by the longest streak, or by the weeks that count (D-67)
+
+No artboard. One optional field on the challenge lexicon (`winBy`) and one
+view made again; no table, no consumer or backend change.
+
+- [x] **P41.1** The rules and the boards. `utils/challengeStreaks.js` (new,
+  pure: runs, periods, the days that count) behind `challenge.js`, `groups.js`,
+  `challengeView.js` and `challengeLines.js`; `sql/039_challenge_streaks.sql`,
+  the same rules for the public board; the grid of weeks or months and the
+  streak's lines (`HowItsGoing.jsx`, `WeekGrid`'s `corner`).
+- [x] **P41.2** Starting and joining one: the two ways to win and their fields
+  (`NewChallenge.jsx`, `groups.js#winPatch`, `datesNote`, `tooShort`), Another
+  of your trackers (`challenge.js#dayTrackers`, `DayTrackers.jsx`), the
+  owner's edit held to dates that can count.
+- [x] **P41.3** Once it is over: who won (`groups.js#resultNotes`,
+  `resultLine`) and Do it again (`AgainSheet.jsx`, `utils/challengeAgain.js`,
+  `hooks/useStartGroups.js`). The harness's `--variant streaks`.
+- [x] **P41.4** `sql/039` applied to production on 2027-01-02, just before the
+  web app went out (`docs/SETUP.md` has what was checked there).
+- [ ] **P41.5** iOS: the rules, the boards and the sheets (iOS spec 00, I-170).
+- [ ] **P41.6** To ask for: one target a group reaches together (D-9), a day
+  off that doesn't break a run, a notification when a challenge ends.
+
+## Phase 42 · Updates, the news about the app (D-68)
+
+No artboard (spec §6 "Updates", §10.80). No lexicon, SQL or consumer change:
+the records are standard.site's, and the only server change is the list of
+scopes the backend declares.
+
+- [x] **P42.1** The records and the reads. `constants/news.js` (whose repo, the
+  publication's fixed key, the limits), `utils/news.js` (which records are
+  updates, the rows they make in Notifications), `utils/newsEdit.js` (the
+  records, the form's rules, every word), `utils/markdown.js` (a small Markdown
+  reader of our own: blocks as data, never HTML), `utils/graphemes.js` (taken out
+  of `utils/feedback.js`), `services/newsService.js`, `state/newsStore.js` (the
+  newest ten kept on the device) and `state/newsWriter.js`. Architecture rule
+  27. `oauth-client-backend.js#agentFor`: an agent for another account signed in
+  on this device.
+- [x] **P42.2** The screens (`screens/news/`): the page, one update, writing and
+  editing one, Set up updates, the Allow sheet and the switch to
+  `@ethogram.app`. Notifications' row, Settings' row, the landing's foot,
+  Search and commands.
+- [x] **P42.3** Around it. Scopes (`INTEGRATIONS.standard`, by step-up, never at
+  sign-in), link cards and tags for the page and each update, the address that
+  vouches for the publication (`public/.well-known/`), a second rule in
+  `vercel.json` for programs that aren't browsers, the privacy policy's line
+  (`POLICY_DATE` and `TERMS_VERSION` as they were), `scripts/check-news.mjs`, the
+  harness's `--news [mode]`.
+- [ ] **P42.4** The owner's: deploy the backend and the web app, sign in as
+  `@ethogram.app`, Set up updates, the first update (`docs/UPDATES.md`,
+  "Setting it up").
+- [ ] **P42.5** Seen for real: the two `curl`s in `docs/UPDATES.md`'s "Not seen
+  yet", an update signed by each account, its row in someone else's
+  Notifications, its card where a link is pasted, and the publication in an app
+  that reads standard.site.
+- [ ] **P42.6** iOS (iOS spec 00's I-171; default: not carried).
+- [ ] **P42.7** To ask for, each a decision first: a push for those who turn it
+  on, the newsletter sent from an update, a schedule, the Bluesky post named in
+  the record so its replies can be shown.
+
+## Phase 43 · Trackers that count records naming you (D-69)
+
+No artboard. One optional field on `#connection` (`linkPath`, the number and
+challenge lexicons); no table, no consumer or backend change.
+
+- [x] **P43.1** The count. `utils/linkSources.js` (new, pure: the links we can
+  name, a record's day from its key, what is never offered),
+  `services/linkIndex.js` (new: every question to Constellation, the feedback
+  board's too), `connectionService.js#listLinkedRecords`, `readSource` and
+  `sourceMark`, `trackerStore.js#readFor`; `tid.js#tidMillis`. `check-links`
+  (new), and four cases in `check-sync`.
+- [x] **P43.2** The screens: From other people and See what else names you in From
+  another app (`ConnectionFields.jsx`, `connectionForm.js`), the two ideas, New
+  followers and Mentions (`onboardingPresets.js`), the privacy policy. The
+  harness's fake index in every run, `--links`, `--variant followers`.
+- [ ] **P43.3** iOS: counting them (iOS spec 00, I-172). Built so far: it never
+  takes one for the owner's own records.
+- [ ] **P43.4** The owner's look at the defaults (D-69), with a real account: a
+  new follower counted, one who leaves, Bring in past history.
+- [ ] **P43.5** To ask for: how many followers you have as a reading; more
+  special trackers.
+
+## Phase 44 · Groups we host (D-70)
+
+No artboard. No lexicon, SQL or consumer change, and nothing kept anywhere.
+
+- [x] **P44.1** The count, on the droplet. `group-host/census.sql` and
+  `census.sh` with their timer, `gate.cjs`'s `GET /gate/census` behind
+  `GROUP_HOST_CENSUS_KEY`, and the setup, upgrade, compose and Caddy files that
+  carry it (`group-host/README.md`, "Counting the groups").
+- [x] **P44.2** The server: `backend/lib/group-census.js`, `GET
+  /api/admin/groups` for a moderator or an admin, `capabilities.hostsGroups`,
+  and the host's public list where there is no count.
+- [x] **P44.3** The web: `/settings/groups` (`screens/settings/HostedGroups.jsx`,
+  `hooks/useHostedGroups.js`, `services/hostedGroupsService.js`,
+  `utils/hostedGroups.js`), its row in Settings, the policy's line;
+  `scripts/check-group-census.mjs` and the harness's `--hosted-groups`.
+- [ ] **P44.4** The owner's: the gate and the count are on (2027-01-02;
+  `docs/SETUP.md`'s status). Left: look at the page signed in.
+- [ ] **P44.5** iOS: the page and its row (iOS spec 00, I-173).
+- [ ] **P44.6** To ask for: taking a group down from the page, how the figures
+  change over time, a group nobody has used in a while, the page in Search and
+  commands (with P40.5's).
+
+## Phase 45 · Admin, and how much the app is used (D-71)
+
+No artboard (spec §6 "Admin", §10.83). No lexicon and no consumer change.
+
+- [x] **P45.1** The counting. `sql/040_usage.sql`: `trackerapp_account_seen` (an
+  account's first and last day) and `trackerapp_usage_opened` (a number for each
+  day, week and month), both private; `trackerapp_seen`, which counts an open once
+  a day; `trackerapp_usage`, every figure the page shows in one answer; and the two
+  deletion functions again. `backend/lib/usage.js`: the open is counted beside
+  `/oauth/session`'s other reads, never in a launch's way. `GET /api/admin/usage`,
+  an admin's alone. `backend/scripts/check-usage.mjs` runs the SQL for real.
+- [x] **P45.2** The page. Settings' Moderation, Groups we host and People with full
+  access rows are one, Admin, and their pages go back to it (`nav.js#YOU_PARENTS`);
+  `screens/settings/Admin.jsx` and `Usage.jsx` over `utils/usage.js` (every word
+  and figure), `services/usageService.js` and `hooks/useUsage.js`. A measure's
+  chart is a tracker's Trends section, with its model. `scripts/check-usage.mjs`,
+  the harness's `--usage <mode>`.
+- [x] **P45.3** The privacy policy says what is kept for it and how long
+  (`POLICY_DATE` January 4, 2027; `TERMS_VERSION` as it was).
+- [x] **P45.4** `sql/040` applied and the days set to Eastern time, at the owner's
+  word (2027-01-02, `docs/SETUP.md`'s status). Left: the owner's look at the page
+  signed in.
+- [ ] **P45.5** To ask for: by kind of tracker, by app, who came back, who joined;
+  the iOS app (iOS spec 00's I-174).
+
+## Phase 46 · Which Bluesky app things open in (D-72)
+
+No artboard (spec §6 "Which Bluesky app", §10.84). One lexicon field; no SQL,
+consumer or backend change.
+
+- [x] **P46.1** The list and the opener: `constants/bskyApps.js` (ours to curate),
+  `utils/bskyApps.js` (the pick and every word), `utils/bskyLinks.js` and
+  `screens/bluesky/marks.js` (the only files that load `@aturi.to/waypoints`),
+  `screens/bluesky/AppSheet.jsx`, `app/bluesky.js#openOnBluesky`; a profile's
+  More, View on a post, and the composer's Open in another app;
+  `scripts/check-bsky-apps.mjs`.
+- [x] **P46.2** The setting: `bskyApp` on the preferences and the private settings,
+  `trackerStore.setBskyApp`, the Bluesky app row; the privacy policy's line; the
+  iOS model reads and keeps the field.
+- [ ] **P46.3** The owner's: open a profile, a post and a draft in each of the
+  seven, and say which stay on the list and in which order.
+- [ ] **P46.4** iOS: the list, the setting and the three places (iOS spec 00,
+  I-175).
+
+## Phase 47 · Who may start a group on our own host (D-73)
+
+No artboard. One private table, one column and one function; no lexicon and no
+consumer change.
+
+- [x] **P47.1** The rule, on the server: `sql/041_group_starts.sql` (who started
+  which group, the day each log first came, `trackerapp_group_room`),
+  `backend/lib/group-room.js`, `/groups/room`, `/groups/gate`, and `/groups/rpc`
+  asking before it starts one.
+- [x] **P47.2** The gate asks it (`group-host/gate.cjs`) before all five ways a
+  group gets onto the host, once the host has said who is calling, and tells the
+  server whose each new one is.
+- [x] **P47.3** New group says how far along you are (`utils/groupRoom.js`,
+  `screens/groups/NoGroupRoom.jsx`), the Support sheet's point, the harness's
+  `--group-room`.
+- [x] **P47.4** Turning it on (`docs/SETUP.md`'s status): `sql/041` applied,
+  `GROUP_GATE_SECRET` on the backend, #284 merged, and the gate on the droplet with
+  the same secret, all 2027-01-02.
+- [ ] **P47.5** iOS: New group and the Support sheet (iOS spec 00, I-176).
+- [ ] **P47.6** See it with a real account: a start refused in the app and in the
+  host's console, and one made.
+
+## Phase 48 · So many times a month (D-74)
+
+No artboard (spec §10.86). Nothing stored and nothing server side.
+
+- [x] **P48.1** The web: `utils/timesGoal.js` (where the period stands, and every
+  word), asked by the tile (`boardTiles.js`, its Progress in `tileViews.js`), the
+  page's head (`trackerPage.js#heroModel`, `ui/SolidHero`'s `slots`), the rows, Home
+  and the check-in's card; `check-tile-views`; the harness's `--variant times`.
+- [ ] **P48.2** iOS: the same on the board, the page, the rows and the widgets (iOS
+  spec 00, I-177).
+- [ ] **P48.3** To ask for: a count or an amount to keep so many weeks or months, and
+  what others see of such a tracker on a profile and a link card.
+
+## Phase 50 · A plus in the middle of the tab bar (D-76)
+
+No artboard: the owner picked from drawings. Nothing server side, no lexicon.
+
+- [x] **P50.1** The web: the bar's `action` (`ui/shell/TabBar`), the sheet
+  (`screens/add/AddSheet.jsx`, `logNow.js`) over `utils/addSheet.js` (pure:
+  the tiles, what a press does, the order, the words, what Undo writes),
+  `openAddSheet` in `app/overlays.js`, the boot chrome's quiet plus, and the
+  phone's headers without + Log and + New. `check-add-sheet` (new),
+  `check-shell`.
+- [x] **P50.2** iOS, written on Linux (iOS spec 00, C-335; 11 §2.20): the
+  core (`Util/Trackers/AddSheet.swift`, `Store/TrackerStore+AddSheet.swift`)
+  held to the web's file by `Fixtures/add-sheet.json`, and the app
+  (`PlaceTabs`, `TabPressGuard`, `Screens/Add/AddSheetView.swift`).
+- [ ] **P50.3** iOS, on a Mac: build it, run its tests, and look at the plus
+  in the system's bar in light, dark and at the largest text sizes.
+- [ ] **P50.4** The owner's look at the defaults (D-76), the order and the
+  seven tiles first, on a phone.
+
+## Phase 51 · The emoji and colour follow the name (D-77)
+
+No artboard (spec §6 "Emoji and colour", §10.89). No lexicon or server change: what
+is written is the `icon` and `color` there always were.
+
+- [x] **P51.1** What a name means. `constants/trackerWords.js` (our word list, and
+  the colours set by hand), `constants/emojiColours.js` (a colour for every
+  emoji, written by `scripts/build-emoji-colours.mjs` from the emoji's own
+  picture) and `utils/trackerMark.js` (pure: reading a name, whose pick wins);
+  `scripts/check-tracker-mark.mjs`.
+- [x] **P51.2** New tracker: `hooks/useCreateTracker.js` wears the mark and keeps
+  what is picked by hand (`pickMark`), `hooks/useSettled.js` waits for the typing,
+  `ui/Emoji`'s `changes` crossfades one into the next, and the step never asks.
+  The emoji sheet takes one press.
+- [x] **P51.3** First run's typed ideas by the same rules (`firstRun.js#ideaMark`),
+  with a colour. The same in the iOS app's core (`TrackerMark`, held to the web's
+  by `Fixtures/tracker-marks.json`).
+- [ ] **P51.4** iOS: New tracker and the one-press sheet (iOS spec 00, I-179).
+- [ ] **P51.5** To ask for: word lists in other languages; picking a colour your
+  other trackers don't wear.
+
+## Phase 52 · Inviting friends (D-78)
+
+No artboard. No lexicon or consumer change: who invited whom is the
+`…referral` record there has been since `sql/018`.
+
+- [x] **P52.1** The server: `sql/042_invite_rewards.sql` (who counts, kept once
+  they do; the months as a row of the supporter entitlements, provider
+  `invites`; what deleting your data does to both), `backend/lib/invites.js`
+  (the steps and the days), the supporter status's `invites`, and
+  `check-invites` in the backend's checks.
+- [x] **P52.2** Links and cards: `/invite/<handle>[/challenge/…|/group/…]`
+  (`utils/inviteLink.js`), a card for each (`docs/OG.md`, "Invites"), and the
+  address remembered on the device until it is answered.
+- [x] **P52.3** Inviting: the sheet (`screens/invite/InviteSheet.jsx`,
+  `app/overlays.js#openInvite`), the card on Friends and You, the sidebar's
+  link, Share on a challenge, a group's Invite, after making a challenge, the
+  check-in's summary, the Support sheet and the invites page; the words in
+  `utils/invites.js` and `utils/inviteTargets.js`.
+- [x] **P52.4** Being invited: who it was, on the public pages, the landing and
+  the sign-in; first run's first question; the one later asking
+  (`app/effects/InviterPrompt.jsx`).
+- [ ] **P52.5** Look at Invite friends signed in, and open a real invite link
+  signed out (`sql/042` applied 2027-01-02, with the owner's OK).
+- [ ] **P52.6** Look at it after a month: how many links are opened, how many
+  say who invited them, how many count. The index has the last two.
+- [ ] **P52.7** iOS: the sheet, the card, the question, the words for support
+  earned this way (iOS spec 00, I-180).
+- [ ] **P52.8** To ask for: telling a friend's inviter as a notification when
+  they count; an invite to a tracker ("track this with me"); a leaderboard of
+  who brought whom (`loadReferralLeaderboard` has no screen).
+
+## Phase 53 · Which publications count (D-79)
+
+No artboard (spec §6 "Which publications", §10.91). One lexicon field
+(`orEquals`); no SQL, consumer or backend change.
+
+- [x] **P53.1** The count: a condition with more than one value
+  (`connection.js#valuesOf`, `cleanConnection`), which sources can be split and
+  the pick as a condition (`utils/publications.js`, new, pure), its place in the
+  form's model (`connectionForm.js#pickPublications`), copies and challenges that
+  leave it behind; `COUNTED_AS` is 2. `check-connection`, and two cases in
+  `check-sync`.
+- [x] **P53.2** The screens: Which publications in From another app
+  (`ConnectionFields.jsx`, `hooks/usePublications.js`), Only in on a connected
+  tracker's settings; the privacy policy's line; the harness's `--variant
+  publications`.
+- [x] **P53.3** The iOS app's core counts by it and says it (iOS spec 00, C-339).
+- [ ] **P53.4** The owner's: pick one of your own publications on Articles
+  published, save, and Bring in past history again for the days before.
+- [ ] **P53.5** iOS: the picker (iOS spec 00, I-182).
+- [ ] **P53.6** To ask for: several values for any condition; the publication named
+  on the tracker's page; a tracker for each publication in one press.
+
+## Phase 54 · Trackers dragged into your own order (D-80)
+
+No artboard (spec §10.92). One lexicon field, `position`, on the six trackers;
+nothing on the server.
+
+- [x] **P54.1** The order. `utils/trackerOrder.js` (pure: what a move writes),
+  `trackerStore.js#arrangeTrackers` for the trackers in no group, and
+  `screens/trackers/moveTile.js`, which writes a move where its group keeps its
+  order; the board and the list draw it (`boardGroups.js`).
+- [x] **P54.2** The drag. `hooks/useTileDrag.js` over `utils/tileDrag.js` (pure:
+  where a tile would land), Move earlier and Move later in the tile's sheet, the
+  words "displayed", and the harness's `--drag`. `scripts/check-tile-order.mjs`.
+- [ ] **P54.3** iOS: reading `position`, and the drag (iOS spec 00, I-181).
+- [ ] **P54.4** Owner: try it on your phone.
+
+## Phase 55 · Community challenges (D-81)
+
+No artboard. No consumer or backend change: a community challenge is a public one
+in the app's own account, read straight from its host, and its board is any public
+challenge's. The target reached together is one optional field on the challenge
+lexicon (`sharedTarget`) and one function in the database (`sql/043`).
+
+- [x] **P55.1** The page, the section on Groups and challenges, Friends' featured
+  card and strip, a challenge's own line, the line in Notifications, and the
+  page's address, its card and its place in Search and commands
+  (`constants/community.js`, `utils/community.js`, `utils/communityView.js`,
+  `services/communityService.js`, `state/communityStore.js`,
+  `hooks/useCommunity.js`, `screens/community/`).
+- [x] **P55.2** Making one: the button for whoever has the app's account here,
+  What it's about on every new challenge and on a challenge's page, Take part
+  off in that account, the words of its who step. `check-community`, the
+  harness's `--community`, `docs/COMMUNITY.md`, the privacy policy's line.
+- [ ] **P55.3** The owner's: start the first one, and look at it from another
+  account.
+- [ ] **P55.4** iOS: the page, the section, the card, the line in Notifications
+  (iOS spec 00, I-183).
+- [ ] **P55.5** To ask for: a line as one begins or is about to end, or as a
+  target is reached together; featuring a challenge someone else made; a nudge on
+  Home; the total on a link's card.
+- [x] **P55.6** A target everyone reaches together (D-81 §14), for any challenge:
+  `sharedTarget` on the record, its words and its place in New challenge and the
+  owner's edit (`groups.js#hasShared`, `asOne`, `sharedFigure`,
+  `challengeView.js#sharedNote`), the total from the index
+  (`challengeService.loadChallengeTotal`, `hooks/useSharedTotal.js`) or a group's
+  board, and the bar with it (`screens/shared/SharedTotal.jsx`).
+
+## Phase 56 · Coffee, kept in Arabica (D-82)
+
+No artboard (spec §6 "Coffee", §10.94). No lexicon of ours, SQL, consumer or
+storage change; the backend declares six more collections (`scopes.js`'
+`INTEGRATIONS.arabica`), so it is deployed with the web app.
+
+- [x] **P56.1** The records: Arabica's six collections as a library
+  (`utils/library.js`), what the page reads (`utils/coffee.js`, new, pure) and
+  every write (`utils/coffeeEdit.js`, new, pure). `check-coffee`, new, which holds
+  each write to Arabica's fields and limits.
+- [x] **P56.2** The screens: the page's brews, beans and gear (`CoffeeParts.jsx`),
+  Log a brew (`BrewSheet.jsx`), a bag and the gear (`BeanSheet.jsx`,
+  `GearSheet.jsx`), New tracker's thirteenth kind, the cup, the idea Coffee brews,
+  the suggestion (D-45), and every place that said "Books and Films".
+- [x] **P56.3** The permission asked at the first save, Delete account's line, the
+  privacy policy and the terms; the harness's `--variant coffee` and `coffee-new`.
+- [ ] **P56.4** The owner's: with a real account, allow it, log a brew with a new bag,
+  look at it in Arabica, change it there and see it here, then delete it here.
+- [ ] **P56.5** To ask for: making and saving a recipe ("save this brew as a
+  recipe"); photos once Arabica keeps them; a metric over brews (average stars,
+  grams of coffee a week); someone else's brews on their tracker's page.
+- [ ] **P56.6** iOS (iOS spec 00, I-184).
+
+## Phase 57 · A check or a cross by a group's address (D-83)
+
+No artboard (spec §5 "Fields", §6's New group, §10.97). No lexicon, SQL or storage
+change, and nothing new for the droplet: `names.cjs` changed only by an option its
+gate doesn't pass.
+
+- [x] **P57.1** The server: an admin of D-55 may start a group with what is kept for
+  us (`group-names.js`' `ours`, `checkNames` in `api/groups/[action].js`), and `GET
+  /groups/address` says whether an address is free, taken or refused. Ten cases in
+  the two name checks and the backend's `check-groups`.
+- [x] **P57.2** The web: `Field`'s `status`, `hooks/useAddressCheck.js` over
+  `atgroups.js#addressView`, and a refusal said at the field it is about. The harness
+  holds its fake host to the real rules, and `--access list` makes the account an
+  admin there too.
+- [ ] **P57.3** The owner's: type an address in New group on the phone and see the
+  mark, then start a group at a reserved one. If the host refuses it, add the account
+  to `GROUP_HOST_ADMINS` on the droplet.
+- [ ] **P57.4** iOS (iOS spec 00, I-187).
+
+## Phase 58 · A group or a circle (D-84)
+
+No artboard (spec §7 "A group or a circle", §10.99). No lexicon, SQL, server or
+storage change, and no address moved.
+
+- [x] **P58.1** The web: `utils/groupKind.js` (which kind a space is, and its words)
+  and `hooks/useSpaceKind.js`, and every screen that names one. Friends and Search
+  list an Atmosphere Group as itself and not as the space it tracks in; Delete account
+  says what of an Atmosphere Group stays. Asserted in `check-groups`, `check-home`,
+  `check-palette`, `check-spaces`, `check-account-deletion` and the others that quote
+  the words.
+- [x] **P58.2** The iOS app: the same words and the same rule (`GroupKind`, C-336),
+  in the core, its tests and its screens.
+- [ ] **P58.3** On a Mac: build it, run `TrackerTests` and `TrackerUITests`, and look
+  at Groups and challenges, New group, Start something together's last step and a
+  challenge in each kind. The screens were only parsed.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1831,7 +2451,37 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-02 | claude/gracious-lovelace-r83wt5 | P7.19: a group's members (web) | **The owner, with a phone shot of a group of 168: "group members should only show a certain number and a way to dive in to the full roster, currenrlt it shows so many the settings are way down".** **Built** (spec §10.77): five on the group's page, whoever runs it first, and See all to a Members page with a search; one page and one set of rows and sheets for both kinds of group, so the remove and role sheets moved out of the two group pages into `members.jsx`. `palette.js`'s word matching is `utils/searchText.js` now, read by both. **Found on the way**: opening a group reads every member's own host, so a page further in would have asked 168 of them three times over; it asks once (counted in the harness: as many reads with the trip as without). **Checked**: `check-atgroups` (59, the order, the rows, the search), `check-shell`, `check-visits`, `check-link-previews`, `check-groups`, `check-palette`, `check-spaces`, `check-names`, `check-page-reads`, `check-preview-social`, the design checks, a build; the harness with its new `--group-members 168` in both themes and sizes and at 320px, with `--axe` and `--focus-walk`: a search, no match, a role's sheet, someone removed, offline, a private group of 40 and of three, and an address whose group isn't yours. **Not seen**: a real group or host, a phone. **Numbers**: §10.76, I-167, I-168 and Phase 39 are left to the branches open that day (#227, #258, #269). iOS: nothing changed. |
+| 2027-01-02 | #298, claude/charming-wozniak-wghfdw | P58.1, P58.2: a group or a circle (D-84; web, and iOS on Linux) | **The owner, with a phone shot of New group**: "I think it's confusing that both of these things are called groups." **Built**: an Atmosphere Group is a group, a private group is a circle, on every screen that names one; words only. **Found on the way and mended**: Friends and Search listed the space an Atmosphere Group tracks in as a private group of its own; Delete account told its members that only an owner could remove them. **Worth knowing**: the code, the records and the addresses still say group and private group, and `utils/groupKind.js` is the one place that turns a space into a word. #291 (D-81) and #297 came in from main and clashed in nine files. **Checked**: every check script, real builds, the backend's, the changed screens in the harness. **Not checked**: a real account, and the iOS screens, which were only parsed (P58.3). |
+| 2027-01-02 | #297, claude/tender-davinci-chhr5f | P19.7: Share behind the three dots (D-44; web) | **The owner, with two phone shots of the menus**: "I think you should be able to tap 3 dots on entries and trackers and stuff to share a link to that specific entry, log, or tracker. And it needs to have a dynamic OG image." **The cards were there already** (P19.1): a tracker's page and a log's each show their own, and nothing in the app gave the links. So this is the links and the menus, and nothing in `og/` or `api/` changed. **Built**: the item, first in each menu that has one; a card of several logs asks which; the system's share sheet where there is one, else the link is copied and the words say "Copy link". **Only where the link has a card of its own**: never off a profile or in a space. **Found on the way**: a history row's words can hold a form's private columns (your own screens join them), and a share sheet hands its title to another app, so a log is named as a friend's feed names it (`entryShareName`). **Checked**: `check-sharing` (three new), the checks over the files touched, `check-build`; each menu shot with axe; Share pressed over a stand-in share sheet in the harness from five places, each giving the right address while the press still counted; and, on the live site, a real tracker's and a real log's address asked as Slack's and iMessage's readers, both pictures looked at. **Not checked**: a phone's own share sheet, and a link pasted into a real service. **Left**: a menu near the foot of a phone's screen still opens downward and can run under the tab bar; it is one row longer now, with Share nearest the button. |
+| 2027-01-02 | #296, claude/funny-thompson-p46kys | P7.24: no keyboard over a sheet that just opened (web) | **The owner, with a phone shot of New board**: "The inputs shouldn't get automatically focused on mobile because it causes the keyboard on mobile to come up and it covers the sheet initially." **Found**: the rule was there and some sheets were let off it by `data-tap-focus` (New board and Rename, a check-in's note, a journal's words, New area's second step); others got past it by focusing a moment late (Back to a book's or film's search, a tracker picked in the log sheet, Add an account); and where it did hold (Add a book) focus fell to `<body>`. **Built**: the sheet itself decides (`sheetFocus`), so a screen passes its field as `initialFocus` and needn't ask about touch. **Worth knowing**: `check-shell` now holds the list of files that may use `data-tap-focus`. **Found on the way**: Add an account opened on "Type your handle": React kept the one button as it turned into Continue, a submit button, under the press, so the press sent the empty form; the two have keys now. **Checked**: what has focus after eleven ways into a sheet as a touch phone, eight of them before the change too, and the same with a mouse, where nothing changed; a board named and made by tapping the field; `check-shell`, `check-controls`, `check-build` and the checks over what it touched. **Not checked**: an iPhone, where the keyboard is. iOS unchanged (I-186). |
+| 2027-01-02 | #295, claude/ecstatic-ritchie-iza2cx | P57.1, P57.2: a check or a cross by a group's address, and reserved names for admins (D-83; server and web) | **The owner, with a phone shot of New group refusing `community`**: "i as an admin should be able to make a group that's name is reserved like this", and "the name checker or confrimation should be more visual and have a check or x maybe if it's available?" **Found**: `community.ethogram.app` is taken, not only kept: it is the group the operator started on 2026-12-31, so the field says so, to an admin too. **Worth knowing**: the gate on the droplet goes by its own operators (`GROUP_HOST_ADMINS`), so an admin who isn't one is refused by the host and told where to look; the gate calls every kept address unavailable, so whether one is really taken is asked by `resolveHandle`; a group started with an official name needs its DID in `OWN_GROUPS` before its details can be saved again. **Checked**: `check-group-names` (43), `check-atgroups` (65), the backend's `check-groups` (29, the rename rule seen to fail when broken), New group shot free, taken, refused and as an admin in both themes with axe, a reserved group made and an official name refused through the harness. **Not seen**: a real account, or the real host refusing or taking a kept name from our app; whether its own `GROUP_HOST_RESERVED_ADDRESSES` holds its operators too, which its source would say. |
+| 2027-01-02 | #292, claude/gracious-keller-bp1nn4 | P56.1 to P56.3: Coffee, kept in Arabica (D-82; web) | **The owner: "lets add nicer fuller support for tracking coffee via the same framework and lexicons as @arabica.social, similar to our richer integrations with" Bookhive "and such".** Built: a Coffee kind in New tracker, its page (your brews, your beans, your gear, under an ordinary count's head, trends and month), Log a brew, which starts from the last one, a bag's and the gear's sheets, an idea and a suggestion. **Worth knowing**: it is a third library by D-31's rules, so nothing of ours is stored beyond the day counts; permission is asked at the first save and not at sign-in; whatever reads Books and Films by the year now asks `yearlyLibraryOf`. **Found while building**: a planner that returned an object instead of a list made every save say "Logged." and write nothing, which only the harness's `--writes` showed, so `check-coffee` holds every plan to being a list that isn't empty. **Checked**: every check script, the backend's, real builds, the screens in both sizes and themes, axe on the page with no violation, and the iOS exporters, which leave Coffee out. **Not checked**: a real account, a real host, or a brew of ours opened in Arabica (P56.4). D-81, Phase 55 and §10.93 are an open pull request's. #289 (D-80) came in from main before the merge, and everything was run again over both. |
+| 2027-01-02 | #293, claude/modest-goldberg-rcvcv9 | P7.23: a goal typed as what each tap adds (web) | **A person's feedback, passed on by the owner with a phone shot**: "this would have a tap adding 26, but 26 was the goal that I wanted to set", then "it did actually add 26. Is there a way to delete?" **Found**: New tracker's details had one large figure, "Each tap adds", beside the unit, and the step that asks for the goal comes after it and says Optional; and a count's plus logged in silence, with History's row menu the only way back. **Built**: a sentence, "Each tap adds 1", with Change, in New tracker, its one page and How you log it; and a toast with Undo from a count's plus in a row, on a tile, on its page and on Home, through the code the tab bar's plus had (`logNow.js`, moved to `hooks/`). **Worth knowing**: a field that opens with focus on a phone needs `data-tap-focus` on its wrapper, or `utils/mobileAutofocus.js` takes the focus away and what is typed is lost. **Checked**: `check-add-sheet`, `check-tracker-form` and the others over what it touched, `check-build` (`/app.js` no larger), axe over the details, How you log it and the toast, and shots in both themes and sizes, the whole way from a new tracker to 26 this year. **Not checked**: a phone, a real account, or the person who wrote. Trackers made with a goal as their step keep it. iOS unchanged (I-185). |
+| 2027-01-02 | claude/intelligent-gauss-axoolu | P7.22: an older page under newer code (web) | **The owner, with a phone shot of You: "somehow my profile displayed my trackers as one per row and no spacing between them".** The shot is from two minutes after #289, which changed the grid's file, was merged. **Found**: `/app.js` holds the grid and the page's own stylesheet its rule, whose class name changes with the file; the page was the build before's and its code the new one's. Made again with that day's two builds, and with the real worker in Chromium: 24 of 375 pages opened round its take-over were so, with no change of worker heard by any of them, so nothing reloaded them. **Built**: the entry carries its stylesheet's name and puts that one in before the first drawing (`vite.config.js#ownStyles`, `utils/chunkFiles.js#pageStyles`); data-map §5.5, spec §10.69. An edit to the page's stylesheet alone now changes the entry too, so it is three files and not two. `check-build` reads the loader's own words and no longer `chunkFiles.js`'s copy of them, which it met first once the names fell otherwise. **Checked**: `check-shell`, `check-build`, `check-names`; `serve-built.mjs --page` (new) before and after; the whole app through the worker's take-over, where each page that came out mixed was drawn with the new styles. Not seen in Safari or on a phone. |
+| 2027-01-02 | #289, claude/wonderful-knuth-7mzqwv | P54.1, P54.2: trackers dragged into your own order on the board, and "displayed" (D-80; web) | **The owner, with a phone shot of the sheet "How Books is drawn"**: "This should read “displayed” instead of drawn", and "I'd like to be able to drag trackers to reorder on there also". With Edit on, a tile is held and dragged to another place in its group, and its sheet has Move earlier and Move later; the sheet, its tiles' names and the line over the board say displayed. **Worth knowing**: a move is written where that group keeps its order, so by check-in it changes the order that check-in asks in, and the line says so; the trackers in no area or check-in had no order of their own (the last edited came first) and get a `position` on their record, one lexicon field published by the push to `main`; a tile isn't dragged from one area to another (D-80.1). **Found on the way**: a tile held against the right edge of a 320px screen made the page 2px wider, so a held tile keeps inside its grid. **Checked**: `check-tile-order` (new), `check-tracker-models` with a move in each kind of group, every check over what it touched, and the places it works out against Chromium's own grid (728 of 728); dragged in Chromium with a mouse and with touch events through the harness's new `--drag`: both themes, phone, desktop and 320px, offline, over the Esc key, a swipe, two in a row, an area with a private part, and against a production build; axe and the focus walk clean. **Not seen**: a real phone, Safari, a screen reader, a real account. Not in the iOS app (I-181), whose model keeps the field |
+| 2027-01-02 | #290, claude/quirky-davinci-p7hmf5 | P53.1 to P53.3: which publications an articles tracker counts (D-79; web, and the iOS core) | **The owner: "I have a couple of different publications and I want my tracker to only count blog posts that are for a specific publication. Or we could have it also optionally allow people to have it be across multiple publications."** Built: Every publication, or Only the ones I pick, in New tracker and on a tracker that already counts; the settings then say "Only in" with the names. **Worth knowing**: in the record it is a condition (`site is …`) whose other values are in a new `orEquals`, so the counting knows nothing of publications; an article can name its publication by its record or by its web address, and the two are one row; someone else's publication is named from their host, five seconds at most; a copy for someone else drops the pick. **Checked**: `check-connection` (349), two new cases in `check-sync` and the whole of it, the other scripts over what it touched, both apps' suites on Linux; the form in the harness in both themes and sizes with axe and a Tab walk, offline, loading, failed, nothing picked, and what a save writes. **Not checked**: a real account (P53.4); the iOS screens, which changed by one line, only parsed. |
+| 2027-01-02 | #291, claude/epic-euler-laqdfm | P55.1, P55.2, P55.6: community challenges, and a target reached together (D-81; web, one SQL function) | **The owner: "a special kind of challenge that is … app-wide that the entire community could participate in and join if they want … specific challenges that we curate and host, and any of our users can join them … maybe there's like a community section or something."** Built on what was there: a community challenge is a public one in the app's own account, so joining, the board, notes, who won and Do it again came with it, and nobody else's can pass for one. **New**: the page at `/community`, a section on Groups and challenges, a place on Friends, a line in everyone's Notifications, a button to start one for whoever has the app's account on the device. **Found while building**: what a challenge is about could be edited but was never shown anywhere, nor asked for as one is made; now both, for every challenge. **Checked**: `check-community` (90 assertions) and the other checks, every route shot, the page in each of its states read in both themes and sizes with axe and a Tab walk. **Not checked**: a real host, a real board; there is no community challenge yet (P55.3). **Then, asked whether there should be a shared total ("run 10,000 km together"): "yes!"** Built for every challenge, a group's too: the page opens on what everyone has added up against the target, with the pace, and nobody wins. The goal in the record stays a plain "most", so older builds and iOS read one as that race. Its sum is `sql/043`'s, checked in PGlite against the sum of the app's own figures for every kind that adds up, with a hidden challenge and a stopped account left out; it is applied. iOS unchanged but for the policy's date and keeping the new field (I-183). |
+| 2027-01-02 | #283, claude/practical-brahmagupta-lg45wf | P50.1, P50.2: a plus in the middle of the tab bar (D-76; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,502 tests, all but the four that fail there only); the app was only parsed, never built or seen (P50.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. |
+| 2027-01-02 | #288, claude/intelligent-meitner-f6u25w | P22.18 | **A smaller first file** (the third round's last part, in so far as it goes in; each part merged as its review passes). The part was an app of its own for a visitor's first page, built, then attacked by a second and a third reader, and it did what it should: about a second sooner on slow 4G. It is not in: every public screen would have had a second place to keep in step, and a name missing there stopped the whole build, twice in one day. What it was built on is in, and serves everyone: 45 KB less to fetch and read before the app starts. Moved as they were, each function held against `main`'s own text; the first stylesheet is the same bytes. `POLICY_DATE` and `TERMS_VERSION` are written once, in `constants/legalFacts.js`. |
+| 2027-01-02 | #287, claude/dreamy-davinci-slpzl8 (after #284) | P47.4, P23.2; P44.4 but its last look | **The owner: "do all 4 of those things for me to get this live and working."** `sql/041` applied, the secret set, #284 merged, both deployments checked from outside, and the gate put on the droplet by the owner from a block to paste, since no session can reach it. **Worth knowing**: the first paste stopped at `setup.sh`'s question to our server, because the secret on the droplet wasn't the server's; a second block compared the secret with the first 12 characters of the right one's SHA-256 before doing anything, which tells a bad paste at once and gives nothing away. A refused call to `/groups/gate` leaves no line in Vercel's logs; the gate's own log says why (`docker compose logs --tail 5 gate`). **Not seen**: a group started, or refused, with a real account (P47.6), and Groups we host signed in. Docs only |
+| 2027-01-02 | #285, claude/laughing-wozniak-w6tlqr | P52.1 to P52.4: inviting friends (D-78; SQL, the server and the web) | **The owner: "figure out a way to make the invite … loop more successful and front and center, and make it so that you can unlock paid supporter status by inviting a certain number of friends", then "3 months for 3 friends, or a year if they can get to 10 … only counts as a friend … if the person uses the app … let's make it easier to find, and … there's like different invites".** **Found first**: in the index, no referral record at all, from anyone: one link, hard to come by, whose card didn't say who was asking, and a question asked late. **Built**: an invite is an address of its own, to the app, a challenge or a group, each with its card (`/invite/…`); one sheet makes every one; Invite friends is on Friends, You, the sidebar, challenges, groups and a good streak's summary; whoever was invited is told by whom, and asked first in first run. Three friends who use the app give three months as a supporter, ten a year, counted and given by the server with nobody claiming anything. **Live**: `sql/042` was applied that day, with the owner's OK. Nobody has looked at it signed in yet (P52.5). **Two faults found on the way**, mended: a handle that leads nowhere was printed as whoever invited you, for anyone who typed one; and one failed lookup threw a pending invite away, where now only an address nobody has does. **iOS**: only how someone who earned their support is spoken to (C-338); it would have said they support the app on the web. |
+| 2027-01-02 | #286, claude/serene-davinci-2j9lfp | P48.1: a yes or no to do so many times a month shows this month (D-74; web) | **The owner, with three phone shots of a yes or no at "0 months" with the goal 4 times a month**: "the default visualization of the tracker, should be better like reflect the current state of it." Its tile said "0 month streak" over the week's days. Now it says "0 of 4 this month" over four empty slots that fill, and its page, row, Home and the check-in's card say the same count (`utils/timesGoal.js`). **Worth knowing**: the streak is said only once a whole period is behind this one; once a period reads Done or Not yet; the week's days are still a pick in Edit on the board; a daily goal is untouched, and so are counts, amounts, journals, forms and clocks (P48.3). **Checked**: `check-tile-views` (five groups new) and the other checks over what it touched, every route shot with `--variant times`, the board, page, Home, inspector, tile sheet, settings preview and check-in card read in the harness. **Not checked**: a real account. iOS unchanged (I-177). |
+| 2027-01-02 | #284, claude/dreamy-davinci-slpzl8 | P47.1 to P47.3: who may start a group on our own host (D-73) | **The owner: free people should have to earn a group on our host, and supporters have up to five; "we just need to make sure that, yeah, someone can't easily generate groups arbitrarily on the host."** Built as days and not XP: a made-up year of logs reaches any level in a minute, and its logs all first reach the index on one day. **Found**: group-host's invite codes can't count, so its gate asks our server instead; a group can get onto the host five ways, not one; and the host checks a token before it reads what came with it, so it can say who is calling before anyone is asked about. **Checked**: `check-group-room` (new, 324, `sql/041` run for real), `check-group-names` with the gate between a host and a server in memory (42), every other web and backend check, the SQL ones with PGlite, `npm run build`; the gate's settings in a real `docker compose config`; New group's states shot in both themes and sizes with axe; asked of the live host: a forged token is refused before its body is read, and `getRepoStatus` names an account that isn't there. At the owner's word, `sql/041` was then applied and read back, and `GROUP_GATE_SECRET` set on the backend, before the merge. **Not done**: the gate isn't on the droplet, so it has never stood before the real host, and no real account has met the rule. |
+| 2027-01-02 | #282, claude/adoring-johnson-mpw7jm | P46.1, P46.2: which Bluesky app things open in (D-72; web) | **The owner: "Can we add the Aturi waypoints package … when you tap to share something to Blue Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a pre-built list of client options that we curate, as well as a setting that would allow someone to choose their default."** Built: a list of seven apps (`constants/bskyApps.js`, ours to change), opened from a profile's More, View on a post just made, and a new Open in another app in the composer; each row copies that app's link; Always use the one I pick, and a Bluesky app row in Settings, kept with the account. **Worth knowing**: with an app picked no list shows; posting still happens in this app's own composer; the address is made before the press, or a browser blocks the window; the package's addresses and marks are 60 kB in chunks of their own, and `/app.js` holds neither. **Checked**: `check-bsky-apps` (new), the other checks over what it touched, the build, and the whole path in the harness (the list, the tick, the setting, and the address each press opened, for a profile, a post and a draft), in both themes and sizes with axe and a Tab walk. The iOS model reads and keeps the field (I-175). **Not checked**: the seven apps themselves, most of which this container can't reach (P46.3 is the owner's), and a phone with one of them installed. |
+| 2027-01-02 | #279, claude/practical-cray-wkf4zl | P45.1 to P45.3: Admin, and how much the app is used (D-71; web and server) | **The owner: "improve the admin side of the app … different sections … a little dashboard of trackers that are basically like internal trackers … usage of the app over time … number of active users … day, week, month … top users".** Built: one Admin row in Settings, its page with a row for each part, and Usage for an admin: eight tiles drawn as the board draws a tracker, each with a page drawn as a tracker's. **Worth knowing**: more than half of the people who opened the app on 2 January had logged nothing in public, so opens are counted apart (a first and a last day for each account and a number for each period, never which days). The figures are the server's, in its own time zone, and distinct people are never added up on the client. A new row for whoever looks after the app goes on Admin, and `check-you` fails on a second one in Settings. Numbered D-71, P45, §10.83 and I-174, since #276 and #278 had the ones before; #276 was merged first and its row moved onto Admin here. `sql/040` applied the same day, at the owner's word, its days in Eastern time. Open: the page seen signed in. |
+| 2027-01-02 | #281, claude/modest-hypatia-mzz1g7 | P51.1 to P51.3: a new tracker's emoji and colour follow its name (D-77; web, and the iOS core for first run) | **The owner: "I'd like the picking emoji flow to be a lot simpler or smarter, as well as like the color … when someone is typing in a tracker name, it maybe like auto picks an emoji for them based on the keywords … picks a color that complements the emoji automatically … subtly animated … But then they can customize the emoji and the color if they wanted to."** Built as asked. **The words are our own**: the emoji set's keywords, which the sheet searches, gave 26 of the catalogue's 159 ideas the emoji chosen for them by hand, and the new list gives 141. **What went**: "Pick an emoji" holding Details, the sheet's Cancel and Use, and `emojiForWords`. First run's typed ideas get a colour too; every one of them was grey. **Checked**: `check-tracker-mark` (new) and every other check script, the design checks, the lexicon lint, a build; the harness in both themes and sizes, with the crossfade shot mid-way, axe, a Tab walk, the sheet by keyboard, a pick by hand kept over a new name, Books, a suggestion from another app, a tracker's settings left alone by a rename, and the record it writes. iOS: the core built and its 6,490 tests run on Linux, where the usual four `TypedNumberTests` checks fail; `SetupStepView` parsed only. **Not seen**: a phone, Apple's emoji (the colours were worked out from Google's), a screen reader. |
+| 2027-01-02 | #280, claude/festive-thompson-n19uch | P19.6: link cards for feedback and the plain public pages (D-44; web) | **The owner: "some of our pages or routes in the app are missing their own OG image. Like we now have the feedback board … and its routes probably need it as well, like dynamic to reflect the content."** Asked from outside first (`curl` as Slackbot): `/feedback`, each piece of feedback, the legal pages and Create an account all answered with the app's default. Built: the board's card is its top four with votes, kind and status; a piece of feedback's is what it says, by whom, with its status and votes; the other four have their heading and a line. **The same rules as the page**: only the owner's and the named moderators' repos say what is pinned, hidden or decided; hidden gets the app's card byte for byte; a failed read is never "no feedback". **Left with the app's card**: the sign-in, Groups with no group named, and the leaderboard, which names people and is for someone signed in. **Checked** with `check-link-previews` (seven new cases over the harness's board), every card drawn and looked at, long titles and handles too, and `vercel.json` put through Vercel's own route compiler. **Not checked**: a deployment, Microcosm's answers from Vercel's edge, and a real piece of feedback (the board has none). |
+| 2027-01-02 | #278, claude/zealous-einstein-t2cpk8 | P43.1, P43.2: trackers that count records naming you (D-69; web) | **The owner: "in addition to being able to … make a tracker that is linked to a specific lexicon, we could probably also do this for backlinks using microcosm or constellation … the ability to track how many new followers that they get and have a goal for new followers on Blue Sky".** **Built** (D-69, spec §10.81): a connection may say where in other people's records you are named (`linkPath`), and counts those from Constellation; New followers (a goal for the year, 100) and Mentions as ideas; From other people and See what else names you in From another app; the privacy policy, its date moved on. **Two things the index taught**: a follow's own date can be wrong (one of four real ones said January for December), so a day comes from the record's key; and a page can be short with more to come, so a read goes by the cursor. **Checked**: `check-links` (85, new), `check-sync` whole (193, four new cases), and every check script over what it touched; the catalogue's counts in five of them moved by the two ideas. Seen in the harness in both themes and sizes, axe and the Tab walk clean, and the whole flow with its writes. **Not done**: the app's code has not asked the real index (this container can't reach it; its answers for a real account were read another way), and nobody has used it signed in (P43.4). The iOS app leaves such a tracker alone (C-334, I-172), its core tested on Linux and its two screens only parsed. Numbered after #277, which took D-68 the same day. |
+| 2027-01-02 | #276, claude/upbeat-wozniak-91rxtn | P44.1 to P44.3: Groups we host (D-70; the group host, the server and the web) | **The owner: "I need to have some sort of way to monitor atmosphere groups that are created and hosted on our host … within the admin side of the app for the brand account and any moderators or admins maybe … how many people are in the groups, while still respecting their privacy, obviously."** Built as a page in Settings for a moderator or an admin: each group on our host, how many people are in it, when it came and whether it is running; People in them, each counted once. **Never who**: the host counts for itself with one query and only its answer leaves the droplet, so there is no key of ours that opens a group, and a group that keeps its profile to its members is listed by its address. Which groups there are was public already (`listRepos`). **Found while building**: `census.sql` gave its list of groups as a string in a newer sqlite than Ubuntu 24.04's; it is right in both now, and the check runs it in Node's own. **Checked**: `check-group-census` (new, 25: the query over the release's own tables, the gate, the backend over fakes, the words, the policy), every other web check, the backend's `npm run check` (without the SQL ones that need PGlite; no SQL changed), `npm run build`; the page's eight states in the harness, the list in both sizes and themes with axe and a Tab walk; `--all` on a phone; the gate's route through a real Caddy with this Caddyfile; the two public questions asked of the real host, which named its one group. **Not checked**: the count over the real host's file; `setup.sh` and the timer, for want of systemd; the page signed in. The iOS core's tests on the policy date passed on Linux. Written as D-68 and P42; #277 (Updates) took those, so it was merged over and every check run again. **Next**: P44.4, the owner's, with P23.2: the droplet has neither the gate nor the count yet. |
+| 2027-01-02 | claude/blissful-planck-fkdxpd | P42.1 to P42.3: Updates, the news about the app (D-68; web) | **The owner: "some sort of system in place by which I'm able to send out announcements about new features and things added to the app … create those and post them from my account or the brand account from within the app itself … appear maybe in everyone's notifications … a page for all app-related updates and news, and we could use standard site".** Built: `/updates`, writing, editing and deleting one in the app, a row in everyone's Notifications, all as standard.site's records in the brand account's repo; a person's update is signed in the record, since a publication's documents live in one repo. **Worth knowing**: who may write is whoever has `@ethogram.app` signed in on their device, with no list; `oauthClient.agentFor(did)` is new, and the one place the app acts with an account that isn't in use; `utils/graphemes.js` came out of `utils/feedback.js` and `hooks/useRevealField.js` out of Edit profile. **Checked**: `check-news` (new, 244 assertions), every other check script with `check-shell`, `check-palette`, `check-link-previews` and `check-feedback` taught the new pages, the backend's, `check-build`; every new screen read in both themes and sizes, axe and a Tab walk on each (two faults mended: the text box named twice, and Tab landing on it under the Publish bar), and what Set up, Publish, Edit and Delete write. **Not checked**: a real account, a real host's permission, the address that vouches for the publication and the new rule in `vercel.json` once deployed, another app showing one. **The owner's next** (P42.4, `docs/UPDATES.md`): deploy, sign in as `@ethogram.app`, Set up updates. iOS: not carried (I-171). |
+| 2027-01-02 | claude/lucid-ptolemy-bng4ke, after #271 | P41.5, its first step only: the iOS model keeps `winBy` | #271 put `winBy` on the challenge lexicon and nothing in Swift read it, so three of the iOS core's tests failed on `main` (`LexiconFixtureTests`' items 11 and 13, `LensRoundTripTests`' item 14). `ChallengeValue.winBy` is `ChallengeWinBy` now, read and kept as `tile` and `precision` are. No screen and no rule changed: the app still ranks these challenges by days logged (I-170). |
+| 2027-01-02 | #271, claude/lucid-ptolemy-bng4ke | P41.1 to P41.4: challenges won by the longest streak, or by the weeks that count (D-67; web) | **The owner, with a reply to the launch post on Bluesky ("Yes/No but longest streak/number of weeks wins - so you answer every day but the week(/month?) is what gets counted. Could also work nicely with existing trackers"): "can we do this and other engancements to challenges and groups?"** Built: Longest streak and Most weeks or months (a week counts with 3 days, say), counted with any tracker you have; the grid of who made which week; who won, once it is over; Do it again. **Two faults found in what was there**: "Every day" said the longest run wins while the public board ranked by days logged, a No among them; and a private group's streak board fell to 0 for everyone the day after it ended. Both are mended by the same rules. **Checked**: every check script (`check-groups`, `check-insights`, `check-social-models`, `check-sharing` and `check-challenge-board` with new cases, the last holding `sql/039` to the app's figures in PGlite), `check-controls`, the lexicon lint and the build; every screen read in the harness in both themes and sizes, axe and a Tab walk on the new ones, and what New challenge, Do it again and Join write. A second reader scored 401 made-up challenges three ways (the app, `sql/039`, the harness) with no difference, and found eight smaller faults. Six are mended, most with a check of their own: a far end date or a half-typed year froze the page (periods were listed to be counted), dates left behind by a way to win no longer picked, a winner where nobody had logged, and three more. Two are written down instead: an empty board before `sql/039` is in, and someone you blocked left out when a winner is named (D-67, detail 9). **Not checked**: a real account, a real index, a phone. **The owner then: "do the sql and get this live".** `sql/039` applied to production after `038` and before the merge (P41.4; `docs/SETUP.md` has what was checked). **With #227** (merged meanwhile): its `sql/038` closes the board to the app's key and reads it through a view, so `sql/039` puts that view back word for word and keeps the board closed; either may be applied first (`check-challenge-board`, both orders and with a challenge hidden). iOS: only the sample account's board changed (I-170). |
+| 2027-01-02 | #272, claude/sleepy-cannon-xqt8ql | P40.4: moderators' controls are on | **The owner: "two separate lists, go ahead and merge and run the sql and do all the other things to get this live".** #227 merged and deployed, `sql/038` applied as one migration, `MODERATOR_DIDS` set to the brand account and the owner's, the backend redeployed. The people with full access (D-55) stay a list of their own. **Checked** (`docs/SETUP.md` §9b): the project's functions, read rules and views are the repo's, by hash; the app's key reads what it read before and can't see or change the moderators' list; hide, limit, stop and undo each did what they say, in a transaction rolled back; profile previews still draw; no new kind of runtime error on either project. **Not done**: nobody has used it signed in (P40.6), and the iOS screens have never been built. **Found**: the project's `trackerapp_referrals` view leaves out someone who named themselves their own inviter, as `sql/035` does, and `sql/018`'s text doesn't: a re-run of `018` would lose that. |
+| 2027-01-02 | #273, claude/intelligent-meitner-f6u25w | P22.16 | **The iPhone app's speed** (the third round's third part; each part merged as its review passes). `docs/ios/README.md`'s log has it. The launch opens on the saved session and reads the account once, straight from its host; Apple Health's starts ask for 3 things; the phone's copy is written seven times as fast. **Found by the two reviews and mended**: a call could leave with a token nobody had confirmed while the launch was still on its loading screen (no caller did it); someone just let into a group was held as not having confirmed; Track this too copied how the owner's tile is drawn, and a challenge a column's precision, which the web drops; the lexicons' `precision`, `tile` and `timeFormat` had no Swift beside them, so main's own core tests were red. **The policy** says now that the app, not only in a browser, reads your records straight from your host. **Checked on Linux only**: the whole package, the exporters writing nothing, every app file parsed. **A Mac has to build it**: seven app files changed, and main's own of the day weren't compiled either. |
+| 2027-01-02 | #269, claude/charming-mayer-dkw6s3 | P39.1: Friends opens on All when Following has nothing new, and Invite in words (D-65; web) | **The owner, with a phone shot of Friends, its top right menu open over an empty Following: "this button in the top right corner of the friend page doesn't make any sense", "also if the following tab is empty or nothing new maybe it defaults to showing All?".** **The button** was a person and a plus that opened Copy invite link and Share invite link; it is a pill that says Invite now, and a press opens the share sheet, or copies the link where there is none (`share.js#shareInvite`, which a profile that isn't here uses too). **All** stands in where nobody you follow has logged anything for three days, or you follow nobody, and a line over the feed says why; it is never saved, a press on Following is kept to until the app is closed, and a failed, offline or dark read never counts as nothing new (rule 9). From Home it is known before the page is drawn, from the page of Following Home read; opened cold, the loading shapes stay until Following's first read says. **Harness**: `--appview quiet` (the people you follow logged nothing in five days). **Checked**: `check-friends` 102, `check-preview-social` 106, `check-build` 296, `check-shell`, `check-social-models`, `check-home`, `check-sharing`, `check-referrals`, `check-page-reads`, `check-bsky-graph`, `check-account-deletion`, `check-group-names`, `check-names`, the token, selector and field-size checks; shot quiet and with nobody followed in both themes and sizes, at 320px, from Home, with Following pressed and come back to, offline, and with the AppView failing and empty; `--axe` and the Tab walk clean. The three iOS exporters wrote nothing. **Not checked**: a real phone's share sheet (a stand-in for it was called with the right link), the real index. **Not in the iOS app** (I-167). |
+| 2027-01-02 | claude/gracious-lovelace-r83wt5 (after #270) | P7.20: people waiting to join a group (web) | **The owner, asked whether Waiting to join should also be cut to a few with a See all: "yes".** **Built** (spec §10.77): the newest three on the group's page, each message cut at about 120 characters, and See all 24 to a page of everyone waiting, for whoever lets people in and is signed in as the group; anyone else gets the group's page. The members page's frame (search, count, list, loading, failed, no match) is `PeoplePage.jsx` now, read by both. `seeAllLabel` moved from `friendsBluesky.js` to `format.js`. **Two faults in the old rows**, mended: names were matched to people by position, so once one was answered the next could wear the wrong name until names were asked for again; and answering a second request gave the first its buttons back. Focus no longer falls to the top of the page after an answer. **Harness**: `--group-requests <n>`, and the fake host forgets a request once its membership is written, as a real one does. **Checked**: `check-atgroups` 61 (the rows, the three, the cut, the search), `check-shell`, `check-visits`, `check-link-previews`, `check-friends`, `check-names`, `check-groups`, `check-group-names`, `check-spaces`, `check-bsky-graph`, `check-palette`, `check-page-reads`, `check-preview-social`, `check-moderation`, `check-metrics`, `check-time-format`, `check-build`, the design checks; the harness with 24 waiting in both themes and sizes and at 320px, `--axe` and `--focus-walk` clean: several answered from the keyboard, the last one, none, a search, no match, offline, a failed and a refused read, and the address opened with no session, in a group that isn't yours, an unknown one and a private one; the members page again in the same ways. **Not seen**: a real group's requests, a phone. iOS: nothing changed; the three exporters wrote nothing. |
+| 2027-01-02 | #270, claude/gracious-lovelace-r83wt5 | P7.19: a group's members (web) | **The owner, with a phone shot of a group of 168: "group members should only show a certain number and a way to dive in to the full roster, currenrlt it shows so many the settings are way down".** **Built** (spec §10.77): five on the group's page, whoever runs it first, and See all to a Members page with a search; one page and one set of rows and sheets for both kinds of group, so the remove and role sheets moved out of the two group pages into `members.jsx`. `palette.js`'s word matching is `utils/searchText.js` now, read by both. **Found on the way**: opening a group reads every member's own host, so a page further in would have asked 168 of them three times over; it asks once (counted in the harness: as many reads with the trip as without). **Checked**: `check-atgroups` (59, the order, the rows, the search), `check-shell`, `check-visits`, `check-link-previews`, `check-groups`, `check-palette`, `check-spaces`, `check-names`, `check-page-reads`, `check-preview-social`, the design checks, a build; the harness with its new `--group-members 168` in both themes and sizes and at 320px, with `--axe` and `--focus-walk`: a search, no match, a role's sheet, someone removed, offline, a private group of 40 and of three, and an address whose group isn't yours. **Not seen**: a real group or host, a phone. **Numbers**: §10.76, I-167, I-168 and Phase 39 are left to the branches open that day (#227, #258, #269). iOS: nothing changed. |
+| 2027-01-01 | #227, claude/sleepy-cannon-xqt8ql | P40.1 to P40.3: moderators' controls (D-66; the server, SQL, web and iOS) | **The owner asked whether a moderation queue in the app, seen by the brand account and admins, with Hide on an item's three dots and a way to keep someone off feeds, made sense, then: “let’s go ahead and build this out in app on our server. I don’t think the person should be told … I think for the moderator controls, I think it should still be in web and iOS.”** Built as asked, on our own server and index rather than a labeller (`docs/MODERATION.md` §4 is the design, D-66 the decision and its defaults). **What it is**: a moderator is a DID in the backend's `MODERATOR_DIDS`; the session only says so to draw the controls, and `/moderation/review` checks the list on every call. Three actions, each undone the same way, and Dismiss: hide one record for everyone, keep an account off feeds, stop showing an account. The items are under Report in every More menu that carries it, and a Moderation page in Settings (Reports by subject, Hidden, Log) is drawn only for a moderator. **Enforced in the index** (`sql/038`), in the read rules of sixteen tables, so every client honours it; a page read straight from someone's host and a link preview ask the index first, and a failed answer is never read as “not hidden”. **The person isn't told**, and nothing asks the index about the viewer's own account. **Defaults the owner may change** (D-66's list): one level per account; acting closes the reports about the thing; everyone else is told “It was hidden by a moderator.”; link previews fail closed while the index doesn't answer; deleting your data keeps a hide, a limit or a stop that still stands as one mark. **An independent review of the first build found ten faults, all mended and each held by a check** (among them: the two short addresses asked the index with a handle, which never matches; a list's filter compared a record with a word; a moderator's page went by the older of two answers; `docs/ios/web-faults.md` has those three). Two findings are accepted and written down (`docs/MODERATION.md`, Honest limits): “kept off feeds” can be worked out from the index by someone who reads it directly, and other people's XP reads a little lower while a hide or a stop stands. **Nothing is on.** `sql/038` was run only in PGlite and is not applied; no moderator is named. Turning it on is P40.4, the owner's, in this order (`docs/SETUP.md` §9b): deploy this, apply `038`, keep `trackerapp_private` out of the API's Exposed schemas, set `MODERATOR_DIDS`, Redeploy the backend. Until `038` is in, the apps ask each new view once, find it missing and read what they read before (one extra request a page load, then none for five minutes). **iOS**: the agent that wrote it ran out of credits part way through its second pass; the session finished it (four tests it hadn't written, its log corrected) and read its spec, `port/28-moderation.md`. Only TrackerKit was built and tested; **the app was only parsed and has never been built, run or seen with this**. **Checked**, over the last merge with `main`: `cd backend && npm run check` (check-moderation-sql 205, check-moderation 120, check-account-sql 760); `check-moderation` 43, `check-feedback` 181, `check-names`, `check-shell`, `check-preview-social`, `check-page-reads`, `check-link-previews`, `check-you`, `check-friends`, `check-account-deletion`, `check-terms`, `check-build`, `check-controls`, `check-tokens`, `check-selectors`, `main`'s `check-challenge-board` (14, with the backend's PGlite) and the rest this touched, all passing; the harness's `--all --moderator` and `--all --moderated "stop:Jonas,limit:Sam,hide:detail:Mira/Run,hide:activity:Mira"`, 90 routes each with no failure, and the moderator's pages read in both themes and sizes; TrackerKit's whole suite on Linux, 6,369 tests in 526 suites: `TypedNumberTests`' four Linux-only issues, and 36 in `LexiconFixtureTests` and `LensRoundTripTests` that are `main`'s lexicons' (30 fail on `main` alone just the same, `6dabc01a`: `tile`, D-58, and `precision`, D-54, have no place in the iOS model's tables yet; six more came with D-64's `timeFormat` on the two settings lexicons, which this branch doesn't touch), none of them this work's; the exporters run, nothing left to write. **Not checked**: anything against production or a real account; a real moderator acting; the iOS app on a simulator or a device. **Numbers**: written as D-49, Phase 24 and spec §10.53, then D-52, D-53, D-54, D-55, D-59, D-61, D-64 and D-65, and renumbered each time `main` took them while this was open (`main` was merged eighteen times); it is D-66, Phase 40, spec §10.78 and iOS C-325 to C-329, and its migration, written as `sql/036`, is `sql/038`, since `main` has a 036 and a 037 of its own. **Met while merging**: `main`'s ranked challenge board is read through the board's moderated view, and `check-page-reads` is held to that with a case for an index without the view; `main`'s consistency pass took `.column` out of Settings' styles, so the Moderation page wears `ui/SubColumn`; `main`'s feed lets go of your own deleted check-in at once, so the feed's rows pass that rule and the moderator's both (`hooks/useFriendsFeed.js`); a fresh checkout needs `npm install` for `@vercel/analytics` before the harness boots the app. **`main`'s `sql/036`** (D-57) makes the challenge leaderboard again with a `measure` column and is applied to production, so this migration is `038` and goes in after it: the board's view is made over 036's leaderboard (its `b.*` carries `measure`), the web and link previews ask `measure` through the view with the leaderboard as the fallback, and once 038 is in a re-run of 036 is refused while the view stands (drop the view, run 036, run 038 again: both headers and `docs/SETUP.md` §9b say so, and `check-challenge-board` and `check-account-sql` do it). **`main`'s admins** (D-55, `/settings/access`) are a list in the database; moderators stay the backend's `MODERATOR_DIDS`, two lists kept apart on purpose until the owner says they are one. **`main`'s profile, which shows its parts as they come** (P22.13): nothing of theirs is read until the block read and the moderation read have both answered (`useUserProfile`'s `open`); the tiles' new light read (`feedService.loadRecentEntries`) goes through the profile's own view as its check-ins do, so someone kept off feeds still has their tiles; a stopped account's followers and following lists name nobody either; `check-bsky-graph` and `check-services` are held to the profile's views, with and without `sql/038`. **`main`'s feedback board (D-61) reports through the same private sheet**, so a report about feedback is in the moderators' queue, and its record is userinput.app's, which the index never holds: Hide for everyone isn't offered for another app's record and the endpoint refuses one (400 `not_indexed`), the queue says "Feedback by …", and its sheet says where it is hidden and opens it (D-66's detail 11, `docs/MODERATION.md` "Feedback"; the same in the iOS core, with its fixture). **`main`'s You as your profile (D-63)**: Settings' rows are on Settings alone now, so the Moderation row lost its switch, and the moderator's line about what stands sits under the handle in the head every profile shares. Search and commands doesn't list the Moderation page (P40.5). Next: P40.4, the owner's. |
 | 2027-01-01 | #268, claude/vibrant-hawking-29hqxv | P19.5: every link the app gives is a page's own address | **The owner, after P19.4: "yes lets update all links then merge".** Invites are `ethogram.app/?ref=<handle>`; a challenge is `/challenge/<did>/<rkey>`, the address the app shows for it (its link named the record's permalink before); a chart is its tracker's page; a board and a check-in's summary are your profile. Each keeps `?ref=`, so a sign-up is still credited, and carries nothing else: a title, a figure or a route no longer rides in a link. **A post on Bluesky looks the same**, since it carries its own title and picture (`/api/og?kind=…`, unchanged). **Different when pasted**: an invite shows the app's own card, not "Join @… on Ethogram". `og.js#shareUrl` and the iOS app's `AppLinks.shareURL` are gone; `api/share.js` stays for the links already out there, and the iOS app still reads one. **Checked**: `check-link-previews` (a new check: each of these links carries `ref` alone, doesn't go through `/s`, and opens a page with the card its page has), `check-sharing`, `check-social-models`, `check-sync`, `check-names`, `check-shell`, `check-you`, `check-friends`, `check-groups`, `check-insights`, `check-goal-pace`, `check-referrals`, `check-page-reads`, `check-preview-social` and a build. iOS: the core built and its suite run on Linux; every sharing test passes, and the 40 issues it has are the four `TypedNumberTests` ones Linux always has and 36 about lexicon keys `main` has without Swift beside them (I-155, I-158, I-159, I-163); the app itself only parsed. **Not checked**: the links deployed, or one pasted into a real service. |
 | 2027-01-01 | claude/vibrant-hawking-29hqxv | P19.4: Share on a profile gives its own address | **The owner, with the link Share gave them (`/s?kind=profile&title=…&to=…&ref=…`): "the url is ridiculous and also og image isn't showing any of the trackers i have … should be ethogram.app/profile/dame.is".** One cause: Share still made a `/s` link, whose card is drawn from the link's words alone, though a profile's own address has had a card with its trackers since P19.1. `friends/share.js#profileLink` is that address now, on You, on anyone's profile and signed out, and `ShareActions.profileLink` in the iOS app (parsed only). **It carries no referral code**, as the owner wrote it, so only the invite link credits a sign-up. Old `/s` links still work. **Checked**: a new group in `check-link-previews` (31), `check-shell`, `check-sharing`, `check-referrals`, `check-you`, `check-friends`, `check-names`, `check-page-reads`, the build; Share pressed on You and on a friend's page in the harness; and on the live site, as a link reader, the owner's real address answers with its own tags and a card with four trackers and their face. **Not changed** in this part: invites, challenges, boards and posts (P19.5, the row above). |
 | 2027-01-01 | #263, claude/happy-bell-9ngid9 | P38.1: times 12-hour, and a Time format setting (web) | **The owner, with a phone shot of Notifications reading "New · 16:47": "i think time should default to be formatted in 12 hour time rather than 24. and be based on their time zone and a setting to change this optionally".** **Found**: four functions wrote a time, each 24-hour, all already on the device's own clock, so the zone needed nothing. **Built** (D-64, spec §10.74): one module, `utils/timeOfDay.js`, read by every screen; 12-hour until the account picks; the pick kept as the theme is, private where it can be. **Two faults caught on the way**, both in the change itself: a number was first taken as minutes where Notifications passes milliseconds, and a notification with no time would have shown one. `useNextCheckin`'s memo, which words a time, wasn't keyed on the reader; it is. The checks whose cases spell times out are pinned to 24-hour, and `check-time-format` runs each surface both ways. Merged over #252 the same day, whose new lines on a friend's card print times: they follow the setting too. Seen in the harness, phone and desktop, both themes; not on a device or with a real account. The `TrackerKit` lexicon tests fail on `main` already for fields the app doesn't read (`precision`, `tile`, …), and `timeFormat` joins them (I-163). |
@@ -1842,7 +2492,7 @@ session should know.
 | 2027-01-01 | #260, claude/adoring-thompson-tmofhr | P35.1 to P35.3 (D-61; web) | **A feedback board** (the owner: “I'd like to add a user feedback and bug reporting area and suggestions box … similar to what we have in Anisota, in that you can use those lexicons to submit feedback and bugs and such, and upvote on issues or leave comments, and I can go in and flag them and change the status of them really easily”, then “get this one merged”). `/feedback` from Settings' new Feedback row and Search and commands: send a bug, a suggestion or a question, vote, reply; the owner and the moderators the owner names set a status from the board's own rows (one tap, Undo), or with a note, and pin, hide and close replies. **The records are userinput.app's** (`app.userinput.*`, as Anisota uses them), each in its author's repo and the board in `ethogram.app`'s: no lexicon, table or server of ours, nothing kept on the device. Read through Microcosm's Constellation and Slingshot, your own from your own host, the moderators' from theirs (never an index, so a stranger's status counts for nothing). **Sign-in doesn't ask for it**: the nine collections are an integration, asked for by step-up at the first write. The privacy policy has three new lines (`POLICY_DATE` and `TERMS_VERSION` as they were) and Delete account's page says feedback stays. Architecture rule 25; `docs/FEEDBACK.md`. **Checked**: `check-feedback` (new, 181: the model, every record against the nine lexicons, the store over fake hosts), `check-oauth-scopes` (174), `check-shell` (1346), `check-palette` (270), `check-preview-social` (103), `check-account-deletion`, `check-you`, `check-visits`, `check-terms`, `check-moderation`, `check-names`, `check-tokens`, `check-selectors`, `check-build`, `check-link-previews`, `check-welcome`, the backend's `npm run check`; the harness's new `--feedback [mode]` on the board, an item, the form, the moderator's and owner's sheets, the Allow sheet and every state, read in both sizes and themes; `--all` (87 shots, no problems, its three new rows on their screens); the production build (`/app.js` 1.5 kB larger, the feature in its own chunks). **Against the real services**: the app's own reads (`readBoardPage`, `readCounts`, `readReplies`) run from Node over Anisota's public board on the real Constellation and Slingshot (a page of 40 pieces of feedback, their counts, a thread of 2, the next page), a missing record read as missing, and both services allowing a browser at `https://ethogram.app`. **Not checked**: no real record has been written, and no real host has been asked to allow these collections (P35.5). **The owner's, before anyone can use it** (P35.4): the backend deployed, then `ethogram.app` signed in once to press Set up feedback and add moderators. **Numbers**: `main` gave D-54 to D-60, Phases 29 to 34, rules 23 and 24, spec §10.60 to §10.70 and I-155 to I-160 to other work while this was open (it was merged with `main` four times, twice renumbered), so it is D-61, Phase 35, rule 25, §10.71 and I-161. **Open** (spec §10.71): no notification when your feedback gets a status or a reply, no way in from a phone's Home, hidden means hidden in this app only, and every numbered detail of D-61 is a default. Not in the iOS app (I-161). |
 | 2027-01-01 | #256, claude/great-archimedes-ggb1vg | P34.1 to P34.4: the ideas (D-60; web and iOS) | **The owner: update the tracker ideas on first run and under each kind in New tracker so they show what the app does, are richer, come in more groups, and many default to a goal for the year; maybe a chip shows a second line, or a tap previews it.** No details were given, so everything is a default recorded as D-60 for the owner to change. **The catalogue** (`constants/onboardingPresets.js`) went from 77 presets in 15 groups to 159 in 23, using every kind of tracker; no name carries a target. **A goal for the year** (35 presets) is D-30's pace goal, built on the day the tracker is made: a total by 31 December, planned from today, its target the share of the year's figure the rest of the year asks for, rounded in the maker's own unit; in December it runs to the end of next year (`utils/yearGoal.js`, `utils/presetGoal.js`, new). **First run**: the fifteen chips are catalogue presets, each with a second line (`ui/ChipToggle`'s `sub`, `utils/presetNotes.js`); More ideas is the groups as chips; the last step says under each pick what will be made. **New tracker** lists the ideas of the kind picked, five then Show n more. An area template ticks a starter few; therapy, vitamins and smoking words ask who can see them (D-35). **Checked**: `check-presets` (new, 2236), every other check script, `check-build`, `check-sync`, `check-tokens`, `check-selectors`, `check-controls`; first run and New tracker shot in both themes and sizes, axe and a Tab walk clean. **iOS** (C-324): the core ported and held to the web by `ideas.json`, its suite passing on Linux but for the four known `TypedNumberTests` issues; the screens written and only parsed, never built or seen (P34.6). `main` moved 170 commits meanwhile, in four stretches, and took D-52 to D-59 and Phases 27 to 33, so this was renumbered three times (from D-52, then D-58, then D-59) and merged over it each time; every web check was run again over the first three merges and passed (`check-build` failing once beside two other builds and passing alone), and over the fourth the ones nearest this change and `check-build`; the backend's `npm run check` was not run; the Swift suite was run over the first two merges and has 30 issues that are `main`'s own, the lexicons' `precision` from D-54 and `tile` from D-58 having no Swift lens yet (iOS I-155 and I-159), and was not run over the last two. **Left**: the owner's read of the lists and figures (P34.5); a small yearly figure made late in the year reads "1 outings in all" (D-60). |
 | 2027-01-01 | #257, claude/dazzling-tesla-qecnng | P7.17, P28.4 | **The owner, with three phone shots of Trackers grouped by check-in**: the board with Walk, Films and Books under one big "Not in a check-in" flush on the tiles ("there's not enough padding or like gap between the trackers and that header. But I don't even know if we need a header for not in a check-in"), and "Something went wrong. This page didn't load" ("when I click refresh, it still isn't loading. But then if I go to home and then back to trackers, it appears, but then if I refresh, it sometimes goes away again"). **Both shots are one fault, made again here**: against a production build of the `main` that was live, with the Trackers stylesheet (`assets/NewArea-….css`, which only the Board and Insights chunks ask for) failing, a cold `/trackers/board` is that error page, and Home first, then Trackers, is the board drawn with none of its own styles, the heading on the tiles and the two selects packed left, as in the shot. Why: Vite's loader in `/app.js` asks for a chunk's stylesheets beside its module and never asks twice for a file on one page, and `preloadScreens` swallows a failure, so the screen's own import later resolved with the module alone. And a 404 under `/assets/` carries `max-age=600` (`vercel.json`; Vercel sends a 404 with the file's header), which Chromium was seen to keep and reuse across reloads, so Reload couldn't clear it. **Not known: why the phone's stylesheet failed.** Four deployments went out in the 45 minutes before the shots, #238 among them (it edited a comment in `Trackers.module.css`, which renamed that stylesheet), so a phone between builds keeping a 404 fits, but nothing on the phone was read. **The repair** (`utils/chunkFiles.js#loadChunk`, through which every screen, every app-wide sheet and the warmed report sheet now load): a stylesheet that failed is fetched with `cache: 'reload'`, which replaces what the browser kept, linked again beside the failed link (which stays: Vite's promise on a removed link would never settle), at `?again=1` where that fails too, and the import made once more; a module the failure names the same way; and no chunk is taken while a stylesheet the page asked for is missing (each tried again first, at most every 5 s), so nothing is drawn unstyled. A link that got a 404 has an EMPTY `sheet` in Chromium, so "loaded" is a sheet with rules. **The heading** (P28.4, spec §10.68; iOS C-323): with the stylesheet it has its 10px gap, and it is left out where it is the only group (check-ins that ask no live tracker), as it was with no check-ins. **Checked**: `check-shell` (a page with Vite's loader imitated: 10 groups; six deliberate breaks each failed it), `check-build` (the built loader's words; one deliberate break failed it), `check-trackers`; a production build in Chromium behind the new `scripts/preview/serve-built.mjs` (a 404 the browser kept: the board, styled, no reload, cold and after loading ahead; a file the server lacks: the error page after one reload, never an unstyled screen); the heading shot in both themes and sizes, alone and under check-in groups; the iOS package's suite on Linux (with `main` merged in it has 30 more issues, in `LexiconFixtureTests` and `LensRoundTripTests`, which fail without this change too, as #255's session found: the lexicons' new keys, `precision` and `tile` among them, have no place in the Swift lenses yet; `docs/ios/README.md`'s log). The harness has `--ahead` (a run with steps holds the other screens' code off, which is why no harness run had met this). **Not checked**: Safari (no WebKit here; its cache and its `sheet` after a 404 are unknown), a real phone, the deployed site. **Left** (P7.18): Safari's module failure names no file; the worker's install still fails on a kept 404 for its ten minutes; a sheet that failed to open stays failed until a reload. |
-| 2027-01-01 | claude/new-artists-albums-suggestions | P20.6, P20.7: New artists and New albums, suggested from the plays (D-45 §11; web) | **The owner, with a phone shot of New tracker's From your other apps offering "Songs played · 31 in the last 7 days · teal.fm": "is the teal and rocksky music tracking detection, could that suggest or work easily with tracking unique artists listened to? or albums? and such?"; then, to what was found, "Build it".** What was found first, by reading: the counter already counts new values (`metric: 'distinct'`, the form's "How many new ones", `deriveEntries`), a path reads through a play's list of artists since 2026-12-31, and More ideas already had "Discover 100 new artists" over `fm.teal.feed.play`; only the suggestion was missing, which D-45 had left to be settled ("Artists, albums, genres") and P20.6 to be asked. **Two more entries in `APP_SUGGESTIONS`**, New artists (🎧) and New albums (💿), after Articles published, over the three collections Songs played reads and no request more (`suggestionReads` is unchanged). An entry has a `metric` now and a source a `field`: `artists.artistName` and `releaseName` in teal.fm's plays, in both collections, `artist` and `album` in Rocksky's scrobbles. **Names, not MusicBrainz ids**: `deriveEntries` itself was run over the owner's 400 newest plays as the public network gives them (23 November to 1 January), by name and by id: 57 of those plays carry no id, so a count by id drops their artists, and five albums had two editions' ids under one name; Rocksky's published lexicon and about thirty scrobbles of three accounts show an artist's id only sometimes and no album's. **A row's figure is the different names played in its window** ("12 played in the last 7 days · teal.fm"; over those plays Songs played's figure came out as the owner's shot has it, 31), worked out by the tracker's own counting over the window's records (`differentIn`); not the new ones, which three pages can't tell. `trackedSuggestion` goes by the way of counting and, for new values, the field (`countsAs`; a play's old `artistName` read as the path it meant), so Songs played and New artists don't take each other away and a tracker made from "Discover 100 new artists" takes New artists away; `sameIdea` leaves that idea out of More ideas while the row is offered (`IdeasStep.jsx`). First run starts each with its last 30 days, as Songs played; New tracker's row fills the way of counting and the field (`draftWithSuggestion` as it was). No lexicon, SQL, server or consumer change; `utils/connection.js`, `connectionService.js` and the store are untouched, so `COUNTED_AS` stays 1. Checks: `check-app-suggestions` 268 (was 193: the catalogue's fields; a new group for the two rows, their figure, the older collection and Rocksky, plays with no album or artist, what the tracker then counts day by day and inside 30 days, what is already counted each way, `sameIdea`, first run's items and New tracker's draft), `check-welcome` 724, `check-tracker-form` 1582, `check-tracker-models` 1446, and `check-glyphs` 37; of the 58 check scripts 32 run without the project's packages and pass as on `main`, and the rest (`check-connection`, `check-names`, `check-shell` among them) and `npm run build` were **not run**: nothing was installed in the session. In the build's place the whole web app was bundled from `src/main.jsx` with Bun 1.4.5, every package left outside (854 modules; it stops at a name a file doesn't export, tried), which is not Vite's build: a branch gets no build on GitHub here, so the first real one is production's, at the merge. `ios/Tools/export-trackerkit-data.mjs` was run and wrote nothing (143 files: the first-run oracle's plays name no artist or album). **Not seen in a browser**, in first run or New tracker, and not run signed in. **Not in the iOS app** (P20.8, iOS spec 00's I-167; no Swift changed). Open (D-45, "What this doesn't settle"): how many different artists a week held, which is another way of counting; genres; Rocksky's own `app.rocksky.artist` and `app.rocksky.album` lists; ids where a play has them. **Beside the open pull requests**: #256 (the bigger catalogue of ideas) renames that idea "New artists" and rewrites the same filter line in `IdeasStep.jsx` with `sameLabel`; whichever merges second takes `sameIdea` there, a one-line mend, and the check builds its idea from `PRESETS` so either name passes. **#256 merged first**: its `offered` filter, over the first ideas and More ideas alike, asks `sameIdea`, and the idea, now "New artists" with a yearly goal, is left out by its name and by what it counts (over that merge `check-app-suggestions` 268, `check-welcome` 746, `check-tracker-form` 1839, `check-tracker-models` 6146, `check-trackers` 967 and `check-glyphs` pass, the exporter wrote nothing, 145 files, and the app bundles). #257 and #227 share only the logs. **Merged with main the same day** (#252 and #255): it conflicted only where both added an entry (this log, iOS spec 00's front matter and the iOS README's log), and `main` had taken no new question. Over the merge `check-app-suggestions` (268), `check-welcome`, `check-tracker-form`, `check-tracker-models` and `check-glyphs` pass and the exporter wrote nothing (144 files). Merged with main again after #259, #261 and #257 (this log each time, and with #257 the iOS spec's and README's entries too, where `main` took C-323): the same five checks pass, the exporter wrote nothing, and the app bundles as before. The question here is I-167: `main` gave I-161 to the feedback board (#260) and I-162 to what a friend logged (#262). **After #266** (every unit the app writes has its singular): `unitFor` takes a count of new values too, and the three music sources' `units` have `artists` and `albums`, so one reads "1 artist" and not "1 artists"; `check-connection` asks it of every suggestion and idea by its own way of counting, and was run with a stand-in for esbuild (296 of 297: the mark of the counting code needs the real one, and came out the same as `main`'s run the same way). |
+| 2027-01-01 | claude/new-artists-albums-suggestions | P20.6, P20.7: New artists and New albums, suggested from the plays (D-45 §11; web) | **The owner, with a phone shot of New tracker's From your other apps offering "Songs played · 31 in the last 7 days · teal.fm": "is the teal and rocksky music tracking detection, could that suggest or work easily with tracking unique artists listened to? or albums? and such?"; then, to what was found, "Build it".** What was found first, by reading: the counter already counts new values (`metric: 'distinct'`, the form's "How many new ones", `deriveEntries`), a path reads through a play's list of artists since 2026-12-31, and More ideas already had "Discover 100 new artists" over `fm.teal.feed.play`; only the suggestion was missing, which D-45 had left to be settled ("Artists, albums, genres") and P20.6 to be asked. **Two more entries in `APP_SUGGESTIONS`**, New artists (🎧) and New albums (💿), after Articles published, over the three collections Songs played reads and no request more (`suggestionReads` is unchanged). An entry has a `metric` now and a source a `field`: `artists.artistName` and `releaseName` in teal.fm's plays, in both collections, `artist` and `album` in Rocksky's scrobbles. **Names, not MusicBrainz ids**: `deriveEntries` itself was run over the owner's 400 newest plays as the public network gives them (23 November to 1 January), by name and by id: 57 of those plays carry no id, so a count by id drops their artists, and five albums had two editions' ids under one name; Rocksky's published lexicon and about thirty scrobbles of three accounts show an artist's id only sometimes and no album's. **A row's figure is the different names played in its window** ("12 played in the last 7 days · teal.fm"; over those plays Songs played's figure came out as the owner's shot has it, 31), worked out by the tracker's own counting over the window's records (`differentIn`); not the new ones, which three pages can't tell. `trackedSuggestion` goes by the way of counting and, for new values, the field (`countsAs`; a play's old `artistName` read as the path it meant), so Songs played and New artists don't take each other away and a tracker made from "Discover 100 new artists" takes New artists away; `sameIdea` leaves that idea out of More ideas while the row is offered (`IdeasStep.jsx`). First run starts each with its last 30 days, as Songs played; New tracker's row fills the way of counting and the field (`draftWithSuggestion` as it was). No lexicon, SQL, server or consumer change; `utils/connection.js`, `connectionService.js` and the store are untouched, so `COUNTED_AS` stays 1. Checks: `check-app-suggestions` 268 (was 193: the catalogue's fields; a new group for the two rows, their figure, the older collection and Rocksky, plays with no album or artist, what the tracker then counts day by day and inside 30 days, what is already counted each way, `sameIdea`, first run's items and New tracker's draft), `check-welcome` 724, `check-tracker-form` 1582, `check-tracker-models` 1446, and `check-glyphs` 37; of the 58 check scripts 32 run without the project's packages and pass as on `main`, and the rest (`check-connection`, `check-names`, `check-shell` among them) and `npm run build` were **not run**: nothing was installed in the session. In the build's place the whole web app was bundled from `src/main.jsx` with Bun 1.4.5, every package left outside (854 modules; it stops at a name a file doesn't export, tried), which is not Vite's build: a branch gets no build on GitHub here, so the first real one is production's, at the merge. `ios/Tools/export-trackerkit-data.mjs` was run and wrote nothing (143 files: the first-run oracle's plays name no artist or album). **Not seen in a browser**, in first run or New tracker, and not run signed in. **Not in the iOS app** (P20.8, iOS spec 00's I-189; no Swift changed). Open (D-45, "What this doesn't settle"): how many different artists a week held, which is another way of counting; genres; Rocksky's own `app.rocksky.artist` and `app.rocksky.album` lists; ids where a play has them. **Beside the open pull requests**: #256 (the bigger catalogue of ideas) renames that idea "New artists" and rewrites the same filter line in `IdeasStep.jsx` with `sameLabel`; whichever merges second takes `sameIdea` there, a one-line mend, and the check builds its idea from `PRESETS` so either name passes. **#256 merged first**: its `offered` filter, over the first ideas and More ideas alike, asks `sameIdea`, and the idea, now "New artists" with a yearly goal, is left out by its name and by what it counts (over that merge `check-app-suggestions` 268, `check-welcome` 746, `check-tracker-form` 1839, `check-tracker-models` 6146, `check-trackers` 967 and `check-glyphs` pass, the exporter wrote nothing, 145 files, and the app bundles). #257 and #227 share only the logs. **Merged with main the same day** (#252 and #255): it conflicted only where both added an entry (this log, iOS spec 00's front matter and the iOS README's log), and `main` had taken no new question. Over the merge `check-app-suggestions` (268), `check-welcome`, `check-tracker-form`, `check-tracker-models` and `check-glyphs` pass and the exporter wrote nothing (144 files). Merged with main again after #259, #261 and #257 (this log each time, and with #257 the iOS spec's and README's entries too, where `main` took C-323): the same five checks pass, the exporter wrote nothing, and the app bundles as before. The question here is I-189: `main` gave the earlier numbers to other work while this waited. **After #266** (every unit the app writes has its singular): `unitFor` takes a count of new values too, and the three music sources' `units` have `artists` and `albums`, so one reads "1 artist" and not "1 artists"; `check-connection` asks it of every suggestion and idea by its own way of counting, and was run with a stand-in for esbuild (296 of 297: the mark of the counting code needs the real one, and came out the same as `main`'s run the same way). |
 | 2027-01-01 | #261, claude/intelligent-meitner-f6u25w | P22.14 | **Speed, the third round, part two: the small waits** (owner: the same). Built by one, read by another and then by a third, on the day's `main`. Deleting a tracker with years of logs was a request an entry, four minutes with the app open for a thousand of them, and is now 200 to a request and under 3 s; a picture goes up as it is, a quarter less to send; a press in a long import, an emoji search, a custom board and a shelf of a thousand books each redraw what changed or is in reach. **Found and mended before it shipped**: a request of many writes didn't take each record's turn as #223 has every single one do, so days cleared in one tab and logged again in another were lost from the account (`tabTurn.js#takeTurns`, a case in `check-sync` that fails without it); and the tracker's delete and its entries' were queued in two writes, so a page closed between them left entries nothing deletes, on `main` too. **Checked**: every check script, the backend's, about 1,100 made-up stories of use with faults and two tabs (the one that ended wrong does on `main` as well, Known gaps), and the changed screens before and after in both themes and sizes. **Not checked**: Safari, a phone, a real host taking 200 writes at once, and Vercel handing over a picture's bytes (if it doesn't, the app sends it the old way). **iOS**: nothing breaks; `deleteTracker` there still queues in two writes (`docs/performance.md`, What is left). |
 | 2027-01-01 | #259, claude/intelligent-meitner-f6u25w | P22.13 | **Speed, the third round, a part at a time: what a page shows of other people** (owner: once the reviewers finish, merge it and start the next fixes). Built, read by one reviewer and then another, and brought onto the day's `main` twice, whose new challenge boards, Bluesky follows and "isn't here yet" meet it in four files that decide blocks. Someone's profile has its tiles in 0.25 s where it took 0.61, Home's friends are there with the page on coming back to it (7 reads to 2), Friends opens with 11 reads rather than 19, someone else's tracker with ten years of entries reads in 1.6 s rather than 6 and their next one at once, and Groups asks for nothing twice. **Found and mended, and on `main` before this**: a public challenge's board, the leaderboard, Discover, Starting soon and "You follow them on Bluesky" named people before it was known who had blocked you, and went on naming them when that read failed. Now nobody is named until it has answered, and a list whose block read failed says it didn't load (`hooks/useChallengeBlocks.js`). **To know**: someone who blocks you while you are in the app can still be shown to you for up to two minutes (docs/MODERATION.md). **Checked**: every check script, the screens before and after in both themes and sizes, and the new queries' columns against the real index, asked for no rows. **Not checked**: Safari, a phone, a real second account blocking you. |
 | 2027-01-01 | #255, claude/modest-ride-4bjyku | Finding people asks typeahead.waow.tech first (web, iOS core) | **The owner, passing on a friend's suggestion: "Maybe we could switch out type ahead to use this non-Blue Sky API one and have it fall back to the Blue Sky one."** Every search for a person (the sign-in's field, Find people, invites and group members, Search and commands) goes through `bskyService.js#searchActorsTypeahead`, so that is where it changed: it asks the hosts of `appViewService.js#peopleSearchHosts` in turn, `typeahead.waow.tech` (an index of every Atmosphere account that answers Bluesky's own method, with hidden and taken-down accounts left out) and then Bluesky, where the first fails, hasn't answered in two seconds or finds nobody. One that failed rests for a minute, and "Couldn’t search" is said only when neither answered. An AppView chosen on the device is asked alone (data-map §3.7). The privacy policy names the service (what is typed and the IP address reach it), under January 3, the date the day's other changes gave it. iOS has the same in TrackerKit (iOS spec 00's front matter; `BskyFriendsServiceTests`). `check-services` holds the order and every way to fail; the harness's fake network answers both hosts. **Not seen**: a real answer from either host, which this session's network refuses; the service was read in its source and docs. **For the owner**: whether "on Bluesky" in the search's words should say the Atmosphere now (spec §10.53), and whether the iOS app should name itself to the index (`X-Client`), as its docs ask of native apps. |

@@ -1,11 +1,11 @@
 // Home (plan P3.1 to P3.3; spec §6; artboards D1, D1b, DD1): the next
 // check-in, what is still to come, today and this week.
 //
-// Phone (D1, D1b): the greeting and date with "+ Log" and the bell; last
-// night's leftovers; the hero for the check-in due soonest (Start, or Space)
+// Phone (D1, D1b): the greeting and date with the bell (D1's "+ Log" is the
+// tab bar's plus, D-76); last night's leftovers; the hero for the check-in due soonest (Start, or Space)
 // with the rest as rows under it; "So far today"; on Mondays "A new week";
 // before noon "Last night"; and the friends strip.
-// Desktop (DD1): the same head, the wide hero, the week as a ledger, and a
+// Desktop (DD1): the same head with "Log something", the wide hero, the week as a ledger, and a
 // rail with friends today and the challenge you're in.
 //
 // The states the artboards don't draw (spec §5 CheckinHero, §6): nothing due
@@ -14,7 +14,7 @@
 // check-ins ("2 of 3 today", "One is waiting"), several check-ins, none at all
 // (D-15: today's trackers and a quiet "Set up a check-in"), no trackers yet,
 // every tracker archived, trackers and none to log day by day (spec §10.57:
-// projects, Books and Films, ones that count themselves; they are listed,
+// projects, Books, Films and Coffee, ones that count themselves; they are listed,
 // over a card that says what would wait here), an offline first launch,
 // loading and a failed first load. The running clock is the shell's.
 //
@@ -68,16 +68,11 @@ function HeadActions({ desktop, unread }) {
   const bellLabel = unread > 0 ? `Notifications, ${unread} new` : 'Notifications'
   return (
     <>
-      <Button
-        variant={desktop ? 'outline' : 'secondary'}
-        size="sm"
-        pill
-        icon={<Icons.plus size={16} />}
-        onClick={() => openLogSheet()}
-        aria-haspopup="dialog"
-      >
-        {desktop ? 'Log something' : 'Log'}
-      </Button>
+      {desktop && (
+        <Button variant="outline" size="sm" pill icon={<Icons.plus size={16} />} onClick={() => openLogSheet()} aria-haspopup="dialog">
+          Log something
+        </Button>
+      )}
       <IconButton
         label={bellLabel}
         icon={<Icons.bell size={20} />}
@@ -131,7 +126,7 @@ function FirstDay() {
 }
 
 // Trackers, and none Home asks about (utils/homeModel.js#nothingByHand: each
-// counts itself, is Books or Films, or is a project): they are listed above
+// counts itself, is Books, Films or Coffee, or is a project): they are listed above
 // this card, each with its own button, and the card says what would wait
 // here and how to make it. No "Set up a check-in" beside it: a check-in has
 // none of them to ask.

@@ -178,7 +178,7 @@ import Testing
         // Where spaces don't work the choice reads the default.
         #expect(s.audience(Self.at(spaces: false)) == .public && s.spaces(Self.at(spaces: false)) == nil)
         #expect(s.spaces(Self.at())?.map(\.label) == ["Just you", "Crew km"])
-        #expect(s.spaces(Self.at(groups: [SelectOption("g", "")]))?.last?.label == "A group")
+        #expect(s.spaces(Self.at(groups: [SelectOption("g", "")]))?.last?.label == "A circle")
     }
 
     /// A library's records are their app's, public (D-31).

@@ -16,10 +16,12 @@
  *      lib/account-email.js), as an extra token like the `space:` grants.
  *   2. INTEGRATIONS: another app's collections the app knows it writes
  *      (Bluesky posts; Bookhive's books and Popfeed's diary, reviews and
- *      lists, D-31; the feedback board's records, D-61). Always declared in
- *      the client metadata, never registered. A session from before they
- *      were in the base gets them with a step-up, and so does everyone for
- *      the feedback board's, which sign-in never asks for.
+ *      lists, D-31; Arabica's brews, beans and gear, D-82; the feedback
+ *      board's records, D-61; the app's own news, D-68). Always declared in
+ *      the client metadata, never registered. A session from before they were
+ *      in the base gets them with a step-up, and so does everyone for
+ *      Arabica's, the feedback board's and the news, which sign-in never asks
+ *      for.
  *   3. REGISTERED: any other collection someone asked to connect with a
  *      "step-up" sign-in (api/oauth/step-up.js), recorded in
  *      lib/scope-registry.js so the client metadata can declare it too.
@@ -131,6 +133,23 @@ const INTEGRATIONS = Object.freeze({
       'social.popfeed.feed.list',
     ]),
   }),
+  // Coffee (D-82): a brew, and the beans, roaster, brewer, grinder and recipe
+  // it names. src/utils/library.js#ARABICA. Not in SIGN_IN_COLLECTIONS: six
+  // more lines on everyone's consent page for the few who keep a coffee
+  // tracker, so the first save asks with a step-up. A recipe is only read
+  // for now, and is asked for with the rest so that writing one later needs
+  // no second trip.
+  arabica: Object.freeze({
+    id: 'arabica',
+    collections: Object.freeze([
+      'social.arabica.alpha.brew',
+      'social.arabica.alpha.bean',
+      'social.arabica.alpha.roaster',
+      'social.arabica.alpha.brewer',
+      'social.arabica.alpha.grinder',
+      'social.arabica.alpha.recipe',
+    ]),
+  }),
   // Feedback (D-61): the app's feedback board is made of userinput.app's
   // shared records in people's own repos. Not in SIGN_IN_COLLECTIONS: most
   // people never send feedback, so the first vote, reply or piece of feedback
@@ -149,6 +168,14 @@ const INTEGRATIONS = Object.freeze({
       'app.userinput.space',
       'app.userinput.member',
     ]),
+  }),
+  // Updates (D-68): the news about the app, a standard.site publication and
+  // its documents in the app's own account. Not in SIGN_IN_COLLECTIONS: only
+  // that account ever writes them, and Set up updates asks it with a step-up
+  // (src/constants/news.js#NEWS_WRITES).
+  standard: Object.freeze({
+    id: 'standard',
+    collections: Object.freeze(['site.standard.publication', 'site.standard.document']),
   }),
 });
 

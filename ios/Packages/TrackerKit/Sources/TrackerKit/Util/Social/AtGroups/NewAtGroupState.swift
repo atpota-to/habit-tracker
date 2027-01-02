@@ -8,14 +8,14 @@
 
 import Foundation
 
-/// The two kinds of group New group makes.
+/// The two New group makes: a group of its own, or a circle on your account.
 public enum AtGroupKind: String, CaseIterable, Sendable, Hashable {
     case own, `private`
 
     public var title: String { self == .own ? AtGroupCopy.kindGroup : AtGroupCopy.kindPrivate }
     public var subtitle: String { self == .own ? AtGroupCopy.kindGroupSub : AtGroupCopy.kindPrivateSub }
 
-    public static let legend = "What kind of group"
+    public static let legend = AtGroupCopy.kindAsk
 }
 
 public struct NewAtGroupState: Sendable, Hashable {
@@ -157,7 +157,8 @@ public struct NewAtGroupState: Sendable, Hashable {
 
     // MARK: Words
 
-    public static let heading = "Make a group"
+    /// Over both, where there is a choice.
+    public static let heading = AtGroupCopy.kindAsk
     /// Before the form, while its host is asked. The web shows the other form
     /// meanwhile, and for good where the host doesn't answer (C-294).
     public static let hostLoading = "Asking the group host"

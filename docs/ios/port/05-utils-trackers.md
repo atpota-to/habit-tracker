@@ -4909,7 +4909,7 @@ web's own code (the three tables; `emojiOf` over what an `icon` may hold;
 `glyphNameFor` and `emojiFor` over a grid of substrate by input method by
 card kind and over a list of trackers: every preset,
 `check-tracker-models`' sixteen, names, workouts, Books and Films,
-connected ones; `emojiForWords` and `suggestEmojis`; the blocker and the
+connected ones; `wordMark`, `colourForEmoji` and `suggestEmojis`; the blocker and the
 emoji a template brings; every first-run idea's; a challenge row's; the
 pickers' words), and `TrackerMarksTests`.
 
@@ -4951,18 +4951,22 @@ check-in's cards and queue; `boardTiles`; the summary), and a draft's is
   `seedItemsFor` gives every idea its emoji.
 
 **First run** (`firstRun.js#seedItemsFor`, 2.20 amended): every tracker it
-makes has an emoji. After `fields = buildFields(draft, { now })`: `if
-(!fields.icon) fields.icon = emojiForWords(idea.label) || emojiFor({
-substrate: draft.substrate, value: fields })`. `firstRunIdeas.js`' ideas
+makes has an emoji and a colour. Before `buildFields(draft, { now })`:
+`Object.assign(draft, ideaMark(idea))` (web D-77), where `ideaMark(idea)` is
+`icon = preset.icon || wordMark(idea.label)?.emoji || emojiFor({ substrate:
+preset.substrate, value: preset })` and `color = preset.color ||
+colourForEmoji(icon)`. `firstRunIdeas.js`' ideas
 carry their own (`icon` in each `preset`: Running 🏃, Mood 🙂, Reading 📖,
 Workouts 🏋️, Weight ⚖️, Journal 📓, Stretching 🤸, Gardening 🌱, Guitar
 practice 🎸, Bluesky posts 🦋; the ones built on a `PRESETS` entry keep
 that preset's, where they dropped it before), and a typed idea has none
-until `seedItemsFor`. `emojiSearch.js#emojiForWords(text)` is the first of
-`wordEmojis(text, 1)`, `''` when no word names one (`suggestEmojis` is
-`wordEmojis(text, limit)`, else `SUGGESTED_EMOJIS.slice(0, limit)`, as
-before). Swift: `EmojiSearch.emojiForWords(_:)`,
-`FirstRun.seedItemsFor`. The app's two web-writes fixtures
+until `seedItemsFor`. `trackerMark.js#wordMark(name)` reads our own word list
+(`constants/trackerWords.js`, `Resources/tracker-words.json`): the longest
+phrase, then the first word, then the first light word, plurals and -ing and
+-ed forms too; null when none is known. (`emojiSearch.js#emojiForWords`, which
+read the emoji set's keywords, is gone; `suggestEmojis` is as it was.) Swift:
+`TrackerMark.word(_:)`, `TrackerMark.color(for:)`, `FirstRun.ideaMark`,
+`FirstRun.seedItems`. The app's two web-writes fixtures
 (`ios/TrackerTests/Fixtures/first-run-writes.json`, 4 runs, and
 `new-tracker-writes.json`, 9 runs) were pressed through the web again on
 2026-12-28: every tracker gained its `icon` and nothing else changed,
@@ -7097,6 +7101,9 @@ map has no entry for either, so both draw the plug.
   `String(obj)` of an object is `'[object Object]'`; of a number its
   `jsNumberString`; of a boolean `true`/`false`; of null inside an array
   `''` (the `?? ''`). An unknown op behaves as `eq`.
+  Since 2027-01-02 (web D-79, 00's C-339) the target is one of several:
+  `valuesOf(f)` is `equals` and then the strings of `orEquals`, and contains and
+  eq pass on any of them, neq on none.
 - `matchesFilters(rec, filters)`: not an array or empty → true; every
   `f && testFilter(rec, f)` (a null filter fails the record).
 - `flattenPaths(obj, prefix = '', out = [], seen = 0)`:
@@ -7197,7 +7204,8 @@ filters.length → out.filters
 ```
 
 `connectedAt`, `backfilledAt` and row `id`s are dropped (callers add
-`connectedAt`).
+`connectedAt`). A condition that needs a value also keeps `orEquals` after
+`equals`, its strings that aren't empty or the same again, at most 100 (web D-79).
 
 - `summarizeEntries(entries, metric = 'count')` →
   `{ days: entries.length, total: Σ Number(value) || 0, metric }`.
@@ -7645,7 +7653,6 @@ suggestEmojis(text, limit = 12):
   perWord = words.map(w => hits = searchEmojis(w, 8, EXACT_KEY).emojis; [...non-faces, ...faces].slice(0, 4))
   round-robin rank 0...3 over perWord, skipping seen, until `limit`      // wordEmojis(text, limit), D-37
   none → SUGGESTED_EMOJIS.slice(0, limit)
-emojiForWords(text) = wordEmojis(text, 1)[0] || ''                        // D-37: first run's emoji for a typed idea
 ```
 
 Gotchas: `e.includes(raw)` is a UTF-16 substring test (a pasted part of a
@@ -7709,8 +7716,8 @@ parts.join(' ')
   (not null, not skipped, not a repeated id): `draft = draftFromPreset(idea.preset, { now })`;
   none → skip; `draft.name = idea.label`; `idea.prompt` → `draft.prompt`;
   `v` from a Map or an object; public/unlisted → `draft.visibility`;
-  `fields = buildFields(draft, { now })`; with no `fields.icon`, the emoji
-  the idea's words point at, else its kind's (D-37, 2.7.5); push
+  the idea's emoji and colour (`ideaMark`, D-77, 2.7.5) into the draft;
+  `fields = buildFields(draft, { now })`; push
   `{ id: idea.id, substrate: draft.substrate, fields }`.
   The fields carry no `$type`/`createdAt` (createTracker stamps them).
   Both calls take the viewer's system by default (no `system` passed), so
@@ -8064,7 +8071,7 @@ SOURCE_NOUNS = { day: ['day', 'days'], auto: ['day logged for you', 'days logged
   follow: ['person followed', 'people followed'], like: ['like given', 'likes given'], referral: ['friend brought in', 'friends brought in'] }
 SOURCE_TITLES = { day: 'Logging', auto: 'From other apps', week: 'Full weeks', milestone: 'Project steps', tracker: 'Trackers', folder: 'Areas',
   goal: 'Goals reached', project: 'Projects finished', checkpoint: 'Checkpoints reached',                             // web P21.3
-  groupFolder: 'Groups you named',                                                                // ddecb23
+  groupFolder: 'Circles you named',                                                                // ddecb23
   challengeCreated: 'Challenges you started', challengeJoined: 'Challenges you joined', follow: 'Following', like: 'Likes', referral: 'Invites' }
 XP_DAY_NOTE = 'The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.'          // from XP.day; under the rows (web D-46)
 xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] || ['time', 'times']
@@ -9102,6 +9109,7 @@ outputs.
 | `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`trackerCsv`, `trackerJson`, `trackerJsonDocument`, `exportDocument`, `accountPartsHold`, `accountExportNote`, `filename(for:)`), `ExportFile` (`name`, `mime`, `data`), `AccountPartsHold` |
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
 | `Util/Emoji/EmojiCatalog.swift` | `constants/emojis.js` | `EmojiCatalog` (`categories`, `all`, `suggested`, `isEmojiGlyph`), `EmojiCategory`, `EmojiEntry`; data in `Resources/emojis.json` |
+| `Util/Trackers/TrackerMark.swift` | `trackerMark.js` (`wordMark`, `colourForEmoji`; not `suggestFor` nor New tracker's `wornMark`, `wearMark` and `pickMark`, 00 I-179) | `TrackerMark` (`word(_:)`, `color(for:)`), `TrackerMark.Mark`; data in `Resources/tracker-words.json` |
 | `Util/FirstRun/FirstRun.swift` | `firstRun.js` | `FirstRun` (every export; `areaWrites` since `ddecb23`), `CheckinPlan`, `PlannedCheckin`, `SeedItem`, `CheckinWrite`, `FirstCheckin`, `StartTimes`, `AreaWrite` |
 | `Util/FirstRun/FirstRunIdeas.swift` | `firstRunIdeas.js` | `FirstRunIdeas` (`IDEAS` as `ideas`, `ideaGroups`, `customName`, `customIdea`, `findIdea`, `ideaIndex`), `TrackerIdea` (22 mirrors it as `IdeaShape`), `IdeaGroup` |
 | `Util/FirstRun/FirstRunProfile.swift` | `firstRunProfile.js` (pure half) | `FirstRunProfile` (`isRecordNotFound`, `inviterName`, `inviterHandle`, `profileWrite`), `ProfileProbe` (`found`/`absent`/`failed`); `probeBskyProfile` lives in `Services/ProfileProbe.swift` over `RepoClient` |
@@ -13379,7 +13387,7 @@ London, `presetFields(p, { now, system })`):
 | `unitsWord('metric')` / `('imperial')` / `('nonsense')` | `Metric` / `Imperial` / `Metric` |
 | `unitsChoices()` | `[{ value: 'metric', title: 'Metric', description: 'km, kg, °C' }, { value: 'imperial', title: 'Imperial', description: 'mi, lb, °F' }]`, two literal rows (the JS hardcodes them: not built from 07's `SYSTEMS` or unit tables) |
 | `xpRows` for 2 areas (`ddecb23`) | `{ key: 'folder', title: 'Areas', detail: '2 areas × 8 XP', xp: 16, xpText: '16 XP' }`; one → `'1 area × 8 XP'`; `computeXp`'s own label `Areas` (04) |
-| `xpRows` with a group's descriptor folder | its own row `{ key: 'groupFolder', title: 'Groups you named', detail: '1 group named × 8 XP', xp: 8 }`; the Areas row counts the areas alone |
+| `xpRows` with a group's descriptor folder | its own row `{ key: 'groupFolder', title: 'Circles you named', detail: '1 circle named × 8 XP', xp: 8 }`; the Areas row counts the areas alone |
 | `YOUR_DATA_WORDS` | "Your trackers and entries, check-ins, areas, challenges, boards, follows, likes, blocks, profile and settings as one file, saved to this device. Your replies aren’t in it yet. Your account keeps it all; this is a copy." (never "folder") |
 
 The Units row's place (between Theme and Keyboard shortcuts, value blank
@@ -14755,7 +14763,7 @@ scope go in the same table.
 | 2.23 | `exportDocument` gains `entryParts` and `folderParts`; `trackerJsonDocument`; a measured or workout CSV in the exporter's units (`distance (km)`, `moving (seconds)`); `accountPartsHold` and `accountExportNote`. | `src/utils/exportData.js` |
 | 2.27 | `areaWrites`: one area per template two picks come from; a replay extends the area of the same name. | `src/utils/firstRun.js` |
 | 2.28 | The running, weight and workouts ideas measure (a distance in km, the Weight column and the Volume total in mass). | `src/utils/firstRunIdeas.js` |
-| 2.31 | The Units row; the XP rows say Areas and Groups you named; Your data's words. | `src/utils/youSettings.js` |
+| 2.31 | The Units row; the XP rows say Areas and Circles you named; Your data's words. | `src/utils/youSettings.js` |
 | 2.33 | 77 presets (six workout templates and `cycling-maintenance`); the measuring presets; `presetPickedUnit`, `presetBaseStored`; `SEARCH_PRESETS` (70); `buildPresetFields(p, { system })`; 2.33.4 regenerated. | `src/constants/onboardingPresets.js` |
 | 2.34 | Measured, private-column and workout guidance; `privateColumns`; the template's new interpolations. | `src/utils/agentInstructions.js` |
 | 3.1, 3.3, 3.4 | Signatures take `system: UnitSystem` or `viewer: UnitsViewer` (C-142); 05's tracker-level choice is `TrackerVisibilityWords` (C-143); new types `DraftMeasureState`, `AreaSpaceKind`, `DraftSpace`, `ColumnChoice`, `RouteOption`, `RouteChoice`, `WorkoutColumnChoice`, `AccountPartsHold`, `AreaWrite`; `RemovedParts.metrics`; `ExportData.trackerCsv` takes `viewer:`; `KindID.workout`; `Locks.entryMode`, `Locks.dimension`; `DraftConfig` and `TrackerDraft` gain their Phase 8 keys; the 01, 07 and 08 type names are used as those specs give them. | the files above |

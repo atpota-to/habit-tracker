@@ -2,7 +2,7 @@
 // and "What else it does", the section that shows what a sample week of
 // tiles can't: trackers that log themselves from another app, challenges
 // and groups, each a card with a three-row sample, then four shorter items
-// (check-ins, books and films, workouts and routes, agent access).
+// (check-ins, books, films and coffee, workouts and routes, agent access).
 //
 // Each card says only what the app does today, in the app's own words:
 // a source is named as the connection form names it (connection.js's
@@ -82,7 +82,7 @@ export const FEATURE_CARDS = [
 /** The shorter items under the cards: { id, icon (a ui/icons name), word, text }. */
 export const FEATURE_NOTES = [
   { id: 'checkins', icon: 'check', word: 'Check-ins', text: 'A check-in asks about the trackers you pick, one card at a time. About two minutes.' },
-  { id: 'library', icon: 'book', word: 'Books and films', text: 'Kept in Bookhive and Popfeed, so your shelf and your diary are there too.' },
+  { id: 'library', icon: 'book', word: 'Books, films and coffee', text: 'Kept in Bookhive, Popfeed and Arabica, so your shelf, your diary and your brews are there too.' },
   { id: 'workouts', icon: 'run', word: 'Workouts and routes', text: 'Bring in runs and rides from GPX or FIT files. A route is saved only if you turn routes on.' },
   { id: 'agent', icon: 'bubble', word: 'Agent access', text: 'An AI agent can read your trackers and log to them in your own account.' },
 ]

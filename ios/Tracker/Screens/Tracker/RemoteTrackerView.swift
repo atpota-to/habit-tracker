@@ -51,6 +51,8 @@ private struct RemoteTrackerScreen: View {
                 MissingRecordView(why, onRetry: again.map { again in { model.retry(again) } }, busy: again.map(model.isBusy) ?? false)
                     .id(why.title)
             }
+        case .takenDown(let stopped):
+            InItsPlace { TakenDownView(noun: "tracker", target: model.takenTarget, stopped: stopped) }
         case .page(let tracker): RemotePage(model: model, tracker: tracker, moderation: moderation)
         }
     }
@@ -92,7 +94,7 @@ private struct RemotePage: View {
                         busy: model.isRetryingTiles, onRetry: model.retryTiles)
                     RemoteAbout(model: model, tracker: tracker, now: now)
                     if model.space != nil {
-                        PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md) { Text(verbatim: RemoteTrackerWords.membersOnly) }
+                        PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md) { Text(verbatim: RemoteTrackerWords.membersOnly(model.spaceKind ?? .circle)) }
                             .padding(.horizontal, 6)
                     }
                     TrackItToo(model: model, tracker: tracker, name: name)
@@ -102,7 +104,8 @@ private struct RemotePage: View {
         }
         .toolbar {
             if let target = model.reportTarget(tracker) {
-                ToolbarItem(placement: .topBarTrailing) { RemoteMore(target: target, person: model.person, name: name, moderation: moderation) }
+                ToolbarItem(placement: .topBarTrailing) { RemoteMore(target: target, staffTarget: model.staffTarget(tracker), person: model.person, name: name, moderation: moderation)
+                }
             }
         }
     }
@@ -114,9 +117,12 @@ private struct RemotePage: View {
 /// drawing again leaves an open menu, and the finger on it, alone.
 private struct RemoteMore: View {
     let target: ReportTarget
+    /// What a moderator's items act on; nil where there are none.
+    let staffTarget: ReportTarget?
     let person: PersonRef
     let name: String
     let moderation: ModerationController
+    @AsModerator private var staff
     @Environment(AppRouter.self) private var router
     @Environment(TrackerStore.self) private var store
     @Environment(\.services) private var services
@@ -125,7 +131,7 @@ private struct RemoteMore: View {
         let report = ReportItems.item(target: target, viewerDid: store.did, label: RemoteTrackerWords.report, services: services, router: router)
         MoreMenu(
             label: RemoteTrackerWords.more(name, person, canReport: report != nil),
-            items: [report, moderation.blockItem(person)].compactMap(\.self))
+            items: [report, moderation.blockItem(person)].compactMap(\.self) + (staffTarget.flatMap { staff?.items($0) } ?? []))
     }
 }
 

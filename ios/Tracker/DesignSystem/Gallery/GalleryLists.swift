@@ -56,7 +56,7 @@ struct GalleryLists: View {
                         ) { RowIcon(emoji: "📚", color: .mustard) }
                     }
                 }
-                SectionBlock(title: "Private groups", headingLevel: 3) {
+                SectionBlock(title: "Circles", headingLevel: 3) {
                     ConceptList {
                         ListRow(title: "Morning run crew", subtitle: "4 members · 268 of 400 km together", target: .perform {}) {
                             RowIcon(icon: .lock, tone: .neutral)

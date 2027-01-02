@@ -85,17 +85,24 @@ import { TIME_FORMATS } from '../../src/utils/timeOfDay.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
-import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath, ELSEWHERE } from './socialFixture.mjs'
+import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, invitedBy, referrerRef, socialNames, socialPath, ELSEWHERE } from './socialFixture.mjs'
+import { buildModeration, parseMarks } from './moderation.mjs'
 import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
+import { LINK_MODES, makeLinkNet, sampleLinks } from './links.mjs'
+import { COMMUNITY_BESIDE_MODES, COMMUNITY_MODES, buildCommunityFixture, communityPath, parseCommunity } from './community.mjs'
+import { NEWS_ACCOUNT, NEWS_BESIDE_MODES, NEWS_MODES, NEWS_OWNER_MODES, NEWS_TOKEN, buildNewsFixture, makeNewsNet, newsGrants, newsPath, newsRefusal, parseNews } from './news.mjs'
 import { FEEDBACK_OWNER_MODES, buildFeedbackFixture, feedbackGrants, feedbackPath, makeFeedbackNet, parseFeedback, FEEDBACK_MODES } from './feedback.mjs'
+import { makeCards } from './cards.mjs'
 import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
-import { GROUP_PEOPLE, LONGRUN, WALKERS, addCrowd, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
+import { GROUP_PEOPLE, LONGRUN, WALKERS, addCrowd, addGroupDeclarations, addGroupFixture, hostedGroupsAnswer, HOSTED_MODES, makeGroupHost, requestCrowd } from './groups.mjs'
 import {
   BSKY_BIO,
   REPORT_MODES,
   ACCESS_MODES,
+  USAGE_MODES,
   STRIPE_MODES,
   accessAnswer,
+  usageAnswer,
   PRICE_MODES,
   TERMS_MODES,
   EMAIL_MODES,
@@ -124,6 +131,7 @@ import {
   parseFirstLoad,
   parseLimits,
   parsePds,
+  parseInvites,
   parseReferrals,
   parseShare,
   parseSpaces,
@@ -155,18 +163,25 @@ const BFF_PATH = '/__bff'
 const SESSION_TOKEN = 'preview-harness-session-token'
 // --accounts: the other accounts this device has signed in with. Mira is
 // still signed in here (her own token); Jonas signed out (none).
-const ACCOUNT_TOKENS = { 'preview-account-mira': FRIENDS[0] }
-function deviceAccounts(fixture, now, signedIn, gone = false) {
+// --news writer: the app's own account beside them (news.mjs).
+const ACCOUNT_TOKENS = { 'preview-account-mira': FRIENDS[0], [NEWS_TOKEN]: NEWS_ACCOUNT }
+function deviceAccounts(fixture, now, signedIn, { gone = false, people = true, news = false } = {}) {
   const t = now.getTime()
   const day = 86400000
   const [mira, jonas] = FRIENDS
   const list = [
     { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, lastUsed: t, ...(signedIn ? {} : { signedOut: true }) },
-    { did: mira.did, handle: mira.handle, displayName: mira.displayName, lastUsed: t - day },
-    { did: jonas.did, handle: jonas.handle, displayName: jonas.displayName, lastUsed: t - 9 * day, signedOut: true },
+    ...(news ? [{ ...NEWS_ACCOUNT, lastUsed: t - day / 2 }] : []),
+    ...(people
+      ? [
+          { did: mira.did, handle: mira.handle, displayName: mira.displayName, lastUsed: t - day },
+          { did: jonas.did, handle: jonas.handle, displayName: jonas.displayName, lastUsed: t - 9 * day, signedOut: true },
+        ]
+      : []),
   ]
+  const tokens = signedIn ? { ...(people ? { [mira.did]: 'preview-account-mira' } : {}), ...(news ? { [NEWS_ACCOUNT.did]: NEWS_TOKEN } : {}) } : {}
   // Gone: the fixture's own account was deleted here, and Mira is carried on as.
-  return { list: JSON.stringify(gone ? list.slice(1) : list), tokens: signedIn ? { [mira.did]: 'preview-account-mira' } : {}, active: gone ? mira.did : null }
+  return { list: JSON.stringify(gone ? list.slice(1) : list), tokens, active: gone ? mira.did : null }
 }
 
 const SIZES = {
@@ -223,7 +238,7 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   /  /check-ins  /check-ins/evening  /check-in/evening  /check-in/morning/done
   /trackers  /trackers/board  /trackers/new  /friends  /friends/groups
   /profile  /profile/edit  /settings  /settings/blocked  /settings/spaces  /settings/invites
-  /settings/access  /settings/delete-account  /notifications
+  /settings/admin  /settings/admin/usage/<measure>  /settings/access  /settings/groups  /settings/moderation  /settings/delete-account  /notifications
   /achievements  /leaderboard  /profile/<did>[/<tab>]  /profile/<did>/<nsid>/<rkey>[/history|/log|/edit[/<section>]]
   Fixture shortcuts (the rkeys are generated, so these look the path up):
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
@@ -287,7 +302,10 @@ Flags
                        counting up to 100 km: its pace on the challenge and Home), library
                        (Books and Films, D-31: a Bookhive shelf and a Popfeed diary in the
                        repo, Bookhive's search and Wikidata answered by fakes: detail:Books,
-                       detail:Films; --writes shows a save; not with pace), bluesky (the
+                       detail:Films; --writes shows a save; not with pace), coffee (Coffee,
+                       D-82: five weeks of Arabica brews, bags, gear and a recipe in the
+                       repo: detail:Coffee), coffee-new (Coffee with nothing in Arabica yet,
+                       nor the sign-in's say-so to write there), bluesky (the
                        account counts its Bluesky follows and blocks here, D-36, with
                        --social; with first-run, the profile step offers them),
                        no-follows (with --social: the account follows nobody here, and
@@ -296,6 +314,14 @@ Flags
                        tiles (the board's tiles as the account has picked them, D-58: every
                        picture on a tracker that doesn't start with it; with pace, its Books,
                        Films and Sketchbook too),
+                       times (yes or nos to do so many times a week or a month, D-74:
+                       "detail:Out without my phone", none of four yet, "detail:Long
+                       walk", "detail:Call Mum", "detail:Read before bed"),
+                       streaks (challenges won on days, D-67: "challenge:Move three
+                       days a week", the most 3-day weeks, counted with Run;
+                       "challenge:Three weeks of stretching", which has ended; with
+                       --social their boards, and Sam's Ten days a month to join;
+                       with --spaces two in Morning run crew, one ended),
                        sittings (with --social: Jonas's yes said twice, one card, and his
                        Guitar used twice, a line each: /friends, person:Jonas/check-ins),
                        only:<names> (the account keeps only the trackers named, joined
@@ -334,6 +360,11 @@ Flags
                        --swipe "[data-toast-region] > div=0,90" pushes a toast away; a few
                        px on a control is a finger's press, which shifts as a mouse's
                        doesn't: --swipe "[data-toast-region] button:has-text('Open')=7,6"
+  --drag <css>=<dx>,<dy>   a step: the element held for half a second, carried dx,dy px in
+                       about half a second and let go: a finger's with --size phone, a
+                       mouse's on desktop. --click Edit --drag "li:has-text('Run')=0,260"
+                       moves a tile of the board; --drag "…=0,260,hold" doesn't let go, so
+                       the shot has the tile in the air
   --absent <text>      a step: fail if a button/link/tab/text field/… named exactly <text> shows
                        (~<text>: a name containing it, any case; re:<pattern>: a name matching
                        that regular expression); signed out:
@@ -386,13 +417,20 @@ Flags
                        host with two groups, an invite, three groups that aren't yours (Tuesday
                        Track Club asks people in: track.groups.test), /groups/* (scripts/preview/groups.mjs)
   --group-session      with --groups: start signed in as Saturday Long Run
+  --group-room <mode>  with --groups: whether you may start one on the app's host (D-73): how
+                       many of the 7 days you have logged on (0 to 7), full (your one group) |
+                       supporter-full (all 5) | stopped | fail. Without it you may
   --group-members <n>  with --groups: made-up people until Saturday Long Run, and the
                        private Morning run crew, have n members each
+  --group-requests <n>  with --groups: n people waiting to join Saturday Long Run (0 to 400;
+                       starts signed in as it, as --group-session does)
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
   --appview <mode>     the AppView misbehaving (implies --social): hold (no answer before the
-                       shot: loading states) | error (every read 500) | empty (every read [])
+                       shot: loading states) | error (every read 500) | empty (every read []) |
+                       quiet (whoever the account follows has logged nothing for five days:
+                       Friends opens on All, D-65)
   --pds <mode>[:who]   the people's PDS misbehaving (with --social or --logged-out): error (every
                        read 502: a page's failed state) | hold (no answer before the shot);
                        :<who> (mira, a name, handle or DID; alex) narrows it to that repo,
@@ -409,9 +447,13 @@ Flags
                        the sign-in page opens on Welcome back with all three. The file name
                        says -accounts
   --referral <who>     a pending referral from one of the fixture people (key, name, handle or
-                       DID), as if the app was opened with ?ref=<handle>
+                       DID), as if the app was opened with ?ref=<handle>; mira:app, mira:challenge
+                       or mira:group as if it was opened by an invite of hers (D-78); nobody, one
+                       whose handle leads nowhere
   --referrals <n>      n people joined through the account's link (rows in trackerapp_referrals;
                        implies --social), so the invites page's count and ladder can be shot
+  --invites <c>[/<j>]  what bringing friends has earned (D-78): c of the j who joined count, as 1/3 or
+                       0 (brings --social and --referrals j; 3 or more, --stripe invites unless given)
   --share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log;
                        trig: cadence (default) | goal | record | streak) and preferences.
                        autoShareEnabled is true, so logging it opens the first post's preview
@@ -427,6 +469,12 @@ Flags
   --access <mode>      this account keeps the list of people with full access (D-55; brings --stripe
                        granted unless it is given): list | alone (the only admin) | denied | fail.
                        With --social the people have faces and names: /settings/access
+  --hosted-groups <mode>  the groups on our own group host (D-70; brings --groups, and --access list
+                       unless --moderator is given): list | crowd (159 of them) | stale (last
+                       counted five hours ago) | unset (no key: no counts) | nocount (the count
+                       didn't come) | none | denied | fail. /settings/groups
+  --usage <mode>       how much the app is used, for an admin (D-71; brings --access list): year |
+                       new (its first week) | off (no sql/040 yet) | denied | fail. /settings/admin
   --feedback [mode]    the feedback board (D-61) over fake hosts: its records in the owner's, the
                        moderators' and the people's repos, the link index and the record cache
                        (feedback.mjs). Modes: open (the bare flag: a board with nine pieces of
@@ -435,6 +483,24 @@ Flags
                        VITE_FEEDBACK_OWNER_DID), closed, empty, ask (a sign-in that may not
                        write feedback yet), partial, error. Targets: /feedback,
                        feedback:clock (an id or a title). --all lights it (open) by itself.
+  --links <mode>       the public index of links (who follows the account, what mentions it; D-69),
+                       faked in every run (links.mjs): error (it doesn't answer) | none (it knows
+                       of nothing). --variant followers has a tracker that counts it
+  --news [mode]        updates about the app (D-68): its own account's host, with a publication and
+                       its documents (news.mjs). Modes: open (the bare flag: five updates, the
+                       account only reads them), writer (@ethogram.app is signed in on this device
+                       too, so the account can write), switch (writer, and @ethogram.app has still to
+                       allow it), owner, setup and ask (the account is the one that publishes; the
+                       dev server is started with VITE_NEWS_OWNER_DID), empty, error. Targets:
+                       /updates, news:challenges (an id or a title), /updates/new,
+                       edit-news:challenges. --all lights it (open) by itself.
+  --community [mode]   community challenges (D-81): the ones in the app's own account's repo
+                       (community.mjs). Modes: open (the bare flag: two running, one coming up,
+                       two ended), switch (that account signed in on this device too), host (the
+                       account in use hosts them: the dev server is started with
+                       VITE_COMMUNITY_OWNER_DID), empty, error. With --social, people are in
+                       them. Targets: /community, community:outside (an id or a name). --all
+                       lights it (open) by itself.
   --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers and
                        custom boards, as 5/1, 5 or -/1 (brings --stripe configured unless it is given)
   --prices <set>       what each plan costs in the same answer (D-47): usd (the default with --stripe:
@@ -442,6 +508,14 @@ Flags
                        | failed (neither price readable) | none (a backend from before prices)
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
+  --moderator          the account is a moderator (D-66; brings --social): the menus that carry
+                       Report gain Hide for everyone, Keep off feeds and Stop showing, and
+                       /settings/moderation has a queue of reports. An action changes what the
+                       fake index answers from then on
+  --moderated <marks>  what a moderator did before the page opened (brings --social), a comma
+                       list: stop:<person> | limit:<person> | hide:detail:<person>/<tracker> |
+                       hide:activity:<person>[/<tracker>] | hide:challenge:<Name>. Without
+                       --moderator the viewer is anyone else: "This … isn’t available"
   --terms <mode>       what the fake BFF says about the terms (D-40): accepted | due (the step
                        that asks: data-app="terms", main[data-screen="accept-terms"]; the legal
                        pages still open) | fail (due, and Agree and continue isn't kept). Without
@@ -563,7 +637,9 @@ function parseArgs(argv) {
     spacesOff: false, // --spaces off: none served, and said so (private-fields)
     groups: false,
     groupSession: false,
+    groupRoom: null,
     groupMembers: 0,
+    groupRequests: null,
     social: false,
     appview: null,
     pds: null,
@@ -571,15 +647,23 @@ function parseArgs(argv) {
     unread: false,
     referral: null,
     referrals: 0,
+    invites: null, // --invites: { counted, joined }
     share: null,
     units: null, // --units: { system, device }
     timeFormat: null, // --time-format
     stripe: null,
     limits: null,
     feedback: null,
+    links: null,
+    news: null,
+    community: null,
     prices: null,
     report: null,
     access: null,
+    hostedGroups: null, // --hosted-groups: the groups on our own host (D-70)
+    usage: null,
+    moderator: false, // --moderator: the account is a moderator (D-66)
+    moderated: null, // --moderated: the marks as given, parsed when the fixture is built
     terms: null,
     email: null,
     bskyProfile: false,
@@ -652,6 +736,12 @@ function parseArgs(argv) {
       if (!m || !m[1].trim()) throw new Error('--swipe needs "<css selector>=<dx>,<dy>": --swipe "[data-toast-region] > div=0,90"')
       o.steps.push({ kind: 'swipe', arg: v, sel: m[1].trim(), dx: Number(m[2]), dy: Number(m[3]) })
     }
+    else if (a === '--drag') {
+      const v = val()
+      const m = /^(.*)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(,hold)?$/.exec(v)
+      if (!m || !m[1].trim()) throw new Error('--drag needs "<css selector>=<dx>,<dy>[,hold]": --drag "li:has-text(\'Run\')=0,260"')
+      o.steps.push({ kind: 'drag', arg: v, sel: m[1].trim(), dx: Number(m[2]), dy: Number(m[3]), hold: !!m[4] })
+    }
     else if (a === '--goto') o.steps.push({ kind: 'goto', arg: val() })
     else if (a === '--upload') {
       // Checked now (a missing file refused before anything starts); a
@@ -686,9 +776,21 @@ function parseArgs(argv) {
       o.groupSession = true
       o.groups = true
       o.spaces = true
+    } else if (a === '--group-room') {
+      o.groupRoom = val()
+      if (!/^([0-7]|full|supporter-full|stopped|fail)$/.test(o.groupRoom)) throw new Error('--group-room takes a number of days from 0 to 7, full, supporter-full, stopped or fail')
+      o.groups = true
+      o.spaces = true
     } else if (a === '--group-members') {
       o.groupMembers = Number(val())
       if (!Number.isInteger(o.groupMembers) || o.groupMembers < 3 || o.groupMembers > 1000) throw new Error('--group-members takes a whole number from 3 to 1000')
+      o.groups = true
+      o.spaces = true
+    }
+    else if (a === '--group-requests') {
+      o.groupRequests = Number(val())
+      if (!Number.isInteger(o.groupRequests) || o.groupRequests < 0 || o.groupRequests > 400) throw new Error('--group-requests takes a whole number from 0 to 400')
+      o.groupSession = true
       o.groups = true
       o.spaces = true
     }
@@ -705,6 +807,10 @@ function parseArgs(argv) {
     else if (a === '--referrals') {
       o.referrals = parseReferrals(val())
       o.social = true // the count is an AppView read: only the fake one answers it
+    } else if (a === '--invites') {
+      o.invites = parseInvites(val())
+      o.referrals = o.invites.joined
+      o.social = true // who they are is the fake people's
     } else if (a === '--share') o.share = parseShare(val())
     else if (a === '--units') o.units = parseUnits(val())
     else if (a === '--time-format') {
@@ -715,10 +821,22 @@ function parseArgs(argv) {
       o.stripe = val()
       if (!STRIPE_MODES.includes(o.stripe)) throw new Error(`--stripe must be ${STRIPE_MODES.join(' | ')}`)
     } else if (a === '--limits') o.limits = parseLimits(val())
-    else if (a === '--feedback') {
+    else if (a === '--community') {
+      // The mode is optional, as --news's.
+      const word = COMMUNITY_MODES.includes(argv[i + 1]) ? argv[++i] : null
+      o.community = parseCommunity(word)
+    } else if (a === '--news') {
+      // As --feedback: the word after it is the flag's, never a target.
+      const word = NEWS_MODES.includes(argv[i + 1]) ? argv[++i] : null
+      o.news = parseNews(word)
+    } else if (a === '--feedback') {
       // `--feedback moderator`: the word is the flag's, never a target.
       const word = FEEDBACK_MODES.includes(argv[i + 1]) ? argv[++i] : null
       o.feedback = parseFeedback(word)
+    }
+    else if (a === '--links') {
+      o.links = val()
+      if (!LINK_MODES.includes(o.links)) throw new Error(`--links must be ${LINK_MODES.join(' | ')}`)
     }
     else if (a === '--prices') {
       o.prices = val()
@@ -730,6 +848,21 @@ function parseArgs(argv) {
     } else if (a === '--access') {
       o.access = val()
       if (!ACCESS_MODES.includes(o.access)) throw new Error(`--access must be ${ACCESS_MODES.join(' | ')}`)
+    } else if (a === '--hosted-groups') {
+      o.hostedGroups = val()
+      if (!HOSTED_MODES.includes(o.hostedGroups)) throw new Error(`--hosted-groups must be ${HOSTED_MODES.join(' | ')}`)
+      o.groups = true // the host's groups open, and say their names
+      o.spaces = true
+    } else if (a === '--usage') {
+      o.usage = val()
+      if (!USAGE_MODES.includes(o.usage)) throw new Error(`--usage must be ${USAGE_MODES.join(' | ')}`)
+    } else if (a === '--moderator') {
+      o.moderator = true
+      o.social = true // the index is where it is enforced
+    } else if (a === '--moderated') {
+      o.moderated = val()
+      parseMarks(o.moderated) // a bad mark is said before anything is launched
+      o.social = true
     } else if (a === '--terms') {
       o.terms = val()
       if (!TERMS_MODES.includes(o.terms)) throw new Error(`--terms must be ${TERMS_MODES.join(' | ')}`)
@@ -805,7 +938,7 @@ function parseArgs(argv) {
     if (away.length) throw new Error(`--all --variant ${o.variant}: ${away.join(', ')} takes away what the route table opens (Run, Autumn kilometres, Body, the check-ins); shoot the routes you want instead`)
     const clash = [
       o.targets.length && 'targets',
-      o.steps.length && '--click/--type/--press/--swipe/--goto/--absent/--upload',
+      o.steps.length && '--click/--type/--press/--swipe/--drag/--goto/--absent/--upload',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
       o.updating && '--updating',
@@ -855,7 +988,7 @@ async function waitForServer(url, timeoutMs = 90_000) {
   return false
 }
 
-async function startDevServer(port, { keep = false, social = false, feedbackOwner = '' } = {}) {
+async function startDevServer(port, { keep = false, social = false, feedbackOwner = '', newsOwner = '', communityOwner = '' } = {}) {
   const origin = `http://127.0.0.1:${port}`
   // Vite itself, not `npm run dev`: npm would sit between us and vite, and
   // killing npm leaves vite running (re-parented to init, holding its port).
@@ -880,6 +1013,10 @@ async function startDevServer(port, { keep = false, social = false, feedbackOwne
       VITE_PATREON_URL: '',
       // --feedback owner | setup: the sample account owns the feedback board.
       VITE_FEEDBACK_OWNER_DID: feedbackOwner,
+      // --news owner | setup | ask: the sample account publishes the updates.
+      VITE_NEWS_OWNER_DID: newsOwner,
+      // --community host: and hosts the community challenges.
+      VITE_COMMUNITY_OWNER_DID: communityOwner,
       BROWSER: 'none',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -1228,7 +1365,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   if (extra?.deleting) return extra.deleting
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
-  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, query: searchParams, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, access: extra.access, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
+  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, query: searchParams, stripe: extra.stripe, groups: !!extra.groups, limits: extra.limits, prices: extra.prices, invites: extra.invites, friends: extra.friends, access: extra.access, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
   if (own) return own
   // --groups: the fake group host behind /groups/* (scripts/preview/groups.mjs).
   const grp = extra?.groups ? extra.groups.handle(route, { http: method.http, postData, query: searchParams }) : null
@@ -1236,6 +1373,12 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   // --access: the list of people with full access (flags.mjs).
   const kept = extra?.access ? accessAnswer(route, { http: method.http, postData, access: extra.access, me: fixture.did, people: extra.people, state: extra.state }) : null
   if (kept) return kept
+  // --hosted-groups: how many people are in each group on our own host (groups.mjs).
+  const hosted = extra?.hostedGroups ? hostedGroupsAnswer(route, { mode: extra.hostedGroups, now: extra.now }) : null
+  if (hosted) return hosted
+  // --usage: how much the app is used (flags.mjs).
+  const used = extra?.usage ? usageAnswer(route, { usage: extra.usage, me: fixture.did, people: extra.people, now: extra.now }) : null
+  if (used) return used
   // --terms, --email: the terms' acceptance and the account's address (flags.mjs).
   const contact = extra ? contactAnswer(route, { http: method.http, postData, terms: extra.terms, email: extra.email, state: extra.state }) : null
   if (contact) return contact
@@ -1257,12 +1400,16 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
       // Gate 1 of two (docs/SPACES.md "Turning it on"): the backend has to have
       // asked for the `space:` OAuth grants. spaceService.probeSupport reads
       // exactly this before it will even try listSpaces.
-      capabilities: { spaces: !!spaces, accountDeletion: true, ...(extra?.groups ? { groups: true, groupHost: 'groups.test', groupGrant: true } : {}), ...said.capabilities },
+      capabilities: { spaces: !!spaces, accountDeletion: true, moderator: !!extra?.moderation?.moderator, ...(extra?.groups ? { groups: true, groupHost: 'groups.test', hostsGroups: !!extra.hostedGroups, groupGrant: true } : {}), ...said.capabilities },
       // What the sign-in may write, the personal space's collections named as
       // its published type declares them (--spaces early: before D-50's).
       ...(spaces ? { grants: { scope: personalGrant(extra?.spacesEarly), anyCollection: true, missingAppCollections: [] } } : {}),
       // --feedback ask: a sign-in that may not write the board's records yet.
       ...(feedbackGrants(extra?.feedback, extra?.state) ? { grants: feedbackGrants(extra.feedback, extra.state) } : {}),
+      // --variant coffee-new: one that may not write Arabica's records yet.
+      ...(fixture.asks && !extra?.state?.asked ? { grants: { scope: 'atproto', generic: false, anyCollection: false, collections: [], missingAppCollections: [] } } : {}),
+      // --news ask: a sign-in that may not publish updates yet.
+      ...(newsGrants(extra?.news, extra?.state) ? { grants: newsGrants(extra.news, extra.state) } : {}),
       ...deletionSession(extra?.deletion),
       ...(said.terms ? { terms: said.terms } : {}),
       ...(said.email ? { email: said.email } : {}),
@@ -1288,6 +1435,14 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     extra.state.feedbackAllowed = true
     return json({ success: true, already: true })
   }
+  if (route === '/oauth/step-up' && fixture.asks && extra) {
+    extra.state.asked = true
+    return json({ success: true, already: true })
+  }
+  if (route === '/oauth/step-up' && extra?.news === 'ask') {
+    extra.state.newsAllowed = true
+    return json({ success: true, already: true })
+  }
   if (route === '/oauth/upload-blob') {
     return ok({ blob: { $type: 'blob', ref: { $link: 'bafkreipreviewblob' }, mimeType: 'image/jpeg', size: 1 } })
   }
@@ -1303,6 +1458,9 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     // --accounts: the account switched to has its own repo, the people's
     // when --social gives it one.
     const other = ACCOUNT_TOKENS[method.bearer]
+    // --news switch | ask: a write of an update the sign-in may not make yet.
+    const notYet = newsRefusal({ mode: extra?.news, state: extra?.state, xrpc, collection: body.collection, beside: other?.did === NEWS_ACCOUNT.did })
+    if (notYet) return json(notYet, 403)
     if (other) {
       return handleXrpc(accountRepo(other, extra), other, xrpc, params, body, spaces)
     }
@@ -1314,6 +1472,11 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     return handleXrpc(repo, fixture, xrpc, params, body, spaces)
   }
   if (route.startsWith('/stripe/')) return json({ success: true, data: { configured: false } })
+  // --moderator, --moderated: the queue, and acting on it (backend/api/moderation/review.js).
+  if (route === '/moderation/review') {
+    const said = extra?.moderation ? extra.moderation.review(method.http, postData) : { status: 403, body: { success: false, code: 'not_moderator', error: 'Not a moderator' } }
+    return json(said.body, said.status)
+  }
   if (route.startsWith('/moderation/')) return json({ success: true, report: { id: 'preview-report' } })
   return ok({})
 }
@@ -1592,7 +1755,7 @@ function pdsWho(label, social) {
 
 // A target string -> its path. A path is itself; a fixture shortcut looks the
 // generated rkey up. The legacy sheet: targets are gone (every flow is a path).
-function resolvePath(raw, fixture, spaceFixture, social = null, feedback = null) {
+function resolvePath(raw, fixture, spaceFixture, social = null, feedback = null, news = null, community = null) {
   if (raw.startsWith('/')) return raw
   const i = raw.indexOf(':')
   if (i < 0) throw new Error(`Target "${raw}" must be a path starting with "/" or a shortcut like detail:Run (see --help)`)
@@ -1638,6 +1801,14 @@ function resolvePath(raw, fixture, spaceFixture, social = null, feedback = null)
     // The entry's record permalink, the other address its page has.
     case 'activity-link':
       return recordPath(latestEntry(fixture, tracker()).uri)
+    // news:challenges, news:<title>: one update's page (--news), and its editor.
+    case 'news':
+      return newsPath(news, arg)
+    case 'edit-news':
+      return `${newsPath(news, arg)}/edit`
+    // community:outside, community:<name>: one community challenge's page (--community).
+    case 'community':
+      return communityPath(community, arg)
     // feedback:clock, feedback:<title>: one piece of feedback's page (--feedback).
     case 'feedback':
       if (!feedback) throw new Error(`${raw}: the feedback board's records need --feedback`)
@@ -1768,7 +1939,7 @@ function baseScenarioName(name, path, sc, explicit = false) {
 // each with the screen key it must land on and, for a redirect, the address.
 // `social`: the social fixture, for the public pages a visitor reads signed
 // out (Mira's, off her PDS).
-function allJobs(fixture, spaceFixture, social, feedback) {
+function allJobs(fixture, spaceFixture, social, feedback, news, community) {
   const me = fixture.did
   const s = fixture.snapshot
   const run = byName(s.trackers, 'Run', 'tracker')
@@ -1801,6 +1972,8 @@ function allJobs(fixture, spaceFixture, social, feedback) {
     job('/trackers/insights', 'trackers-insights'),
     job('/friends', 'friends'),
     job('/friends/groups', 'groups'),
+    job('/community', 'community'),
+    job(communityPath(community, 'outside'), 'challenge', { name: 'community-outside' }),
     job(`/challenge/${me}/${autumn.rkey}`, 'challenge'),
     job(`/activity/${me}/${entryRkey}`, 'activity'),
     job('/profile', 'you'),
@@ -1813,14 +1986,25 @@ function allJobs(fixture, spaceFixture, social, feedback) {
     job('/settings/blocked', 'blocked'),
     job('/settings/spaces', 'spaces'),
     job('/settings/invites', 'invites'),
+    // For anyone who isn't a moderator it says so; --moderator has the queue.
+    job('/settings/moderation', 'moderation'),
     job('/settings/delete-account', 'delete-account'),
     job('/settings/access', 'access'),
+    // The same for a moderator or an admin; --hosted-groups has the list.
+    job('/settings/groups', 'hosted-groups'),
+    // For anyone who is neither a moderator nor an admin they say so; --usage has the figures.
+    job('/settings/admin', 'admin'),
+    job('/settings/admin/usage/logs', 'usage'),
     job('/notifications', 'notifications'),
     job('/achievements', 'achievements'),
     job('/leaderboard', 'leaderboard'),
     // the feedback board and one piece of feedback (D-61; --all lights its fakes)
     job('/feedback', 'feedback'),
     job(feedbackPath(feedback, 'clock'), 'feedback-item', { name: 'feedback-clock' }),
+    // the updates, one of them, and its editor, which says who can write (D-68; --all lights its fakes)
+    job('/updates', 'updates'),
+    job(newsPath(news, 'challenges'), 'update', { name: 'update-challenges' }),
+    job('/updates/new', 'update-new'),
     // the flows (FocusLayout)
     job('/check-in/evening', 'checkin'),
     job('/check-in/morning/done', 'checkin-done'),
@@ -1885,6 +2069,10 @@ function allJobs(fixture, spaceFixture, social, feedback) {
     out('/profile/edit', 'sign-in'),
     out('/friends', 'sign-in'),
     out('/feedback', 'sign-in'),
+    out('/updates', 'updates'),
+    out('/community', 'community'),
+    out(newsPath(news, 'files'), 'update', { name: 'update-files' }),
+    out('/updates/new', 'sign-in'),
     job('/', 'first-run', { scenario: { variant: 'first-run' }, name: 'first-run' }),
     job('/', 'booting', { scenario: { booting: true } }),
     // Delete account under way, and done: at any address but the legal pages'
@@ -1949,8 +2137,10 @@ async function main() {
   // <collection>-<rkey> name, as before P8.2, so shots pair across it.
   // private-fields brings metrics (fixture.mjs#variantFlags). The pace
   // variant's two (Books, Sketchbook) are named too: tracker-books-pace-…,
-  // and the library variant's (D-31): tracker-books-library-…
-  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library']
+  // and the library variant's (D-31): tracker-books-library-…, the coffee
+  // variant's: tracker-coffee-coffee-…, and the
+  // streaks variant's challenges (D-67): challenge-move-three-days-a-week-…
+  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'coffee', 'coffee-new', 'streaks']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
     // Without only:<names> too: the tracker it names may be one of theirs.
@@ -1966,22 +2156,31 @@ async function main() {
     nameNew(targetFixture.snapshot.trackers, 'tracker')
     nameNew(targetFixture.snapshot.challenges, 'challenge')
   }
+  // Whoever reads that page is a moderator or an admin: an admin, unless --moderator says which.
+  if (opts.hostedGroups && opts.hostedGroups !== 'denied' && !opts.moderator && !opts.access) opts.access = 'list'
+  if (opts.usage && !opts.access) opts.access = opts.usage === 'denied' ? 'denied' : 'list' // who reads it keeps the list too
   if (opts.access && !opts.stripe) opts.stripe = 'granted' // whoever keeps the list is on it
   if (opts.limits && !opts.stripe) opts.stripe = 'configured' // limits come only where they can be lifted
   if (opts.prices && !opts.stripe) opts.stripe = 'configured' // and prices only where a payment can be taken
+  // What bringing friends earned (D-78) is support too, unless another kind is named.
+  if (opts.invites && !opts.stripe) opts.stripe = opts.invites.counted >= 3 ? 'invites' : 'configured'
   const baseSocial = opts.social || opts.loggedOut || opts.all ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
   // --feedback: the board's records (and under --all, whose rows open it).
   const baseFeedback = opts.feedback || opts.all ? buildFeedbackFixture(targetFixture, now, opts.feedback || 'open') : null
+  // --news: the updates (and under --all, whose rows open them).
+  const newsPeople = { me: PREVIEW_DID, mira: FRIENDS[0].did, now }
+  const baseNews = buildNewsFixture({ ...newsPeople, mode: opts.news || (opts.all ? 'open' : null) })
+  const baseCommunity = buildCommunityFixture({ now, mode: opts.community || (opts.all ? 'open' : null), ...(opts.community === 'host' ? { owner: PREVIEW_DID } : {}) })
   // --share names a tracker: say so now if the fixture has none by that name.
   if (opts.share) applyShare(buildFixture(PREVIEW_DID, now, { variant: opts.variant || 'artboard' }), opts.share)
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, feedback: opts.feedback, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, timeFormat: opts.timeFormat, terms: opts.terms, email: opts.email }
+  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, invites: !!opts.invites, access: opts.access, hostedGroups: opts.hostedGroups, usage: opts.usage, feedback: opts.feedback, news: opts.news, community: opts.community, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, timeFormat: opts.timeFormat, terms: opts.terms, email: opts.email, moderator: opts.moderator, moderated: opts.moderated }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
-  for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback)
+  for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback, baseNews, baseCommunity)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
   for (const step of opts.steps) if (step.kind === 'upload') step.files = resolveUploads(step.files, now)
   // --preload: the lazy screens' module URLs, read off the route table.
@@ -1989,10 +2188,10 @@ async function main() {
 
   const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces, spacesOff: opts.spacesOff, groups: opts.groups, deletion: opts.deletion }
   // --expect-path: a path or a shortcut, the address every target must end at.
-  const expectPath = opts.expectPath ? resolvePath(opts.expectPath, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback) : null
+  const expectPath = opts.expectPath ? resolvePath(opts.expectPath, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback, baseNews, baseCommunity) : null
   const jobs = opts.all
-    ? allJobs(baseFixture, baseSpaces, baseSocial, baseFeedback)
-    : opts.targets.map((raw) => ({ path: resolvePath(raw, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback), screen: opts.expect, expectPath, scenario: cliScenario }))
+    ? allJobs(baseFixture, baseSpaces, baseSocial, baseFeedback, baseNews, baseCommunity)
+    : opts.targets.map((raw) => ({ path: resolvePath(raw, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback, baseNews, baseCommunity), screen: opts.expect, expectPath, scenario: cliScenario }))
   // --all --variant: every row with the variant too.
   if (opts.all && opts.variant) for (const j of jobs) j.scenario = { ...j.scenario, variant: withVariant(j.scenario.variant, opts.variant) }
   // --all --spaces [off] (P8.6: --variant routes with Cycling's parts, or
@@ -2041,6 +2240,10 @@ async function main() {
 
   // --feedback owner | setup: the build has to name the sample account as the board's owner.
   const feedbackOwner = FEEDBACK_OWNER_MODES.includes(opts.feedback) ? PREVIEW_DID : ''
+  // --news owner | setup | ask: and as the one that publishes the updates.
+  const newsOwner = NEWS_OWNER_MODES.includes(opts.news) ? PREVIEW_DID : ''
+  // --community host: and as the one that hosts the community challenges.
+  const communityOwner = opts.community === 'host' ? PREVIEW_DID : ''
   let server = null
   let origin = process.env.PREVIEW_URL
   if (origin) {
@@ -2049,11 +2252,11 @@ async function main() {
     // It has to have been started for this run: the fake BFF on this origin,
     // and the fake AppView exactly when --social is on.
     const env = await serverEnv(origin)
-    const wrong = serverEnvProblems(env, { origin, bffPath: BFF_PATH, appviewPath: APPVIEW_PATH, social: opts.social, feedbackOwner })
+    const wrong = serverEnvProblems(env, { origin, bffPath: BFF_PATH, appviewPath: APPVIEW_PATH, social: opts.social, feedbackOwner, newsOwner, communityOwner })
     if (wrong.length) throw new Error(`PREVIEW_URL ${origin} was started for another run: ${wrong.join('; ')}`)
     if (!env) console.log(`  note: PREVIEW_URL ${origin}: couldn't read the server's VITE_* settings (not a Vite dev server?), so they weren't checked`)
   } else {
-    server = await startDevServer(await freePort(), { keep: opts.keep, social: opts.social, feedbackOwner })
+    server = await startDevServer(await freePort(), { keep: opts.keep, social: opts.social, feedbackOwner, newsOwner, communityOwner })
     origin = server.origin
   }
   const originHost = new URL(origin).host
@@ -2108,9 +2311,10 @@ async function main() {
     // --groups: two Atmosphere Groups on a fake group host, their spaces in the same store.
     if (spaceFixture && scenario.groups) addGroupFixture(spaceFixture, now)
     const crowd = spaceFixture && scenario.groups && opts.groupMembers ? addCrowd(spaceFixture, opts.groupMembers, now) : []
+    const waiting = scenario.groups && opts.groupRequests !== null ? { count: opts.groupRequests, crowd: requestCrowd(opts.groupRequests, now) } : null
     // The signed-in account is in its own group, so it has to resolve too.
     const spaceProfiles = scenario.spaces
-      ? [{ did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }, ...SPACE_MEMBERS, ...(scenario.groups ? GROUP_PEOPLE : []), ...crowd]
+      ? [{ did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }, ...SPACE_MEMBERS, ...(scenario.groups ? GROUP_PEOPLE : []), ...crowd, ...(waiting?.crowd || []).map((w) => w.person)]
       : null
     const repo = makeRepo(fixture)
     const spaces = makeSpaceRepo(spaceFixture)
@@ -2120,7 +2324,7 @@ async function main() {
     const feedbackMode = scenario.loggedOut ? null : opts.feedback || (opts.all ? 'open' : null)
     const fb = feedbackMode ? buildFeedbackFixture(fixture, now, feedbackMode) : null
     if (fb && !String(scenario.variant || '').split(',').includes('first-run')) for (const o of fb.own) repo.put(o.collection, o.rkey, o.value)
-    const groupHost = spaces && scenario.groups ? makeGroupHost({ spaces, me: PREVIEW_DID, signedIn: opts.groupSession, now }) : null
+    const groupHost = spaces && scenario.groups ? makeGroupHost({ spaces, me: PREVIEW_DID, signedIn: opts.groupSession, now, waiting, room: opts.groupRoom, admin: ['list', 'alone'].includes(opts.access) }) : null
     // --bsky-profile: the account's own Bluesky profile record (first run's Use Bluesky).
     if (opts.bskyProfile) repo.put('app.bsky.actor.profile', 'self', bskyProfileRecord(fixture))
     // --social: the people, their repos and the AppView over them, built from
@@ -2129,7 +2333,9 @@ async function main() {
     // reads a public page off the owner's PDS, as in production), and the
     // AppView stays dark unless --social lights it.
     const bskyBio = opts.bskyProfile ? BSKY_BIO : ''
-    const social = opts.social || scenario.loggedOut ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio, referrals: opts.referrals }) : null
+    // --community: what the app's account hosts (community.mjs), and who is in it.
+    const community = buildCommunityFixture({ now, mode: opts.community || (opts.all ? 'open' : null), ...(communityOwner ? { owner: communityOwner } : {}) })
+    const social = opts.social || scenario.loggedOut ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio, referrals: opts.referrals, community }) : null
     if (opts.pictures) addPictures(fixture, social)
     const recordsOf = (did) => (did === fixture.did ? repo.collections().flatMap((c) => repo.list(c)) : Object.values(social?.repos[did] || {}))
     const pictureAnswer = makePictures({ faces: opts.pictures, did: fixture.did, recordsOf })
@@ -2137,8 +2343,14 @@ async function main() {
     if (social && scenario.groups) addGroupDeclarations(social, now)
     // --social adds Alex's own few (the like on Mira's Run, two Bluesky follows).
     if (social && opts.social) for (const o of social.own) repo.put(o.collection, o.rkey, o.value)
+    // --moderator, --moderated: what moderators have done, and the queue (moderation.mjs).
+    const moderation =
+      opts.social && (opts.moderator || opts.moderated)
+        ? buildModeration(social, { marks: parseMarks(opts.moderated), moderator: opts.moderator, me: { did: fixture.did, handle: fixture.handle }, now, feedback: fb })
+        : null
     const appview = opts.social
       ? buildAppView(social, {
+          moderation,
           log: opts.verbose ? (m) => console.log(`    ${label} [appview] ${m}`) : null,
           // What production would answer differently (a 400, a 500): always said.
           warn: (m) => {
@@ -2153,11 +2365,24 @@ async function main() {
         ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts, pds, faceOf: opts.pictures ? faceOf : null })
         : null
     // The other hosts' answers: the people's, and over them the feedback board's.
-    const reach = fb ? makeFeedbackNet({ fb, liveRepo: repo, did: fixture.did, under: net }) : net
+    const bffState = { blobs: 0, repos: {} }
+    const people = fb ? makeFeedbackNet({ fb, liveRepo: repo, did: fixture.did, under: net }) : net
+    // Over those, the index of links' about the account.
+    const links = makeLinkNet({ rows: sampleLinks(now), did: fixture.did, mode: opts.links, under: people })
+    // And over those the app's own account, which every launch asks for its
+    // updates: in the sample account's own repo where that one publishes.
+    const newsMode = opts.news || (opts.all ? 'open' : null)
+    const news = buildNewsFixture({ me: fixture.did, mira: FRIENDS[0].did, now, mode: newsMode })
+    const appRepo = (bffState.repos[NEWS_ACCOUNT.did] = makeRepo({ did: NEWS_ACCOUNT.did, records: {} }))
+    const newsRepo = newsOwner ? repo : appRepo
+    for (const o of news.rows) newsRepo.put(o.collection, o.rkey, o.value)
+    for (const o of community.rows) (communityOwner ? repo : appRepo).put(o.collection, o.rkey, o.value)
+    // The app's own account is there in every run, whoever publishes the updates.
+    const appNet = makeNewsNet({ mode: newsOwner ? null : newsMode, repo: appRepo, owner: NEWS_ACCOUNT.did, community: community.mode, under: links })
+    const reach = newsOwner ? makeNewsNet({ mode: newsMode, repo: newsRepo, owner: newsOwner, under: appNet }) : appNet
     // What holds a read on purpose until the shot (--appview hold, --pds
     // hold): a region still busy then is the state being shot.
     const holding = opts.appview === 'hold' || pds?.mode === 'hold'
-    const bffState = { blobs: 0, repos: {} }
     // The sign-in round trip of the target under way: what the fake
     // /oauth/login was asked (null until a step signs in), and the problems
     // already said for it (once each).
@@ -2284,7 +2509,10 @@ async function main() {
         shortcutsOff: !opts.shortcuts,
         always: referrer ? { 'tracker-pending-ref': referrer } : {},
         deviceLanguage,
-        accounts: opts.accounts ? deviceAccounts(fixture, clock || now, !scenario.loggedOut, scenario.deletion?.kind === 'deleted' && !scenario.deletion.heard) : null,
+        accounts:
+          opts.accounts || NEWS_BESIDE_MODES.includes(opts.news) || COMMUNITY_BESIDE_MODES.includes(opts.community)
+            ? deviceAccounts(fixture, clock || now, !scenario.loggedOut, { gone: !!opts.accounts && scenario.deletion?.kind === 'deleted' && !scenario.deletion.heard, people: !!opts.accounts, news: NEWS_BESIDE_MODES.includes(opts.news) || COMMUNITY_BESIDE_MODES.includes(opts.community) })
+            : null,
       },
     )
     // Steps, unless --motion or --ahead: no other screen's code loads in the
@@ -2415,7 +2643,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, feedback: feedbackMode, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, invites: opts.invites, friends: social ? invitedBy(social, fixture.did) : [], access: opts.access, hostedGroups: opts.hostedGroups, usage: opts.usage, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, moderation, feedback: feedbackMode, news: newsMode, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
@@ -2428,6 +2656,20 @@ async function main() {
         // The page moved on (or the context closed) while a request was held.
       } finally {
         if (!held) activity.inflight--
+        activity.last = Date.now()
+      }
+    })
+    // A page's card (api/og.js), drawn over this run's people.
+    const cards = makeCards({ net, appview, now })
+    await context.route(`${origin}/api/og**`, async (route) => {
+      activity.inflight++
+      try {
+        await route.fulfill(await cards(new URL(route.request().url())))
+      } catch (e) {
+        notes.push(`${label} ${currentPath}: the card wasn't drawn (${e.message})`)
+        await route.fulfill({ status: 500, contentType: 'text/plain', body: 'og error' }).catch(() => {})
+      } finally {
+        activity.inflight--
         activity.last = Date.now()
       }
     })
@@ -2629,7 +2871,7 @@ async function main() {
             try {
               // --motion: the frames are shot while the step runs.
               const frames =
-                opts.motion && ['click', 'press', 'goto', 'swipe'].includes(step.kind)
+                opts.motion && ['click', 'press', 'goto', 'swipe', 'drag'].includes(step.kind)
                   ? shootFrames(page, opts.motion, (ms) => join(outDir, `${job.name}-step${n + 1}-${ms}ms-${sizeName}-${themeLabel}.png`))
                   : null
               await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
@@ -2933,7 +3175,7 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
   return out
 }
 
-// Scripted steps (--click / --type / --press / --swipe / --goto / --absent / --upload),
+// Scripted steps (--click / --type / --press / --swipe / --drag / --goto / --absent / --upload),
 // applied to every target in order. A click finds a control by its accessible name first (exact, then
 // substring, across the roles a control can have), then any visible text;
 // `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match;
@@ -2986,6 +3228,38 @@ async function runStep(page, step, log = null) {
     }
     log?.(`--swipe ${step.sel}: ${step.dx},${step.dy} from ${Math.round(x)},${Math.round(y)}`)
     await page.waitForTimeout(350)
+    return
+  } else if (step.kind === 'drag') {
+    // --drag: held, carried and let go, by a finger where the page has touch
+    // and by the mouse elsewhere. `hold` leaves it in the air for the shot.
+    const el = page.locator(step.sel).first()
+    await el.scrollIntoViewIfNeeded()
+    const box = await el.boundingBox()
+    if (!box) throw new Error(`--drag: nothing drawn matches ${step.sel}`)
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    const finger = await page.evaluate(() => navigator.maxTouchPoints > 0)
+    const cdp = finger ? await page.context().newCDPSession(page) : null
+    const touch = (type, px, py) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] })
+    const to = (px, py) => (finger ? touch('touchMove', px, py) : page.mouse.move(px, py))
+    if (finger) await touch('touchStart', x, y)
+    else {
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+    }
+    await page.waitForTimeout(500)
+    for (let i = 1; i <= 24; i++) {
+      await to(x + (step.dx * i) / 24, y + (step.dy * i) / 24)
+      await page.waitForTimeout(16)
+    }
+    await page.waitForTimeout(300)
+    log?.(`--drag ${step.sel}: ${step.dx},${step.dy} from ${Math.round(x)},${Math.round(y)}, a ${finger ? 'finger' : 'mouse'}`)
+    if (step.hold) return
+    if (finger) {
+      await touch('touchEnd')
+      await cdp.detach().catch(() => {})
+    } else await page.mouse.up()
+    await page.waitForTimeout(450)
     return
   } else if (step.kind === 'press') await page.keyboard.press(step.arg)
   else if (step.kind === 'type') await page.keyboard.type(step.arg, { delay: 10 })

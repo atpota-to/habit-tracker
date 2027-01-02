@@ -76,8 +76,8 @@ public enum AtGroupPage {
     }
 
     public enum Standing: Sendable, Hashable {
-        /// You're in it, and who else is hasn't been read yet or couldn't be.
-        /// The web offers to ask here (C-294).
+        /// You're in it, and who else is hasn't been read yet or couldn't be
+        /// (`atgroups.js#countsAsMember`).
         case reading
         case known(AtGroupJoinState)
 
@@ -88,7 +88,7 @@ public enum AtGroupPage {
                 return
             }
             let me = roster.member(did)
-            self = .known(AtGroupJoinState(member: me != nil, isConfirmed: me?.isConfirmed == true, pending: pending,
+            self = .known(AtGroupJoinState(member: me != nil, isConfirmed: me?.isConfirmed, pending: pending,
                                            invited: invited, joinPolicy: joinPolicy))
         }
 
@@ -98,6 +98,10 @@ public enum AtGroupPage {
 
         /// In it, on both sides.
         public var isMember: Bool { state == .member }
+
+        /// The same for the page's words: one of yours is yours until its list
+        /// says otherwise.
+        public var countsAsMember: Bool { self == .reading || isMember }
 
         /// The button; nil where there is nothing to press.
         public var action: String? { state?.action }
@@ -340,7 +344,7 @@ public enum AtGroupPage {
                                   message: "You stop seeing what’s in the group. What you logged in it stays in your own repo there. To come back, you ask again.",
                                   keep: "Stay", go: "Leave", busy: "Leaving")
             case .remove(let did, let name):
-                GroupPage.Confirm.remove(did: did, name: name).ask(group)
+                GroupPage.Confirm.remove(did: did, name: name).ask(group, kind: .group)
             case .delete:
                 ChallengePage.Ask(title: "Delete \(group)?",
                                   message: "The group’s account and its spaces go for good, in every app, and nobody can open what was logged in it again.",

@@ -30,6 +30,10 @@ public struct TrackerValue: LexiconObject {
     public var goal: Goal? { get { read("goal") } set { write("goal", newValue) } }
     /// What it has reached, oldest first, at most 500 (web D-46).
     public var reached: [ReachedMark]? { get { read("reached") } set { write("reached", newValue) } }
+    /// How its owner has its tile drawn on their board (web D-58).
+    public var tile: TilePicture? { get { read("tile") } set { write("tile", newValue) } }
+    /// Where its owner put it among their trackers in no area or no check-in (web D-80).
+    public var position: Int? { get { read("position") } set { write("position", newValue) } }
     public var source: TrackerSource? { get { read("source") } set { write("source", newValue) } }
     public var share: ShareConfig? { get { read("share") } set { write("share", newValue) } }
     public var engagement: Engagement? { get { read("engagement") } set { write("engagement", newValue) } }
@@ -56,6 +60,8 @@ public struct TrackerValue: LexiconObject {
     public var dimensionRaw: String? { read("dimension") }
     /// Display only, the owner's pin (D-25).
     public var unitOverride: String? { get { read("unitOverride") } set { write("unitOverride", newValue) } }
+    /// How precisely it is read and typed (web D-54).
+    public var precision: PrecisionDef? { get { read("precision") } set { write("precision", newValue) } }
 
     // MARK: Number, time, dataset
 

@@ -91,6 +91,21 @@ import Testing
         #expect(copy.value["source"] == .object(source) && copy.value["visibility"] == "public" && world.sent(copy) == copy.value)
     }
 
+    /// Which publications a tracker counts are its owner's (C-339): someone
+    /// else's copy counts every one of theirs, Duplicate keeps yours.
+    @Test func whichPublicationsACopyCounts() async throws {
+        await world.signInThenOffline()
+        let pick: JSONValue = ["path": "site", "op": "eq", "equals": "at://did:plc:mira/site.standard.publication/a", "orEquals": ["https://mira.example"]]
+        let other: JSONValue = ["path": "title", "op": "exists"]
+        let record: JSONObject = ["name": "Articles", "inputMethod": "value",
+                                  "connection": ["collection": "site.standard.document", "metric": "count", "filters": [pick, other]]]
+        let theirs = TrackerSource(raw: ["uri": "at://did:plc:mira/app.ethogram.number/a", "did": "did:plc:mira"])
+        let too = try #require(store.copyTracker(.number, record: record, source: theirs, visibility: .public))
+        #expect(too.value["connection"]?.objectValue?["filters"] == [other])
+        let duplicate = try #require(store.copyTracker(.number, record: record, source: nil))
+        #expect(duplicate.value["connection"]?.objectValue?["filters"] == [pick, other])
+    }
+
     // MARK: Books and Films (P10, D-31)
 
     @Test(arguments: ["books", "films"], [false, true])
@@ -145,6 +160,23 @@ import Testing
         #expect(seen(["name": "Sleep"], mira, .public) == "public")
         #expect(store.createTracker(.number, fields: ["name": "Pulse", "unit": "bpm"])?.value["visibility"] == "unlisted")
         #expect(store.createTracker(.number, fields: ["name": "Sleep", "visibility": "public"])?.value["visibility"] == "public")
+    }
+
+    /// How its owner has its tile drawn is theirs (D-58): a duplicate keeps it,
+    /// a copy of someone else's doesn't. How precise it is names the unit it is
+    /// for, so it stays (D-54). Where it was put on the board goes either way
+    /// (web D-80).
+    @Test func howItsTileIsDrawn() async throws {
+        await world.signInThenOffline()
+        let films: JSONObject = ["name": "Films", "inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3,
+                                 "tile": "calendar", "position": 65536, "precision": ["unit": "km", "places": 0]]
+        func copy(_ source: TrackerSource?) throws -> JSONObject {
+            try #require(store.copyTracker(.number, record: films, source: source)).value
+        }
+        let mine = try copy(nil), theirs = try copy(TrackerSource(raw: ["uri": "at://did:plc:mira/app.ethogram.number/x", "did": "did:plc:mira"]))
+        #expect(mine["tile"] == "calendar" && theirs["tile"] == nil)
+        #expect(mine["position"] == nil && theirs["position"] == nil)
+        #expect(mine["precision"] == films["precision"] && theirs["precision"] == films["precision"])
     }
 
     @Test func aWorkoutsHeartRate() async throws {

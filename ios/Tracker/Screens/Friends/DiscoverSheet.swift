@@ -122,9 +122,9 @@ struct DiscoverSheet: View {
                 }
             }
             if case .waits(let wait, _)? = action {
-                note(RemoteTrackerWords.copyNote(inSpace: false, waits: wait, own: store.ownRecords))
+                note(RemoteTrackerWords.copyNote(waits: wait, own: store.ownRecords))
             } else if action == .track {
-                note(RemoteTrackerWords.copyNote(inSpace: false, waits: nil, own: store.ownRecords))
+                note(RemoteTrackerWords.copyNote(waits: nil, own: store.ownRecords))
             }
         }
     }

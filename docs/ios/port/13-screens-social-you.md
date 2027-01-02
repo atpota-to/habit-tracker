@@ -693,7 +693,7 @@ padding top 32, bottom 48.
   (`localeCompare`).
 - `groups`: only when spaces are supported (`spaceStore.supported`): each
   group space `{ uri, mine, name, members }`, `name` from its descriptor
-  (`loadSpaceLabel`, read once) else `A private group`; `members` a count
+  (`loadSpaceLabel`, read once) else `A circle`; `members` a count
   read once for a group you own (`loadMembers`), else nil: the strip asks for
   no one else's list (`useFriendsGroups.js`), though the group's own page and
   Private spaces read the one it publishes. An Atmosphere Group's tracker space
@@ -759,7 +759,7 @@ URI. **Its icon**: `ChallengeIcon` (§6.9).
     the foot (display 26/28 at 800): `{strong}` then `{rest}` at secondary
     size 700 ("3rd of 6"). Tap → `.challenge(uri:)`.
   - **Group card**: `fill` background. Kicker: a 12 pt lock glyph and
-    `Private group` in `ink3`. Name. Members at the foot (caption 600
+    `Circle` in `ink3`. Name. Members at the foot (caption 600
     `ink3`): `4 members` / `1 member` (TrackerKit `membersText`, empty when
     unknown). Tap → the group's page `.group(uri:)` (the web now links
     there too, `nav.js#groupPagePath`; §19.1 item 6). An Atmosphere Group's
@@ -771,9 +771,8 @@ URI. **Its icon**: `ChallengeIcon` (§6.9).
     larger text size leaves no short one.
 - Under the cards, when any group or any space challenge shows: the space
   note, `PrivacyNote(kind: .space(notEncrypted: SPACE_COPY.notEncrypted))`
-  with `Private groups and their standings are in a private space.`, or, when
-  all of them are Atmosphere Groups', their page's `Only the group’s members can
-  open what’s in it.` (`FriendsGroupsModel.spaceNote`).
+  with `Groups, circles and their standings are in a private space.`, naming
+  only the kinds there are (`FriendsGroupsModel.spaceNote`, C-336).
 
 **iPad: `GroupsRailCard` (DD5).** A `Card` titled `Groups and challenges`
 with the action `See all` (→ `.groups`), padding "list".
@@ -789,7 +788,7 @@ with the action `See all` (→ `.groups`), padding "list".
   `compact`, because the figure is built from `standingFor`'s `{ strong,
   rest }` as `{ big, small }`; `compact: "in a row"` belongs to the unused
   `FriendsGroups.challengeFigure`), no chevron, links to
-  the challenge); a group row (title the name, subtitle `Private group`,
+  the challenge); a group row (title the name, subtitle `Circle`,
   leading neutral `RowIcon` with a 16 pt lock, value the members text, links
   to the group page; an Atmosphere Group's says `Group` and wears its picture).
 - The same space note under the list.
@@ -2250,7 +2249,7 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
    Then **Groups** and **Find a group**, where Atmosphere Groups work (§6.10).
 4. **Private groups** (only when spaces are supported, or you hold groups):
    `Section` with the action `New group` (→ New group cover). A list
-   labelled `Private groups` of group rows, or the line `No private groups
+   labelled `Circles` of group rows, or the line `No circles
    yet. Start something together and keep it to a group.` (secondary 600
    `dim`). Then `PrivacyNote(kind: .space(notEncrypted:))` `Only members
    can open a group.` (13/18 500 `ink3`, 8 under the rows).
@@ -2327,7 +2326,7 @@ Open it to try again or remove it.`, offline `It needs a connection to
 load. Open it to remove it.` → `.challenge(uri:)` (its unavailable page
 offers the removal, §7.13).
 
-**Group row**: title the name (else `A private group`); subtitle
+**Group row**: title the name (else `A circle`); subtitle
 `Groups.groupLine({ members, together, running })`, wrapping as
 `ChallengeLine` does: the parts
 `{n} member(s)` (only when the count is known and above 0) and `together
@@ -2348,10 +2347,10 @@ deleting asks on the challenge page).
 ### 6.5 iPad layout
 
 `PageColumns`: the main column holds `Your challenges`, `Groups` and `Find a
-group` (§6.10) and `Private groups` as surface `Card`s (`pad: list`; the groups card carries the `New group`
+group` (§6.10) and `Circles` as surface `Card`s (`pad: list`; the groups card carries the `New group`
 action and the space note), gap 24; the rail, labelled `Start something
 together`, holds first a sunken start `Card`: the line (body 600 `ink2`) `A
-challenge with anyone on Bluesky, or a private group with people you
+challenge with anyone on Bluesky, or in a circle with people you
 invite.` (spaces unsupported: `A challenge with anyone on Bluesky.`) and
 the `Start something together` button (md), then `Starting soon` (a
 one-column stack of the same tinted cards, only with items), so Starting
@@ -2375,8 +2374,8 @@ isn’t open to you`, `EmptyState` (live) `It isn’t one of your groups` / `It
 may have been deleted, or you were taken out of it.` with the action
 `Groups and challenges` (secondary) → `.groups`.
 
-**Head**: back `Groups and challenges`; kicker `Private group · {4
-members}` (else `Private group`); title the name (else `A private group`);
+**Head**: back `Groups and challenges`; kicker `Circle · {4
+members}` (else `Circle`); title the name (else `A circle`);
 when `unnamed`, a trailing `Name it` (secondary sm) in the navigation bar
 → the name sheet; offline it stays in reach in its disabled look, named
 `Name it (needs a connection)`, and a press toasts `Naming it needs a
@@ -2422,7 +2421,7 @@ reason beside it or in a toast, never a bare disabled button.
       member has joined so far.`; several without figures → `Nobody has
       logged anything for it yet.`; `partial` adds `Some members’ servers
       didn’t answer, so someone may be missing.`
-- owner: `Start one in this group` (secondary sm, plus) →
+- owner: `Start one in this circle` (secondary sm, plus) →
   `openNewChallenge(group: uri)`.
 
 **Members** (`Section`/`Card` `Members`). The owner reads its own host's list;
@@ -2433,7 +2432,7 @@ group made since the live form does (`loadMembers`, 02 §1.17):
   members`; after: `ReadFailed` `Couldn’t load the members.` with Try
   again → `GroupModel.retry()`, offline `The members need a connection.`, for
   the owner, and for anyone else whose read failed (`didMembersFail`); others
-  `Only the group’s owner can see who’s in it.`, where a whole read found none
+  `Only the circle’s owner can see who’s in it.`, where a whole read found none
   published. The web says that of a failed read too (`web-faults.md` Y)
 - a list read before stays when a later read fails
 - a list labelled `Members`: you → title `You`, leading the ink avatar
@@ -2447,7 +2446,7 @@ group made since the live form does (`loadMembers`, 02 §1.17):
 - owner: `Add people` (secondary sm, invite glyph) → the add sheet; under
   it a status line, empty online, offline `Changing who’s in it needs a
   connection.` (the hint of Add people and everyone's three dots; a press toasts the
-  same words); others: `Only the group’s owner can add or remove people.`
+  same words); others: `Only the circle’s owner can add or remove people.`
 
 **The note**: `PrivacyNote(kind: .space)` `Only members can open a group.`
 (phone: after Members; iPad: in the rail card).
@@ -2532,25 +2531,25 @@ line (announced) and the actions):
 
 | State | Title | Lede | Status (foot) | Actions |
 |---|---|---|---|---|
-| spaces not known yet (cold link) | `Make a private group` | `LoadingRegion` `Checking whether private spaces work on this account` | | |
+| spaces not known yet (cold link) | `Make a circle` | `LoadingRegion` `Checking whether private spaces work on this account` | | |
 | the check had no answer | `Couldn’t check whether groups work here` | `spaceGate.line` (+ ` {after}`): online `The check didn’t get an answer. Check again in a moment.` (+ ` If it keeps happening, sign out and back in.` when refused); offline `You’re offline. Checking needs a connection.` | after a check: `Still no answer. Try again in a moment.` | `Check again` (busy `Checking`, disabled offline) → `refreshSpaces(force: true)` |
 | spaces off here | `Groups aren’t available here` | `A group is a private space, and private spaces don’t work on this account yet.` | | `See why` → replace with `.spaces` (§16) |
 | made, not finished | `The group is made, but not finished` | `halfMadeWords` (below) | offline `You’re offline. Finishing it needs a connection.`; after a retry `It still didn’t finish. Try again in a moment.` | `Open it as it is` (secondary) → `.group(uri:, handoff: { add: the people not added, name: when unnamed })`; `Finish it` (busy `Finishing`, disabled offline) |
 | couldn't tell whether it was made | `Couldn’t tell whether it was made` | `The answer didn’t come back. Check again before trying once more, so you don’t end up with two groups.` | offline `You’re offline. Checking needs a connection.`; after a check `Still couldn’t tell. Try again in a moment.` | `Check again` (busy `Checking`) |
 
 `halfMadeWords`: name failed → picked people → `Everyone you picked is in
-it, but its name didn’t save, so it shows as “A private group” for now.`,
+it, but its name didn’t save, so it shows as “A circle” for now.`,
 none picked → `It’s made, but its name didn’t save, so it shows as “A
-private group” for now.`; stopped with nobody left → `Setting it up stopped
+circle” for now.`; stopped with nobody left → `Setting it up stopped
 part way, so it has no name yet.`; else `Adding people stopped part way, so
 {the person you picked isn’t | the {n} people you picked aren’t | {k} of the
 {n} people you picked {isn’t|aren’t}} in it yet, and it has no name yet.`
 
 **The form** (phone: one column; iPad: the form max 520 beside a preview):
 
-- `h1` `Make a private group` (32/36 phone, 36/42 iPad).
+- `h1` `Make a circle` (32/36 phone, 36/42 iPad).
 - `Field` `Name`, max 100, no placeholder (the web dropped `Morning run
-  crew`), no autocomplete; error (after a try) `Give the group a name.`
+  crew`), no autocomplete; error (after a try) `Give the circle a name.`
 - `PeoplePicker(label: "Who’s in it", verb: "Add", hint: "You’re in it. You
   can add people later too.")`.
 - `PrivacyNote(.space)` `Members can open the group and everything in it.`
@@ -2574,7 +2573,7 @@ part way, so it has no name yet.`; else `Adding people stopped part way, so
   `Keep going` / `Leave`; its close button is named `Keep setting it up`.
 
 **Which kind** (`NewAtGroupModel`; `AtGroupKind`): under the `h1`, a
-`ChoiceGroup` `What kind of group`: `A group of its own` and `A private group`,
+`ChoiceGroup` `What are you making?`: `A group` and `A circle`,
 each with its line, shown only where the app's group host has said where a group
 can be made (`hasKinds`; `AtGroupStore.loadHost`, asked once groups are known to
 work here and there is a connection). Without a host there is the private form
@@ -2602,7 +2601,8 @@ once Make was pressed. `create()` answers `.fix(.name | .address)`, focus going
 to it (an address that is taken, or an address or a name that isn't allowed
 here, comes back to its own field, with everything typed still there:
 `HandleTaken` and `InvalidHandle` to the address, `NameNotAllowed` to the name;
-web D-48), `.open(did:)` after the toast `{name} is
+web D-48; a start the server refuses, `NoGroupRoom`, comes back to the form with
+the server's own words, web D-73), `.open(did:)` after the toast `{name} is
 made.`, on to the group's page, or `.stay`. A second press while one is out does
 nothing. There is no half-made page: a try after a lost answer finds the address
 taken. Leaving asks by the group's own name (`leaveTitle`).
@@ -2682,7 +2682,9 @@ web is 00 C-294.
   `found` (Find a group: at most 8, never yours, one that invited you or one you
   blocked) stand on their own, and stay up while they are read again.
 - `needsGrant`: the sign-in is from before groups.
-- `start()` reads the groups again; `refresh()` is the pull.
+- `start()` reads the groups again; `refresh()` is the pull. How many are in each
+  is read then too, and after that as it comes: a row says the count last read,
+  or none (00 C-331).
 - Join a group: `isJoining`, `typed`, `problem` (once it was tried) and
   `openTyped()`, the handle to open the page by, or nil with focus back in the
   field.
@@ -2707,7 +2709,10 @@ its challenges too, as being back online does after something failed):
 - `standing` (`AtGroupPage.Standing`) has the button, its line and its busy word;
   `showsJoin` says whether they are drawn, `joinWaits` the line for no signal.
   It is `reading` for one of yours whose list isn't in, unless its host says that
-  list isn't yours to read: it answers so once it has put someone out.
+  list isn't yours to read: it answers so once it has put someone out. Until then
+  the page speaks as to a member (`countsAsMember`, as `atgroups.js`'s): its join
+  policy under the handle, and `note`'s `Only the group’s members can open what’s
+  in it.`
 - `press()` does what the button says. Ask to join opens its sheet (`.ask`, with
   `message`), and `sendRequest()` closes it only once the group has the request.
   `turnDown()` is an invite's other answer.
@@ -2715,8 +2720,10 @@ its challenges too, as being back online does after something failed):
   space's, ordered and folded as §6.2's, each with its board (`GroupBoardModel`,
   §7.3). Anyone in the group may start one.
 - `membersState`, `members` (those who said yes; `mayRoles` and `mayRemove` for
-  whoever is signed in as the group), `unconfirmed` (for whoever lets people in),
-  `isPartial`, `rules`.
+  whoever is signed in as the group), `unconfirmed` (for whoever lets people in;
+  never one whose word wasn't read), `isPartial`, `rules`. The list waits for
+  everyone's to be read, which the page asks for as it opens (00 C-331); its
+  roles, its rules and the button don't.
 - `requests`: nil for whoever may not answer them; `loading`, `failed`, or the
   people waiting. `letIn` and `turnAway`, one of them at a time (`answering`).
 - `run`: nil where your roles run nothing; `loading`, `failed`, `signIn`, or the
@@ -3071,8 +3078,8 @@ The page fills the screen; the tab bar is hidden when there is a foot.
    - eyebrow with a 14 pt icon (lock in a space, else globe; none in an
      Atmosphere Group):
      `Groups.eyebrowFor(space:, atGroup:, visibility:, count:)`: `Public
-     challenge`, `Challenge by link` (unlisted), `Private group`, `Group` in an
-     Atmosphere Group (the web says `Private group` there too, C-301), with
+     challenge`, `Challenge by link` (unlisted), `Circle`, `Group` in an
+     Atmosphere Group (C-301, C-336), with
      ` · {6 people}` when known (`max(board rows when 2+, people count)`);
    - title the name (else `Challenge`), the screen's `h1`;
    - description `Groups.ruleSentence(v, now)`: `Most km in October. Ends
@@ -3254,7 +3261,7 @@ now, so Ride doesn’t count here. Join again to count with another.`
     counts for you now. Join again to count with another.`
   - stopped: the stopped line.
   - a group's: upcoming → `The standings start when the challenge does.`;
-    else `Nobody in the group has joined yet.`
+    else `Nobody has joined yet.`
   - joined, not counted: `It counts only the people it invites, so its
     board leaves you out.`
   - upcoming: `The standings start when the challenge does.`
@@ -3274,9 +3281,9 @@ now, so Ride doesn’t count here. Join again to count with another.`
   `ReadFailed` `Couldn’t load how many people are in it.` (offline `How many
   people are in it shows when you’re back online.`), its Try again the
   page's `retry`.
-- in a space, under it: `PrivacyNote(.space)` `Only the group’s members can
+- in a space, under it: `PrivacyNote(.space)` `Only the circle’s members can
   see these standings and notes.` (when you can post notes) or `Only the
-  group’s members can see these standings.`
+  circle’s members can see these standings.` (the group’s, in an Atmosphere Group's)
 
 **Invited** (an invite-only public challenge: its `allowlist` minus you;
 names from `getProfiles`; hidden when none or in a space): `Section`/`Card`
@@ -3401,7 +3408,7 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
     (`unlisted`) still counts): title `Your {Run} tracker`, description
     `Groups.qualifyWords(challenge, tracker)`: `What you log in Run from 1
     November counts, so you log once. It’s public and uses km, so it
-    qualifies.` (in a group: `It’s in this group`; no unit: ` and is set up
+    qualifies.` (in a group: `It’s in this circle`; no unit: ` and is set up
     the same way`; a measured template names its dimension, not a unit:
     `What you log in Run from October 1 counts, so you log once. It’s
     public and measures distance, so it qualifies.`, en-US, §20.2), the
@@ -3423,7 +3430,7 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   your progress} show on the board. Leave any time; what you log stays
   yours.` (a measured template's unit is the viewer's, `October mi` on
   imperial; a workout count reads `your progress`); in a space (lock, + not-encrypted) `Joining shows your name and
-  {…} to the group’s members. Leave any time; what you log stays yours.`
+  {…} to the other members. Leave any time; what you log stays yours.`
 - Foot `Cancel` / `Join` (busy `Joining`).
 - Join with a tracker: `joinChallenge({ challengeUri, trackerUri,
   substrate, joinedVia: "bind", displayName: session.displayName })` (OFF;
@@ -3463,7 +3470,7 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
 
 - Title: space → `Add people to the group`; else `Invite people to {name}`
   (else `this challenge`).
-- Description: space → `They can see the group’s challenges and join
+- Description: space → `They can see the circle’s challenges and join
   them.`; invite only and not yours (`closed`) → `Mention them in a post on
   Bluesky with a link to it. It counts only the people its maker invites,
   so they can’t count unless its maker adds them.`; else `Mention them in a
@@ -3648,7 +3655,7 @@ display name); then back, as a deleted one (§7.8).
 `FlowRoute.newChallenge(hint: NewChallengeHint(group: String?, invitees:
 [PersonRef]))`, a `fullScreenCover` with `FocusScreen`. From Groups' foot or
 rail, Friends' empty carousel and rail card, a group's `Start one in this
-group` (seeds `group`, starting on "A private group" with it chosen), a
+group` (seeds `group`, starting on "A circle" with it chosen), a
 profile's `Invite to a challenge` (seeds `draft.invitees`; the web now does
 too, §19.1 item 4): `seedInvitees(list, myDid)` keeps each person whose
 `did` matches `^did:[a-z]+:[A-Za-z0-9._:%-]+$`, isn't you, isn't a repeat
@@ -3801,11 +3808,11 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 
 - Spaces supported: `ChoiceGroup` legend `Where it runs`: `A public
   challenge` / `Anyone with the link can join. Names and totals show on the
-  board.`; `A private group` / `Only the people you add can open it.`, which
+  board.`; `A circle` / `Only the people you add can open it.`, which
   when chosen holds: `Which group` (a `SelectMenu`: `A new group` then your
   groups, `groupChoices` naming duplicates `Crew, made 3 October` / `(2)`),
   and with a new group a `Field` `Group name` (no placeholder), max 100,
-  error `Name the new group, or pick one.`
+  error `Name the new circle, or pick one.`
   Unsupported: the plain line `A public challenge` (one place it can run:
   a line, not a choice of one).
 - The privacy sentence: group → `PrivacyNote(.space)` `Only members can open
@@ -3833,7 +3840,7 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 
 ### 8.5 Create
 
-1. A group: offline → toast `Making a private group needs a connection.`
+1. A group: offline → toast `Making a circle needs a connection.`
    (error) and stop. An Atmosphere Group → its tracker space, and nobody is
    added. An existing private group → `addMember` each invitee (NET);
    a new one → New group's own steps (§6.7; `NewGroupModel` over
@@ -4055,7 +4062,7 @@ main column and a rail.
   a list labelled `XP by where it came from` of `YouSettings.xpRows(sources)`
   (sources with `count > 0` only) as rows (lg): title (`Logging`, `From other
   apps`, `Full weeks`, `Project steps`, `Goals reached`, `Projects finished`,
-  `Checkpoints reached`, `Trackers`, `Areas`, `Groups you named`,
+  `Checkpoints reached`, `Trackers`, `Areas`, `Circles you named`,
   `Challenges you started`, `Challenges you joined`, `Following`, `Likes`,
   `Invites`),
   subtitle `{142} days, up to 40 XP each` (nouns: days, days logged for you,
@@ -4065,7 +4072,7 @@ main column and a rail.
   {5} of {10} trackers × 20 XP`, 05 §2.31.3). Since `ddecb23` (P8.4) the old
   `Folders` row is two: 04's `Leveling.computeXp` counts a group's
   descriptor folder apart from your areas, both at the folder weight 8,
-  so `Areas` / `2 areas × 8 XP` and `Groups you named` / `1 group named ×
+  so `Areas` / `2 areas × 8 XP` and `Circles you named` / `1 circle named ×
   8 XP` (the `groupFolder` source carries `each: 8`; a folder's private
   part never counts) (§20.2). Value
   **`{1,704} XP`**; biggest first, ties by title. Under it, with any row,
@@ -4991,7 +4998,7 @@ swap between Off and Ready under it).
      tracker's `RowIcon` and glyph (20 pt), → the tracker's page; more → a
      row `{n} more` / `In Trackers` → Trackers. Nothing when there are none.
   2. **Groups** (meta `{n} group(s)`): a list labelled `Your groups`: title
-     the name (else `A private group`), subtitle `groupRowWords`: `Yours ·
+     the name (else `A circle`), subtitle `groupRowWords`: `Yours ·
      {3} members`, `You’re a member · {3} members`, `Yours`, `You’re a
      member`; leading a neutral lock `RowIcon`; → `.group(uri:)`. None: `No
      groups yet.` Then `New group` (secondary sm, plus) → New group cover.
@@ -5240,7 +5247,7 @@ groups and friends checks in `check-tracker-models`).
 | `Notifications` (`TYPE_WORD`, `notificationTime`, `textFor`, `targetFor`, `clockFor`, `groupByDay`) and `YouNotifications` (`notificationTitle`, `notificationQuote`, `notificationMeta`, `actorInitials`) | `utils/notifications.js`, `utils/youNotifications.js` | notifications, intents |
 | `NotificationStore` (items, `lastSeen` per device, `refresh`, `markAllRead`, `unreadCount`; an account change reads `lastSeen` for the new DID and drops `items`, §1.3) | `state/notificationStore.js` | You badge, settings row, notifications |
 | `Moderation` (`REPORT_TYPES`, `whoWords`, `personWords`, `blockWords`, `ownerWords`, `snippet`, `canReportTarget`, `reportSubject`, `reportTitle`, `reportDetail`, `reportFailure`, `FAILURE_WORDS`, `reportDraftKey`) and `ReportService` (`REPORT_REASONS`, `REPORT_DETAILS_MAX`, `submit`) | `utils/moderation.js`, `services/reportService.js` | report sheet, menus, block |
-| `Leveling` (`XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `BADGES` with tests, `deriveStats` (`groupNames` since `ddecb23`), `computeXp` (the `Areas` and `Groups you named` sources), `levelingFromXp`, `deriveLeveling`) and `LevelText.levelWords` | `utils/leveling.js`, `utils/levelText.js` | You, Achievements, profile, leaderboard, level-up effect |
+| `Leveling` (`XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `BADGES` with tests, `deriveStats` (`groupNames` since `ddecb23`), `computeXp` (the `Areas` and `Circles you named` sources), `levelingFromXp`, `deriveLeveling`) and `LevelText.levelWords` | `utils/leveling.js`, `utils/levelText.js` | You, Achievements, profile, leaderboard, level-up effect |
 | `YouSettings` (`checkinsWord`, `defaultVisibilityOf`, `visibilityWord`, `visibilityChoices`, `engagementOf`, `engagementWord`, `engagementChoices`, `ENGAGEMENT_SHEET_WORDS`, `engagementAppliedWords`, `showStreakOf`, `onOffWord`, `STREAK_HONESTY_FULL`, `streakChoices`, `THEME_WORDS`, `themeWord`, `themeChoices`, `unitsOf`, `unitsWord`, `unitsChoices` (since `ddecb23`), `shortcutChoices`, `autoShareChoices`, `notificationsWord`, `blockedWord`, `dayAfterKey`, `startOfDayKey`, `longDay`, `shortDay`, `pauseOf`, `pauseWord`, `pauseChoices`, `pauseEnd`, `yourStreak`, `streakNote`, `levelCardProps`, `nextTitle`, `levelNote`, `badgeLook`, `badgeGallery`, `stackOrder`, `badgesWord`, `xpRows`, `xpRowsTotal`, `xpDifferenceWords`, `signOutWarning`, `hasDeviceCheckinSettings`, `SIGN_OUT_DEVICE_LINE`, `signOutMessage` (its third argument `next` since `2ac5180`, over 03 §1.24's `carryOnWords`), `youName`, `shortDid`, `blockedAccountWords`, `YOUR_DATA_WORDS`, `AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`, `updateCheckWords`, `engagementTargets`) (owner 05, 00 §4.1) | `utils/youSettings.js` | You, Settings, Achievements, Blocked, Agent access |
 | `AgentInstructions` (`loggableTrackers`, `spaceTrackersLeftOut`, `build`, `skillFile`, `AgentContext`; owner 05) | `utils/agentInstructions.js` | Agent access |
 | `OwnRecords.ownRecordsState(_:online:)` (owner 05) and the store helper `ownBlockRead() -> (blockedDids, localOutgoing)` (owner 02) | `utils/ownRecords.js`, `hooks/useOwnRecords.js` | every wait in §1.3 |
@@ -5419,10 +5426,10 @@ direction: nil, label: "", indeterminate: true, stopped: { code:
 
 `Leveling.computeXp` with 3 days logged by hand (60 XP), 2 trackers and 3
 folders, one a group's descriptor (`groupNames: 1`) → sources `Days logged` 3 /
-60, `Trackers` 2 / 40, `Areas` 2 / 16, `Groups you named` 1 / 8 (`each: 8`).
+60, `Trackers` 2 / 40, `Areas` 2 / 16, `Circles you named` 1 / 8 (`each: 8`).
 `YouSettings.xpRows` of those, in order: `Logging` / `3 days, up to 40 XP each`
 / `60 XP`; `Trackers` / `2 trackers × 20 XP` / `40 XP`; `Areas` / `2 areas × 8
-XP` / `16 XP`; `Groups you named` / `1 group named × 8 XP` / `8 XP`.
+XP` / `16 XP`; `Circles you named` / `1 circle named × 8 XP` / `8 XP`.
 
 `YouSettings`: `unitsChoices()` → `Metric` / `km, kg, °C`, `Imperial` /
 `mi, lb, °F`; `unitsWord("metric")` → `Metric`, `("imperial")` →
@@ -5878,7 +5885,7 @@ cited by JS name (07 `units.js`, `figures.js`; 08 `fieldPrivacy.js`; 09
 | §7.11 | measured targets in the viewer's unit, an untouched one writes nothing; moving time in hours; workout counts | `challengeEdit.js#targetField`, `targetToStored`, `editFields` |
 | §8.2 | `dimension` in the draft; `metricOf`, `metricTarget`, `goalForWin` measured and workout | `groups.js#emptyDraft`, `metricOf`, `metricTarget`, `goalForWin` |
 | §8.4 | `sourceWords` (workout kind, measured and workout units); Measures, the hidden Unit and How precise, the `Measure as …` offer; win options and target unit | `groups/NewChallenge.jsx#sourceWords`, `WhatStep`, `RulesStep` |
-| §10.2, §10.3 | `groupNames`; the XP rows `Areas` and `Groups you named` (`each`) | `leveling.js#deriveStats`, `computeXp`, `youSettings.js#xpRows` |
+| §10.2, §10.3 | `groupNames`; the XP rows `Areas` and `Circles you named` (`each`) | `leveling.js#deriveStats`, `computeXp`, `youSettings.js#xpRows` |
 | §11.2–§11.4 | the `units` row; `Privacy policy`, `Terms of use`, `Contact` (Settings only, 11's `openLegal`, left out without a URL); units among the sheet rows | `settings/SettingsRows.jsx#useRows`, `constants/legal.js` |
 | §12.6 | the Units sheet (its own view: the device default selected until chosen, a tap on it is a choice) | `settings/SettingsRows.jsx#UnitsSheet`, `youSettings.js#unitsChoices`, `units.js#defaultSystem` |
 | §12.9 | `areas` in the words; the parts' note and the download held while `loading`; `entryParts`, `folderParts` in the file | `settings/SettingsRows.jsx`, `exportData.js#accountPartsHold`, `accountExportNote`, `exportDocument` |

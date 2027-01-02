@@ -92,10 +92,11 @@ struct AtGroupServiceTests {
         let rig = await GroupRig.signedIn(backend), service = rig.service()
         var roster = try await service.roster("did:plc:big")
         #expect(roster.members.map(\.did).sorted() == [Self.alex, Self.blair, Self.casey] && !roster.isPartial)
-        #expect(Set(roster.members.filter(\.isConfirmed).map(\.did)) == [Self.alex, Self.blair])
+        #expect(Set(roster.members.filter { $0.isConfirmed == true }.map(\.did)) == [Self.alex, Self.blair])
         let asked = rig.backend.calls.filter { $0.route == "read" }.map(\.body), space: JSONValue = "at:space/did:plc:big/org.atgrp.members/self"
         #expect(Set(asked) == [
-            ["space": space, "collections": ["org.atgrp.role", "org.atgrp.membership", "org.atgrp.space", "org.atgrp.rule"], "dids": ["did:plc:big"]],
+            ["space": space, "collections": ["org.atgrp.role", "org.atgrp.membership", "org.atgrp.space", "org.atgrp.rule", "org.atgrp.confirmation"],
+             "dids": ["did:plc:big", .string(Self.alex)]],
             ["space": space, "collections": ["org.atgrp.confirmation"]],
         ])
         // One member's host away: who they are is still known, and that it isn't all.

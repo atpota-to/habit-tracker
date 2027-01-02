@@ -126,16 +126,16 @@ import Testing
 
     @Test func addingToAGroup() {
         var s = InvitePeopleState(Self.inGroup, mine: true)
-        #expect(s.inSpace && !s.closed && s.title(B.autumn.challenge) == "Add people to the group" && s.button == "Add them" && s.busyLabel == "Adding")
-        #expect(s.line == "They can see the group’s challenges and join them." && s.pickerLabel == "Who to add" && s.pickHint == "Pick someone to add first.")
+        #expect(s.inSpace && !s.closed && s.title(B.autumn.challenge) == "Add people to the circle" && s.button == "Add them" && s.busyLabel == "Adding")
+        #expect(s.line == "They can see the circle’s challenges and join them." && s.pickerLabel == "Who to add" && s.pickHint == "Pick someone to add first.")
         #expect(s.privacy == NewGroupState.membersNote)
         let offline = s.send(online: false)
         #expect(offline == .toast("Adding people needs a connection."))
         s.pick([Self.mira, Self.sam])
         let add = s.send(online: true)
         #expect(add == .add(space: B.GROUP, ["did:plc:mira", "did:plc:sam"]))
-        #expect(s.addedToast([]).isEmpty && s.addedToast(["did:plc:sam"]) == "@sam.test is in the group now.", "the one who went in, whoever was picked first")
-        #expect(s.addedToast(["did:plc:mira", "did:plc:sam"]) == "2 people are in the group now.")
+        #expect(s.addedToast([]).isEmpty && s.addedToast(["did:plc:sam"]) == "@sam.test is in the circle now.", "the one who went in, whoever was picked first")
+        #expect(s.addedToast(["did:plc:mira", "did:plc:sam"]) == "2 people are in the circle now.")
     }
 
     // MARK: The owner's edit

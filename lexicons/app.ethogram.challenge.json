@@ -42,6 +42,20 @@
             "ref": "#goal",
             "description": "the objective the leaderboard ranks toward (streak/reach/range/limit). Byte-identical to the tracker #goal def. Absent = a 'track together' challenge with no ranking objective."
           },
+          "winBy": {
+            "type": "string",
+            "maxLength": 64,
+            "knownValues": [
+              "run",
+              "periods"
+            ],
+            "description": "What wins a challenge whose goal is a streak. 'run': the longest run of days, weeks or months (the goal's cadence) in a row that count, anywhere between the dates. 'periods': how many of them count, in a row or not. One counts once the cadence's timesPerPeriod of its days are done; a day is done when it holds an entry that isn't 0. Absent = run."
+          },
+          "sharedTarget": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "One figure everyone in the challenge reaches together: what all the participants' totals add up to is measured against it, and nobody is asked to reach it alone. Scaled as goal.targetValue is (the template's scale, or the bound field's; seconds for time; a whole count). Only beside a reach goal that adds up (aggregation sum, or basis count) and names no targetValue of its own, so a reader that doesn't know this field shows the same challenge as one for the biggest total."
+          },
           "template": {
             "type": "ref",
             "ref": "#template",
@@ -531,7 +545,7 @@
     },
     "connection": {
       "type": "object",
-      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo, e.g. app.bsky.feed.post → posts per day, or fm.teal.feed.play → scrobbles. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled). Pair `metric:distinct` with a sum-aggregation reach goal for goals like 'listen to 100 artists' (cumulative unique count).",
+      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo, e.g. app.bsky.feed.post → posts per day, or fm.teal.feed.play → scrobbles. With linkPath it counts the records in other people's repos that name them instead, e.g. app.bsky.graph.follow → new followers. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled). Pair `metric:distinct` with a sum-aggregation reach goal for goals like 'listen to 100 artists' (cumulative unique count).",
       "required": [
         "collection"
       ],
@@ -570,6 +584,11 @@
             "type": "ref",
             "ref": "#connectionFilter"
           }
+        },
+        "linkPath": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Count the records in other people's repos that name this tracker's owner (their DID) at this place, instead of the owner's own records: the place inside the record as a public index of links writes it, with a leading dot, e.g. .subject of app.bsky.graph.follow for new Bluesky followers. Who they name is never stored: it is always the tracker's owner, so a copy counts its own owner's. Goes with the metric count, or distinct with the field did (each person once); dateField and filters don't apply, since a record is put on the day its key (a TID) was made. Absent: the owner's own records."
         },
         "connectedAt": {
           "type": "string",
@@ -611,6 +630,15 @@
           "type": "string",
           "maxLength": 256,
           "description": "comparison value for eq/neq/contains (ignored for exists/absent)"
+        },
+        "orEquals": {
+          "type": "array",
+          "maxLength": 100,
+          "description": "More values that stand beside `equals`, any of which will do: eq/contains pass on any of them, neq only when it is none of them (ignored for exists/absent). E.g. path site of site.standard.document, equals one publication's at:// URI and orEquals the others counted with it. A reader that doesn't know this field tests `equals` alone.",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          }
         }
       }
     }

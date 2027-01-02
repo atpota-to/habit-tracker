@@ -1,12 +1,17 @@
-// Books and films kept in another app (D-31, P10): pure, no React, no
-// network. A Books tracker keeps your books in Bookhive (`buzz.bookhive.book`)
-// and a Films tracker your film diary in Popfeed (`social.popfeed.feed.*`).
+// Books, films and coffee kept in another app (D-31, P10; D-82, P56): pure,
+// no React, no network. A Books tracker keeps your books in Bookhive
+// (`buzz.bookhive.book`), a Films tracker your film diary in Popfeed
+// (`social.popfeed.feed.*`) and a Coffee tracker your brews in Arabica
+// (`social.arabica.alpha.*`; the shell needs only which one a tracker is, so
+// what a brew and a bag of beans are is utils/coffee.js).
 // Their records are the record of truth: the tracker is a connected number
 // tracker (utils/connection.js) whose connection is fixed at create, counting
-// finished books by `finishedAt` or films watched by `experiencedOn`, and the
-// page draws the shelf or the diary straight from those records.
+// finished books by `finishedAt`, films watched by `experiencedOn` or brews by
+// `createdAt`, and the page draws the shelf, the diary or the brews straight
+// from those records.
 //
-//   libraryOf(t)                     'books', 'films' or null: by its connection, never a flag
+//   libraryOf(t)                     'books', 'films', 'coffee' or null: by its connection, never a flag
+//   yearlyLibraryOf(t)               'books' or 'films': the ones read by the year
 //   LIBRARIES[id]                    the app, its collections, its words, the connection
 //   bookShelf(records, now)          the shelf: reading, want to read, finished, didn't finish
 //   bookForm / setBookStatus /       the book sheet's draft, what stops a save,
@@ -28,6 +33,7 @@
 
 import { getByPath, recordLocalDate } from './connection.js'
 import { formatNum, starWords } from './format.js'
+import { isLinked } from './linkSources.js'
 import { typedDigits } from './scale.js'
 
 export const BOOKHIVE_BOOK = 'buzz.bookhive.book'
@@ -36,6 +42,16 @@ export const POPFEED = Object.freeze({
   review: 'social.popfeed.feed.review',
   listItem: 'social.popfeed.feed.listItem',
   list: 'social.popfeed.feed.list',
+})
+
+/** Arabica's collections (D-82): a brew names its beans, brewer, grinder and recipe, and beans their roaster. */
+export const ARABICA = Object.freeze({
+  brew: 'social.arabica.alpha.brew',
+  bean: 'social.arabica.alpha.bean',
+  roaster: 'social.arabica.alpha.roaster',
+  brewer: 'social.arabica.alpha.brewer',
+  grinder: 'social.arabica.alpha.grinder',
+  recipe: 'social.arabica.alpha.recipe',
 })
 
 const BOOK_STATUS_PREFIX = 'buzz.bookhive.defs#'
@@ -76,14 +92,40 @@ export const LIBRARIES = Object.freeze({
       filters: Object.freeze([Object.freeze({ path: 'creativeWorkType', op: 'eq', equals: 'movie' })]),
     }),
   }),
+  coffee: Object.freeze({
+    id: 'coffee',
+    app: 'Arabica',
+    appUrl: 'https://alpha.arabica.social',
+    name: 'Coffee',
+    one: 'brew',
+    many: 'brews',
+    glyph: 'cup',
+    collection: ARABICA.brew,
+    collections: Object.freeze([ARABICA.brew, ARABICA.bean, ARABICA.roaster, ARABICA.brewer, ARABICA.grinder, ARABICA.recipe]),
+    // Every brew counts, so there is no condition: a tracker made before
+    // D-82 to count Arabica's brews is a Coffee tracker.
+    connection: Object.freeze({
+      collection: ARABICA.brew,
+      metric: 'count',
+      dateField: 'createdAt',
+      filters: Object.freeze([]),
+    }),
+    // Several a day: read by the day and the week, as any count is, with the
+    // trends and the month a book a fortnight has no use for.
+    daily: true,
+  }),
 })
 
-export const LIBRARY_IDS = Object.freeze(['books', 'films'])
+export const LIBRARY_IDS = Object.freeze(['books', 'films', 'coffee'])
 
 /**
- * Each library's words (spec §6 "Books and films"). `kept` is the one
- * sentence a sheet or New tracker says about where what you add goes: it is
- * the other app's record, public, whatever the tracker's Who can see it.
+ * Each library's words (spec §6 "Books and films", "Coffee"). `kept` is the
+ * one sentence a sheet or New tracker says about where what you add goes: it
+ * is the other app's record, public, whatever the tracker's Who can see it.
+ * `tap` is the one-tap button's word, `addTo(name)` its name and the row of
+ * Search and commands; `counts` what a tracker's settings say it counts;
+ * `records` the page's section while its records are read, `offline` what it
+ * says with no connection.
  */
 export const LIBRARY_WORDS = Object.freeze({
   books: Object.freeze({
@@ -97,6 +139,14 @@ export const LIBRARY_WORDS = Object.freeze({
     empty: 'Nothing on your shelf yet',
     none: 'No books match.',
     access: 'Saving to Bookhive needs your account’s say-so once.',
+    tap: 'Add',
+    addTo: (name) => `Add a book to ${name}`,
+    counts: 'Books you finish',
+    verb: 'finished',
+    records: 'Your shelf',
+    loading: 'Loading your shelf',
+    failed: 'Your Bookhive shelf didn’t load',
+    offline: 'Your shelf loads once you’re back online.',
   }),
   films: Object.freeze({
     importLabel: 'Count the films already in your diary',
@@ -109,6 +159,31 @@ export const LIBRARY_WORDS = Object.freeze({
     empty: 'Nothing in your diary yet',
     none: 'No films match.',
     access: 'Saving to Popfeed needs your account’s say-so once.',
+    tap: 'Log',
+    addTo: (name) => `Log a film in ${name}`,
+    counts: 'Films you watch',
+    verb: 'watched',
+    records: 'Your diary',
+    loading: 'Loading your diary',
+    failed: 'Your Popfeed diary didn’t load',
+    offline: 'Your diary loads once you’re back online.',
+  }),
+  coffee: Object.freeze({
+    importLabel: 'Count the brews you’ve already logged',
+    importNote: 'From your brews in Arabica, each on the day you made it.',
+    kept: 'Brews, beans and gear you add are saved to Arabica, where anyone can see them.',
+    add: 'Log a brew',
+    item: 'A brew',
+    empty: 'No brews yet',
+    access: 'Saving to Arabica needs your account’s say-so once.',
+    tap: 'Log',
+    addTo: (name) => `Log a brew in ${name}`,
+    counts: 'Brews you log',
+    verb: 'brewed',
+    records: 'Your brews',
+    loading: 'Loading your brews',
+    failed: 'Your brews didn’t load',
+    offline: 'Your brews and beans load once you’re back online.',
   }),
 })
 
@@ -131,19 +206,21 @@ export function libraryConnection(id) {
  * Bookhive counted without the finished condition) is a plain connection.
  */
 export function libraryOfConnection(conn) {
-  if (!conn?.collection) return null
+  if (!conn?.collection || isLinked(conn)) return null
   if ((conn.metric || 'count') !== 'count') return null
   for (const id of LIBRARY_IDS) {
     const want = LIBRARIES[id].connection
     if (conn.collection !== want.collection) continue
     const filters = Array.isArray(conn.filters) ? conn.filters : []
+    // A library that counts every record has no condition: with one, it is a count of some of them.
+    if (!want.filters.length && filters.length) continue
     const has = want.filters.every((w) => filters.some((f) => f && f.path === w.path && (f.op || 'eq') === w.op && String(f.equals ?? '') === w.equals))
     if (has) return id
   }
   return null
 }
 
-/** A tracker's (or a New tracker draft's) library: 'books', 'films' or null. */
+/** A tracker's (or a New tracker draft's) library: 'books', 'films', 'coffee' or null. */
 export function libraryOf(trackerOrDraft) {
   const t = trackerOrDraft
   if (!t) return null
@@ -152,9 +229,19 @@ export function libraryOf(trackerOrDraft) {
   return libraryOfConnection(t.value?.connection ?? t.connection)
 }
 
+/**
+ * A library read by the year, 'books' or 'films', or null: its head, row and
+ * tile count this year, and its page has no days to chart. Coffee is read as
+ * any count that fills itself in is, by the day and the week.
+ */
+export function yearlyLibraryOf(trackerOrDraft) {
+  const id = libraryOf(trackerOrDraft)
+  return id && !LIBRARIES[id].daily ? id : null
+}
+
 /** What the page and its sheets say while the records can't be read offline. */
 export function libraryOfflineWords(id) {
-  return `Your ${id === 'films' ? 'diary' : 'shelf'} loads once you’re back online.`
+  return LIBRARY_WORDS[id]?.offline || ''
 }
 
 /* ==========================================================================
@@ -1002,7 +1089,7 @@ export function planUnwatchlist(state, film) {
 
 // This year's and this month's counts, and whether anything has counted at all.
 function libraryCounts(tracker, entries, now) {
-  const lib = libraryById(libraryOf(tracker))
+  const lib = libraryById(yearlyLibraryOf(tracker))
   if (!lib) return null
   const year = String(now.getFullYear())
   const month = `${year}-${two(now.getMonth() + 1)}`
@@ -1017,12 +1104,13 @@ function libraryCounts(tracker, entries, now) {
     if (d.startsWith(year)) y += n
     if (d.startsWith(month)) m += n
   }
-  return { lib, year: y, month: m, any, verb: lib.id === 'books' ? 'finished' : 'watched' }
+  return { lib, year: y, month: m, any, verb: LIBRARY_WORDS[lib.id].verb }
 }
 
 /**
  * The head with no goal: this year's count ("This year", "14", "books") and
- * this month's in the note. A goal's head is the plain number tracker's.
+ * this month's in the note, for Books and Films (null for Coffee, whose head
+ * is the plain number tracker's, as a goal's is).
  * `underWay` (booksUnderWay, Books only) adds the books being read to the
  * note: "Nothing finished yet. 1 in progress, 35% read."
  */
@@ -1066,7 +1154,7 @@ export function libraryTile(tracker, entries = [], now = new Date()) {
   return { value: h.value, unit: `${h.unit} this year`, note, summary: `${name}, ${h.value} ${h.unit} this year. ${h.note}` }
 }
 
-/** The page's About row for a library tracker: "Bookhive", "Popfeed". */
+/** The page's About row for a library tracker: "Bookhive", "Popfeed", "Arabica". */
 export function libraryApp(tracker) {
   return libraryById(libraryOf(tracker))?.app || ''
 }

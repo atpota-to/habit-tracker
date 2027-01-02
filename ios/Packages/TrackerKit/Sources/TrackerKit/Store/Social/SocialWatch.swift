@@ -40,6 +40,15 @@ import Observation
         }
     }
 
+    /// Has the members of this account's groups counted, for a screen that says
+    /// how many there are: once its groups are known, and again as the device
+    /// comes back online.
+    func followMemberCounts(_ cx: SocialContext) {
+        follow({ [groups = cx.groups, sync = cx.sync] in sync.online && groups.status == .ready ? groups.mine : [] }) { [groups = cx.groups] mine in
+            if !mine.isEmpty { Task { await groups.loadMemberCounts() } }
+        }
+    }
+
     func stop() {
         checks = [:]
     }

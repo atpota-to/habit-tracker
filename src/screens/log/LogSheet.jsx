@@ -90,6 +90,7 @@ import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { AmountBody, CountBody, FormBody, MatchBody, RatingBody, SessionBody, WorkoutBody, YesNoBody, ratingChoices } from './LogBodies.jsx'
 import { isReadOnly } from '../../utils/limits.js'
+import { sheetFocus } from '../../utils/mobileAutofocus.js'
 import { openSupport } from '../../app/overlays.js'
 import s from './LogSheet.module.css'
 
@@ -401,7 +402,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // Picking a tracker swaps the picker for its step, and the row that had
   // focus goes with it: focus moves into the step (spec §8), to its input (the
   // number, the rating, a journal's words), else to the dialog, so its new
-  // title is read.
+  // title is read. On a touch device a field's turn is the dialog's too, or
+  // the keyboard would cover the step (sheetFocus).
   const fromPicker = useRef(false)
   const pick = (u) => {
     fromPicker.current = true
@@ -412,8 +414,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     fromPicker.current = false
     const raf = requestAnimationFrame(() => {
       const own = refusal ? null : NUMBER_KINDS.includes(kind) ? inputRef.current : listKind ? noteRef.current : null
-      const target = own || stepRef.current?.closest('[role="dialog"]')
-      target?.focus({ preventScroll: true })
+      sheetFocus(own, stepRef.current?.closest('[role="dialog"]'))?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(raf)
     // Once, when the picked tracker's step has rendered.
@@ -769,7 +770,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
       leading={leading}
       note={footNote}
       footer={footer}
-      // A journal opens on its words, so you can start writing at once.
+      // A journal opens on its words, so you can start writing at once (but on
+      // a touch device, where the keyboard would cover the sheet).
       initialFocus={tracker && !refusal && (kind === 'note' || kind === 'composer') ? noteRef : undefined}
     >
       {body}

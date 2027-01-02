@@ -16,7 +16,7 @@ nonisolated final class ChallengeUITests: XCTestCase {
     private static let reads = [
         "Next: the rules": ["What will it count?", "Start from", "One of my trackers", "Something new"],
         "Next: who it’s for": ["How does it work?", "How it’s won", "Most km", "Reach a target", "Every day", "Name", "Starts", "Ends"],
-        "Create Winter miles": ["Who’s it for?", "Where it runs", "A public challenge", "A private group", "Invite people", "Take part, counting Run"],
+        "Create Winter miles": ["Who’s it for?", "Where it runs", "A public challenge", "A circle", "Invite people", "Take part, counting Run"],
     ]
 
     @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"]) -> XCUIApplication {
@@ -138,12 +138,12 @@ nonisolated final class ChallengeUITests: XCTestCase {
         let league = app.buttons["Crew 400 km"].firstMatch
         XCTAssertTrue(league.waitForExistence(timeout: 20))
         league.tap()
-        XCTAssertTrue(says(app, "Only the group’s members can see these standings and notes.").waitForExistence(timeout: 20))
+        XCTAssertTrue(says(app, "Only the circle’s members can see these standings and notes.").waitForExistence(timeout: 20))
         XCTAssertTrue(says(app, "Behind the pace").exists)
         XCTAssertTrue(app.buttons["Log Crew km"].firstMatch.exists)
         XCTAssertFalse(app.buttons["Share this challenge"].exists)
         app.buttons["Invite"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Add people to the group"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Add people to the circle"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Add them"].firstMatch.exists)
     }
 

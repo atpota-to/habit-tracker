@@ -14,6 +14,11 @@
  *                 deep; one read for every tracker on a source, and none of a
  *                 long one in which nothing has changed, told by the repo's
  *                 tree, with everything that makes it be read again
+ *                 Followers (D-69): records that name the account, counted
+ *                 from the public index of links, apart from the account's
+ *                 own follows; who unfollows comes off; an index that is down,
+ *                 or has lost everything, takes nothing away; no more pages
+ *                 asked for than the days wanted take
  *   the outbox    a write the browser won't store goes on in memory, is sent,
  *                 and holds an app update's reload; a long queue is read a
  *                 few times, not once an op; what the host couldn't take is
@@ -92,7 +97,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATE = path.resolve(process.env.CHECK_SYNC_SRC || path.join(ROOT, 'src/state'))
 const { TRACKER_COLLECTIONS: TC } = await import('../src/services/trackerService.js')
 const { reachedDay } = await import('../src/utils/connection.js')
-const { deterministicEntryRkey } = await import('../src/utils/tid.js')
+const { deterministicEntryRkey, tidFrom } = await import('../src/utils/tid.js')
+const { LINK_INDEX_URL } = await import('../src/constants/links.js')
 const { ownRepoReader } = await import('../src/services/ownRepo.js')
 const { repoTree } = await import('./repo-tree.mjs')
 
@@ -244,7 +250,9 @@ const lost = () => Object.assign(new TypeError('Failed to fetch'), {})
 // The hosts whose address is known (`Host#home`), by that address.
 const HOMES = new Map()
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-globalThis.fetch = async (url) => (await HOMES.get(String(url).split('/xrpc/')[0])?.answer(new URL(url))) || { ok: false, status: 404, headers: { get: () => null } }
+// The public index of links: what it answers, while a case has one.
+let INDEX = null
+globalThis.fetch = async (url) => (String(url).startsWith(`${LINK_INDEX_URL}/`) && INDEX && (await INDEX(new URL(url)))) || (await HOMES.get(String(url).split('/xrpc/')[0])?.answer(new URL(url))) || { ok: false, status: 404, headers: { get: () => null } }
 const page = (all, limit, cursor) => {
   const from = Number(cursor) || 0
   const to = from + (limit || 50)
@@ -1004,6 +1012,109 @@ check('…and not of one disconnected since, nor by a device whose note of it is
     eq([d.state.status, d.state.trackers.length, d.state.runningTimer], ['ready', 1, null], bad)
   }
   d.close()
+})
+
+// ---- records that name the account (D-69) -----------------------------------------
+const FOLLOW = 'app.bsky.graph.follow'
+const naming = (over = {}) => ({ collection: FOLLOW, linkPath: '.subject', metric: 'distinct', field: 'did', connectedAt: '2026-10-10T08:00:00.000Z', ...over })
+const followers = (over, rest = {}) => ({ name: 'New followers', inputMethod: 'value', unit: 'followers', visibility: 'public', connection: naming(over), ...rest })
+/**
+ * The index, over follows of the account: `rows` the newest first, as it keeps
+ * them; `asked` every question, as "follow 0" (a page's cursor); `down` and
+ * `lost` what it does instead of answering.
+ */
+function linkIndex(w) {
+  const x = { rows: [], asked: [], down: false, lost: false }
+  x.follow = (who, when) => x.rows.unshift({ did: `did:plc:${who}`, collection: FOLLOW, rkey: tidFrom(RealDate.parse(when) * 1000, 1) })
+  INDEX = async (url) => {
+    const q = url.searchParams
+    x.asked.push(`${q.get('collection').split('.').pop()} ${q.get('cursor') || 0}`)
+    if (x.down) return json({ error: 'down' }, 502)
+    const all = x.lost || q.get('target') !== w.did || q.get('path') !== '.subject' ? [] : x.rows.filter((r) => r.collection === q.get('collection'))
+    const from = Number(q.get('cursor')) || 0
+    return json({ total: all.length, linking_records: all.slice(from, from + 100), cursor: from + 100 < all.length ? String(from + 100) : null })
+  }
+  return x
+}
+
+check('new followers are counted on the day they followed, from the day it was connected, and not as accounts followed', async () => {
+  const w = world({ records: { [TC.number]: { followers: followers(), follows: connected({ collection: FOLLOW, dateField: 'createdAt', connectedAt: '2026-10-10T08:00:00.000Z' }, { unit: 'follows' }) } } })
+  const [uri, follows] = [w.uri('number', 'followers'), w.uri('number', 'follows')]
+  const index = linkIndex(w)
+  index.follow('early', '2026-10-09T12:00:00Z')
+  index.follow('a', '2026-10-12T12:00:00Z')
+  index.follow('b', '2026-10-12T22:30:00Z')
+  index.follow('late', '2026-10-12T23:30:00Z') // half past midnight here
+  index.rows.unshift({ did: 'did:plc:odd', collection: FOLLOW, rkey: 'self' }, { ...index.rows[0], did: w.did })
+  w.host.put(FOLLOW, '3a', { $type: FOLLOW, subject: 'did:plc:x', createdAt: '2026-10-15T10:00:00.000Z' })
+  const d = await w.device().open()
+  const want = { '2026-10-12': 2, '2026-10-13': 1 }
+  eq([d.days(uri), hostDays(w.host, uri)], [want, want], 'followers')
+  eq(hostDays(w.host, follows), { '2026-10-15': 1 }, 'the other way round')
+  const [kept] = w.host.all(TC.entry).filter((r) => (r.value || r).tracker === uri).map((r) => r.value || r)
+  eq([kept.auto, kept.backfill], [true, undefined], 'as a count writes a day')
+
+  index.rows = index.rows.filter((r) => r.did !== 'did:plc:b')
+  index.follow('c', '2026-10-18T09:00:00Z')
+  await d.load()
+  eq(hostDays(w.host, uri), { '2026-10-12': 1, '2026-10-13': 1, '2026-10-18': 1 }, 'one unfollowed, one new')
+  d.close()
+  INDEX = null
+})
+
+check('…and an index that is down, or has lost everything, takes no day away', async () => {
+  const w = world({ records: { [TC.number]: { followers: followers() } } })
+  const uri = w.uri('number', 'followers')
+  const index = linkIndex(w)
+  const d = await w.device().open()
+  eq(d.days(uri), {}, 'nobody yet: that is believed')
+  index.follow('a', '2026-10-12T12:00:00Z')
+  await d.load()
+  eq(d.days(uri), { '2026-10-12': 1 })
+  for (const how of ['down', 'lost']) {
+    index[how] = true
+    await d.load()
+    eq([d.days(uri), hostDays(w.host, uri)], [{ '2026-10-12': 1 }, { '2026-10-12': 1 }], how)
+    eq((await d.store.backfillConnectedTracker(d.tracker(uri))).ok, false, `${how}: an import says it didn’t`)
+    index[how] = false
+  }
+  eq(await d.store.fetchOtherLinks(), null, 'what else names them: no answer is not nothing')
+  d.close()
+  INDEX = null
+})
+
+check('…asks for no more pages than its days take, and for all of them for the past', async () => {
+  const w = world({ records: { [TC.number]: { followers: followers() } } })
+  const uri = w.uri('number', 'followers')
+  const index = linkIndex(w)
+  // Ten a day from July to yesterday, 1,090 of them, 80 since it was connected.
+  range('2026-07-01', '2026-10-17').forEach((x, i) => Array.from({ length: 10 }, (_, n) => index.follow(`p${i}x${n}`, `${x}T${pad(8 + n, 2)}:00:00Z`)))
+  const d = await w.device().open()
+  eq([Object.values(hostDays(w.host, uri)), index.asked], [Array(8).fill(10), ['follow 0', 'follow 100']], 'a launch')
+  const res = await d.store.backfillConnectedTracker(d.tracker(uri))
+  await d.settle()
+  eq([res.ok, res.capped, Object.keys(hostDays(w.host, uri)).length, index.asked.length], [true, false, 109, 13], 'the past')
+  // Someone from before it was connected leaves: that day was brought in, and stays.
+  index.rows = index.rows.filter((r) => r.did !== 'did:plc:p0x0')
+  await d.load()
+  eq([hostDays(w.host, uri)['2026-07-01'], index.asked.length], [10, 15], 'a day brought in')
+  d.close()
+  INDEX = null
+})
+
+check('…and a tracker told to count the accounts followed instead starts from that day', async () => {
+  const w = world({ records: { [TC.number]: { followers: followers() } } })
+  const uri = w.uri('number', 'followers')
+  const index = linkIndex(w)
+  index.follow('a', '2026-10-12T12:00:00Z')
+  const d = await w.device().open()
+  await d.store.connectTracker(d.tracker(uri), { collection: FOLLOW, metric: 'count', dateField: 'createdAt' })
+  await d.settle()
+  const conn = d.tracker(uri).value.connection
+  eq([conn.linkPath, conn.connectedAt > '2026-10-18'], [undefined, true], 'another source')
+  eq(d.days(uri), { '2026-10-12': 1 }, 'what was counted stays')
+  d.close()
+  INDEX = null
 })
 
 /**
@@ -1944,6 +2055,75 @@ check('what an account’s other apps hold is read a few pages deep, and a faile
   const store = d.store
   d.close()
   eq(await store.readOtherApps(), null, 'signed out, nothing is read')
+})
+
+// ---- which publications (D-79) ------------------------------------------------
+const DOC = 'site.standard.document'
+const PUB = 'site.standard.publication'
+
+check('a tracker told to count some publications drops the others’ articles, the past ones once it is brought in again', async () => {
+  const w = world({ records: { [TC.number]: { articles: { name: 'Articles', inputMethod: 'value', unit: 'articles', visibility: 'public', connection: { collection: DOC, metric: 'count', dateField: 'publishedAt', connectedAt: '2026-10-10T08:00:00.000Z', backfilledAt: '2026-10-10T08:00:01.000Z' } } } } })
+  const uri = w.uri('number', 'articles')
+  const at = (key) => `at://${w.did}/${PUB}/${key}`
+  const write = (rkey, site, d) => w.host.put(DOC, rkey, { $type: DOC, site, publishedAt: `${d}T09:00:00.000Z` })
+  write('a1', at('notes'), '2026-10-02')
+  write('a2', at('kitchen'), '2026-10-03')
+  write('a3', at('notes'), '2026-10-12')
+  write('a4', at('kitchen'), '2026-10-12')
+  write('a5', at('kitchen'), '2026-10-14')
+  write('a6', 'https://zine.example', '2026-10-16')
+  for (const d of ['2026-10-02', '2026-10-03']) w.host.put(TC.entry, await deterministicEntryRkey(uri, d), { $type: TC.entry, tracker: uri, trackerKind: 'number', date: d, value: 1, auto: true, backfill: true, visibility: 'public', createdAt: `${d}T12:00:00.000Z` })
+  const d = await w.device().open()
+  eq(hostDays(w.host, uri), { '2026-10-02': 1, '2026-10-03': 1, '2026-10-12': 2, '2026-10-14': 1, '2026-10-16': 1 }, 'every publication')
+  const only = (equals, ...orEquals) => d.store.connectTracker(d.tracker(uri), { ...d.tracker(uri).value.connection, filters: [{ path: 'site', op: 'eq', equals, ...(orEquals.length ? { orEquals } : {}) }] })
+  await only(at('notes'))
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-02': 1, '2026-10-03': 1, '2026-10-12': 1 }, 'one: the days since it was connected')
+  ok((await d.store.backfillConnectedTracker(d.tracker(uri))).ok, 'brought in again')
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-02': 1, '2026-10-12': 1 }, 'and the ones before')
+  await only(at('notes'), 'https://zine.example')
+  await d.settle()
+  eq([hostDays(w.host, uri), d.days(uri)['2026-10-16']], [{ '2026-10-02': 1, '2026-10-12': 1, '2026-10-16': 1 }, 1], 'two')
+  eq(w.host.get(TC.number, 'articles').connection.filters, [{ path: 'site', op: 'eq', equals: at('notes'), orEquals: ['https://zine.example'] }], 'as the record says it')
+  d.close()
+})
+
+check('the publications to pick from are read whole or not at all', async () => {
+  const w = world()
+  const theirs = 'at://did:plc:someone/site.standard.publication/x'
+  w.host.put(PUB, 'notes', { $type: PUB, name: 'Field notes', url: 'https://notes.example' })
+  w.host.put(PUB, 'runs', { $type: PUB, name: 'Long runs' })
+  const notes = `at://${w.did}/${PUB}/notes`
+  ;[notes, notes, theirs, 'https://zine.example', undefined, 7].forEach((site, i) => w.host.put(DOC, `a${i}`, { $type: DOC, site, publishedAt: '2026-10-12T09:00:00.000Z' }))
+  const d = await w.device().open()
+  const got = await d.store.fetchPublications({ collection: DOC }, { picked: [`at://${w.did}/${PUB}/gone`, notes] })
+  eq(got.own.map((p) => [p.uri, p.value.name]).sort(), [[notes, 'Field notes'], [`at://${w.did}/${PUB}/runs`, 'Long runs']], 'yours')
+  eq(Object.entries(got.seen).sort(), [[notes, 2], [theirs, 1], ['https://zine.example', 1]].sort(), 'how many articles name each')
+  eq([got.named, got.capped], [{ [`at://${w.did}/${PUB}/gone`]: null, [theirs]: null }, false], 'the others asked for by name, and one that can’t be read is no failure')
+  eq(w.host.writes.length, 0, 'and nothing is written')
+  // Somebody else's host that never answers holds your own list up for 5 s, and no longer.
+  const fetched = globalThis.fetch
+  globalThis.fetch = (url, ...rest) => (String(url).includes('someone') ? new Promise(() => {}) : fetched(url, ...rest))
+  try {
+    const reading = d.store.fetchPublications({ collection: DOC })
+    await until(() => d.timers.some((t) => t.at - d.clock === 5000))
+    d.timers.filter((t) => t.at - d.clock === 5000).forEach((t) => t.fn())
+    const late = await reading
+    eq([late.own.length, late.named], [2, { [theirs]: null }], 'yours, and theirs with no name')
+  } finally {
+    globalThis.fetch = fetched
+  }
+  for (const failing of [DOC, PUB]) {
+    w.host.reads = async (collection) => {
+      if (collection === failing) throw xrpc(500, 'Internal Server Error')
+    }
+    eq(await d.store.fetchPublications({ collection: DOC }), null, `${failing} that didn’t read isn’t none`)
+  }
+  w.host.reads = null
+  const store = d.store
+  d.close()
+  eq(await store.fetchPublications({ collection: DOC }), null, 'signed out, nothing is read')
 })
 
 // ==== the outbox ================================================================

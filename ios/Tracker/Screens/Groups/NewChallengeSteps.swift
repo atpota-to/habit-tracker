@@ -183,7 +183,9 @@ private struct WhoStep: View {
                 ChoiceCard(
                     value: DraftWhere.public, title: "A public challenge",
                     description: "Anyone with the link can join. Names and totals show on the board.")
-                ChoiceCard(value: DraftWhere.group, title: "A private group", description: "Only the people you add can open it.") { group(draft) }
+                ChoiceCard(
+                    value: DraftWhere.group, title: model.hasAtGroups ? "A group or circle" : "A circle",
+                    description: model.hasAtGroups ? "Only its members can open it." : "Only the people you add can open it.") { group(draft) }
             }
         } else {
             Text(verbatim: "A public challenge").type(.secondary, weight: .heavy).foregroundStyle(Palette.ink).padding(.horizontal, Space.s1)
@@ -208,16 +210,16 @@ private struct WhoStep: View {
         let groups = model.groups
         VStack(alignment: .leading, spacing: Space.s3) {
             if !groups.isEmpty {
-                FormGroup(label: "Which group") {
+                FormGroup(label: "Which one") {
                     SelectMenu(
-                        label: "Which group", look: .outline,
-                        options: [SelectItem(value: "", title: "A new group")] + groups.map { SelectItem(value: $0.value, title: $0.label) },
+                        label: "Which one", look: .outline,
+                        options: [SelectItem(value: "", title: "A new circle")] + groups.map { SelectItem(value: $0.value, title: $0.label) },
                         selection: Binding { draft.group ?? "" } set: { model.edit(.group($0)) })
                 }
             }
             if draft.group == nil {
                 ConceptField(
-                    label: "Group name", text: Binding { model.draft.groupName } set: { model.edit(.groupName($0)) },
+                    label: "Circle name", text: Binding { model.draft.groupName } set: { model.edit(.groupName($0)) },
                     error: model.error(.group, now: now), maxLength: 100
                 )
                 .focused(typing, equals: .group)

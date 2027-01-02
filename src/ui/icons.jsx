@@ -12,7 +12,7 @@
 //
 // Tracker glyphs: run, water, mood, stretch, strength, garden, book, meditate,
 // weight, sleep, trophy, plus the kind icons (yesNo, count, amount, rating,
-// time, notes, form, project, film, plug). UI glyphs: the rest (the last
+// time, notes, form, project, film, cup, plug). UI glyphs: the rest (the last
 // four, sliders, keyboard, contrast and folder, are Search and commands', P24).
 import { forwardRef } from 'react'
 
@@ -184,6 +184,16 @@ export const Icons = {
       <path d="M6 4.5h11l-2.2 4 2.2 4H6" />
     </>,
   ),
+  // A cup of coffee (D-82: Coffee, kept in Arabica): a cup with its handle, and steam over it.
+  cup: makeIcon(
+    'cup',
+    <>
+      <path d="M4.5 10h12v5.5a4.5 4.5 0 0 1-4.5 4.5H9a4.5 4.5 0 0 1-4.5-4.5z" />
+      <path d="M16.5 11.5h1a2.75 2.75 0 0 1 0 5.5h-1.2" />
+      <path d="M8.5 6.8V4M12.5 6.8V4" />
+    </>,
+    { sw: 1.9 },
+  ),
   // A film (D-31: Films, kept in Popfeed): a frame of film with its sprocket holes.
   film: makeIcon(
     'film',
@@ -250,6 +260,13 @@ export const Icons = {
     </>,
     { sw: 2.1 },
   ),
+  copy: makeIcon(
+    'copy',
+    <>
+      <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />
+      <path d="M15.5 5.5A1.5 1.5 0 0 0 14 4H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5" />
+    </>,
+  ),
   globe: makeIcon(
     'globe',
     <>
@@ -308,6 +325,14 @@ export const Icons = {
   bubble: makeIcon('bubble', <path d="M5 18.5v-12A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v8a1.5 1.5 0 0 1-1.5 1.5H8z" />, {
     cap: null,
   }),
+  // Updates (D-68): a sheet of news, its picture and its lines.
+  news: makeIcon(
+    'news',
+    <>
+      <rect x="4" y="4.5" width="16" height="15" rx="2.5" />
+      <path d="M8 9h3v3H8zM14.5 9H16M14.5 12H16M8 15.5h8" />
+    </>,
+  ),
   heart: Heart,
   // The supporter badge's mark (D-47): a seal with the heart cut out of it,
   // so the heart is whatever the mark sits on. One fill, never a colour.

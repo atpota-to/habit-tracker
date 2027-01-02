@@ -485,7 +485,7 @@ group('plan · a private space, where spaces work', () => {
   const books = { id: 'app:books', label: 'Books', asked: false, preset: { substrate: 'number', inputMethod: 'value', name: 'Books', icon: '📚', connection: LIB.libraryConnection('books') } }
   const films = { id: 'app:films', label: 'Films', asked: false, preset: { substrate: 'number', inputMethod: 'value', name: 'Films', icon: '🎬', connection: LIB.libraryConnection('films') } }
   // Who is offered it.
-  eq([...I.ideaIndex().values()].filter((i) => !F.spaceOffered(i)).map((i) => i.id), ['idea:books', 'idea:films'], 'every idea may be kept in one, but the Books and Films chips')
+  eq([...I.ideaIndex().values()].filter((i) => !F.spaceOffered(i)).map((i) => i.id), ['idea:books', 'idea:films', 'preset:coffee-brews'], 'every idea may be kept in one, but the Books and Films chips and Coffee brews')
   ok(!F.spaceOffered(books) && !F.spaceOffered(films) && !F.spaceOffered(null), 'never Books or Films: their records are public in their apps (D-31)')
   eq(F.whoChoices(by.mood, { spaces: true }), ['public', 'unlisted', 'space'], 'the third choice, last')
   eq([F.whoChoices(by.mood), F.whoChoices(by.mood, { spaces: false }), F.whoChoices(books, { spaces: true })], [['public', 'unlisted'], ['public', 'unlisted'], ['public', 'unlisted']], 'not where spaces don’t work, nor for Books')

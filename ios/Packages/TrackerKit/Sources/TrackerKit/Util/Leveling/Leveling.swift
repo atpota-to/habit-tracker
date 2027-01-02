@@ -755,7 +755,7 @@ public struct Leveling: Sendable {
             some("checkpoint", "Checkpoints reached", s.checkpointsReached, XPWeights.checkpoint, s.scoredCheckpoints),
             some("tracker", "Trackers", s.trackers, XPWeights.tracker, XPWeights.Cap.tracker),
             areas,
-            some("groupFolder", "Groups you named", groupNames, XPWeights.folder, XPWeights.Cap.folder - areas.count),
+            some("groupFolder", "Circles you named", groupNames, XPWeights.folder, XPWeights.Cap.folder - areas.count),
             some("challengeCreated", "Challenges started", s.challengesCreated, XPWeights.challengeCreated, XPWeights.Cap.challengeCreated),
             some("challengeJoined", "Challenges joined", s.challengesJoined, XPWeights.challengeJoined, XPWeights.Cap.challengeJoined),
             some("follow", "Following", s.follows, XPWeights.follow, XPWeights.Cap.follow),

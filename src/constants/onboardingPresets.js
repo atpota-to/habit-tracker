@@ -19,7 +19,8 @@
 // A tracker is substrate · inputMethod · optional goal:
 //   - number  → toggle | counter | value | rating  (+ a goal)
 //              (+ optional `connection`: it counts another app's records;
-//              Books and Films are the two that write them too, D-31)
+//              Books, Films and Coffee are the three that write them too,
+//              D-31, D-82)
 //   - time    → clock (start/stop sessions bucketed into `categories`)
 //   - list    → note | composer | choice
 //   - dataset → form (fields[] + rollups[]); a workout is a form with a sport
@@ -76,6 +77,7 @@
 import { toStored } from '../utils/scale.js'
 import { generateRkey } from '../utils/tid.js'
 import { cleanConnection } from '../utils/connection.js'
+import { LINK_SOURCES } from '../utils/linkSources.js'
 import { LABEL_IDS } from '../utils/labels.js'
 import { DIMENSIONS, isDimension, isUnitOf, measureFields, toBase, toDisplay, viewerSystem } from '../utils/units.js'
 import { SPORT_IDS, defaultMetrics, getSport, workoutColumns } from '../utils/workout.js'
@@ -350,19 +352,23 @@ const workoutIdea = (sport, keys, extra = {}) => ({
 
 // Books and Films (D-31): a tracker over the records Bookhive and Popfeed
 // keep, which this app writes too. The goal counts from the day it is made.
-const libraryIdea = (id, icon, perYear, blurb) => ({
+// Coffee (D-82), over Arabica's, has none: nobody is asked to drink more of it.
+const libraryIdea = (id, icon, perYear, blurb, name = LIBRARIES[id].name) => ({
   substrate: 'number',
   inputMethod: 'value',
-  name: LIBRARIES[id].name,
+  name,
   icon,
   unit: LIBRARIES[id].many,
   connection: libraryConnection(id),
-  goal: { type: 'reach', aggregation: 'sum', perYear, fromStart: true },
+  ...(perYear ? { goal: { type: 'reach', aggregation: 'sum', perYear, fromStart: true } } : {}),
   blurb,
 })
 
-// One that counts Bluesky's records in the account's own repo.
+// One that counts Bluesky's records: the account's own, or the ones in other
+// people's that name it (a `linkPath`, D-69).
 const bluesky = (name, icon, unit, connection, blurb, extra = {}) => ({ substrate: 'number', inputMethod: 'value', name, icon, unit, connection, blurb, ...extra })
+
+const MENTIONS = LINK_SOURCES.find((s) => s.many === 'mentions')
 
 const daily = { type: 'streak', frequency: 'daily' }
 const weekly = (timesPerPeriod = 1) => ({ type: 'streak', frequency: 'weekly', ...(timesPerPeriod > 1 ? { timesPerPeriod } : {}) })
@@ -630,6 +636,8 @@ const RAW_PRESETS = {
 
   // --- food and drink ---
   'coffee-cups': { substrate: 'number', inputMethod: 'counter', name: 'Coffee', icon: '☕', unit: 'cups', blurb: 'Tap a cup each time' },
+  // "Coffee" is the count of cups above; an idea's name is its own (check-presets).
+  'coffee-brews': libraryIdea('coffee', '☕', null, 'Brews with their beans, recipe and rating, kept in Arabica', 'Coffee brews'),
   'coffee-log': {
     substrate: 'dataset',
     name: 'Coffee log',
@@ -729,6 +737,17 @@ const RAW_PRESETS = {
 
   // --- online: they count themselves ---
   'online-posts': bluesky('Bluesky posts', '🦋', 'posts', { collection: 'app.bsky.feed.post', metric: 'count' }, 'Counts what you post, replies included'),
+  'online-followers': bluesky(
+    'New followers', '🎉', 'followers',
+    { collection: 'app.bsky.graph.follow', linkPath: '.subject', metric: 'distinct', field: 'did' },
+    'Counts the people who follow you on Bluesky',
+    { goal: aYear(100, { fromStart: true }) },
+  ),
+  'online-mentions': bluesky(
+    'Mentions', '📣', 'mentions',
+    { collection: 'app.bsky.feed.post', linkPath: MENTIONS.linkPath, metric: 'count' },
+    'Counts the Bluesky posts that mention you',
+  ),
   'online-photos': bluesky(
     'Photos posted', '📷', 'posts',
     { collection: 'app.bsky.feed.post', metric: 'count', filters: [{ path: 'embed.$type', op: 'eq', equals: 'app.bsky.embed.images' }] },
@@ -792,11 +811,11 @@ export const PERSONAS = [
   { id: 'gardener', label: 'Garden', emoji: '🪴', blurb: 'Beds, seedlings and harvest', starter: 3, presetIds: ['gardener-log', 'gardener-water', 'gardener-harvest', 'gardener-seedlings', 'gardener-timer', 'gardener-beds'] },
   { id: 'farmer', label: 'Farm and land', emoji: '🌾', blurb: 'Land, animals and seasons', starter: 3, presetIds: ['farmer-chores', 'farmer-rain', 'farmer-harvest', 'farmer-eggs', 'farmer-notes', 'farmer-planting'] },
   { id: 'cook', label: 'Kitchen', emoji: '🍳', blurb: 'Home cooking and the food bill', starter: 3, presetIds: ['cook-home', 'cook-recipes', 'cook-veg', 'cook-prep', 'cook-bakes', 'cook-grocery', 'cook-preserve'] },
-  { id: 'taster', label: 'Food and drink', emoji: '🍷', blurb: 'Coffee, wine and eating out', starter: 3, presetIds: ['coffee-cups', 'coffee-log', 'wine-journal', 'taste-restaurants', 'taste-new'] },
+  { id: 'taster', label: 'Food and drink', emoji: '🍷', blurb: 'Coffee, wine and eating out', starter: 3, presetIds: ['coffee-cups', 'coffee-log', 'wine-journal', 'taste-restaurants', 'taste-new', 'coffee-brews'] },
   { id: 'outdoors', label: 'Outdoors', emoji: '⛰️', blurb: 'Hikes, nights out and trips', starter: 3, presetIds: ['fit-hike', 'out-nights', 'out-birds', 'out-places', 'out-trip', 'mind-outside'] },
   { id: 'pets', label: 'Pets', emoji: '🐾', blurb: 'Walks, meals and the vet', starter: 3, presetIds: ['pets-walk', 'pets-feed', 'pets-vet', 'pets-training'] },
   { id: 'gamer', label: 'Games', emoji: '🎮', blurb: 'Scorecards, play time and a backlog', starter: 3, presetIds: ['games-score', 'games-backlog', 'games-playtime', 'games-darts', 'games-tennis', 'games-golf', 'games-puzzle', 'games-chess'] },
-  { id: 'online', label: 'Online', emoji: '🦋', blurb: 'Trackers that count themselves', starter: 3, presetIds: ['online-posts', 'online-photos', 'online-likes', 'online-links', 'online-replies', 'online-follows', 'music-scrobbles'] },
+  { id: 'online', label: 'Online', emoji: '🦋', blurb: 'Trackers that count themselves', starter: 3, presetIds: ['online-posts', 'online-photos', 'online-likes', 'online-followers', 'online-mentions', 'online-links', 'online-replies', 'online-follows', 'music-scrobbles'] },
   { id: 'less', label: 'Cutting back', emoji: '📉', blurb: 'Limits, and days without', starter: 3, presetIds: ['less-alcohol', 'less-screen', 'less-sweets', 'less-takeaway', 'less-smoking', 'less-phone', 'money-nospend'] },
 ]
 

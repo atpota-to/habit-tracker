@@ -200,7 +200,12 @@ public extension TrackerStore {
                 if generation == self.generation { leftPasses[did] = nil }
             }
             await copy?.value
-            await drainOutbox(did: did, generation: generation)
+            if generation == self.generation, !(await sessionStands()) {
+                // Nothing is taken: the ops wait as they are for a sign-in.
+                if generation == self.generation { retryLater(XRPCError.sessionEnded) }
+            } else {
+                await drainOutbox(did: did, generation: generation)
+            }
             if drain?.id == id { drain = nil }
         }
         drain = (id, task)

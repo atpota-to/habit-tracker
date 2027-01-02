@@ -7,8 +7,11 @@
 // name ranks, never people (spec §2.5, §7). The cards' figures come from the
 // same board as the Groups rows (hooks/useChallengeBoard); `challengeFigure`
 // is the older card figure, kept for its callers. The featured card falls
-// back to a public challenge from the AppView (`featuredFromDiscovery`).
+// back to a community challenge (`featuredFromCommunity`, D-81), then to a
+// public one from the AppView (`featuredFromDiscovery`).
 
+import { isCommunity, isOver } from './community.js'
+import { challengeKind, spaceKind } from './groupKind.js'
 import { phaseOf, whenWords } from './groups.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
@@ -40,13 +43,16 @@ export const ENDED_KEEP_DAYS = 7
 /**
  * The challenges to show, in order: running ones ending soonest first, then
  * upcoming ones starting soonest, then ones that ended in the last week. Each
- * `{ uri, challenge, joined, participation, space, lifecycle, when, kind }`;
- * `lifecycle` and `when` go by the day, as Groups' rows do (groups.js);
- * `kind` is 'Group challenge' in a space, else 'Challenge'. `challenges` are
+ * `{ uri, challenge, joined, participation, space, community, lifecycle,
+ * when, kind, spaceKind }`; `lifecycle` and `when` go by the day, as Groups'
+ * rows do (groups.js); `kind` is 'Group challenge' or 'Circle challenge' in a
+ * space, by `kindOf` (hooks/useSpaceKind.js), 'Community challenge' for one of
+ * the app's own (D-81), else 'Challenge'; `spaceKind` is that kind of space,
+ * null for none. `challenges` are
  * records (`{ uri, value }`), deduped by URI; `participations` your
  * `challengeParticipant` records.
  */
-export function challengeEntries({ challenges = [], participations = [], now = new Date() } = {}) {
+export function challengeEntries({ challenges = [], participations = [], now = new Date(), kindOf = spaceKind } = {}) {
   const joinedBy = new Map()
   for (const p of participations || []) if (p?.value?.challenge) joinedBy.set(p.value.challenge, p)
   const seen = new Set()
@@ -61,15 +67,18 @@ export function challengeEntries({ challenges = [], participations = [], now = n
       if (!Number.isFinite(end) || now.getTime() - end > ENDED_KEEP_DAYS * DAY) continue
     }
     const space = c.space || spaceOfUri(c.uri) || null
+    const community = isCommunity(c)
     out.push({
       uri: c.uri,
       challenge: c,
       joined: joinedBy.has(c.uri),
       participation: joinedBy.get(c.uri) || null,
       space,
+      community,
       lifecycle,
       when: whenWords(v, now),
-      kind: space ? 'Group challenge' : 'Challenge',
+      kind: space ? challengeKind(kindOf(space)) : community ? 'Community challenge' : 'Challenge',
+      spaceKind: space ? kindOf(space) : null,
       name: v.name || 'Challenge',
     })
   }
@@ -108,6 +117,22 @@ export function featuredFromDiscovery(items = [], now = new Date()) {
 }
 
 /**
+ * The community challenges there is still time to join and you aren't in
+ * (D-81), the newest made first, as the store holds them: what Groups and
+ * challenges offers. `joined`: the URIs of the ones you are in.
+ */
+export function joinableCommunity(challenges = [], joined = [], now = new Date()) {
+  const mine = new Set(joined)
+  return (challenges || []).filter((c) => !mine.has(c.uri) && !isOver(c.value, now))
+}
+
+/** The first of those as an entry, for Friends: its featured card, and the first of a phone's tiles. Null with none. */
+export function featuredFromCommunity(challenges = [], joined = [], now = new Date()) {
+  const [c] = joinableCommunity(challenges, joined, now)
+  return c ? challengeEntries({ challenges: [c], now })[0] || null : null
+}
+
+/**
  * The featured card's line (DD5): "214 people in, including Jonas" from the
  * entry's `people` and `including` (the first name of someone you follow who
  * is in), else the challenge's description, else ''.
@@ -130,13 +155,16 @@ export function firstName(profile) {
 }
 
 /**
- * "Public challenge · starts Sunday 1 November": the featured card's kicker.
- * Dates read in the user's locale (spec §7); `locale` pins it for checks.
+ * "Public challenge · starts Sunday 1 November": the featured card's kicker,
+ * "Community challenge · 13 days left" for one under way (only the app's own
+ * are offered then). Dates read in the user's locale (spec §7); `locale` pins
+ * it for checks.
  */
 export function featuredKicker(entry, locale) {
   if (!entry) return ''
   const v = entry.challenge?.value || {}
-  const kind = entry.space ? 'Group challenge' : v.visibility === 'public' ? 'Public challenge' : 'Challenge'
+  const kind = entry.space || entry.community ? entry.kind : v.visibility === 'public' ? 'Public challenge' : 'Challenge'
+  if (entry.lifecycle === 'active') return [kind, entry.when].filter(Boolean).join(' · ')
   const start = v.startDate ? new Date(`${String(v.startDate).slice(0, 10)}T12:00:00`) : null
   if (!start || Number.isNaN(start.getTime())) return kind
   const day = start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })

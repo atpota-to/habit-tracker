@@ -27,6 +27,7 @@ import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.j
 import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSpaces } from '../../state/spaceStore.js'
+import { useSpaceName } from '../../hooks/useSpaceKind.js'
 import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -117,6 +118,7 @@ function Settings({ tracker, entries, section }) {
   const store = useTrackers()
   const { settings, trackers } = store
   const spaces = useSpaces()
+  const nameOf = useSpaceName()
   const online = useOnline()
   // Only a refresh that failed: a failed first load is the app's toast.
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'These settings may be out of date.' }) : null
@@ -239,7 +241,7 @@ function Settings({ tracker, entries, section }) {
               autoShareOn={settings?.value?.autoShareEnabled !== false}
               online={online}
               bare={!!section}
-              spaceLabel={tracker.space ? spaces.labelsBySpace?.[tracker.space] || (tracker.space === spaces.personal ? 'just you' : '') : ''}
+              spaceLabel={tracker.space ? nameOf(tracker.space) || (tracker.space === spaces.personal ? 'just you' : '') : ''}
             />
           )}
           {show('connection') && libraryOf(tracker) && <LibrarySection tracker={tracker} online={online} bare={!!section} />}

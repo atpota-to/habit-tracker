@@ -6,14 +6,16 @@
 //      become everyone's template: utils/challenge.js#templateFromTracker) or
 //      something new, every kind New tracker has but a game (D-57). An amount,
 //      a count, yes or no, time and entries take a unit at most; the others
-//      (a rating, a workout, a form, a project, Books, Films, another app's
+//      (a rating, a workout, a form, a project, Books, Films, Coffee, another app's
 //      records) are set up with New tracker's own editors over a draft of
 //      their own (utils/challengeMake.js).
 //   2. The rules: what a form or a workout is raced on (its distance, its
-//      rows…), how it is won (the most, a target, every day), the name and
-//      the dates.
-//   3. Who it is for: a public challenge, or a private group (a space, only
-//      where spaces work: an existing group of yours or a new one), the
+//      rows…), how it is won (the most, a target, or on days: the longest
+//      streak, or the most weeks or months with enough days done, D-67), the
+//      name and the dates, which are whole weeks or months for one won on them
+//      until someone picks others.
+//   3. Who it is for: a public challenge, or a group or circle (a space, only
+//      where spaces work: one of yours or a new circle, D-84), the
 //      people to invite (PeoplePicker: a public challenge's
 //      allowlist, a group's members) and whether you take part.
 //   Done: invite them on Bluesky (the composer, P6.14) or open it.
@@ -40,6 +42,11 @@
 // tracker in a private space is marked as one, and when its setup would
 // leave the space (a public challenge, another group) the privacy sentence
 // says so (setupLeaves).
+//
+// In the account that hosts the community challenges (D-81,
+// constants/community.js) a public one is one of those, unless someone is
+// invited: the same flow in those words, with what it is about beside its
+// name, and Take part off until it is asked for.
 //
 // Units (D-24, P8.1; no artboard, built from Select and Button): an amount
 // from scratch can measure (Measures: Something else, or a distance, a
@@ -69,22 +76,28 @@ import {
   Segmented,
   Select,
   StepList,
+  Stepper,
+  TextArea,
 } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
 import { GROUPS_PATH, challengePath, isPushed } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
 import { addMember, createGroupSteps, getSpaceState, loadSpaceLabel, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
-import { useGroupStore } from '../../state/groupStore.js'
-import { groupName, trackerSpaceOf } from '../../utils/atgroups.js'
+import { openInvite } from '../../app/overlays.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
+import { COMMUNITY_OWNER_DID } from '../../constants/community.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useStartGroups } from '../../hooks/useStartGroups.js'
+import { isCommunity } from '../../utils/community.js'
+import { COMMUNITY_COPY } from '../../utils/communityView.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
+import { challengeTarget } from '../../utils/inviteTargets.js'
 import { groupMaker, unfinished } from '../../utils/groupMaking.js'
 import { newGroupWhy, stoppedGroup } from '../../utils/spacesView.js'
 import { trackersFullWords } from '../../utils/limits.js'
@@ -99,29 +112,39 @@ import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
 import { figureUnit, isMeasured } from '../../utils/figures.js'
 import { isWorkout, sportOf } from '../../utils/workout.js'
 import {
+  ABOUT_MAX,
+  WITH_TARGET,
   SCRATCH_KINDS,
+  STREAK_EVERY,
+  cardOf,
   challengeColor,
   challengeFields,
   colorTrackerFor,
   countChoices,
   countModel,
+  datesNote,
   draftCount,
   draftProblem,
   draftRule,
   draftSource,
+  draftStreak,
   emptyDraft,
   groupChoices,
   metricOf,
   metricTarget,
+  pickOn,
   scratchKind,
   setupLeaves,
   sourceTrackers,
   targetKind,
   winOptions,
+  winPatch,
 } from '../../utils/groups.js'
+import { NEED_MAX } from '../../utils/challengeStreaks.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
+import DayTrackers from '../challenge/DayTrackers.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import s from './NewChallenge.module.css'
 
@@ -149,12 +172,12 @@ const STEPS = [
 const TITLES = { what: 'What will it count?', rules: 'How does it work?', who: 'Who’s it for?' }
 const NEXT = { what: 'Next: the rules', rules: 'Next: who it’s for' }
 
-// What it counts changed: how it's won and what it's counted with are asked again.
-const START_OVER = { count: null, win: null, target: '', countWith: null }
+// What it counts changed: how it's won and what it's counted with are asked again, and dates that went with how it was won go back.
+const startOver = (draft, change, now) => winPatch(draft, { ...change, count: null, win: null, target: '', countWith: null }, now)
 
 // What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km", "… · A private space".
 // A workout (D-28) is its own kind, in its distance's unit ("A workout · km", a swim's "m").
-// One that fills itself in says so ("From another app · plays"), Books and Films where they are kept (D-31).
+// One that fills itself in says so ("From another app · plays"), Books, Films and Coffee where they are kept (D-31).
 function sourceWords(t) {
   const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t), connection: t.value?.connection, config: { entryMode: t.value?.entryMode } }))
   if (kind?.library) return kind.sub
@@ -214,7 +237,7 @@ function MakeFields({ make, onMake, tried, phone, online, fieldRef }) {
   )
 }
 
-function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRef }) {
+function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRef, now }) {
   const sources = sourceTrackers(trackers)
   const kind = scratchKind(draft.kind)
   // Only an amount measures (a count never does). A new measure moves the
@@ -231,7 +254,7 @@ function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRe
   }
   return (
     <>
-      <ChoiceGroup legend="Start from" hideLegend value={draft.source} onChange={(v) => patch({ source: v, ...START_OVER })}>
+      <ChoiceGroup legend="Start from" hideLegend value={draft.source} onChange={(v) => patch(startOver(draft, { source: v }, now))}>
         <ChoiceCard
           value="tracker"
           title="One of my trackers"
@@ -244,7 +267,7 @@ function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRe
         <ChoiceGroup
           legend="Which tracker"
           value={draft.trackerUri}
-          onChange={(uri) => patch({ trackerUri: uri, ...START_OVER })}
+          onChange={(uri) => patch(startOver(draft, { trackerUri: uri }, now))}
         >
           {sources.map((t) => (
             <ChoiceCard
@@ -260,7 +283,7 @@ function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRe
       )}
       {draft.source === 'scratch' && (
         <>
-          <ChoiceGroup legend="It counts" layout="grid" value={draft.kind} onChange={(k) => patch({ kind: k, make: makeFor(k), ...START_OVER })} className={s.kinds}>
+          <ChoiceGroup legend="It counts" layout="grid" value={draft.kind} onChange={(k) => patch(startOver(draft, { kind: k, make: makeFor(k) }, now))} className={s.kinds}>
             {SCRATCH_KINDS.map((k) => {
               const Glyph = Icons[k.icon] || Icons.amount
               return <ChoiceCard key={k.id} value={k.id} layout="tile" title={k.title} description={k.sub} icon={<Glyph size={22} />} />
@@ -291,8 +314,42 @@ function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRe
   )
 }
 
-function RulesStep({ draft, patch, source, metric, problem, refs }) {
+// How one won on days counts (D-67): what the run is of, or what there can be
+// the most of, and how many days a week or a month of them takes.
+function DaysFields({ draft, patchWin }) {
+  const id = useId()
+  const { by, freq, need } = draftStreak(draft)
+  const noun = freq === 'monthly' ? 'month' : 'week'
+  return (
+    <div className={s.inner}>
+      <div className={s.labelled}>
+        <FieldLabel id={id}>{by === 'run' ? 'In a row' : 'The most'}</FieldLabel>
+        <Segmented kind="radio" surface="sunken" labelledBy={id} value={freq} onChange={(every) => patchWin({ every })} items={STREAK_EVERY.filter((x) => by === 'run' || x.value !== 'daily')} />
+      </div>
+      {freq !== 'daily' && (
+        <div className={s.labelled}>
+          <span className={s.fieldLabel} aria-hidden="true">{`A ${noun} counts with`}</span>
+          <Stepper
+            label={`Days done for a ${noun} to count`}
+            unit={need === 1 ? 'day' : 'days'}
+            value={need}
+            min={1}
+            max={NEED_MAX[freq]}
+            lessLabel="1 day less"
+            moreLabel="1 day more"
+            onChange={(n) => patchWin({ every: freq, need: { ...draft.need, [freq]: n } })}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RulesStep({ draft, patch, source, metric, problem, refs, now, hosting }) {
   const uid = useId()
+  // The dates move to whole weeks or months with how it's won, until someone picks others.
+  const patchWin = (p) => patch(winPatch(draft, p, now))
+  const note = datesNote(draft)
   const counts = countChoices(source)
   const wins = winOptions(metric)
   const tk = targetKind(metric)
@@ -320,7 +377,7 @@ function RulesStep({ draft, patch, source, metric, problem, refs }) {
               <span>{winError}</span>
             </p>
           )}
-          <ChoiceGroup legend="How it’s won" hideLegend value={draft.win} onChange={(w) => patch({ win: w })}>
+          <ChoiceGroup legend="How it’s won" hideLegend value={draft.win} onChange={(win) => patchWin({ win })}>
             {wins.map((w, i) => (
               <ChoiceCard
                 key={w.id}
@@ -331,17 +388,19 @@ function RulesStep({ draft, patch, source, metric, problem, refs }) {
                 description={w.description}
                 aria-describedby={[`${uid}-${w.id}-d`, winError ? winErrorId : ''].filter(Boolean).join(' ')}
               >
-                {w.id === 'reach' && draft.win === 'reach' && (
+                {draft.win !== w.id ? null : WITH_TARGET.has(w.id) ? (
                   <Field
                     ref={refs.target}
-                    label={tk === 'hours' ? 'Target, in hours' : 'Target'}
+                    label={`${w.id === 'together' ? 'Target for everyone' : 'Target'}${tk === 'hours' ? ', in hours' : ''}`}
                     type="number"
                     unit={unit || undefined}
                     value={draft.target}
                     onChange={(e) => patch({ target: e.target.value })}
                     error={errorOf('target')}
                   />
-                )}
+                ) : w.id === 'streak' || w.id === 'periods' ? (
+                  <DaysFields draft={draft} patchWin={patchWin} />
+                ) : null}
               </ChoiceCard>
             ))}
           </ChoiceGroup>
@@ -358,17 +417,30 @@ function RulesStep({ draft, patch, source, metric, problem, refs }) {
         onChange={(e) => patch({ name: e.target.value })}
         error={errorOf('name')}
       />
+      {hosting && (
+        <TextArea
+          label={COMMUNITY_COPY.make.about}
+          note={COMMUNITY_COPY.make.aboutNote}
+          hint={COMMUNITY_COPY.make.aboutHint}
+          rows={3}
+          maxLength={ABOUT_MAX}
+          value={draft.about}
+          onChange={(e) => patch({ about: e.target.value })}
+        />
+      )}
       <div className={s.pair}>
         <Field ref={refs.start} label="Starts" type="date" value={draft.start} onChange={(e) => patch({ start: e.target.value })} error={errorOf('start')} className={s.grow} />
         <Field ref={refs.end} label="Ends" type="date" value={draft.end} min={draft.start || undefined} onChange={(e) => patch({ end: e.target.value })} error={errorOf('end')} className={s.grow} />
+        {note && <p className={s.pairNote}>{note}</p>}
       </div>
     </>
   )
 }
 
-function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, problem, refs, inside, stopped }) {
+function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, problem, refs, inside, stopped, hosting }) {
   const group = draft.where === 'group'
   const atgrp = group && myGroups.some((g) => g.uri === draft.group && g.atgrp)
+  const anyAtgrp = myGroups.some((g) => g.atgrp)
   const leaves = setupLeaves(tracker, draft, spaceOf)
   const setupName = tracker?.value?.name || 'your tracker'
   const groupError = problem?.field === 'group' ? problem.message : undefined
@@ -377,32 +449,34 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
   const taking = draft.takePart && !noWay
   // Who is in the group already isn't asked for in it again.
   const isIn = (p) => inside.includes(p.did)
+  const host = hosting ? COMMUNITY_COPY.make : null
+  const open = host ? host.kind : 'A public challenge'
   return (
     <>
       {spaces.supported ? (
         <ChoiceGroup legend="Where it runs" value={draft.where} onChange={(w) => patch({ where: w })}>
-          <ChoiceCard value="public" title="A public challenge" description="Anyone with the link can join. Names and totals show on the board." />
-          <ChoiceCard value="group" title="A private group" description="Only the people you add can open it.">
+          <ChoiceCard value="public" title={open} description={host ? host.kindLine : 'Anyone with the link can join. Names and totals show on the board.'} />
+          <ChoiceCard value="group" title={anyAtgrp ? 'A group or circle' : 'A circle'} description={anyAtgrp ? 'Only its members can open it.' : 'Only the people you add can open it.'}>
             {group && (
               <div className={s.inner}>
                 {myGroups.length > 0 && (
                   <div className={s.labelled}>
                     <span className={s.fieldLabel} aria-hidden="true">
-                      Which group
+                      Which one
                     </span>
                     <Select
-                      label="Which group"
+                      label="Which one"
                       look="outline"
                       value={draft.group || ''}
                       onChange={(v) => patch({ group: v || null })}
-                      options={[{ value: '', label: 'A new group' }, ...groupChoices(myGroups)]}
+                      options={[{ value: '', label: 'A new circle' }, ...groupChoices(myGroups)]}
                     />
                   </div>
                 )}
                 {!draft.group && (
                   <Field
                     ref={refs.group}
-                    label="Group name"
+                    label="Circle name"
                     value={draft.groupName}
                     maxLength={100}
                     onChange={(e) => patch({ groupName: e.target.value })}
@@ -417,11 +491,11 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
         </ChoiceGroup>
       ) : (
         // One place it can run: a line, not a choice of one.
-        <p className={s.whereLine}>A public challenge</p>
+        <p className={s.whereLine}>{open}</p>
       )}
       {group ? (
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
-          {leaves ? `Only members can open a group, and they see how ${setupName} is set up.` : 'Only members can open a group.'}
+          {leaves ? `Only members can open it, and they see how ${setupName} is set up.` : 'Only members can open it.'}
         </PrivacyNote>
       ) : (
         <PrivacyNote kind="public">
@@ -437,7 +511,7 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
           exclude={inside}
           label={group ? 'Add people' : 'Invite people'}
           verb={group ? 'Add' : 'Invite'}
-          hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
+          hint={group ? 'They become members of the circle.' : host ? host.people : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
         />
       )}
       <Checkbox
@@ -448,7 +522,7 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
         onChange={(e) => patch({ takePart: e.target.checked })}
       />
       {taking && counting.options.length > 0 && (
-        <ChoiceGroup legend="Count it with" value={counting.value} onChange={(countWith) => patch({ countWith })}>
+        <ChoiceGroup legend="Count it with" value={cardOf(counting.options, counting.value)} onChange={(card) => patch({ countWith: pickOn(counting.options, card) })}>
           {counting.options.map((o, i) => (
             <ChoiceCard
               key={o.value}
@@ -459,7 +533,9 @@ function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, prob
               disabled={o.disabled}
               color={o.tracker ? colorIdOf(o.tracker) : undefined}
               icon={o.tracker ? <TrackerGlyph tracker={o.tracker} size={13} /> : undefined}
-            />
+            >
+              {o.others && cardOf(counting.options, counting.value) === o.value && <DayTrackers option={o} value={counting.value} onChange={(countWith) => patch({ countWith })} />}
+            </ChoiceCard>
           ))}
         </ChoiceGroup>
       )}
@@ -504,13 +580,14 @@ export default function NewChallenge() {
   const titleId = useId()
   const refs = { make: useRef(null), win: useRef(null), target: useRef(null), name: useRef(null), start: useRef(null), end: useRef(null), group: useRef(null), countWith: useRef(null) }
   const { session } = useAuth()
+  const hosting = session?.did === COMMUNITY_OWNER_DID
   const { trackers, room } = useTrackers()
   const spaces = useSpaces()
   const online = useOnline()
   const cameFromApp = useRef(isPushed(location))
   // From a group's page: start in that group. From a profile: with them invited.
   const [held, setDraft] = useState(() => {
-    const d = { ...emptyDraft(new Date()), invitees: seedInvitees(location.state?.invite, session?.did || null) }
+    const d = { ...emptyDraft(new Date(), { hosting }), invitees: seedInvitees(location.state?.invite, session?.did || null) }
     const g = location.state?.group
     return typeof g === 'string' && g ? { ...d, where: 'group', group: g } : d
   })
@@ -538,7 +615,7 @@ export default function NewChallenge() {
   const making = useSyncExternalStore(maker.subscribe, maker.read)
   const half = unfinished(making)
   // It goes into a group made here: a new one, or the one that stopped part
-  // way, which Which group lists by then.
+  // way, which Which one lists by then.
   const isInNewGroup = draft.where === 'group' && (!draft.group || draft.group === half?.uri)
   const stopped = isInNewGroup && !made && !making.done ? stoppedGroup(making, { owner: session?.did || null }) : null
   const patch = useCallback(
@@ -548,7 +625,7 @@ export default function NewChallenge() {
     },
     [maker],
   )
-  // An edit to what a kind sets up. Books or Films picked from your other apps
+  // An edit to what a kind sets up. Books, Films or Coffee picked from your other apps
   // is that kind, and what it is won on starts again with it.
   const onMake = useCallback(
     (fn) => {
@@ -557,7 +634,7 @@ export default function NewChallenge() {
         const make = fn(d.make)
         if (make === d.make) return d
         const kind = scratchKind(kindOf(make)) ? kindOf(make) : d.kind
-        return { ...d, make, kind, ...(kind !== d.kind ? START_OVER : {}) }
+        return { ...d, ...(kind !== d.kind ? startOver(d, { make, kind }, new Date()) : { make }) }
       })
     },
     [maker],
@@ -577,19 +654,7 @@ export default function NewChallenge() {
   const metric = metricOf(draft, trackers)
   const source = draftSource(draft, trackers)
   const tracker = draft.source === 'tracker' ? source : null
-  // Your friends groups, then the Atmosphere Groups you're in that have a
-  // tracker space (docs/GROUPS.md): a challenge there is for every member.
-  const atgroups = useGroupStore()
-  const myGroups = useMemo(() => {
-    const friends = (spaces.groups || []).filter((g) => g.mine).map((g) => ({ uri: g.uri, skey: g.skey, name: spaces.labelsBySpace?.[g.uri] || '' }))
-    const own = atgroups.mine
-      .map((d) => atgroups.groups[d])
-      .filter(Boolean)
-      .map((e) => ({ e, uri: trackerSpaceOf(e.roster) || e.trackerSpace || null }))
-      .filter((x) => x.uri)
-      .map(({ e, uri }) => ({ uri, skey: uri.split('/').pop(), name: groupName(e.profile, e.handle), atgrp: true }))
-    return [...friends, ...own]
-  }, [spaces.groups, spaces.labelsBySpace, atgroups.mine, atgroups.groups])
+  const myGroups = useStartGroups()
   // The groups' names: read here too, since this flow opens without the
   // Groups screen (which reads them for its rows) having been visited.
   const unnamed = (spaces.groups || [])
@@ -646,7 +711,7 @@ export default function NewChallenge() {
       let space = null
       if (draft.where === 'group') {
         if (!online) {
-          pushToast('Making a private group needs a connection.', 'error')
+          pushToast(`${isInNewGroup ? 'Making a circle' : 'Starting a challenge there'} needs a connection.`, 'error')
           return
         }
         if (isInNewGroup) {
@@ -658,7 +723,7 @@ export default function NewChallenge() {
         } else {
           space = draft.group
           // An Atmosphere Group's members are the group's to change (its page
-          // invites people, as the group); a friends group's are yours to add.
+          // invites people, as the group); a circle's are yours to add.
           if (!myGroups.some((g) => g.uri === space && g.atgrp)) await addPeople(space, [], (g) => g === space)
         }
       }
@@ -667,7 +732,7 @@ export default function NewChallenge() {
       if (!challenge) return
       if (draft.takePart && counting.value) {
         if (counted) {
-          await joinChallenge({ challengeUri: challenge.uri, trackerUri: counted.uri, substrate: fields.substrate, joinedVia: 'bind', displayName })
+          await joinChallenge({ challengeUri: challenge.uri, trackerUri: counted.uri, substrate: substrateOf(counted), joinedVia: 'bind', displayName })
         } else {
           // The copy wears the colour the challenge shows, so it looks the same once you're in.
           const color = challengeColor(challenge, colorTrackerFor(challenge, null, trackers, spaceOf))
@@ -763,14 +828,16 @@ export default function NewChallenge() {
               </h1>
               <p className={s.lede}>
                 {group
-                  ? 'The group’s members can open it now.'
+                  ? 'Its members can open it now.'
+                  : isCommunity(made)
+                  ? COMMUNITY_COPY.make.made
                   : people.length
                     ? 'Post the invite so they hear about it. It mentions them on Bluesky.'
-                    : 'Share it to Bluesky so people can find it.'}
+                    : 'Now it needs people. Send them its link, or post it.'}
               </p>
             </div>
             <ScrollFoot className={s.foot}>
-              {!group && (
+              {!group && people.length > 0 && (
                 <p id={`${titleId}-net`} className={s.footNote} role="status">
                   {online ? null : 'Sharing to Bluesky needs a connection.'}
                 </p>
@@ -785,6 +852,10 @@ export default function NewChallenge() {
                   <Button full onClick={open}>
                     Open the challenge
                   </Button>
+                ) : !people.length ? (
+                  <Button full aria-haspopup="dialog" onClick={() => openInvite(challengeTarget(made))}>
+                    Invite friends
+                  </Button>
                 ) : (
                   <Button
                     full
@@ -795,7 +866,7 @@ export default function NewChallenge() {
                       if (online) openBskyCompose(challengeInvitePayload({ challenge: made, mentions: people, session }))
                     }}
                   >
-                    {people.length ? 'Write the invite post' : 'Share to Bluesky'}
+                    Write the invite post
                   </Button>
                 )}
               </div>
@@ -827,9 +898,9 @@ export default function NewChallenge() {
             <h1 id={titleId} className={s.title}>
               {TITLES[step]}
             </h1>
-            {step === 'what' && <WhatStep draft={draft} patch={patch} onMake={onMake} trackers={trackers} tried={tried} phone={phone} online={online} makeRef={refs.make} />}
-            {step === 'rules' && <RulesStep draft={draft} patch={patch} source={source} metric={metric} problem={shown} refs={refs} />}
-            {step === 'who' && <WhoStep draft={draft} patch={patch} full={full} counting={counting} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} refs={refs} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} />}
+            {step === 'what' && <WhatStep draft={draft} patch={patch} onMake={onMake} trackers={trackers} tried={tried} phone={phone} online={online} makeRef={refs.make} now={now} />}
+            {step === 'rules' && <RulesStep draft={draft} patch={patch} source={source} metric={metric} problem={shown} refs={refs} now={now} hosting={hosting} />}
+            {step === 'who' && <WhoStep draft={draft} patch={patch} full={full} counting={counting} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} refs={refs} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} hosting={hosting} />}
           </div>
           {/* On each step, while a lot is hidden under it, an arrow says so. */}
           <ScrollFoot className={s.foot} hint={step}>

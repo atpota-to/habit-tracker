@@ -336,12 +336,12 @@ struct AccountDeletionTests {
         #expect(AccountDeletionWords.goes(facts, locale: gb) == [
             "11 trackers, 1,204 entries, your photos, and your check-ins, areas, boards and challenges",
             "Your follows, likes, replies and blocks, your \(Self.app) profile and your settings",
-            "Your private space, and what you added to groups",
+            "Your private space, and what you added to groups and circles",
             "What our server keeps under your account: sign-ins, reminders, reports you sent and supporter status",
             "What’s on this device",
-            "2 groups you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it).",
+            "2 circles you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it).",
             "Challenges you made end for everyone. The trackers people joined with stay theirs.",
-            "You stay on the member list of groups you’re in until their owners remove you.",
+            "You stay on the member list of circles you’re in until their owners remove you.",
             "Your support through Stripe ends. The days left aren’t refunded.",
         ])
         #expect(AccountDeletionWords.stays(facts) == [
@@ -360,7 +360,7 @@ struct AccountDeletionTests {
     /// Only a group that was read, and is its owner alone, ends for nobody else.
     @Test func groupsThatEndForOthers() {
         #expect(AccountDeletionWords.groups([.init(name: "Alone", people: 1)], locale: gb) == nil && AccountDeletionWords.groups([], locale: gb) == nil)
-        #expect(AccountDeletionWords.groups([.init(name: "Crew km", people: 2)], locale: gb) == "1 group you made, for everyone in it: Crew km (2 people).")
+        #expect(AccountDeletionWords.groups([.init(name: "Crew km", people: 2)], locale: gb) == "1 circle you made, for everyone in it: Crew km (2 people).")
     }
 
     @Test func howLongAHostsLimitMakesIt() {
@@ -390,7 +390,7 @@ struct AccountDeletionTests {
         #expect(AccountDeletionWords.goes(DeletionPageFacts(counts: DeletionCounts(trackers: 0, entries: 1, total: 1)), locale: gb)[0]
             == "1 entry, your photos, and your check-ins, areas, boards and challenges")
         let grouped = DeletionPageFacts(ownGroups: [.init(name: "Crew km", people: nil)])
-        #expect(AccountDeletionWords.confirmLines(grouped, locale: gb).last == "1 group you made, for everyone in it: Crew km (we couldn’t see who’s in it).")
+        #expect(AccountDeletionWords.confirmLines(grouped, locale: gb).last == "1 circle you made, for everyone in it: Crew km (we couldn’t see who’s in it).")
     }
 
     @Test func theWholeAccount() {

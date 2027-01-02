@@ -99,7 +99,7 @@ export function refusalFor(tracker) {
   const library = libraryOf(tracker)
   if (library) return `${name} is kept in ${libraryById(library).app}. ${LIBRARY_WORDS[library].add} on its page.`
   if (substrateOf(tracker) === 'number' && hasConnection(tracker)) {
-    return `${name} logs itself from ${sourceName(tracker.value?.connection?.collection)}, so there’s nothing to log by hand.`
+    return `${name} logs itself from ${sourceName(tracker.value?.connection)}, so there’s nothing to log by hand.`
   }
   if (substrateOf(tracker) === 'project') return `${name} is a project. Tick its steps on its page.`
   return ''
@@ -110,11 +110,12 @@ export function loggableTrackers(trackers) {
   return (trackers || []).filter((t) => t?.uri && !refusalFor(t))
 }
 
-/** Why the picker has nothing to log, for the live trackers it leaves out (each logs itself, is a project, or is Books or Films). */
+/** Why the picker has nothing to log, for the live trackers it leaves out (each logs itself, is a project, or is Books, Films or Coffee). */
 export function pickerItselfWords(live) {
   const projects = live.filter((t) => substrateOf(t) === 'project').length
   const libraries = live.filter((t) => libraryOf(t)).length
   if (projects === live.length) return 'Your projects are ticked step by step on their pages, so there’s nothing to log here.'
+  if (libraries === live.length && live.some((t) => libraryOf(t) === 'coffee')) return 'Your trackers are logged on their own pages, so there’s nothing to log here.'
   if (libraries === live.length) return 'Your books and films are added on their own pages, so there’s nothing to log here.'
   if (libraries) return 'Your trackers log themselves, or are kept on their own pages, so there’s nothing to log here.'
   if (projects) return 'Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand.'

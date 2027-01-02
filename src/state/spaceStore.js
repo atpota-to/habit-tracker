@@ -322,7 +322,7 @@ export async function nameGroup(space, { name, description } = {}) {
     writeCache()
     return true
   } catch (e) {
-    pushToast('Couldn’t name the group.', 'error')
+    pushToast('Couldn’t name the circle.', 'error')
     return false
   }
 }

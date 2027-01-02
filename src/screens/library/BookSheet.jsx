@@ -19,6 +19,7 @@ import { networkAccount } from '../../state/trackerStore.js'
 import { uploadCover } from '../../services/libraryService.js'
 import { BOOKHIVE_URL } from '../../services/catalogService.js'
 import { viewerLocale } from '../../utils/format.js'
+import { sheetFocus } from '../../utils/mobileAutofocus.js'
 import { generateTid } from '../../utils/tid.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import {
@@ -43,7 +44,8 @@ import {
   starWords,
 } from '../../utils/library.js'
 import Cover, { didOfUri } from './Cover.jsx'
-import { AccessButton, AccessLine, CatalogSearch } from './LibrarySheet.jsx'
+import { AccessButton, AccessLine } from './LibraryAccess.jsx'
+import { CatalogSearch } from './LibrarySheet.jsx'
 import c from './Library.module.css'
 
 const W = LIBRARY_WORDS.books
@@ -105,7 +107,7 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
     setForm(null)
     setFrom(null)
     setTried(false)
-    requestAnimationFrame(() => fieldRef.current?.focus())
+    requestAnimationFrame(() => sheetFocus(fieldRef.current)?.focus())
   }
 
   const color = colorIdOf(tracker)

@@ -149,23 +149,54 @@ public struct AtGroupService: Sendable {
     /// Who is in a group, from its members space: what the group wrote, out of
     /// its own repo, and each member's confirmation, out of theirs. Two reads,
     /// so that the members' hosts are each asked for one collection, not five.
+    ///
+    /// Your own is asked for by name as well. Everyone's is asked of those the
+    /// group's host has heard from, and it may not have heard from you yet.
     public func roster(_ group: String) async throws -> AtGroupRoster {
-        async let own = ownRecords(group)
+        async let own = ownAndYours(group)
         async let confirmations = spaces.readAcrossMembers(space: try Self.space(AtGroups.membersSpace(of: group)), collections: [AtGrp.confirmation])
         let (ours, theirs) = try await (own, confirmations)
-        return AtGroupRoster(records: ours + theirs.records, group: group, isPartial: theirs.partial)
+        return AtGroupRoster(records: ours.records + theirs.records, group: group, isPartial: theirs.partial,
+                             unread: Self.unheard(theirs).subtracting([did]).union(Self.unheard(ours)))
     }
 
-    /// The roster as the group's own repo has it, with nobody confirmed. It asks
-    /// one host, the group's, where `roster` waits for each member's.
+    /// The roster as the group's own repo has it: who confirmed isn't known. It
+    /// asks one host, the group's, where `roster` waits for each member's.
     public func ownRoster(_ group: String) async throws -> AtGroupRoster {
-        AtGroupRoster(records: try await ownRecords(group), group: group)
+        AtGroupRoster(records: try await ownRecords(group), group: group, asked: [])
+    }
+
+    /// The same, and whether this account confirmed (`groupService.js#loadRoster`):
+    /// its roles there, whom it may let in and whether it was let in itself. Two
+    /// hosts are asked, whatever the group's size.
+    public func rosterForYou(_ group: String) async throws -> AtGroupRoster {
+        let read = try await ownAndYours(group)
+        return AtGroupRoster(records: read.records, group: group, asked: [did], unread: Self.unheard(read))
+    }
+
+    /// What the group wrote in its members space, and this account's
+    /// confirmation. Its own host's silence leaves that unknown; the group's
+    /// throws, as `heard` does.
+    private func ownAndYours(_ group: String) async throws -> SpaceReadResult {
+        let read = try await spaces.readAcrossMembers(space: try Self.space(AtGroups.membersSpace(of: group)),
+                                                      collections: Self.ownCollections + [AtGrp.confirmation], dids: AtGroups.unique([group, did]))
+        let isYoursAlone = !read.failures.isEmpty && read.failures.allSatisfy { JSText.utf8Equal($0.did, did) && !JSText.utf8Equal($0.did, group) }
+        if !isYoursAlone { _ = try Self.heard(read) }
+        return read
+    }
+
+    /// Whose host didn't say whether they confirmed.
+    private static func unheard(_ read: SpaceReadResult) -> Set<String> {
+        Set(read.failures.filter { $0.collection == nil || $0.collection == AtGrp.confirmation }.map(\.did))
     }
 
     private func ownRecords(_ group: String) async throws -> [SpaceReadRecord] {
         try Self.heard(await spaces.readAcrossMembers(space: try Self.space(AtGroups.membersSpace(of: group)),
-                                                      collections: [AtGrp.role, AtGrp.membership, AtGrp.space, AtGrp.rule], dids: [group]))
+                                                      collections: Self.ownCollections, dids: [group]))
     }
+
+    /// What counts only from a group's own repo.
+    private static let ownCollections = [AtGrp.role, AtGrp.membership, AtGrp.space, AtGrp.rule]
 
     /// Asks to join, or takes up an invite by its address.
     public func requestJoin(_ group: String, message: String? = nil, invite: String? = nil) async throws -> AtGroupJoinOutcome {

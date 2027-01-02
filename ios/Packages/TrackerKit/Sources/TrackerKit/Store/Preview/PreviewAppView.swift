@@ -20,6 +20,9 @@ struct PreviewAppView: Sendable {
     /// its SELECT names them.
     let columns: [String: Set<String>]
     let mode: PreviewArguments.AppViewMode?
+    /// What moderators have done (sql/038): the rows a stopped account or a
+    /// hidden record no longer has for the public key, and the probe.
+    let moderation: PreviewModeration?
     /// Everyone with a tracker or preferences.
     private let here: Set<String>
     private let followers: Tally
@@ -35,7 +38,8 @@ struct PreviewAppView: Sendable {
     ///     is the artboards'.
     ///   - declarations: the groups that asked to be found (`-groups`).
     init(repos: [PreviewRepos.Repo], me: String, now: Date, people: PreviewPeople, supporters: [JSONObject],
-         exempt: Set<String>, declarations: [JSONObject] = [], columns: [String: Set<String>], mode: PreviewArguments.AppViewMode? = nil) {
+         exempt: Set<String>, declarations: [JSONObject] = [], columns: [String: Set<String>], mode: PreviewArguments.AppViewMode? = nil,
+         moderation: PreviewModeration? = nil) {
         var index = Index(me: me, nowMs: JSEpoch.ms(now), people: people)
         for repo in repos where repo.space == nil { index.add(repo) }
         index.addBluesky(repos.filter { $0.space == nil })
@@ -47,6 +51,7 @@ struct PreviewAppView: Sendable {
         self.tables = tables
         self.columns = columns
         self.mode = mode
+        self.moderation = moderation
         let follows = tables["trackerapp_follow_records"] ?? []
         here = Set(((tables[Self.settings] ?? []) + (tables["trackerapp_tracker_records"] ?? [])).compactMap { $0["did"]?.stringValue })
         followers = Tally(follows) { $0["subject_did"]?.stringValue }
@@ -79,13 +84,33 @@ struct PreviewAppView: Sendable {
             let dids = (body["p_dids"]?.arrayValue ?? []).compactMap(\.stringValue)
             return .previewJSON(accountsHere(dids).map { .array($0.map(JSONValue.string)) } ?? .null)
         }
+        // sql/038: is this hidden? Asked in the address (a body only for a
+        // long list). With nobody moderated, nothing is.
+        if table == "rpc/\(ModerationService.probe)" {
+            func asked(_ name: String) -> JSONValue? {
+                method == .GET ? params.first { $0.0 == name }.map { .string($0.1) } : body[name]
+            }
+            guard let moderation, mode != .empty else { return .previewJSON(["dids": [], "uris": []]) }
+            return .previewJSON(moderation.probe(dids: asked("p_dids"), uris: asked("p_uris")))
+        }
         if table.hasPrefix("rpc/") { return .previewJSON([]) }
         guard method != .POST else { return .previewJSON([], status: 201) }
         do {
             if let known = columns[table], let missing = try PreviewPostgREST.missingColumn(params, in: known) {
                 return refusal(400, "42703", "column \(table).\(missing) does not exist")
             }
-            let (rows, total, offset) = try PreviewPostgREST.run(mode == .empty ? [] : tables[table] ?? [], params)
+            // What a moderator took down or keeps off the feeds isn't in what
+            // the public key reads (sql/038 §4 and §5), from the moment it is
+            // done. The board itself is closed to that key once sql/038 is in
+            // (§5): a world with the moderation fakes answers as such an
+            // index does, so a read that still goes by the old name fails
+            // here as it would there.
+            if moderation != nil, PreviewModeration.closed.contains(table) {
+                return refusal(401, "42501", "permission denied for materialized view \(table)")
+            }
+            let held = mode == .empty ? [] : tables[table] ?? []
+            let shown = moderation?.rows(table, held, participants: tables[PreviewModeration.participantTable] ?? []) ?? held
+            let (rows, total, offset) = try PreviewPostgREST.run(shown, params)
             let count = prefer?.contains("count=") == true ? String(total) : "*"
             let range = rows.isEmpty ? "*/\(count)" : "\(offset)-\(offset + rows.count - 1)/\(count)"
             return .previewJSON(method == .HEAD ? nil : .array(rows.map(JSONValue.object)), headers: ["Content-Range": range])
@@ -398,7 +423,7 @@ struct PreviewAppView: Sendable {
     }
 
     /// `computeViews`: sql/014 discovery, sql/033's feed entries, sql/018
-    /// referrals, sql/036's challenge leaderboard and sql/035's levels.
+    /// referrals, sql/039's challenge leaderboard and sql/035's levels.
     private static func views(_ tables: [String: [JSONObject]], people: PreviewPeople, exempt: Set<String>) -> [String: [JSONObject]] {
         func rows(_ name: String) -> [JSONObject] { tables["trackerapp_\(name)_records"] ?? [] }
         func did(_ row: JSONObject) -> String? { row["did"]?.stringValue }
@@ -425,12 +450,23 @@ struct PreviewAppView: Sendable {
         let referrals = referred.keys.map { did -> JSONObject in
             ["referrer_did": .string(did), "handle": handles[did].map(JSONValue.string) ?? .null, "referrals": .int(referred[did])]
         }
+        let leaderboard = leaderboard(rows("challenge"), rows("challenge_participant"), trackers, entries)
+        let levels = levels(rows, handles: handles, referred: referred, people: people, exempt: exempt)
         return [
             "trackerapp_tracker_discovery": discovery,
             "trackerapp_feed_entries": feed,
             "trackerapp_referrals": referrals,
-            "trackerapp_challenge_leaderboard": leaderboard(rows("challenge"), rows("challenge_participant"), trackers, entries),
-            "trackerapp_levels": levels(rows, handles: handles, referred: referred, people: people, exempt: exempt),
+            "trackerapp_challenge_leaderboard": leaderboard,
+            "trackerapp_levels": levels,
+            // sql/038 (web D-66): the views beside those, which differ from
+            // them only by who a moderator keeps off the feeds or took down.
+            // With nobody moderated each is the one it stands beside;
+            // `PreviewModeration.rows` filters both as they are read.
+            "trackerapp_profile_entries": feed,
+            "trackerapp_profile_trackers": discovery,
+            "trackerapp_xp_leaderboard": levels,
+            "trackerapp_challenge_discovery": rows("challenge").filter { $0["visibility"]?.stringValue == "public" },
+            "trackerapp_challenge_standings": leaderboard,
         ]
     }
 
@@ -439,7 +475,7 @@ struct PreviewAppView: Sendable {
         value?.stringValue.flatMap { JSDate.parse($0, cal: utc) }.map { utc.dayKey($0) }
     }
 
-    /// What sql/036 scores a challenge by (`appview.mjs#boardMeasureOf`), or
+    /// What sql/039 scores a challenge by (`appview.mjs#boardMeasureOf`), or
     /// nil for one it can't: a form's total, a latest reading, a game.
     private static func boardMeasure(_ c: JSONObject) -> String? {
         let goal = c["goal"]?.objectValue ?? [:]
@@ -447,13 +483,42 @@ struct PreviewAppView: Sendable {
         let substrate = c["substrate"]?.stringValue ?? ""
         if substrate == "project" { return "steps" }
         guard ["number", "time", "list", "dataset"].contains(substrate) else { return nil }
-        if goalIs("type", "streak") { return "days" }
+        if goalIs("type", "streak") { return c["record"]?.objectValue?["winBy"]?.stringValue == "periods" ? "periods" : "run" }
         if substrate == "dataset" {
             guard goalIs("type", "reach") else { return nil }
             if goalIs("basis", "count") { return "rows" }
             return goalIs("basis", "field") && goalIs("aggregation", "sum") ? "column" : nil
         }
         return goalIs("type", "reach") && goalIs("aggregation", "mean") && substrate == "number" ? "average" : "total"
+    }
+
+    /// The longest run of days, weeks, months or years that count, or how many
+    /// of them do (`appview.mjs#streakScore`): one counts once it holds as many
+    /// days as the goal's cadence asks for. `days` are day keys.
+    private static func streakScore(_ measure: String, _ goal: JSONObject?, _ days: Set<String>) -> Int {
+        let cadence = goal?["cadence"]?.objectValue
+        let every = cadence?["frequency"]?.stringValue ?? ""
+        let most = ["weekly": 7, "monthly": 28, "yearly": 365][every] ?? 1
+        let need = max(1, min(cadence?["timesPerPeriod"]?.intValue ?? 1, most))
+        func period(_ day: String) -> Int? {
+            let parts = day.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3, let at = JSDate.parse("\(day)T00:00:00.000Z", cal: utc) else { return nil }
+            let n = Int((at.timeIntervalSince1970 / 86400).rounded(.down))
+            switch every {
+            case "weekly": return Int((Double(n - 4) / 7).rounded(.down))
+            case "monthly": return parts[0] * 12 + parts[1]
+            case "yearly": return parts[0]
+            default: return n
+            }
+        }
+        let met = Dictionary(grouping: days.compactMap(period), by: { $0 }).filter { $0.value.count >= need }.keys.sorted()
+        if measure == "periods" { return met.count }
+        var (best, run) = (0, 0)
+        for (i, p) in met.enumerated() {
+            run = i > 0 && met[i - 1] == p - 1 ? run + 1 : 1
+            best = max(best, run)
+        }
+        return best
     }
 
     /// A column a challenge adds up, in a tracker's record: there, public
@@ -472,8 +537,9 @@ struct PreviewAppView: Sendable {
             .allSatisfy { word(mine, $0.0, $0.1) == word(theirs, $0.0, $0.1) }
     }
 
-    /// Every challenge sql/036 can score: one participant per challenge and
-    /// account, scored on a tracker that measures what the challenge does,
+    /// Every challenge sql/039 can score: one participant per challenge and
+    /// account, scored on a tracker that measures what the challenge does
+    /// (any tracker, for one won on days),
     /// whatever its visibility (joining is the grant).
     private static func leaderboard(_ challenges: [JSONObject], _ participants: [JSONObject], _ trackers: [JSONObject],
                                     _ entries: [JSONObject]) -> [JSONObject] {
@@ -499,12 +565,12 @@ struct PreviewAppView: Sendable {
             guard let c = challenge[text(p, "challenge_uri")], let measure = boardMeasure(c) else { return nil }
             if let allowed = c["allowlist"]?.arrayValue, !allowed.isEmpty, !allowed.contains(p["did"] ?? .null) { return nil }
             let tracker = text(p, "tracker_uri")
-            guard (dimension[tracker] ?? nil) == text(c, "dimension") else { return nil }
-            let byDays = measure == "days"
+            let onDays = measure == "run" || measure == "periods"
+            guard onDays || (dimension[tracker] ?? nil) == text(c, "dimension") else { return nil }
             func row(_ total: JSONValue, _ days: Int) -> JSONObject {
                 ["challenge_uri": p["challenge_uri"] ?? .null, "participant_did": p["did"] ?? .null,
                  "participant_handle": p["handle"] ?? .null, "total": total, "days_logged": .int(days),
-                 "rank_by": byDays ? "days_logged" : "total", "score": byDays ? .int(days) : total, "measure": .string(measure)]
+                 "rank_by": "total", "score": total, "measure": .string(measure)]
             }
             if measure == "steps" {
                 guard let mine = byURI[tracker], text(mine, "did") == text(p, "did") else { return nil }
@@ -519,6 +585,12 @@ struct PreviewAppView: Sendable {
                 return text(e, "did") == text(p, "did") && (from.map { day >= $0 } ?? true) && (to.map { day <= $0 } ?? true)
             }
             guard !counted.isEmpty else { return nil }
+            if onDays {
+                // A No is a 0, and no day done.
+                let done = counted.filter { e in e["value"]?.doubleValue.map { $0 > 0 } ?? true }
+                return row(.int(streakScore(measure, c["goal"]?.objectValue, Set(done.compactMap { text($0, "entry_date") }))),
+                           Set(counted.map { text($0, "entry_date") }).count)
+            }
             func figure(_ entry: JSONObject) -> Int? {
                 guard measure == "column" else { return entry["value"]?.intValue }
                 return entry["fields"]?.arrayValue?.lazy.compactMap(\.objectValue).first { $0["key"]?.stringValue == key }?["value"]?.intValue

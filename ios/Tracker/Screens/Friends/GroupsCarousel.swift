@@ -91,7 +91,7 @@ private struct ChallengeCard: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let kicker = [entry.space == nil ? entry.kind : "Group", entry.when].filter { !$0.isEmpty }.joined(separator: " · ")
+        let kicker = [entry.spaceKind?.title ?? entry.kind, entry.when].filter { !$0.isEmpty }.joined(separator: " · ")
         let palette = strip.color.palette
         StripCard(label: [kicker, entry.name, strip.value == .notJoined ? "" : strip.spokenValue], fill: palette.solid, ink: palette.onSolid, isSolid: true) {
             router.openChallenge(entry.uri, value: entry.challenge.challenge)
@@ -121,7 +121,7 @@ private struct GroupCard: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let members = FriendsGroups.membersText(group.members.map(Double.init)), kind = group.kindWord
+        let members = FriendsGroups.membersText(group.members.map(Double.init)), kind = group.kind.title
         StripCard(label: [kind, group.name, members], fill: Palette.fill, ink: Palette.ink, isSolid: false) {
             router.openGroup(group.ref)
         } words: {
@@ -142,12 +142,6 @@ private struct GroupCard: View {
         }
         .opens(.group(uri: group.ref))
     }
-}
-
-extension FriendsGroup {
-    /// An Atmosphere Group is an account of its own, and says "Group" as its
-    /// page does.
-    var kindWord: String { did == nil ? "Private group" : "Group" }
 }
 
 private struct CardName: View {

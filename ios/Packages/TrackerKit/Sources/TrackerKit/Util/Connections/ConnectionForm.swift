@@ -34,6 +34,8 @@ public struct ConditionRow: Sendable, Hashable, Identifiable {
     /// The operator's stored text, kept when this build doesn't know it.
     public var opRaw: String
     public var equals: String?
+    /// The values beside it, any of which will do: kept as the first is edited.
+    public var orEquals: [String]
 
     /// JS `f.op || 'eq'`; an unknown one reads as eq.
     public var op: ConnectionFilterOp {
@@ -41,11 +43,12 @@ public struct ConditionRow: Sendable, Hashable, Identifiable {
         set { opRaw = newValue.rawValue }
     }
 
-    public init(id: String, path: String = "", op: ConnectionFilterOp = .eq, equals: String? = "") {
+    public init(id: String, path: String = "", op: ConnectionFilterOp = .eq, equals: String? = "", orEquals: [String] = []) {
         self.id = id
         self.path = path
         self.opRaw = op.rawValue
         self.equals = equals
+        self.orEquals = orEquals
     }
 }
 
@@ -94,6 +97,7 @@ extension ConditionRow: ConditionReading {
     public var raw: JSONObject {
         var o: JSONObject = ["id": .string(id), "path": .string(path), "op": .string(opRaw)]
         if let equals { o["equals"] = .string(equals) }
+        if !orEquals.isEmpty { o["orEquals"] = .array(orEquals.map(JSONValue.string)) }
         return o
     }
 }
@@ -286,12 +290,23 @@ public enum ConnectionForm {
     /// `sourceOf(collection)`: a collection in words. An app we don't know is
     /// named by its NSID, "From statusphere.xyz", its records "records".
     public static func sourceOf(_ collection: String?) -> KnownSource {
-        if let known = Connections.knownSource(collection) { return known }
+        Connections.knownSource(collection) ?? unnamed(collection)
+    }
+
+    private static func unnamed(_ collection: String?) -> KnownSource {
         let c = JSText.trim(collection ?? "")
         let domain = authorityOf(c)
         return KnownSource(collection: c, name: c, one: "record", many: "records",
                            about: domain.isEmpty ? "" : "From \(domain)",
                            dateField: Connections.usualDateField(c), known: false)
+    }
+
+    /// The same for a whole connection, which may count records that name its
+    /// owner (`Connections.isLinked`).
+    public static func sourceOf(connection: JSONObject?) -> KnownSource {
+        if let known = Connections.knownSource(of: connection) { return known }
+        let collection = Connections.text(connection?["collection"])
+        return Connections.isLinked(connection) ? unnamed(collection) : sourceOf(collection)
     }
 
     /// `recordsWords(n, source)`: "1 post", "1,200 posts"; "records" with no
@@ -465,7 +480,8 @@ public enum ConnectionForm {
         out.filters = (c["filters"]?.arrayValue ?? []).compactMap(\.objectValue).map { f in
             let id = Connections.text(f["id"])
             var row = ConditionRow(id: id.isEmpty ? rowId() : id, path: Connections.text(f["path"]),
-                                   equals: Connections.present(f["equals"]).map(jsString) ?? "")
+                                   equals: Connections.present(f["equals"]).map(jsString) ?? "",
+                                   orEquals: Array(Connections.values(of: f).dropFirst()))
             row.opRaw = Connections.opText(f)
             return row
         }
@@ -575,7 +591,15 @@ public enum ConnectionForm {
         let path = JSText.trim(Connections.text(f["path"]))
         guard let op = ConnectionFilterOp(rawValue: Connections.opText(f)), !path.isEmpty else { return "" }
         if !op.needsValue { return "\(path) \(op.label)" }
-        return JSText.trim("\(path) \(op.label) \(Connections.present(f["equals"]).map(jsString) ?? "")")
+        return JSText.trim("\(path) \(op.label) \(Connections.values(of: f).joined(separator: " or "))")
+    }
+
+    /// `moreValuesWords(f)`: what else a condition takes, under its value, since
+    /// the form edits the first alone: "Or nl." "" when there is no other.
+    public static func moreValuesWords(_ f: (any ConditionReading)?) -> String {
+        guard let f = f?.raw, Connections.opNeedsValue(Connections.opText(f)) else { return "" }
+        let more = Connections.values(of: f).dropFirst()
+        return more.isEmpty ? "" : "Or \(more.joined(separator: " or "))."
     }
 
     /// `refineMeta(connection, source)`: the disclosure's meta, "None", "1
@@ -854,22 +878,26 @@ public enum ConnectionForm {
     }
 
     /// `summaryRows(connection, { pastFrom })`: the read-only rows of a
-    /// connected tracker's settings: Counts, As, Reads, Only when, Day from (a
+    /// connected tracker's settings: Counts, As, Reads, Only in (the
+    /// publications picked, which the web names), Only when, Day from (a
     /// date field that isn't the source's own), Since and The days before.
     /// `pastFrom` is `pastFrom(connection, entries)`.
     public static func summaryRows(_ connection: (any ConnectionReading)?, pastFrom: String = "", cal: JSCalendar,
                                    locale: Locale) -> [SummaryRow] {
         guard let c = connection?.raw, !collection(connection).isEmpty else { return [] }
-        let s = sourceOf(collection(connection))
+        let s = sourceOf(connection: c), isLinked = Connections.isLinked(c)
         let days = dates(cal, locale)
-        var rows = [SummaryRow(id: "source", title: "Counts", value: s.name),
-                    SummaryRow(id: "metric", title: "As", value: metricTitle(connection))]
+        var rows = [SummaryRow(id: "source", title: "Counts", value: s.name)]
+        if !isLinked { rows.append(SummaryRow(id: "metric", title: "As", value: metricTitle(connection))) }
         // The path it reads, which for a play's old `artistName` is not the stored one.
         let field = Connections.fieldPath(collection(connection), JSText.trim(Connections.text(c["field"])))
-        if needsField(ConnectionMetric(rawValue: metricText(connection))), !field.isEmpty {
+        if !isLinked, needsField(ConnectionMetric(rawValue: metricText(connection))), !field.isEmpty {
             rows.append(SummaryRow(id: "field", title: "Reads", value: field))
         }
-        let conditions = conditions(connection).map { conditionWords(raw: $0) }.filter { !$0.isEmpty }
+        if let picked = Publications.picked(c) {
+            rows.append(SummaryRow(id: "publications", title: "Only in", value: Publications.words(picked)))
+        }
+        let conditions = Publications.otherConditions(c).map { conditionWords(raw: $0) }.filter { !$0.isEmpty }
         if !conditions.isEmpty {
             rows.append(SummaryRow(id: "filters", title: "Only when", value: conditions.joined(separator: "; ")))
         }

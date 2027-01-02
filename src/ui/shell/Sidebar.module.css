@@ -239,8 +239,14 @@
   gap: 4px;
 }
 
-/* Support the app (D-47): a nav item's measure and weight, over the account. */
-.support {
+/* Invite friends (D-78) and Support the app (D-47): a nav item's measure and
+   weight, over the account. */
+.ways {
+  display: flex;
+  flex-direction: column;
+}
+
+.way {
   min-height: var(--target);
   padding: 0 12px;
   border-radius: var(--r-nav);
@@ -256,7 +262,7 @@
 }
 
 @media (hover: hover) {
-  .support:hover {
+  .way:hover {
     background: var(--fill);
     color: var(--ink);
   }

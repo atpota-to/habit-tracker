@@ -76,10 +76,19 @@ import TrackerKit
             theme: parts.theme.choice, keyboardShortcuts: parts.device.keyboardShortcuts, hasKeyboard: page.hasKeyboard,
             canVibrate: page.canVibrate, signedInAccounts: parts.auth.accounts.count(where: \.signedIn),
             unread: NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen), email: email.choices, blocked: store.graph.blocks.count, ownBlocks: store.ownGraph(.block),
+            moderation: moderation,
             graph: store.graphSettings, graphOffered: store.isGraphOffered,
             support: parts.support.inputs(online: parts.sync.online, signedIn: true, backendConfigured: parts.config?.backendURL != nil),
             supporterInHead: page.supporterInHead, referrerDid: referrer?.did,
             referrerName: invite?.referrer == referrer ? invite?.name ?? "" : "", legal: legal)
+    }
+
+    /// A moderator's queue, for its row (web D-66): the reports waiting, once
+    /// read. nil for everyone else, who has no row.
+    private var moderation: SettingsRows.Staff? {
+        guard ModeratorHandle.isModerator(auth: parts.auth, backendConfigured: parts.config?.backendURL != nil), let did = parts.store.did,
+              let queue = parts.social?.caches.moderator else { return nil }
+        return SettingsRows.Staff(reports: queue.holds(did) && queue.loadedAt != nil ? queue.reports.count : nil)
     }
 
     /// As many groups as its page lists: an Atmosphere Group's space isn't one
@@ -138,6 +147,7 @@ import TrackerKit
         case .appleHealth: router.openAppleHealth()
         case .notifications: router.openNotifications()
         case .blocked: router.openBlockedAccounts()
+        case .moderation: router.openModeration()
         case .invite: router.openInvites()
         case .deleteAccount: router.openDeleteAccount()
         case .acknowledgements: router.openAcknowledgements()
@@ -155,6 +165,7 @@ extension SettingsRows.RowID {
         case .appleHealth: .appleHealth
         case .notifications: .notifications
         case .blocked: .blockedAccounts
+        case .moderation: .moderation
         case .invite: .invites
         case .deleteAccount: .deleteAccount
         case .acknowledgements: .acknowledgements

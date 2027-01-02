@@ -1,6 +1,6 @@
 // Start something together (docs/ios/port/13-screens-social-you.md §8;
 // `src/screens/groups/NewChallenge.jsx`): it holds the draft and the people
-// picked, and makes the challenge. A private group is made over the network
+// picked, and makes the challenge. A circle is made over the network
 // first, as New group makes one (`NewGroupModel`): where that stops part way the
 // next press goes on with the same group, and the challenge waits until everyone
 // still picked is in it. In an Atmosphere Group it goes into the tracker space
@@ -18,7 +18,7 @@ import Observation
     public private(set) var state: NewChallengeState
     /// Who it's for.
     public let picker: PeoplePickerModel
-    /// The private group it goes into, where that is a new one.
+    /// The circle it goes into, where that is a new one.
     private let newGroup: NewGroupModel
     /// Who is in that group already: no longer picked for it, and picked again
     /// for anywhere else.
@@ -48,7 +48,7 @@ import Observation
         // Which of your Atmosphere Groups can be tracked in is on their rosters.
         watch.follow({ [sync = cx.sync] in sync.online }) { [groups = cx.groups] online in
             guard online else { return }
-            for did in groups.mine where groups.groups[did]?.rosterState == .error { Task { await groups.loadRoster(did) } }
+            for did in groups.mine where groups.groups[did]?.rosterState == .error { Task { await groups.loadOwnRoster(did) } }
         }
         watch.follow({ [picker] in picker.state.chosen }) { [weak self] _ in self?.takePeople() }
     }
@@ -99,9 +99,11 @@ import Observation
     public var wins: [WinOption] { Groups.winOptions(metric, viewer: viewer) }
     public var target: (label: String, unit: String) { NewChallengeState.targetField(metric, viewer: viewer) }
 
-    /// Private groups work here, so there is a choice of where it runs.
+    /// Circles work here, so there is a choice of where it runs.
     public var hasGroups: Bool { cx.spaces.supported }
-    /// Your groups, for Which group: the private ones you made, then the
+    /// One of them is an Atmosphere Group, so the choice names both kinds.
+    public var hasAtGroups: Bool { atGroups.contains { $0.trackerSpace != nil } }
+    /// Yours, for Which one: the circles you made, then the
     /// Atmosphere Groups you're in that have a tracker space.
     public var groups: [Groups.GroupChoice] {
         let spaces = cx.spaces
@@ -126,7 +128,7 @@ import Observation
         return problem.message
     }
 
-    /// Where making its private group stopped, in New group's words: under the
+    /// Where making its circle stopped, in New group's words: under the
     /// group's name.
     public var stoppedGroup: NewGroupState.StatePage? { state.step == .who && state.made == nil && isInNewGroup ? newGroup.stopped : nil }
 
@@ -190,7 +192,7 @@ import Observation
         switch asked.space(online: cx.sync.online) {
         case .yours: break
         case .offline:
-            cx.toasts.push(NewChallengeState.offlineToast, .error)
+            cx.toasts.push(NewChallengeState.offlineToast(isNew: (draft.group ?? "").isEmpty), .error)
             return
         // Its members are the group's to change, on its page.
         case .group(let uri, _) where cx.groups.group(ofSpace: uri) != nil: space = uri

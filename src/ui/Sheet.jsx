@@ -14,11 +14,14 @@
 // - Rendered in a portal on <body>, over a scrim. role="dialog", aria-modal,
 //   labelled by its title and described by its description.
 // - On open, focus moves to initialFocus (a ref) or to the panel itself (so a
-//   screen reader starts at the title); on close it goes back to whatever had
-//   it before, usually the button that opened it. A sheet opened from a
-//   sheet that is closing (its button opened this one as it went) gives
-//   focus back to that sheet's own opener instead. An opener that is no
-//   longer on the page hands it to the screen's <main id="main">.
+//   screen reader starts at the title). On a touch device that is never a
+//   field that opens the keyboard: the keys would cover the sheet before it
+//   was seen, so the panel takes focus and the keyboard waits for a tap on
+//   the field (utils/mobileAutofocus.js#sheetFocus). On close focus goes back
+//   to whatever had it before, usually the button that opened it. A sheet
+//   opened from a sheet that is closing (its button opened this one as it
+//   went) gives focus back to that sheet's own opener instead. An opener that
+//   is no longer on the page hands it to the screen's <main id="main">.
 // - Tab and Shift+Tab cycle inside it. A body that scrolls and holds
 //   nothing Tab can reach (a list of words, a listbox whose field keeps the
 //   focus) becomes a Tab stop itself, so the arrow keys scroll it (WCAG
@@ -55,7 +58,7 @@
 //                          and the actions (a log sheet's privacy sentence:
 //                          said where the decision is made, never scrolled
 //                          out of sight under the buttons)
-//   initialFocus           a ref to focus on open
+//   initialFocus           a ref to focus on open (a text field: not on touch)
 //   labelledBy             label it by another element instead of the title
 //   inline                 render in place with no portal, no focus or inert
 //                          handling and no aria-modal: a static picture for the
@@ -72,6 +75,7 @@ import IconButton from './IconButton.jsx'
 import { Icons } from './icons.jsx'
 import { useScrollEdges } from './scrollEdges.js'
 import useKeyboardFill from './useKeyboardFill.js'
+import { sheetFocus } from '../utils/mobileAutofocus.js'
 import { wasRead } from '../utils/readFirst.js'
 import s from './Sheet.module.css'
 
@@ -285,8 +289,7 @@ export function Modal({
       savedOverflow = document.documentElement.style.overflow
       document.documentElement.style.overflow = 'hidden'
     }
-    const target = initialFocus?.current || panelRef.current
-    target?.focus({ preventScroll: true })
+    sheetFocus(initialFocus?.current, panelRef.current)?.focus({ preventScroll: true })
 
     function onKeyDown(e) {
       if (stack[stack.length - 1] !== me || e.defaultPrevented) return

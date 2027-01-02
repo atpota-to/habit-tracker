@@ -19,8 +19,8 @@
 //     opening its tracker, and the head counts them ("1 tracker and 1
 //     column", "Routes of 1 workout"). Last, the check-ins and boards kept in
 //     it (D-50), each opening its own page;
-//   - Groups: each group space you're in, yours or someone else's, with its
-//     members, opening its page; New group;
+//   - Circles (D-84): each one you're in, yours or someone else's, with its
+//     members, opening its page; New circle;
 //   - that spaces are new, where they work, and the not-encrypted sentence
 //     verbatim, once (decision D-8: `SPACE_COPY.notEncrypted`, the one place).
 //
@@ -37,6 +37,7 @@ import { useSpaceSettings } from '../../hooks/useSpaceSettings.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { boardName } from '../../utils/dashboard.js'
 import { checkinTitle } from '../../utils/homeModel.js'
+import { NAMELESS_CIRCLE } from '../../utils/groupKind.js'
 import { groupRowWords } from '../../utils/spacesView.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -177,13 +178,13 @@ function JustYou({ m }) {
 
 function Groups({ m }) {
   return (
-    <Section title="Groups" meta={m.groups.length ? `${m.groups.length} ${m.groups.length === 1 ? 'group' : 'groups'}` : undefined} className={s.panel}>
+    <Section title="Circles" meta={m.groups.length ? `${m.groups.length} ${m.groups.length === 1 ? 'circle' : 'circles'}` : undefined} className={s.panel}>
       {m.groups.length ? (
-        <List label="Your groups">
+        <List label="Your circles">
           {m.groups.map((g) => (
             <ListRow
               key={g.uri}
-              title={g.name || 'A private group'}
+              title={g.name || NAMELESS_CIRCLE}
               subtitle={groupRowWords({ mine: g.mine, members: g.members })}
               leading={<RowIcon tone="neutral" icon={<Icons.lock size={18} />} />}
               href={groupPagePath(g.uri)}
@@ -192,11 +193,11 @@ function Groups({ m }) {
           ))}
         </List>
       ) : (
-        <p className={s.line}>No groups yet.</p>
+        <p className={s.line}>No circles yet.</p>
       )}
       <div className={s.actions}>
         <Button variant="secondary" size="sm" href={NEW_GROUP_PATH} linkAs={Link} icon={<Icons.plus size={18} />}>
-          New group
+          New circle
         </Button>
       </div>
     </Section>

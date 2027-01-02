@@ -2,8 +2,8 @@
 // and Insights"): one chart of the whole history the reader can range over
 // (4 weeks by day, 3 months by week, a year by month, all of it), three
 // figures beside it, and the days of the week against each other. The month
-// under it is shaded by how much each day held (TrackerBody's MonthSection
-// asks `trends.basis`).
+// under it is shaded by how much each day held (MonthSection.jsx, which
+// is given `trends.basis`).
 //
 //   const trends = useTrends(tracker, entries, { now, viewer, hold })
 //   <TrendsSection trends={trends} tracker={tracker} headingLevel={2} editable />
@@ -88,8 +88,10 @@ function Stat({ stat }) {
  * The Trends section: the figures, the range, the chart, the picked bar in
  * words, and for your own tracker the way on (Keep on a board). Nothing for
  * a tracker with no trend yet (fewer than two days logged, or a project).
+ * The admins' usage charts are drawn by it too (settings/Usage.jsx, D-71),
+ * their model utils/usage.js#usageTrend's, their ranges named `rangesLabel`.
  */
-export function TrendsSection({ trends, tracker, headingLevel = 2, editable = false }) {
+export function TrendsSection({ trends, tracker, headingLevel = 2, editable = false, rangesLabel = 'Show the trend over' }) {
   const { model, waiting, setRange } = trends
   // The pick belongs to one range: another range starts on its own newest bar.
   const [pick, setPick] = useState({ range: null, index: null })
@@ -115,7 +117,7 @@ export function TrendsSection({ trends, tracker, headingLevel = 2, editable = fa
   // one line whatever they say; on a phone it is a full row under them.
   const ranges = model.ranges.length > 1 && (
     <div className={s.range}>
-      <Segmented kind="filter" label="Show the trend over" value={model.range} onChange={setRange} items={model.ranges} stretch={phone} />
+      <Segmented kind="filter" label={rangesLabel} value={model.range} onChange={setRange} items={model.ranges} stretch={phone} />
     </div>
   )
   return (

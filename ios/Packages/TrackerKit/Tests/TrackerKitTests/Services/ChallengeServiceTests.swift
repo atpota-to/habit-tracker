@@ -64,7 +64,9 @@ struct ChallengeServiceTests {
             StandingRow(participantDid: "did:plc:c", daysLogged: 1, rankBy: "days"),
             StandingRow(participantDid: "did:plc:d", total: 120, daysLogged: 3, rankBy: "total"),
         ])
-        #expect(net.urls == ["https://db.example/rest/v1/trackerapp_challenge_leaderboard"
+        // The view of sql/038 first (web D-66); the older name where an index
+        // has none is `ModeratedViewsTests`'.
+        #expect(net.urls == ["https://db.example/rest/v1/trackerapp_challenge_standings"
                              + "?select=participant_did%2Cparticipant_handle%2Ctotal%2Cdays_logged%2Crank_by"
                              + "&challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.challenge%2F1"
                              + "&order=score.desc.nullslast%2Cparticipant_did.asc&limit=200"])
@@ -180,7 +182,7 @@ struct ChallengeServiceTests {
         #expect(open.items.first == OpenChallenge(uri: "u2", did: "did:plc:maker", value: [
             "substrate": "number", "allowlist": ["did:plc:v"],
         ], joined: 3))
-        let select = "https://db.example/rest/v1/trackerapp_challenge_records"
+        let select = "https://db.example/rest/v1/trackerapp_challenge_discovery"
             + "?select=uri%2Cdid%2Chandle%2Cname%2Cstart_date%2Cend_date%2Cvisibility%2Crecord&visibility=eq.public"
         #expect(Array(net.urls.prefix(2)) == [
             select + "&start_date=gt.2026-10-18T19%3A20%3A00.000Z&order=start_date.asc&limit=24",

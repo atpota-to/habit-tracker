@@ -1,0 +1,19 @@
+.shared {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.words {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+/* As tall as the words it stands for. */
+.waiting {
+  margin: calc((var(--lh-secondary) - 14px) / 2) 0;
+}

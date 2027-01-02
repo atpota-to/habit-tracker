@@ -170,6 +170,15 @@ struct BlockedProfile: View {
     @Environment(TrackerStore.self) private var store
 
     var body: some View {
+        if page.blocks.down {
+            // A moderator stopped showing the account (web D-66).
+            TakenDownView(noun: "profile", target: page.takenTarget, stopped: true)
+        } else {
+            pair
+        }
+    }
+
+    @ViewBuilder private var pair: some View {
         let blocked = ProfilePage.blocked(page.blocks, page.person)
         EmptyState(title: blocked.words.title, message: blocked.words.text, icon: .block, live: !blocked.unblock) {
             if blocked.unblock {

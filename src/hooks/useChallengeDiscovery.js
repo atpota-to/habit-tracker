@@ -14,11 +14,14 @@
 // the section hides: there is never sample data. Challenges you are in or
 // made (`exclude`), invite-only ones you are not invited to, games, and
 // challenges by accounts you blocked or who blocked you
-// (useChallengeBlocks) are left out, and there is none until that is known.
+// (useChallengeBlocks) are left out, and there is none until that is known. So
+// are the community challenges (D-81), which the same screens offer by
+// themselves (useCommunity.js), and read from their host.
 // `enabled: false` reads nothing (a
 // caller whose own list isn't known yet, so `exclude` would leave yours in).
 // Never throws.
 import { useEffect, useMemo, useState } from 'react'
+import { COMMUNITY_OWNER_DID } from '../constants/community.js'
 import { challengeReadsConfigured, loadOpenChallenges } from '../services/challengeService.js'
 import { useChallengeBlocks } from './useChallengeBlocks.js'
 
@@ -38,7 +41,7 @@ export function useChallengeDiscovery({ exclude = [], viewerDid = null, limit = 
     let alive = true
     loadOpenChallenges({
       exclude: skip ? skip.split(' ') : [],
-      blocked: new Set(blockKey ? blockKey.split(' ') : []),
+      blocked: new Set([...(blockKey ? blockKey.split(' ') : []), COMMUNITY_OWNER_DID]),
       viewerDid,
       limit,
     }).then((res) => {

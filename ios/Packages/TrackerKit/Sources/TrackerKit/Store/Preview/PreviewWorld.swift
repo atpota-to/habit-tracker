@@ -133,18 +133,35 @@ public struct PreviewWorld: Sendable {
         // The network over them.
         let catalogues = PreviewCatalogues(json: try json("fixture-catalogues.json"))
         var appView: PreviewTransport.Later<PreviewAppView>?
+        var moderation: PreviewModeration?
         if arguments.social, let people = records.directory {
             let repos = account.repos + records.people.repos
                 + Self.referred(arguments.referrals, by: owner.did, among: people, now: now, cal: cal)
-            appView = PreviewTransport.Later {
+            // What moderators have done, and the queue (`-moderator`, `-moderated`).
+            if arguments.moderator || arguments.moderated != nil {
+                let marks = try PreviewModeration.marks(arguments.moderated).map { mark -> (mark: PreviewModeration.Mark, subject: PreviewModeration.Subject) in
+                    guard mark.action == "hide" else {
+                        return (mark, PreviewModeration.Subject(type: ReportType.account.rawValue,
+                                                                did: try Self.person(mark.arg, in: people, "-moderated").did))
+                    }
+                    guard let subject = PreviewModeration.record(at: try routes.path(mark.shortcut)) else {
+                        throw PreviewArgumentError("-moderated: \"\(mark.shortcut)\" names no record (hide:detail:Mira/Run, hide:activity:Mira, hide:challenge:<Name>)")
+                    }
+                    return (mark, subject)
+                }
+                moderation = PreviewModeration(marks: marks, moderator: arguments.moderator, me: owner.did, people: people, repos: repos,
+                                               now: now, clock: clock)
+            }
+            appView = PreviewTransport.Later { [moderation] in
                 PreviewAppView(repos: repos, me: owner.did, now: now, people: people, supporters: records.supporters,
                                exempt: records.exempt, declarations: records.groups?.declarations ?? [], columns: catalogues.columns,
-                               mode: arguments.appView)
+                               mode: arguments.appView, moderation: moderation)
             }
         }
         transport = PreviewTransport(host: host, account: owner, servesSpaces: arguments.spaces.isServed, people: records.directory,
                                      members: (arguments.spaces.isServed ? records.group : []) + (records.groups?.people ?? []), groups: groupHost,
-                                     appView: appView, catalogues: catalogues, stripe: arguments.stripe, limits: arguments.limits, terms: arguments.terms, email: arguments.email)
+                                     appView: appView, moderation: moderation, catalogues: catalogues, stripe: arguments.stripe,
+                                     limits: arguments.limits, terms: arguments.terms, email: arguments.email)
         config = AppConfig(backendURL: URL(string: PreviewTransport.backend), supabaseURL: arguments.social ? URL(string: PreviewTransport.appView) : nil,
                            supabaseAnonKey: arguments.social ? "preview-harness-anon-key" : nil, webAppURL: URL(string: PreviewTransport.webApp),
                            oauthCallbackURL: AppConfig.defaultOAuthCallback,

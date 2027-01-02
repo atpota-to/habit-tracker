@@ -12,6 +12,7 @@ import * as svc from '../services/trackerService.js'
 import { ownReads } from '../services/ownRepo.js'
 import * as connSvc from '../services/connectionService.js'
 import { hasConnection, deriveEntries, localDateOf, reachedDay, connectionDefinition } from '../utils/connection.js'
+import { isLinked, sourceKey, stopsAtADay } from '../utils/linkSources.js'
 import { libraryById, libraryOfConnection } from '../utils/library.js'
 import { GLYPH_EMOJI } from '../utils/trackerGlyph.js'
 import { suggestionReads } from '../utils/appSuggestions.js'
@@ -31,6 +32,7 @@ import { fromStored, numberFault, numberFaultWords, toStored } from '../utils/sc
 import { formatNum } from '../utils/format.js'
 import { DIMENSIONS, SYSTEMS, isDimension, setUnitsViewer, systemFromPreference } from '../utils/units.js'
 import { TIME_FORMATS, setTimeFormatViewer } from '../utils/timeOfDay.js'
+import { isBskyAppChoice } from '../utils/bskyApps.js'
 import { cleanMeasure } from '../utils/measureRecord.js'
 import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
@@ -41,16 +43,18 @@ import { openBskyCompose } from './uiStore.js'
 import { sendComposedPost } from '../services/postService.js'
 import { accountabilityPost } from '../utils/shareText.js'
 import { logShareFigure } from '../utils/shareLog.js'
-import { getPendingRef, clearPendingRef } from '../services/referralService.js'
+import { getPendingRef, getPendingVia, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, buildSpaceUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
 import { cleanFieldPrivacy, goalOnBroadcast, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
 import { challengeProgressFor, templateConnection, unpinned } from '../utils/challenge.js'
+import { withoutPublications } from '../utils/publications.js'
 import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
 import { isBrokenMetric } from '../utils/trackerMetrics.js'
 import { importTimes, isRouteShape } from '../utils/route.js'
 import { isHealthRecord, isHeartKey, startsAs, withHeartVisibility } from '../utils/healthData.js'
 import { areaMembers, areaPartGate, areasWith, canJoinArea, folderPartFor, folderPartOf as partOfFolder, folderPartUri, isAreaFolder, joinedOrder, partsOfGoneFolders, privateUnsavedWords, splitMembers, templateFolderMembers, templateSeedItems } from '../utils/areas.js'
 import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
+import { positionsFor } from '../utils/trackerOrder.js'
 import * as spaceSvc from '../services/spaceService.js'
 import { getSpaceState, allSpaceUris, ensurePersonalSpace, personalKeeps, subscribeSpaces } from './spaceStore.js'
 import { SPACE_TYPES, spaceAcceptsCollection } from '../constants/spaces.js'
@@ -1606,8 +1610,8 @@ const sameConnection = (a, b) => connectionDefinition(a) === connectionDefinitio
 // history=true  → whole collection (the opt-in "Backfill history" button); days
 //                 before connectedAt are tagged backfill:true so feeds can hide them.
 // `records` (with `capped`, and `began`, when its read did): the source's
-// record values when the caller has just read the whole collection (a Books or
-// Films page, D-31), so it isn't read twice.
+// record values when the caller has just read the whole collection (a Books,
+// Films or Coffee page, D-31), so it isn't read twice.
 // `was`: those records as they were before a save here changed them. They may
 // have been read hours ago, and a load have counted since what the other app
 // added, so only the days the save changed are counted, and of those only the
@@ -1633,7 +1637,7 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
   }
   _syncing.set(cur.uri, was ? 0 : began)
   try {
-    const read = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await connSvc.listForeignRecords(agent, did, cur.value.connection.collection)
+    const read = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await readFor(agent, did, [cur], { history, from })
     return await countIn(cur, toWrite(cur, read, { history, from, was }))
   } catch {
     return { ok: false } // transient — next resync retries
@@ -1641,6 +1645,28 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
     syncOver(cur)
   }
 }
+
+// The source `trackers` count, read for them. Records that name the account
+// (D-69) are read only as far back as the days wanted, where that is enough to
+// tell them; and an index that knows of none at all isn't believed over days
+// already counted from it: it has lost its place, and following it would take
+// every one of them away.
+async function readFor(via, who, trackers, { history = false, from = null } = {}) {
+  const conn = trackers[0].value.connection
+  if (!isLinked(conn)) return connSvc.readSource(via, who, conn)
+  const days = trackers.map((t) => firstDayWanted(t, { history, from }))
+  const since = days.every(Boolean) && trackers.every((t) => stopsAtADay(t.value.connection)) ? [...days].sort()[0] : null
+  const read = await connSvc.readSource(via, who, conn, { since })
+  const counted = (t, i) => (state.entriesByTracker[t.uri] || []).some((e) => e.value?.auto && (!days[i] || e.value.date >= days[i]))
+  if (read.empty && trackers.some(counted)) throw new Error('The index lists nothing, and something was counted from it')
+  return read
+}
+
+// The first local day a count writes: the day it was connected, a part
+// import's, or null for the whole past.
+const isDay = (x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)
+const connectedDayOf = (tracker) => localDateOf(tracker.value.connection.connectedAt) || svc.todayLocalDate()
+const firstDayWanted = (tracker, { history, from }) => (!history ? connectedDayOf(tracker) : isDay(from) ? from : null)
 
 // The tracker as it is now, where its source is to be counted; null where it isn't.
 function toCount(tracker) {
@@ -1680,9 +1706,9 @@ function syncOver(cur) {
 // that what is queued is told from the days held at that moment.
 function toWrite(cur, { records, capped }, { history = false, from = null, was = null } = {}) {
   const conn = cur.value.connection
-  const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
-  const partFrom = history && typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : null
-  const since = history ? partFrom : connectedDate
+  const connectedDate = connectedDayOf(cur)
+  const since = firstDayWanted(cur, { history, from })
+  const partFrom = history ? since : null
   const edge = capped ? reachedDay(records, conn) : null
   const byDate = (rows) => new Map(deriveEntries(rows, conn, cur.value.scale || 0, { since }).map((e) => [e.value.date, e.value.value]))
   const derivedByDate = byDate(records)
@@ -1814,11 +1840,11 @@ async function syncAllConnections(trackers) {
   const bySource = new Map()
   for (const t of trackers || []) {
     if (!hasConnection(t) || isReadOnly(t)) continue
-    const { collection } = t.value.connection
-    bySource.set(collection, [...(bySource.get(collection) || []), t])
+    const source = sourceKey(t.value.connection)
+    bySource.set(source, [...(bySource.get(source) || []), t])
   }
-  for (const [collection, list] of bySource) {
-    await syncSource(collection, list)
+  for (const [source, list] of bySource) {
+    await syncSource(source, list)
     if (gen !== sessionGen || !mayWriteHere(did)) return
   }
   sources.keepOnlyNotes(did, [...bySource.keys()])
@@ -1828,29 +1854,30 @@ async function syncAllConnections(trackers) {
 // first whether anything in it has changed (countedSources.js has the rules,
 // and why they are enough); otherwise, and wherever that is in any doubt, it
 // is read.
-async function syncSource(collection, list) {
+async function syncSource(source, list) {
   const [via, who, gen] = [agent, did, sessionGen]
   const gone = () => gen !== sessionGen || !mayWriteHere(who)
-  const due = list.map(toCount).filter((t) => t?.value.connection.collection === collection && !_syncing.has(t.uri))
+  const due = list.map(toCount).filter((t) => t && sourceKey(t.value.connection) === source && !_syncing.has(t.uri))
   const since = (began) => due.forEach((t) => _syncing.set(t.uri, began))
   if (!via || !due.length) return
   since(Date.now())
+  const mark = () => connSvc.sourceMark(via, who, due[0].value.connection)
   let note = null
   try {
-    const last = sources.noteOf(who, collection)
-    const before = last && (await connSvc.sourceMark(via, collection))
+    const last = sources.noteOf(who, source)
+    const before = last && (await mark())
     if (gone()) return
     if (sources.noteStands(last, before) && (await nothingToCount(due, last.days))) return
     if (gone()) return
     const began = Date.now()
-    const read = await connSvc.listForeignRecords(via, who, collection)
+    const read = await readFor(via, who, due)
     if (gone()) return
     // Newer than what a page gave before it began, now that it is here: one
     // that fails leaves that to be counted.
     since(began)
     // Asked before anything is written, which would move the repo on.
     const long = sources.isLong(read.pages)
-    const where = long ? connSvc.sourceMark(via, collection) : null
+    const where = long ? mark() : null
     const days = {}
     for (const t of due) {
       // Disconnected meanwhile: the days it has are the owner's now.
@@ -1880,7 +1907,7 @@ async function syncSource(collection, list) {
   // the host's answer: a day written meanwhile isn't in `days`, so the note
   // won't stand for that tracker.
   const kept = await note?.().catch(() => null)
-  if (note && !gone()) sources.keepNote(who, collection, kept)
+  if (note && !gone()) sources.keepNote(who, source, kept)
 }
 
 // Are these trackers as they were when their source was last counted (`days`,
@@ -1955,7 +1982,7 @@ export async function backfillWithFeedback(tracker) {
 }
 
 /**
- * A Books or Films tracker's count (D-31), from the records its page just
+ * A Books, Films or Coffee tracker's count (D-31), from the records its page just
  * read (`began`: when that read did), or from those held with what a save wrote
  * over them (`was`: as they were before it): the whole collection when its
  * history was brought in, else from the day it was connected, as every load's
@@ -1988,6 +2015,14 @@ export function fetchRepoCollections() {
   return connSvc.listRepoCollections(agent, did)
 }
 /**
+ * What else names this account, for the same picker (D-69): asked of the public
+ * index only when it is called. null when it couldn't say.
+ */
+export function fetchOtherLinks() {
+  if (!agent || !did) return Promise.resolve(null)
+  return connSvc.listOtherLinks(did).catch(() => null)
+}
+/**
  * What the account's other apps hold, for the trackers to suggest (D-45):
  * the repo's collections, then the newest pages of each one the catalogue
  * knows (utils/appSuggestions.js#suggestionReads), read side by side.
@@ -2016,6 +2051,20 @@ export async function readOtherApps() {
   if (who !== did || !mayWriteHere(who)) return null
   return { reads }
 }
+/**
+ * The publications a source's records are in, for picking which ones a tracker
+ * counts (D-79): connectionService.js#listPublications, or null when the
+ * account couldn't be read. Nothing is kept.
+ */
+export async function fetchPublications(connection, { picked = [] } = {}) {
+  const who = did
+  const via = agent
+  if (!via || !who || !mayWriteHere(who)) return null
+  const read = await connSvc.listPublications(via, who, connection, { picked }).catch(() => null)
+  return who === did && mayWriteHere(who) ? read : null
+}
+/** The records of the publications a tracker counts, for their names: public ones, asked of whoever's they are. */
+export const fetchPublicationNames = (uris) => connSvc.namePublications(uris)
 // Sample fields from a collection, for the condition builder's field suggestions.
 export function fetchSampleFields(collection) {
   if (!agent || !did || !collection) return Promise.resolve({ sample: null, fields: [] })
@@ -3199,7 +3248,7 @@ export function canReference(dest, uri) {
 
 // The one-line reasons a write is refused under the leak rule.
 const LEAK_REFUSED = {
-  folder: 'A tracker in a group’s space can’t be in an area.',
+  folder: 'A tracker in a group or circle can’t be in an area.',
   widget: 'This tracker can’t go on this board.',
   milestone: 'A project can only link to a private tracker kept in the same space.',
   challenge: 'A tracker in a private space can’t count for a challenge outside it.',
@@ -3927,6 +3976,13 @@ export function setUnits(system) {
 export function setTimeFormat(format) {
   if (!TIME_FORMATS.includes(format)) return Promise.resolve()
   return savePreferences({ timeFormat: format })
+}
+// The Bluesky app that profiles and posts open in (D-72; synced, in the private
+// settings where they can be kept), or 'ask' for the list each time. Absent,
+// the list.
+export function setBskyApp(app) {
+  if (!isBskyAppChoice(app)) return Promise.resolve()
+  return savePreferences({ bskyApp: app })
 }
 // Open the composer with a sample accountability post for this tracker (so the
 // user can see/tweak/publish it now). Doesn't touch the auto-post cadence or
@@ -5741,7 +5797,9 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   // A copied connection starts tracking from now — carrying the original's
   // connectedAt would make the copy's first sync import history as live entries.
   if (fields.connection) {
-    fields.connection = { ...fields.connection, connectedAt: nowIso() }
+    // Which publications it counts are its owner's (D-79): someone else's copy
+    // counts every one of theirs.
+    fields.connection = { ...(foreign ? withoutPublications(fields.connection) : fields.connection), connectedAt: nowIso() }
     delete fields.connection.backfilledAt
   }
   // A goal's plan (D-30) starts when the copy does: the copy has none of the
@@ -5764,6 +5822,8 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   if (foreign && 'routes' in fields) delete fields.routes
   // So is how its tile is drawn on their board (D-58).
   if (foreign) delete fields.tile
+  // A copy is a new tracker: it goes where new ones do, whoever's it was (D-80).
+  delete fields.position
   // Nor is a copy linked to Apple Health until its owner links it (docs/ios/port/25).
   delete fields.health
   fields = withHeartVisibility(fields, opts.heart)
@@ -5841,6 +5901,23 @@ export async function setTileView(uri, view) {
   persist()
   await enqueuePut(svc.TRACKER_COLLECTIONS[substrateOf(cur)], cur.rkey, record, spaceOf(cur))
 }
+/**
+ * The order the owner put some of their trackers in (D-80), after `moved` was
+ * taken to its place among them: `uris` is the whole run as it is drawn, the
+ * trackers in no area or no check-in. utils/trackerOrder.js says which of them
+ * need a new `position`, and those go to the host in one batch. An edit of
+ * none of them: `updatedAt` stays, as for a tile's picture.
+ */
+export async function arrangeTrackers(uris, moved) {
+  if (noAccount()) return
+  const run = uris.map(currentTracker).filter(Boolean)
+  const put = new Map(positionsFor(run, moved).map((x) => [x.uri, { ...currentTracker(x.uri).value, position: x.position }]))
+  if (!put.size) return
+  set({ trackers: state.trackers.map((t) => (put.has(t.uri) ? { ...t, value: put.get(t.uri) } : t)) })
+  persist()
+  const written = run.filter((t) => put.has(t.uri))
+  await enqueueBatch(written.map((t) => ({ type: 'put', collection: svc.TRACKER_COLLECTIONS[substrateOf(t)], rkey: t.rkey, record: put.get(t.uri), space: spaceOf(t) })))
+}
 // Add or replace the tracker's embedded goal object.
 export function setGoal(tracker, goal) {
   return updateTracker(tracker, { goal })
@@ -5866,7 +5943,7 @@ export async function connectTracker(tracker, connection) {
   // Editing an existing connection keeps its original connectedAt — re-stamping
   // would shift the forward-sync window and strand already-derived entries.
   const prev = (currentTracker(tracker.uri) || tracker).value?.connection
-  const same = prev?.collection === connection?.collection
+  const same = !!prev?.collection && sourceKey(prev) === sourceKey(connection)
   const connectedAt = same && prev?.connectedAt ? prev.connectedAt : nowIso()
   const conn = { ...connection, connectedAt }
   // The days before connectedAt are still the ones an import brought in.
@@ -6003,6 +6080,10 @@ const withoutUndefined = (record) => {
 function editableOrder(folder) {
   if (state.loadedAt == null) return joinedOrder(folder, folderPartOf(folder))
   return areaMembersOf(folder).order
+}
+/** The order an edit of an area starts from, for a screen that moves one of its members (D-80). */
+export function areaOrderOf(folder) {
+  return editableOrder(currentFolder(folder?.uri) || folder)
 }
 // A folder's members as its record lists them.
 const rawMembersOf = (f) => (Array.isArray(f?.value?.members) ? f.value.members : [])
@@ -6544,7 +6625,7 @@ export async function joinChallengeByClone(challenge, displayName) {
   return tracker
 }
 
-// Books or Films in a group (D-57): never kept in a space (D-31), so the new
+// Books, Films or Coffee in a group (D-57): never kept in a space (D-31), so the new
 // tracker is an ordinary one of yours, Off your profile, which the group's
 // record names. It says nothing of the group: not the challenge's name, its
 // goal, its icon, nor where it was copied from.
@@ -7357,7 +7438,7 @@ function cleanCheckinTrackers(list, space = null) {
 }
 function refuseSpaceTrackers(list, space = null) {
   if (!(Array.isArray(list) ? list : []).some((u) => typeof u === 'string' && !canReference(space, u))) return false
-  pushToast(space ? 'A tracker in a group’s space can’t be in a check-in.' : 'A public check-in can’t ask about a private tracker.', 'error')
+  pushToast(space ? 'A tracker in a group or circle can’t be in a check-in.' : 'A public check-in can’t ask about a private tracker.', 'error')
   return true
 }
 
@@ -8046,9 +8127,22 @@ async function resolvePendingReferrer() {
   }
   const ref = getPendingRef()
   if (!ref) return
-  const referrerDid = ref.startsWith('did:') ? ref : await resolveHandleToDid(ref).catch(() => null)
+  const me = did
+  let referrerDid = ref
+  if (!ref.startsWith('did:')) {
+    try {
+      referrerDid = await resolveHandleToDid(ref)
+    } catch (e) {
+      // Only the answer that there is no such handle lets go of an invite: one
+      // that couldn't be asked about is asked again with the next load.
+      if (!/HTTP 400$/.test(e?.message || '')) return
+      referrerDid = null
+    }
+    if (did !== me || getPendingRef() !== ref) return
+  }
   if (!referrerDid || referrerDid === did) {
-    clearPendingRef() // unresolvable or self-referral → discard silently
+    clearPendingRef() // nobody, or yourself: discard silently
+    set({ pendingReferrer: null }) // and whoever waits for it hears
     return
   }
   set({ pendingReferrer: { did: referrerDid, ref } })
@@ -8062,7 +8156,7 @@ async function resolvePendingReferrer() {
 export async function acceptReferral() {
   const pending = state.pendingReferrer
   if (!pending?.did) return { ok: false, reason: 'none' }
-  const res = await recordReferral(pending.did, 'link')
+  const res = await recordReferral(pending.did, getPendingVia())
   if (res.ok || res.reason === 'attributed' || res.reason === 'self') {
     clearPendingRef()
     if (state.pendingReferrer?.did === pending.did) set({ pendingReferrer: null })

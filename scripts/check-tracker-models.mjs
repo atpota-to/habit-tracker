@@ -2372,7 +2372,7 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
     const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB, 'src/state/spaceStore.js': SPACES_STUB }
     const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
     const out = await esbuild.build({
-      stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-workouts-store.js' },
+      stdin: { contents: "export * from './trackerStore.js'\nexport { moveTile } from '../screens/trackers/moveTile.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-workouts-store.js' },
       bundle: true,
       write: false,
       format: 'esm',
@@ -2556,6 +2556,11 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
         const steps = { name: 'Steps', inputMethod: 'value', health: { metric: 'steps' } }
         const theirs = await store.copyTracker('number', steps, { uri: 'at://did:plc:mira/app.ethogram.number/steps', did: 'did:plc:mira' }, { visibility: 'public' })
         ok(theirs.value.visibility === 'public' && !('health' in theirs.value), 'a copy is never linked to Apple Health')
+        // ---- whose publications an articles tracker counts (D-79)
+        const site = (equals, ...orEquals) => ({ path: 'site', op: 'eq', equals, ...(orEquals.length ? { orEquals } : {}) })
+        const articles = { name: 'Articles', inputMethod: 'value', connection: { collection: 'site.standard.document', metric: 'count', connectedAt: 'x', filters: [site('at://did:plc:mira/site.standard.publication/a', 'https://mira.example'), { path: 'title', op: 'exists' }] } }
+        const pubs = async (source) => (await store.copyTracker('number', articles, source, { visibility: 'public' })).value.connection.filters.map((f) => f.path).join()
+        ok((await pubs({ uri: 'at://did:plc:mira/app.ethogram.number/a', did: 'did:plc:mira' })) === 'title' && (await pubs({ uri: `at://${ME}/app.ethogram.number/a`, did: ME })) === 'site,title', 'someone else’s copy counts every one of their own, and Duplicate keeps yours')
         ok((await store.copyTracker('number', { name: 'Pages', inputMethod: 'value', visibility: 'unlisted' })).value.visibility === 'unlisted', 'a copy of your own is never more visible than it')
         await store.savePreferences({ defaultVisibility: 'unlisted' })
         ok(store.getDefaultVisibility() === 'unlisted' && (await vis({ name: 'Water' })) === 'unlisted', 'New trackers start as still says')
@@ -2846,6 +2851,43 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
         ok(!('tile' in held()) && queued() && !('tile' in queued()), 'back to the one it starts with: the field goes')
         await store.setTileView('at://did:plc:wkme/app.ethogram.number/none', 'year')
         ok(ops.size === 1, 'a tracker that is gone')
+
+        // ---- where its owner put it on the board (D-80): a number on the record, not an edit, in no copy
+        const at = (t) => S().trackers.find((x) => x.uri === t.uri).value
+        const [pa, pb, pc] = [await store.createTracker('number', { name: 'A', inputMethod: 'counter' }), await store.createTracker('time', { name: 'B', inputMethod: 'clock' }), await store.createTracker('list', { name: 'C', inputMethod: 'note' })]
+        const edited = [pa, pb, pc].map((t) => at(t).updatedAt)
+        const none = { kind: 'none', key: 'none', trackers: [pa, pb, pc] }
+        ops.clear()
+        await store.moveTile(none, 2, 0)
+        ok(at(pc).position < at(pa).position && at(pa).position < at(pb).position, `C taken to the front: ${[pc, pa, pb].map((t) => at(t).position)}`)
+        ok(ops.size === 3 && [...ops.values()].every((o) => Number.isSafeInteger(o.record?.position)), `the first move writes the three of them (${ops.size})`)
+        ok(same([pa, pb, pc].map((t) => at(t).updatedAt), edited), 'and is an edit of none')
+        ops.clear()
+        await store.moveTile({ ...none, trackers: [pc, pa, pb] }, 1, 2)
+        ok(at(pc).position < at(pb).position && at(pb).position < at(pa).position, 'A taken to the end')
+        ok(same([...ops.values()].map((o) => o.rkey), [pa.rkey]), 'the next writes the one that moved')
+        ops.clear()
+        await store.moveTile({ ...none, trackers: [pc, pb, pa] }, 2, 2)
+        ok(!ops.size, 'let go of where it was: nothing is written')
+        await store.updateTracker(pa, { name: 'A again' })
+        ok(Number.isSafeInteger(at(pa).position), 'an edit from a page opened before it keeps it')
+        ok(!('position' in (await store.copyTracker('number', { ...at(pa) }, undefined)).value), 'Duplicate goes where a new tracker does')
+        ok(!('position' in (await store.copyTracker('number', { ...at(pa) }, { uri: 'at://did:plc:other/app.ethogram.number/x', did: 'did:plc:other', handle: 'o.test' })).value), 'and so does Track this too')
+
+        // In an area it is the members that say; one it holds but doesn't draw keeps its slot.
+        const body = await store.createFolder({ name: 'Body', members: [pa.uri, pb.uri, pc.uri] })
+        const held1 = [pa, pb, pc].map((t) => at(t).position)
+        const membersNow = () => S().folders.find((f) => f.uri === body.uri).value.members
+        ops.clear()
+        await store.moveTile({ kind: 'folder', key: body.uri, trackers: [pa, pc] }, 1, 0)
+        ok(same(membersNow(), [pc.uri, pb.uri, pa.uri]), `in an area: ${JSON.stringify(membersNow())}`)
+        ok(same([...ops.values()].map((o) => o.collection), [C.folder]), 'the area is written and no tracker')
+        // By check-in it is the order it asks in.
+        const ci = await store.createCheckin({ name: 'Evening', trackers: [pa.uri, pb.uri, pc.uri], schedule: { kind: 'anytime' } })
+        ops.clear()
+        await store.moveTile({ kind: 'checkin', key: ci.id, checkinId: ci.id, trackers: [pa, pb, pc] }, 0, 2)
+        ok(same(store.checkinById(ci.id).trackers, [pb.uri, pc.uri, pa.uri]), `in a check-in: ${JSON.stringify(store.checkinById(ci.id).trackers)}`)
+        ok(same([pa, pb, pc].map((t) => at(t).position), held1), 'neither moves a tracker’s own place')
 
         // ---- an Undo puts an entry back in its day's place
         const list = async (substrate, over) => {

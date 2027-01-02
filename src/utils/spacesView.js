@@ -28,6 +28,7 @@
 // open, so the owner's choice stays a one-line change). Copy follows spec §7:
 // sentence case, no em dashes, the three visibility words, ranks not names.
 
+import { spaceKind } from './groupKind.js'
 import { boardNote, ordinal, togetherWords } from './groups.js'
 import { clampText } from './trackerDraft.js'
 import { hasPrivateRoutes, privateFieldKeys } from './fieldPrivacy.js'
@@ -115,12 +116,14 @@ export function recheckWords(before = {}, sp = {}, { online = true, answered = t
 /**
  * The Settings row's value: '' while nothing is known (or the check had no
  * answer, which isn't a no), "Not available" (a gate failed), "Just you"
- * (spaces work, no groups), "1 group", "3 groups".
+ * (spaces work, no circles), "1 circle", "3 circles". The Atmosphere Groups
+ * whose space is listed too aren't counted: `kindOf` tells them apart
+ * (hooks/useSpaceKind.js).
  */
-export function spacesRowValue(sp = {}) {
+export function spacesRowValue(sp = {}, { kindOf = spaceKind } = {}) {
   if (!sp.supported) return sp.status === 'idle' || sp.status === 'checking' || sp.reason == null ? '' : 'Not available'
-  const n = (sp.groups || []).length
-  return n ? plural(n, 'group') : 'Just you'
+  const n = (sp.groups || []).filter((g) => kindOf(g.uri) !== 'group').length
+  return n ? plural(n, 'circle') : 'Just you'
 }
 
 /* ==========================================================================
@@ -227,9 +230,9 @@ export function groupDraftHasContent(d = {}) {
  *   { field: 'name' | null, message }
  */
 export function newGroupProblem(d = {}, { online = true, supported = true } = {}) {
-  if (!supported) return { field: null, message: 'Groups need private spaces, which aren’t available on this account.' }
-  if (!String(d.name || '').trim()) return { field: 'name', message: 'Give the group a name.' }
-  if (!online) return { field: null, message: 'You’re offline. Making a group needs a connection.' }
+  if (!supported) return { field: null, message: 'Circles need private spaces, which aren’t available on this account.' }
+  if (!String(d.name || '').trim()) return { field: 'name', message: 'Give the circle a name.' }
+  if (!online) return { field: null, message: 'You’re offline. Making a circle needs a connection.' }
   return null
 }
 
@@ -257,7 +260,7 @@ export function cleanGroupDraft(d = {}, myDid = null) {
  */
 export function newGroupWhy(d = {}, { online = true, supported = true, tried = false, outcome = null } = {}) {
   if (!supported) return newGroupProblem(d, { online, supported }).message
-  if (!online) return 'You’re offline. Making a group needs a connection.'
+  if (!online) return 'You’re offline. Making a circle needs a connection.'
   if (outcome === 'none') return 'Nothing was made. Try again.'
   const problem = tried ? newGroupProblem(d, { online, supported }) : null
   return problem && problem.field !== 'name' ? problem.message : ''
@@ -300,8 +303,8 @@ export function halfMadeWords({ failed, pending = [], owner = null, picked = 0 }
   const left = (pending || []).filter((d) => d && d !== owner).length
   if (failed === 'name') {
     return picked > 0
-      ? 'Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now.'
-      : 'It’s made, but its name didn’t save, so it shows as “A private group” for now.'
+      ? 'Everyone you picked is in it, but its name didn’t save, so it shows as “A circle” for now.'
+      : 'It’s made, but its name didn’t save, so it shows as “A circle” for now.'
   }
   if (!left) return 'Setting it up stopped part way, so it has no name yet.'
   const who =
@@ -322,7 +325,7 @@ export function halfMadeWords({ failed, pending = [], owner = null, picked = 0 }
 export function stoppedGroup(made, { owner = null, online = true } = {}) {
   if (made?.half) {
     return {
-      title: 'The group is made, but not finished',
+      title: 'The circle is made, but not finished',
       line: halfMadeWords({ ...made.half, owner, picked: made.picked }),
       status: !online ? 'You’re offline. Finishing it needs a connection.' : made.retried ? 'It still didn’t finish. Try again in a moment.' : '',
       action: 'Finish it',
@@ -332,7 +335,7 @@ export function stoppedGroup(made, { owner = null, online = true } = {}) {
   if (made?.outcome === 'unsure') {
     return {
       title: 'Couldn’t tell whether it was made',
-      line: 'The answer didn’t come back. Check again before trying once more, so you don’t end up with two groups.',
+      line: 'The answer didn’t come back. Check again before trying once more, so you don’t end up with two circles.',
       status: !online ? 'You’re offline. Checking needs a connection.' : made.checkedAgain ? 'Still couldn’t tell. Try again in a moment.' : '',
       action: 'Check again',
       busyLabel: 'Checking',
@@ -351,10 +354,10 @@ export function deleteGroupWords({ trackers = [] } = {}) {
   const list = trackers || []
   const n = list.length
   const entries = list.reduce((sum, t) => sum + (Number(t?.entries) || 0), 0)
-  const rest = 'Everyone else loses access to the group, its challenges and what they keep in it. What their apps have already synced can’t be recalled.'
+  const rest = 'Everyone else loses access to the circle, its challenges and what they keep in it. What their apps have already synced can’t be recalled.'
   if (!n) {
     return {
-      description: 'Everyone loses access to the group, its challenges and what they keep in it. What their apps have already synced can’t be recalled.',
+      description: 'Everyone loses access to the circle, its challenges and what they keep in it. What their apps have already synced can’t be recalled.',
       button: 'Delete',
     }
   }
@@ -372,7 +375,7 @@ export function deleteGroupWords({ trackers = [] } = {}) {
 export function addedWords(added, group) {
   const names = added || []
   if (!names.length) return ''
-  return `${names.length === 1 ? `${names[0] || 'A member'} is` : `${names.length} people are`} in ${group || 'the group'} now.`
+  return `${names.length === 1 ? `${names[0] || 'A member'} is` : `${names.length} people are`} in ${group || 'the circle'} now.`
 }
 
 /* ==========================================================================
@@ -394,7 +397,7 @@ export function groupPlace(ranked) {
  */
 export function boardLine(ranked, v) {
   const together = togetherWords(ranked, v)
-  const what = boardNote(v, { days: v?.goal?.type === 'streak' })
+  const what = boardNote(v)
   return together ? `${together}. ${what}` : what
 }
 

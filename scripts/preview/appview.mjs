@@ -39,7 +39,8 @@
 // pattern or anything else that throws answers 500. Both are always reported
 // (`warn`), not only with --verbose. An unknown table or view answers [] and
 // an rpc too (logged once with --verbose), but for trackerapp_accounts_here
-// (sql/032), which answers from the tables. The other way round too: a column
+// (sql/032), which answers from the tables, and trackerapp_challenge_together
+// (sql/043), which sums the board. The other way round too: a column
 // the consumer writes that no migration adds would fail every upsert of that
 // table in production (PGRST204), so it is reported (missingColumns), and
 // sql/026_routes.sql's `route` on trackerapp_entry_records (P8.6: a
@@ -47,15 +48,25 @@
 // every entry without one, a private route never in an entry at all) is
 // checked outright: buildAppView refuses to start without it.
 //
+// `moderation` (shoot.mjs --moderator, --moderated; moderation.mjs) is what
+// moderators have done (D-66, sql/038): the rows a stopped account or a
+// hidden record reaches are left out of every table and view, an account
+// kept off the feeds out of the feeds' views, and rpc trackerapp_moderated
+// answers what it is asked about. Without it nothing is taken down, and the
+// five views sql/038 adds answer as the ones they stand beside.
+//
 // `mode` stands in for an AppView that isn't answering well (shoot.mjs
 // --appview): 'error' answers every read 500, 'empty' answers [] (count 0)
-// as a freshly deployed AppView would; 'hold' is shoot.mjs's (it never lets
-// the answer go before the shot).
+// as a freshly deployed AppView would; 'quiet' answers as ever but for the
+// last five days of whoever the account follows, as if none of them had logged
+// a thing (D-65); 'hold' is shoot.mjs's (it never lets the answer go before the
+// shot).
 //
 //   const av = buildAppView(social, { log, warn, mode })
 //   av.handle({ method, url, headers, postData }) -> { status, contentType, headers, body }
 
 import { readFileSync, readdirSync } from 'node:fs'
+import { MODERATED_CLOSED, moderatedRows } from './moderation.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -63,7 +74,7 @@ import { COLLECTIONS } from '../../jetstream-consumer/src/collections.js'
 import { buildRow } from '../../jetstream-consumer/src/mapper.js'
 
 /** What --appview accepts (shoot.mjs). */
-export const APPVIEW_MODES = ['hold', 'error', 'empty']
+export const APPVIEW_MODES = ['hold', 'error', 'empty', 'quiet']
 
 /** The same-origin path the harness points VITE_SUPABASE_URL at. */
 export const APPVIEW_PATH = '/__appview'
@@ -71,14 +82,40 @@ export const APPVIEW_PATH = '/__appview'
 export const APPVIEW_ANON_KEY = 'preview-harness-anon-key'
 
 const BY_NSID = new Map(COLLECTIONS.map((d) => [d.nsid, d]))
-/** What sql/036's challenge leaderboard scores a challenge row by, or null for one it can't. */
+/** What sql/039's challenge leaderboard scores a challenge row by, or null for one it can't. */
 function boardMeasureOf(c) {
   const g = c.goal || {}
   if (c.substrate === 'project') return 'steps'
   if (!['number', 'time', 'list', 'dataset'].includes(c.substrate)) return null
-  if (g.type === 'streak') return 'days'
+  if (g.type === 'streak') return c.record?.winBy === 'periods' ? 'periods' : 'run'
   if (c.substrate === 'dataset') return g.type !== 'reach' ? null : g.basis === 'count' ? 'rows' : g.basis === 'field' && g.aggregation === 'sum' ? 'column' : null
   return g.type === 'reach' && g.aggregation === 'mean' && c.substrate === 'number' ? 'average' : 'total'
+}
+const WON_ON_DAYS = new Set(['run', 'periods'])
+/**
+ * The longest run of periods that count, or how many do: sql/039's `done`,
+ * `met`, `runs` and `streaks`, written out again. `days` are day keys.
+ */
+function streakScore(measure, goal, days) {
+  const every = goal?.cadence?.frequency
+  const most = { weekly: 7, monthly: 28, yearly: 365 }[every] || 1
+  const times = goal?.cadence?.timesPerPeriod
+  const need = typeof times === 'number' ? Math.max(1, Math.min(Math.trunc(times), most)) : 1
+  const periodOf = (day) => {
+    const [y, m, d] = day.split('-').map(Number)
+    const n = Date.UTC(y, m - 1, d) / 864e5
+    return every === 'weekly' ? Math.floor((n - 4) / 7) : every === 'monthly' ? y * 12 + m : every === 'yearly' ? y : n
+  }
+  const held = groupCount([...days], periodOf)
+  const met = [...held].filter(([, n]) => n >= need).map(([p]) => p).sort((a, b) => a - b)
+  if (measure === 'periods') return met.length
+  let best = 0
+  let run = 0
+  met.forEach((p, i) => {
+    run = i && met[i - 1] === p - 1 ? run + 1 : 1
+    best = Math.max(best, run)
+  })
+  return best
 }
 const NOTIFICATIONS = 'trackerapp_notifications'
 const INDEX_LAG_MS = 3000
@@ -102,7 +139,7 @@ export function indexRepos(social) {
   let notifId = 0
   const nowMs = Date.parse(social.now)
   for (const [did, collections] of Object.entries(social.repos)) {
-    const handle = social.directory.get(did)?.handle || 'unknown'
+    const handle = social.directory.get(did)?.handle || social.names?.[did] || 'unknown'
     for (const [nsid, rows] of Object.entries(collections)) {
       const def = BY_NSID.get(nsid)
       if (!def) continue // consumer-ignored (profile, check-ins, boards …)
@@ -237,10 +274,11 @@ export function computeViews(tables, social) {
   const refCounts = groupCount(T('trackerapp_referral_records'), (r) => r.referrer_did)
   const referrals = [...refCounts].map(([did, n]) => ({ referrer_did: did, handle: handles.get(did) ?? null, referrals: n }))
 
-  // ---- trackerapp_challenge_leaderboard (sql/036, over sql/025): number,
+  // ---- trackerapp_challenge_leaderboard (sql/039, over 036 and 025): number,
   // time (seconds sum like a number) and list added up, an average, a form's
-  // rows or one of its columns, a project's steps done, and the days logged of
-  // any of them; one participant per (challenge, DID); entries count regardless
+  // rows or one of its columns, a project's steps done, and, for one won on
+  // days, the longest run or how many weeks or months count (any tracker may
+  // say which days were done); one participant per (challenge, DID); entries count regardless
   // of the tracker's visibility (enrolment is the grant). sql/025's one change
   // (D-25): a participant counts only when their tracker measures what the
   // challenge measures, `t.dimension IS NOT DISTINCT FROM c.dimension` over
@@ -273,7 +311,7 @@ export function computeViews(tables, social) {
     if (allow && allow.length && !allow.includes(p.did)) continue
     // sql/025: another dimension (or a measured tracker on a free-text
     // challenge, or the reverse) is left out.
-    if ((trackerDim.get(p.tracker_uri) ?? null) !== (c.dimension ?? null)) continue
+    if (!WON_ON_DAYS.has(measure) && (trackerDim.get(p.tracker_uri) ?? null) !== (c.dimension ?? null)) continue
     const tracker = trackerByUri.get(p.tracker_uri)
     const put = (total, days) =>
       leaderboard.push({
@@ -281,9 +319,9 @@ export function computeViews(tables, social) {
         participant_did: p.did,
         participant_handle: p.handle,
         total,
-        rank_by: measure === 'days' ? 'days_logged' : 'total',
+        rank_by: 'total',
         days_logged: days,
-        score: measure === 'days' ? days : total,
+        score: total,
         measure,
       })
     if (measure === 'steps') {
@@ -304,6 +342,11 @@ export function computeViews(tables, social) {
     const to = dateOnly(c.end_date)
     const es = (entriesByTracker.get(p.tracker_uri) || []).filter((e) => e.did === p.did && (!from || e.entry_date >= from) && (!to || e.entry_date <= to))
     if (!es.length) continue // an inner join: no entries, no row
+    if (WON_ON_DAYS.has(measure)) {
+      const done = new Set(es.filter((e) => e.value == null || Number(e.value) > 0).map((e) => e.entry_date))
+      put(streakScore(measure, c.goal, done), new Set(es.map((e) => e.entry_date)).size)
+      continue
+    }
     const figure = measure === 'column' ? (e) => (Array.isArray(e.fields) ? e.fields : []).find((f) => f?.key === c.goal.key)?.value : (e) => e.value
     const figures = es.map(figure).filter((n) => n != null).map(Number)
     const sum = figures.length ? figures.reduce((n, x) => n + x, 0) : null
@@ -425,6 +468,15 @@ export function computeViews(tables, social) {
     trackerapp_referrals: referrals,
     trackerapp_challenge_leaderboard: leaderboard,
     trackerapp_levels: levels,
+    // sql/038 (D-66): the views beside those, which differ from them only by
+    // who a moderator keeps off the feeds or took down. With nobody
+    // moderated each is the one it stands beside; buildAppView's
+    // `moderation` filters both at read time (moderation.mjs#moderatedRows).
+    trackerapp_profile_entries: feedEntries,
+    trackerapp_profile_trackers: discovery,
+    trackerapp_xp_leaderboard: levels,
+    trackerapp_challenge_discovery: T('trackerapp_challenge_records').filter((c) => c.visibility === 'public'),
+    trackerapp_challenge_standings: leaderboard,
     ...computeEdges(T, tables),
   }
 }
@@ -871,7 +923,7 @@ export function assertRouteColumn(sql = sqlColumns()) {
  * The fake AppView for one browser context. `log(msg)` (optional) hears each
  * thing it couldn't answer, once.
  */
-export function buildAppView(social, { log = null, warn = null, mode = null } = {}) {
+export function buildAppView(social, { log = null, warn = null, mode = null, moderation = null } = {}) {
   const tables = indexRepos(social)
   tables.set('trackerapp_supporters', social.supporters.map((s) => ({ ...s })))
   const views = computeViews(tables, social)
@@ -890,6 +942,20 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
   }
   for (const [v, list] of Object.entries(VIEW_COLUMNS)) columns.set(v, new Set(list))
   columns.set('trackerapp_feed_entries', new Set(columns.get('trackerapp_entry_records'))) // sql/033: `e.*`
+  // sql/038's views, each `x.*` of what it reads, or the list of the view beside it.
+  columns.set('trackerapp_profile_entries', new Set(columns.get('trackerapp_entry_records')))
+  columns.set('trackerapp_profile_trackers', new Set(VIEW_COLUMNS.trackerapp_tracker_discovery))
+  columns.set('trackerapp_xp_leaderboard', new Set(VIEW_COLUMNS.trackerapp_levels))
+  columns.set('trackerapp_challenge_discovery', new Set(columns.get('trackerapp_challenge_records')))
+  columns.set('trackerapp_challenge_standings', new Set(VIEW_COLUMNS.trackerapp_challenge_leaderboard))
+  // 'quiet': what whoever the account follows logged in the last five days isn't there yet.
+  if (mode === 'quiet') {
+    const followed = new Set((tables.get('trackerapp_follow_records') || []).filter((r) => r.did === social.did).map((r) => r.subject_did))
+    const since = new Date(social.now).getTime() - 5 * 86400000
+    for (const name of ['trackerapp_feed_entries', 'trackerapp_entry_records']) {
+      if (sources.has(name)) sources.set(name, sources.get(name).filter((r) => !followed.has(r.did) || Date.parse(r.created_at || r.indexed_at) < since))
+    }
+  }
   const said = new Set()
   const note = (msg) => {
     if (!log || said.has(msg)) return
@@ -913,6 +979,9 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
     body: body === undefined ? '' : JSON.stringify(body),
   })
 
+  // What the app's key reads of a table or a view.
+  const readable = (name) => (mode === 'empty' ? [] : moderatedRows(name, sources.get(name) || [], moderation?.lists(), { participants: sources.get('trackerapp_challenge_participant_records') || [] }))
+
   function answer({ method, url, headers = {}, postData = null }) {
     const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
     const path = url.pathname.slice(APPVIEW_PATH.length)
@@ -927,6 +996,23 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
       return reply(500, { code: 'XX000', details: null, hint: null, message: 'The AppView is not answering (preview --appview error)' })
     }
     if (name === 'rpc/trackerapp_accounts_here') return reply(200, mode === 'empty' ? null : accountsHere(tables, JSON.parse(postData || '{}').p_dids))
+    // sql/038: is this hidden? Asked in the address by the app's client and
+    // by a link preview (a body only for a long list). With nobody moderated,
+    // nothing is.
+    if (name === 'rpc/trackerapp_moderated') {
+      const args = method === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(postData || '{}')
+      return reply(200, moderation && mode !== 'empty' ? moderation.probe(args) : { dids: [], uris: [] })
+    }
+    // sql/043: what everyone in a challenge has added up, off its board.
+    if (name === 'rpc/trackerapp_challenge_together') {
+      const args = method === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(postData || '{}')
+      const uris = new Set(Array.isArray(args.p_uris) ? args.p_uris : String(args.p_uris || '').replace(/^\{|\}$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')))
+      const sums = new Map()
+      for (const r of readable('trackerapp_challenge_standings')) {
+        if (uris.has(r.challenge_uri) && ['total', 'rows', 'column'].includes(r.measure)) sums.set(r.challenge_uri, (sums.get(r.challenge_uri) || 0) + Number(r.total))
+      }
+      return reply(200, [...sums].map(([challenge_uri, total]) => ({ challenge_uri, total })))
+    }
     if (name.startsWith('rpc/')) {
       note(`rpc ${name.slice(4)} answered []`)
       return reply(200, [])
@@ -942,7 +1028,16 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
       shout(`400 for ${method} ${name}: ${bad.body.message} (in the ${bad.where}; ${url.search.slice(0, 300)})`)
       return reply(400, bad.body)
     }
-    const rows = mode === 'empty' ? [] : known || []
+    // What a moderator took down or keeps off the feeds isn't in what the
+    // public key reads (sql/038 §4 and §5), from the moment it is done.
+    // The board itself is closed to that key once sql/038 is in (§5): a
+    // run with the moderation fakes answers as such an index does, so a read
+    // that still goes by the old name fails here as it would there.
+    if (moderation && MODERATED_CLOSED.includes(name)) {
+      shout(`401 for ${method} ${name}: sql/038 closes it to the app's key; read trackerapp_challenge_standings`)
+      return reply(401, { code: '42501', details: null, hint: null, message: `permission denied for materialized view ${name}` })
+    }
+    const rows = readable(name)
     const { rows: out, total, offset } = runQuery(rows, url.searchParams, h, (m) => note(`${name}: ${m}`))
     const wantsCount = /count=(exact|planned|estimated)/.test(String(h.prefer || ''))
     const range = out.length ? `${offset}-${offset + out.length - 1}/${wantsCount ? total : '*'}` : `*/${wantsCount ? total : '*'}`

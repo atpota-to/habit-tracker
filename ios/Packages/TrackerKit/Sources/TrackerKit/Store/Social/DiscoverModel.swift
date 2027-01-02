@@ -131,7 +131,9 @@ import Observation
     /// kind that share its substrate.
     public var items: [DiscoveryRow] {
         let me = cx.store.did, both = blocks.both
-        return held.items.filter { !$0.uri.isEmpty && $0.did != me && !both.contains($0.did) && FriendsProfile.matchesKind($0, kind: kind) }
+        let rows = held.items.filter { !$0.uri.isEmpty && $0.did != me && !both.contains($0.did) && FriendsProfile.matchesKind($0, kind: kind) }
+        // A moderator's own actions leave the list as they are done (web D-66).
+        return Moderator.trackersShown(rows, cx.staffIndex)
     }
 
     /// The last answer was full.

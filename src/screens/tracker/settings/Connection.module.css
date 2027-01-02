@@ -24,6 +24,27 @@
   align-self: flex-start;
 }
 
+/* The choice's two parts, records other people made and the account's own:
+   the gap of the cards around them, and more of one between the parts. */
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.sources + .sources {
+  margin-top: var(--s-4);
+}
+
+.sourcesTitle {
+  margin: 0;
+  padding: 0 6px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+}
+
 /* The suggestions under a field: their heading, the picks, a quiet line. */
 .suggest {
   display: flex;
@@ -42,6 +63,18 @@
 /* Field paths are code-ish: let a long one break anywhere inside its pick. */
 .paths :where(button) {
   overflow-wrap: anywhere;
+}
+
+/* The publications to pick, in their choice's card: the card's fill is the
+   list's own on a phone, so there the list takes the page's. */
+.publications > div {
+  background: var(--surface);
+}
+
+@media (min-width: 1000px) {
+  .publications > div {
+    background: var(--sunken);
+  }
 }
 
 /* The conditions inside the disclosure. */

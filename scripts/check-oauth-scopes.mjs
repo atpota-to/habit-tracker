@@ -11,6 +11,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FEEDBACK_WRITES, USERINPUT } from '../src/constants/feedback.js'
+import { NEWS_WRITES, STANDARD } from '../src/constants/news.js'
+import { LIBRARIES } from '../src/utils/library.js'
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -118,9 +120,22 @@ await group('declared scope: base, integrations, registered', () => {
     ok(!S.baseScopeTokens().includes(`repo:${n}`) && !S.baseScopeTokens({ plain: true }).includes(`repo:${n}`), `${n} not asked for at sign-in`)
     ok(S.connectRefusal(n) === null, `${n} may be asked for by a step-up`)
   }
+  // Coffee (D-82): Arabica's six, asked for at the first save.
+  ok(same([...S.INTEGRATIONS.arabica.collections].sort(), [...LIBRARIES.coffee.collections].sort()), 'the coffee collections are the app\'s own list (src/utils/library.js)')
+  ok(LIBRARIES.coffee.collections.length <= REGISTRY.MAX_PER_REQUEST, 'they fit one step-up')
+  for (const n of LIBRARIES.coffee.collections) {
+    ok(declared.includes(`repo:${n}`) && S.connectRefusal(n) === null, `${n} declared, and a step-up may ask for it`)
+    ok(!S.baseScopeTokens().includes(`repo:${n}`) && !S.baseScopeTokens({ plain: true }).includes(`repo:${n}`), `${n} not asked for at sign-in`)
+  }
   const roles = [FEEDBACK_WRITES.everyone, [...FEEDBACK_WRITES.everyone, ...FEEDBACK_WRITES.moderator], [...FEEDBACK_WRITES.everyone, ...FEEDBACK_WRITES.moderator, ...FEEDBACK_WRITES.owner]]
   ok(roles.every((list) => list.length <= REGISTRY.MAX_PER_REQUEST && list.every((n) => feedback.includes(n))), 'each role\'s writes fit one step-up')
   ok(same([...roles[2]].sort(), [...feedback].sort()), 'the owner\'s writes are all nine')
+  // Updates (D-68): the same, for the one account that writes them.
+  ok(same([...S.INTEGRATIONS.standard.collections].sort(), [...NEWS_WRITES].sort()) && same([...NEWS_WRITES].sort(), Object.values(STANDARD).sort()), 'the news collections are the app\'s own list (src/constants/news.js)')
+  for (const n of NEWS_WRITES) {
+    ok(declared.includes(`repo:${n}`) && S.connectRefusal(n) === null, `${n} declared, and a step-up may ask for it`)
+    ok(!S.baseScopeTokens().includes(`repo:${n}`) && !S.baseScopeTokens({ plain: true }).includes(`repo:${n}`), `${n} not asked for at sign-in`)
+  }
   ok(declared.includes('repo:fm.teal.alpha.feed.play'), 'a registered collection')
   ok(!declared.some((t) => t.includes('com.atproto.server') || t.includes('app.ethogram.x') || t.includes('not an')), 'refused names never declared')
 })
@@ -280,8 +295,16 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
   ok(thrown.ok === false && thrown.status === 0 && !/@/.test(thrown.error), 'and so is an error that names it')
 
   // A fake Supabase for the runs.
-  const fakeDb = (tables) => {
+  // `moderated` is what sql/038's probe answers ({ dids, uris }), or an error;
+  // with none the function isn't there, as before sql/038.
+  const fakeDb = (tables, { moderated = { error: { code: 'PGRST202' } } } = {}) => {
     const updates = []
+    const asked = []
+    const rpc = async (name, args) => {
+      asked.push({ name, args })
+      if (moderated.error) return { data: null, error: moderated.error }
+      return { data: { dids: (args.p_dids || []).filter((d) => (moderated.dids || []).includes(d)), uris: (args.p_uris || []).filter((u) => (moderated.uris || []).includes(u)) }, error: null }
+    }
     const from = (name) => {
       const q = { name, filters: [], op: 'select', patch: null }
       const api = {
@@ -318,7 +341,7 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
       }
       return api
     }
-    return { from, updates }
+    return { from, updates, rpc, asked }
   }
   const accounts = [
     { did: 'did:plc:a', email: 'a@b.co', email_confirmed: true, notify_opt_in: true, notify_opt_in_at: '2026-12-01T00:00:00Z', notify_sent_until: '2026-12-10T00:00:00Z', news_opt_in: true },
@@ -369,6 +392,36 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
   await R.runDigest({ now, db: edgesDb, config, send: async (_c, m) => { edgesOut.push(m); return { ok: true, id: 'y' } } })
   ok(edgesOut.length === 1 && !edgesOut[0].text.includes('@x') && edgesOut[0].text.includes('@bl'), 'blocks read from trackerapp_block_edges where it exists, the table alone where it does not')
   ok(R.latest('2026-12-01T00:00:00Z', '2026-12-12T00:00:00Z') === '2026-12-12T00:00:00Z' && R.latest(null, '2026-12-12T00:00:00Z') === '2026-12-12T00:00:00Z' && R.latest(null, null) === null, 'the later of two marks')
+  // What a moderator took down (sql/038, D-66) is never emailed: the digest
+  // reads with the server's key, which passes the index's own rules.
+  const E = 'at://did:plc:a/app.ethogram.entry/e1'
+  const modNotes = [
+    { recipient_did: 'did:plc:a', type: 'follow', actor_did: 'did:plc:fine', actor_handle: 'fine', indexed_at: '2026-12-11T00:00:00Z' },
+    { recipient_did: 'did:plc:a', type: 'follow', actor_did: 'did:plc:stopped', actor_handle: 'stopped', indexed_at: '2026-12-11T01:00:00Z' },
+    { recipient_did: 'did:plc:a', type: 'comment', actor_did: 'did:plc:rude', actor_handle: 'rude', subject_uri: E, reason_uri: 'at://did:plc:rude/app.ethogram.comment/hidden', record: { text: 'hidden words' }, indexed_at: '2026-12-11T02:00:00Z' },
+    { recipient_did: 'did:plc:a', type: 'challenge_invite', actor_did: 'did:plc:friend', actor_handle: 'friend', subject_uri: 'at://did:plc:stopped/app.ethogram.challenge/c', indexed_at: '2026-12-11T03:00:00Z' },
+    { recipient_did: 'did:plc:a', type: 'like', actor_did: 'did:plc:kind', actor_handle: 'kind', subject_uri: E, indexed_at: '2026-12-11T04:00:00Z' },
+  ]
+  const modAccount = () => [{ ...accounts[0], notify_sent_until: '2026-12-10T00:00:00Z' }]
+  const digestOf = async (moderated) => {
+    const mdb = fakeDb({ trackerapp_account_emails: modAccount(), trackerapp_notifications: modNotes, trackerapp_block_records: [] }, moderated === undefined ? undefined : { moderated })
+    const out = []
+    const st = await R.runDigest({ now, db: mdb, config, send: async (_c, m) => { out.push(m); return { ok: true, id: 'm' } } })
+    return { st, out, mdb }
+  }
+  const taken = await digestOf({ dids: ['did:plc:stopped'], uris: ['at://did:plc:rude/app.ethogram.comment/hidden'] })
+  const takenText = taken.out[0]?.text || ''
+  ok(taken.out.length === 1 && takenText.includes('@fine') && takenText.includes('@kind'), 'the digest still goes, with what stands')
+  ok(!takenText.includes('@stopped'), 'nothing from a stopped account')
+  ok(!takenText.includes('@rude') && !takenText.includes('hidden words'), 'nor a hidden reply, nor its words')
+  ok(!takenText.includes('@friend'), 'nor an invite to a stopped account\'s challenge')
+  const askedOf = taken.mdb.asked[0]
+  ok(askedOf?.name === 'trackerapp_moderated' && askedOf.args.p_dids.includes('did:plc:stopped') && askedOf.args.p_dids.includes('did:plc:a') && askedOf.args.p_uris.includes(E), 'it asks about who did it, what it is about and whose that is')
+  ok(askedOf.args.p_dids.length <= 200 && askedOf.args.p_uris.length <= 200, 'within what the probe reads')
+  const before036 = await digestOf(undefined)
+  ok(before036.out.length === 1 && before036.out[0].text.includes('@stopped') && before036.out[0].text.includes('@rude'), 'where sql/038 isn\'t applied nothing is hidden and the digest goes as before')
+  const dark = await digestOf({ error: { code: '57014', message: 'timeout' } })
+  ok(dark.out.length === 0 && dark.st.failed === 1 && dark.mdb.updates.length === 0, 'when the question fails nothing is sent, and the mark stays for the next run')
 
   // Newsletter.
   ok(R.readNewsletterInput({ issue: '2027-01', subject: 's', body: 'b' }).dryRun === true, 'a dry run unless told otherwise')

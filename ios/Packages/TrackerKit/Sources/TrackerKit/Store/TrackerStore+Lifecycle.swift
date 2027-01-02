@@ -13,7 +13,12 @@ public extension TrackerStore {
     /// resync starts. For the account already bound it only takes a handle it
     /// lacked; another one's is reset first. One whose deletion has begun is
     /// never bound (docs/design/account-deletion.md §7).
-    func initialize(did next: String, handle: String?) {
+    ///
+    /// - Parameter reading: false where the app was started in the background
+    ///   for one thing: what this device saved is painted, and the account isn't
+    ///   read until something asks (`readIfUnread`, `foregroundResync`). With
+    ///   nothing saved it is read all the same.
+    func initialize(did next: String, handle: String?, reading: Bool = true) {
         guard !next.isEmpty else { return }
         if let did, did != next { reset() }
         guard mayWrite(next) else { return }
@@ -37,6 +42,13 @@ public extension TrackerStore {
         for op in queued { journal.write(op) }
         noteOccurrencesHeld()
         sync.set(online: isOnline, pending: outbox.pending(for: next))
+        // Its session has just been asked about, or is (`sessionStands`).
+        if reading || status != .ready { startResync(launch: true) }
+    }
+
+    /// The first read of the account, where `initialize` left it out.
+    func readIfUnread() {
+        guard did != nil, lastResyncAt == nil else { return }
         startResync()
     }
 
@@ -46,6 +58,15 @@ public extension TrackerStore {
     func readAhead(did: String) async {
         guard self.did != did else { return }
         await snapshots.readAhead(did: did)
+    }
+
+    /// What the gate would read of this device's copy, painted: a launch may
+    /// open on it while the session is asked about (`LaunchAhead`).
+    func copyAhead(of did: String) async -> OnboardingFacts? {
+        guard self.did != did, let copy = await snapshots.copyAhead(did: did) else { return nil }
+        return OnboardingFacts(load: LoadFacts(status: .ready, loadedAt: nil, settledAt: nil),
+                               onboardedAt: copy.preferences?.preferences.onboardedAt,
+                               hasTrackers: copy.trackers?.isEmpty == false, hasFolders: copy.folders?.isEmpty == false)
     }
 
     /// Nobody is about to be bound after all.
@@ -141,6 +162,7 @@ public extension TrackerStore {
         journal = LoadJournal()
         retries = 0
         lastResyncAt = nil
+        resyncs = Resyncs()
         confirming = [:]
         lastSpaceKey = nil
         trackerReads = []
@@ -170,7 +192,7 @@ public extension TrackerStore {
         areasDeletedHere = []
         areaPartsTaken = [:]
         deletedRows = []
-        syncing = []
+        syncing = SourceCounts()
         otherApps = OtherAppsKept()
         recounts = []
         levelSaid = nil
@@ -187,41 +209,76 @@ public extension TrackerStore {
 
     /// `resync`, pull to refresh: sends what is queued, then reads. In that
     /// order, so a read can't bring back what a queued write is about to
-    /// change.
-    func refresh() async {
-        let generation = generation
-        lastResyncAt = timers.now
-        await flush()
-        guard generation == self.generation else { return }
-        await load()
-        guard generation == self.generation else { return }
-        sendWaitingShares()
+    /// change. Of an account whose session the launch has just heard is over,
+    /// it does neither.
+    func refresh() async { await resync(resyncs.begin(at: timers.now)) }
+
+    /// The launch may have opened ahead of its session's check: whether that
+    /// stands, waited for. True at once at any other time. Asked before
+    /// anything of the account is sent or read.
+    internal func sessionStands() async -> Bool {
+        guard let did else { return true }
+        return await services.sessionStands(did: did)
     }
 
-    private func startResync() {
-        let generation = generation
+    /// - Parameter launch: the first of an account just bound.
+    private func startResync(launch: Bool = false) {
+        let generation = generation, id = resyncs.begin(at: timers.now)
         lastResyncAt = timers.now
         Task {
             guard generation == self.generation else { return }
-            await refresh()
+            await resync(id, launch: launch)
         }
     }
 
+    private func resync(_ id: Int, launch: Bool = false) async {
+        let generation = generation, landed = appliedLoadSeq
+        lastResyncAt = timers.now
+        guard await sessionStands() else {
+            guard generation == self.generation else { return }
+            _ = resyncs.end(id)
+            retryLater(XRPCError.sessionEnded)
+            return loadFailed(XRPCError.sessionEnded)
+        }
+        guard generation == self.generation else { return }
+        await flush()
+        guard generation == self.generation else { return }
+        await load(launch: launch)
+        // The spaces changed while it was out, and what is on screen was read
+        // with those from before, or nothing was read at all (the load failed;
+        // this is then its second try).
+        while generation == self.generation, resyncs.isOut(id), resyncs.spacesMoved {
+            resyncs.spacesMoved = false
+            if resyncs.spacesRead != spaceKey { await load() }
+        }
+        guard generation == self.generation else { return }
+        let cameBack = resyncs.cameBack
+        if resyncs.end(id), cameBack, appliedLoadSeq == landed { startResync() }
+        sendWaitingShares()
+    }
+
     /// The device went online or offline. The app sets `SyncStatus.online`
-    /// first, signed in or out; back online, a bound account is read again.
+    /// first, signed in or out; back online, a bound account is read again,
+    /// but for one a start in the background hasn't read yet.
     func connectivityChanged(online: Bool) {
-        guard online, did != nil else { return }
+        guard online, did != nil, lastResyncAt != nil else { return }
         startResync()
     }
 
     /// `startForegroundResync`: the app is on screen again, perhaps hours
     /// after it last loaded. Reads the account again, unless anything did
-    /// within `minInterval` seconds.
+    /// within `minInterval` seconds, or a read is still out: that one's answer
+    /// is as new as another's would be, and when it brings none another is
+    /// begun (C-330).
     func foregroundResync(minInterval: TimeInterval = 30) {
         // Thirty days after support ended may have run out meanwhile.
         countLimits()
         guard did != nil, isOnline else { return }
         if let lastResyncAt, timers.now - lastResyncAt < .seconds(minInterval) { return }
+        if resyncs.stands(at: timers.now) {
+            resyncs.cameBack = true
+            return
+        }
         startResync()
     }
 }

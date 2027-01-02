@@ -74,7 +74,10 @@ const { readFileSync } = await import('node:fs')
 const { postBudget, utf8Len, POST_MAX_GRAPHEMES } = await import('../src/utils/richtext.js')
 const { ogImageUrl } = await import('../src/utils/og.js')
 const { buildAppLink } = await import('../src/utils/appLink.js')
-const { inviteLink } = await import('../src/screens/friends/share.js')
+const { entryLink, inviteLink, trackerLink } = await import('../src/screens/friends/share.js')
+const RS = await import('../src/utils/recordShare.js')
+const { feedItemFromRecords } = await import('../src/utils/feedItem.js')
+const { previewTarget } = await import('../src/utils/pagePreview.js')
 const { sendComposedPost } = await import('../src/services/postService.js')
 const { widgetTile } = await import('../src/utils/dashboard.js')
 const { sessionRows } = await import('../src/utils/checkinFlow.js')
@@ -220,17 +223,16 @@ await check('referralInvitePayload: the invite, the card and the ?ref link', () 
   eq(p.kind, 'invite', 'kind')
   eq(p.message, T.referralInviteText(), 'referralInviteText')
   ok(!/—/.test(p.message), 'no em dash')
-  eq(p.link, '/?ref=alexrivera.bsky.social', 'the app’s address and the referral code')
-  eq(p.link, buildAppLink({ ref: session.handle }), 'buildAppLink, built from the session')
+  eq(p.link, '/invite/alexrivera.bsky.social', 'an address of its own that says who is inviting (D-78)')
   eq(inviteLink(session), p.link, 'the same link Share gives')
-  eq(inviteLink({ did: PREVIEW_DID }), buildAppLink({ ref: PREVIEW_DID }), 'by DID where there is no handle')
+  eq(inviteLink({ did: PREVIEW_DID }), `/invite/${PREVIEW_DID}`, 'by DID where there is no handle')
   eq(inviteLink(null), '/', 'signed out it is the app’s address')
-  eq(p.ogImageUrl, ogImageUrl({ kind: 'referral', title: 'Join @alexrivera.bsky.social on Ethogram', subtitle: 'Track anything in your life, alone or with friends.', handle: 'alexrivera.bsky.social' }), 'the referral OG card')
+  eq(p.ogImageUrl, ogImageUrl({ path: p.link }), 'the picture is that address’s own card')
   ok(JSON.stringify(p.embed) === JSON.stringify(T.inviteCardEmbed({ link: p.link, handle: 'alexrivera.bsky.social' })), 'inviteCardEmbed')
   eq(p.embed.external.title, 'Join @alexrivera.bsky.social on Ethogram', 'the card title')
   eq(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).embed.external.title, 'Join on Ethogram', 'no handle: no stray space')
-  eq(params(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).link).get('ref'), PREVIEW_DID, 'the DID refers when there is no handle')
-  eq(params(T.referralInvitePayload({ session: { did: PREVIEW_DID, handle: '@alex.test' } }).link).get('ref'), 'alex.test', 'the "@" is dropped')
+  eq(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).link, `/invite/${PREVIEW_DID}`, 'the DID refers when there is no handle')
+  eq(T.referralInvitePayload({ session: { did: PREVIEW_DID, handle: '@alex.test' } }).link, '/invite/alex.test', 'the "@" is dropped')
   ok(T.referralInvitePayload({}) === null && T.referralInvitePayload({ session: null }) === null, 'no session, no code, nothing')
 })
 
@@ -248,6 +250,24 @@ await check('challengeInvitePayload: mentions cleaned; never for a challenge in 
   eq(p.subject, autumn.uri, 'names the challenge')
   ok(T.challengeInvitePayload({ challenge: { uri: `${SPACE.replace('personal/self', 'group/g1')}/${PREVIEW_DID}/app.ethogram.challenge/c1`, value: autumn.value }, session }) === null, 'a space-form uri: null')
   ok(T.challengeInvitePayload({ challenge: { ...autumn, space: SPACE }, session }) === null, 'a record with a space: null')
+  eq(p.link, `/invite/alexrivera.bsky.social/challenge/${PREVIEW_DID}/${autumn.uri.split('/').at(-1)}`, 'an invite to it, naming who asks (D-78)')
+  eq(p.ogImageUrl, ogImageUrl({ path: p.link }), 'with that address’s card')
+  ok(p.message.startsWith('I started a challenge on Ethogram'), 'made by the one inviting')
+  ok(T.challengeInvitePayload({ challenge: { ...autumn, uri: autumn.uri.replace(PREVIEW_DID, MIRA) }, session }).message.startsWith('I’m in a challenge on Ethogram'), 'or only joined')
+  eq(T.challengeInvitePayload({ challenge: autumn }).link, `/challenge/${PREVIEW_DID}/${autumn.uri.split('/').at(-1)}`, 'with nobody to credit, its page')
+  // One won on days says how (D-67).
+  const weeks = { ...autumn, value: { ...autumn.value, winBy: 'periods', goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } } } }
+  ok(T.challengeInvitePayload({ challenge: weeks, session }).message.includes('the most 3-day weeks'), 'what wins, in words')
+})
+
+await check('groupInvitePayload: the group’s own invite, or nothing', () => {
+  const p = T.groupInvitePayload({ session, group: { did: MIRA, handle: 'longrun.ethogram.app', name: 'Long Run Club' } })
+  eq(p.link, '/invite/alexrivera.bsky.social/group/longrun.ethogram.app')
+  eq(inviteLink(session, { kind: 'group', actor: 'longrun.ethogram.app' }), p.link, 'the link Share gives')
+  eq(p.ogImageUrl, ogImageUrl({ path: p.link }))
+  ok(p.message.includes('Long Run Club') && p.embed.external.title === 'Join Long Run Club on Ethogram', 'its name')
+  eq(T.groupInvitePayload({ session, group: { did: MIRA, name: 'X' } }).link, `/invite/alexrivera.bsky.social/group/${MIRA}`, 'by DID where its handle isn’t known')
+  for (const bad of [{ session }, { session: null, group: { did: MIRA } }, { session, group: { handle: 'nope' } }, { session, group: { handle: SPACE } }]) ok(T.groupInvitePayload(bad) === null, 'nothing to link')
 })
 
 /* ---------------------------------------------------------- boards, charts */
@@ -923,16 +943,13 @@ await check('shareCompose: a settings preview reads the visibility on screen', (
   ok(/offProfileName\(tracker,\s*\{\s*visibility:\s*p\.visibility\s*\}\)/.test(strip('../src/app/Composer.jsx')), 'the composer reads it')
 })
 
-await check('shareCompose: the first run, Not now, Copy link, the post’s address', () => {
+await check('shareCompose: the first run, Not now, Copy link', () => {
   eq(C.firstRunLine('Run'), 'Post this one, and Run’s later posts go out without asking.', 'first run: posting is the yes')
   eq(C.firstRunLine(''), 'Post this one, and this tracker’s later posts go out without asking.', 'first run, unnamed')
   eq(C.notNowWords('Run'), 'Not posted. You’ll see Run’s next post before it goes out.', 'Not now: skips this one, asks again')
   eq(C.copiedWords({ kind: 'challenge' }), 'Challenge link copied', 'a challenge')
   eq(C.copiedWords({ kind: 'invite' }), 'Invite link copied', 'an invite')
   eq(C.copiedWords({ kind: 'log' }), 'Link copied', 'anything else')
-  eq(C.bskyPostUrl(`at://${PREVIEW_DID}/app.bsky.feed.post/3kpost`, 'alexrivera.bsky.social'), 'https://bsky.app/profile/alexrivera.bsky.social/post/3kpost', 'by handle')
-  eq(C.bskyPostUrl(`at://${PREVIEW_DID}/app.bsky.feed.post/3kpost`), `https://bsky.app/profile/${encodeURIComponent(PREVIEW_DID)}/post/3kpost`, 'by DID')
-  eq(C.bskyPostUrl(run.uri, 'x'), null, 'not a post')
 })
 
 await check('shareCompose: a draft that moved, a payload worth drawing', () => {
@@ -1026,6 +1043,55 @@ await check('/s is its address and nothing else, so the edge may keep it', async
   eq([...plain.headers.keys()].sort(), ['cache-control', 'content-type'], 'and nothing set for one person')
 })
 
+/* ------------------------------------------ one tracker's link, one log's */
+
+const firstOf = (t) => (st.entriesByTracker[t.uri] || [])[0]
+
+await check('a tracker’s and a log’s link: the page’s own address, by DID, and who shared it', () => {
+  const entry = firstOf(run)
+  const t = trackerLink(run.uri, session)
+  const e = entryLink(entry.uri, session)
+  plainLink(t, `/profile/${PREVIEW_DID}/app.ethogram.number/${run.uri.split('/').pop()}`, session.handle)
+  plainLink(e, `/activity/${PREVIEW_DID}/${entry.uri.split('/').pop()}`, session.handle)
+  ok(!/%3A/i.test(t) && !/%3A/i.test(e), 'a DID keeps its colons')
+  ok(previewTarget(pathOf(t))?.kind === 'tracker', `the tracker’s address is a tracker’s card: ${JSON.stringify(previewTarget(pathOf(t)))}`)
+  ok(previewTarget(pathOf(e))?.kind === 'entry', `a log’s is a log’s: ${JSON.stringify(previewTarget(pathOf(e)))}`)
+  plainLink(trackerLink(run.uri, null), `/profile/${PREVIEW_DID}/app.ethogram.number/${run.uri.split('/').pop()}`)
+  eq(params(trackerLink(run.uri, { did: PREVIEW_DID })).get('ref'), PREVIEW_DID, 'with no handle, the DID')
+})
+
+await check('Share is offered only where the link has a card: never off a profile or in a space', () => {
+  ok(RS.trackerHasCard(run), 'a public tracker')
+  ok(!RS.trackerHasCard(mood), 'one off your profile')
+  ok(!RS.trackerHasCard(pulse), 'one in a space')
+  ok(!RS.trackerHasCard(null) && !RS.trackerHasCard({ value: {} }), 'nothing there')
+  const entry = firstOf(run)
+  ok(RS.entryHasCard(run, entry), 'its entry')
+  ok(!RS.entryHasCard(run, { ...entry, value: { ...entry.value, visibility: 'unlisted' } }), 'an entry moved off it')
+  ok(!RS.entryHasCard(mood, firstOf(mood)), 'an entry of one off your profile')
+  ok(!RS.entryHasCard(pulse, { uri: `${SPACE}/${PREVIEW_DID}/app.ethogram.entry/e1`, value: {} }), 'an entry in a space')
+  const cold = (t, e) => feedItemFromRecords(e, t, null, { did: PREVIEW_DID })
+  ok(RS.itemHasCard(cold(run, entry)), 'an item read from its owner’s host')
+  ok(!('offProfile' in cold(run, entry)), 'which carries no mark when it is public')
+  ok(!RS.itemHasCard(cold(mood, firstOf(mood))), 'off the profile')
+  ok(!RS.itemHasCard({ type: 'milestone', uri: run.uri }) && !RS.itemHasCard({ uri: entry.uri, live: true }), 'a step or a running clock')
+})
+
+await check('what the share sheet is told: as a friend’s feed names it, never a private column', () => {
+  const entry = { uri: 'at://x/app.ethogram.entry/1', rkey: '1', value: { date: '2026-12-18', value: 1, title: 'Garlic in' } }
+  const list = { uri: 'at://x/app.ethogram.list/1', substrate: 'list', value: { name: 'Garden log', inputMethod: 'note' } }
+  eq(RS.entryShareName(list, entry), 'Garden log: Garlic in')
+  const toggle = { uri: 'at://x/app.ethogram.number/1', substrate: 'number', value: { name: 'Stretch', inputMethod: 'toggle' } }
+  eq(RS.entryShareName(toggle, { ...entry, value: { date: '2026-12-18', value: 1 } }), 'Stretch')
+  ok(/^Run [\d.]+ (km|mi)$/.test(RS.entryShareName(run, firstOf(run))), RS.entryShareName(run, firstOf(run)))
+  const form = { uri: 'at://x/app.ethogram.dataset/1', substrate: 'dataset', value: { name: 'Doctor', inputMethod: 'form', fields: [{ key: 'why', label: 'Why', type: 'text', visibility: 'private' }] } }
+  const joined = { ...entry, value: { date: '2026-12-18', fields: [{ key: 'why', text: 'SECRET' }] } }
+  eq(RS.entryShareName(form, joined), 'Doctor', 'a joined row by its tracker alone')
+  eq(RS.shareTitle('Run 8.4 km', 'Mira Okafor'), 'Run 8.4 km · Mira Okafor')
+  eq(RS.shareTitle('Run 8.4 km'), 'Run 8.4 km')
+  eq([RS.shareWords(true, 'this tracker'), RS.shareWords(false, 'this tracker'), RS.shareWords(true), RS.shareOneWords(true), RS.shareOneWords(false)], ['Share this tracker', 'Copy link', 'Share', 'Share a link', 'Copy a link'])
+})
+
 /* ----------------------------------------------------------------- copy */
 
 await check('copy: no em dashes, no "league", in anything a builder writes', () => {
@@ -1033,6 +1099,7 @@ await check('copy: no em dashes, no "league", in anything a builder writes', () 
     T.checkinSummaryPayload({ name: 'Evening check-in', answers, session }),
     T.referralInvitePayload({ session }),
     T.challengeInvitePayload({ challenge: autumn, session }),
+    T.groupInvitePayload({ session, group: { did: MIRA, handle: 'longrun.ethogram.app', name: 'Long Run Club' } }),
     T.widgetSharePayload({ heading: 'Run', headline: { value: '14.1', unit: 'km' }, session, tracker: run }),
     T.reportSharePayload({ title: 'Weekly review', widgetCount: 5, session }),
     B.boardSharePayload({ dashboard: st.dashboards.find((d) => d.value.title === 'Weekly review'), widgets: st.widgets, trackers: st.trackers, entriesByTracker: st.entriesByTracker, session }),

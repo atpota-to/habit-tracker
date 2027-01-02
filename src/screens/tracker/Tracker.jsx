@@ -28,10 +28,11 @@
 // yours that isn't archived has Import beside Edit in the head's back row
 // (D-28 decision 4, P8.6: GPX and FIT files, app/overlays.js#openImportSheet),
 // a workout in a space too (its figures, no route); RemoteTracker never has
-// it.
+// it. Last in that row, where the tracker is Public, three dots with Share:
+// its link, which has a card of its own (P19.7, screens/shared/shareItems.jsx).
 import { useEffect, useId, useRef } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Button, PageBody, ScrollFoot, SolidHero, SolidPanel } from '../../ui'
+import { Button, Menu, PageBody, ScrollFoot, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { useNoTabBar, usePageFoot } from '../../app/usePageFoot.js'
@@ -60,6 +61,7 @@ import { FullHistory } from './History.jsx'
 import RemoteTracker from './RemoteTracker.jsx'
 import TrackerSkeleton from './TrackerSkeleton.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
+import { shareTrackerItem } from '../shared/shareItems.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -236,6 +238,7 @@ function Page({ tracker }) {
   const titleId = useId()
   useReconcileArrival()
   const phone = useIsMobile()
+  const { session } = useAuth()
   const store = useTrackers()
   const partsState = usePartsState()
   const online = useOnline()
@@ -264,6 +267,7 @@ function Page({ tracker }) {
   const time = substrateOf(tracker) === 'time'
   // A workout's Import (P8.6): its name starts with the word it shows (WCAG 2.5.3).
   const sport = isWorkout(tracker) && !isReadOnly(tracker) ? sportOf(tracker) : null
+  const share = shareTrackerItem(tracker, { session })
   return (
     <Screen name="tracker" labelledBy={titleId} data-tabbar={phone ? (hasFoot ? 'off' : 'none') : undefined}>
       <div className={s.page}>
@@ -281,6 +285,7 @@ function Page({ tracker }) {
               <Button variant="text" size="sm" href={trackerSettingsPath(tracker.uri)} linkAs={Link} aria-label={`Edit ${name}`}>
                 Edit
               </Button>
+              {share && <Menu label={`More: share ${name}`} items={[share]} />}
             </>
           }
           icon={<TrackerGlyph tracker={tracker} size={24} />}
@@ -291,6 +296,7 @@ function Page({ tracker }) {
           value={h.value ?? undefined}
           unit={h.unit || undefined}
           progress={h.progress || undefined}
+          slots={h.slots}
           note={h.note || undefined}
         />
         <SolidPanel className={s.panel}>

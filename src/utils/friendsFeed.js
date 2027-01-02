@@ -119,6 +119,39 @@ export function itemTime(item) {
   return parse(item.createdAt) ?? parse(item.endedAt) ?? parse(item.startedAt) ?? (item.date ? parse(`${item.date}T12:00:00`) : null)
 }
 
+// ---- which view Friends opens on (D-65) --------------------------------------
+
+/** How long the people you follow can have logged nothing before Friends opens on All. */
+export const QUIET_DAYS = 3
+
+/** The newest of some items, in ms (`itemTime`), or null. */
+export function newestTime(items = []) {
+  let max = null
+  for (const it of items || []) {
+    const t = itemTime(it)
+    if (t != null && (max == null || t > max)) max = t
+  }
+  return max
+}
+
+/**
+ * Why All should stand in for Following, or null while Following has something
+ * to show: 'nobody' (you follow no one here) or 'quiet' (nobody you follow has
+ * logged anything in QUIET_DAYS). `following` is how many you follow, `newest`
+ * when the newest thing any of them logged was. Ask only of a read that came
+ * back: a failed one, or one made offline, says nothing (architecture rule 9).
+ */
+export function quietFollowing({ following = 0, newest = null, now = new Date() } = {}) {
+  if (!following) return 'nobody'
+  return newest == null || +now - newest > QUIET_DAYS * 86400000 ? 'quiet' : null
+}
+
+/** The line over All while it stands in for Following: why it is All you see. */
+export function standInWords(why) {
+  if (why === 'nobody') return 'You don’t follow anyone yet, so this is everyone.'
+  return why === 'quiet' ? 'Nothing new in Following, so this is everyone.' : ''
+}
+
 /**
  * "8:12 PM" today, "Yesterday 8:12 PM", "Sat 8:12 PM" within the week, else
  * "12 Oct 8:12 PM" (with the year when it differs).
@@ -538,6 +571,9 @@ export function listWords(names = []) {
   return `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`
 }
 
+/** "share, report or block": the choices behind a More button, for its name. */
+export const orWords = (w = []) => (w.length > 2 ? `${w.slice(0, -1).join(', ')} or ${w.at(-1)}` : w.join(' or '))
+
 /**
  * Names for the entries on one card that tell them apart in a menu, aligned
  * with `items`: `{ short, long }`. `long` is the tracker and what was logged
@@ -590,7 +626,8 @@ export function offProfileWords(off = [], total = 0) {
   return `${listWords(names)} ${names.length === 1 ? 'is' : 'are'} off your profile. The rest, and replies, are public.`
 }
 
-const colorOfItem = (item) => labelOf(item?.color) || 'grey'
+/** An item's colour, as its chip wears it. */
+export const colorOfItem = (item) => labelOf(item?.color) || 'grey'
 
 // A route's day in its name (dates.js#routeDayWords), still read from here.
 export { routeDayWords }
@@ -705,9 +742,10 @@ function logOf(it) {
  * What a press on one of a card's chips opens (spec §6 "What a friend logged"):
  * everything the card holds of that one tracker, or null when it holds none.
  *
- *   { id, item, trackerUri, substrate, name, color, when, figure,
+ *   { id, item, items, trackerUri, substrate, name, color, when, figure,
  *     lines: [{ id, head, text }], route?, others, record }
  *
+ * - `items`: the card's items it is made of, `item` among them.
  * - `when`: "Evening check-in · 8:12 PM", else the time alone: the sheet's title
  *   says the tracker, as the card's line does where it has only one.
  * - `figure`: "8.4 km", "Done"; sessions' total where there are several; ''
@@ -741,6 +779,7 @@ export function cardLog(card, id, now = new Date()) {
   return {
     id: chip,
     item,
+    items,
     trackerUri: item.trackerUri || null,
     substrate: item.substrate || 'number',
     name: item.name || 'A tracker',

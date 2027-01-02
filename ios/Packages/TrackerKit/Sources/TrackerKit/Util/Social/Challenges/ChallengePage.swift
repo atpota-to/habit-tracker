@@ -33,7 +33,7 @@ public enum ChallengePage {
     /// Everything the page reads its words from.
     public struct Facts: Sendable {
         public var challenge: ChallengeRef
-        /// In an Atmosphere Group's space, not a private group's.
+        /// In an Atmosphere Group's space, not a circle's.
         public var inAtGroup: Bool
         public var board: ChallengeBoard
         /// Your place in it, from your own records.
@@ -77,7 +77,9 @@ public enum ChallengePage {
 
         public var value: ChallengeValue { challenge.challenge }
         public var inSpace: Bool { challenge.spaceURI != nil }
-        /// In a private group on your own account. Who is in anyone else's is
+        /// Which shared space it is in; nil for none.
+        public var kind: GroupKind? { inAtGroup ? .group : inSpace ? .circle : nil }
+        /// In a circle on your own account. Who is in anyone else's is
         /// theirs to say, and an Atmosphere Group takes people in on its own page.
         public var inYourGroup: Bool { SpaceURI.parse(challenge.spaceURI).map { JSText.utf8Equal($0.authority, myDid ?? "") } ?? false }
         public var joined: Bool { participation != nil }
@@ -305,8 +307,7 @@ public enum ChallengePage {
         let upcoming = Groups.phaseOf(v, now: now, cal: cal) == .upcoming
         var out = StandingsSection(unit: f.countsDays ? "" : Groups.challengeUnit(v, viewer: viewer))
         if f.inSpace {
-            out.privacy = canNote ? "Only the group’s members can see these standings and notes."
-                : "Only the group’s members can see these standings."
+            out.privacy = "Only the \((f.kind ?? .circle).word)’s members can see these standings\(canNote ? " and notes" : "")."
         }
         if board.loading, board.ranked.isEmpty, !board.failed {
             out.loading = true
@@ -349,7 +350,8 @@ public enum ChallengePage {
     private static func failure(_ f: Facts) -> ReadFailure? {
         guard f.board.failed else { return nil }
         if f.inSpace {
-            return ReadFailure(online: "Couldn’t load the group’s standings.", offline: "The group’s standings need a connection.")
+            let word = (f.kind ?? .circle).word
+            return ReadFailure(online: "Couldn’t load the \(word)’s standings.", offline: "The \(word)’s standings need a connection.")
         }
         if f.joined, !f.counted { return nil }
         let online = "Couldn’t load everyone’s standings.", offline = "Everyone’s standings need a connection."
@@ -362,7 +364,7 @@ public enum ChallengePage {
         let soon = "The standings start when the challenge does."
         if f.trackerGone { return "The tracker you counted it with is gone, so nothing counts for you now. Join again to count with another." }
         if !stoppedLine.isEmpty { return stoppedLine }
-        if f.inSpace { return upcoming ? soon : "Nobody in the group has joined yet." }
+        if f.inSpace { return upcoming ? soon : "Nobody has joined yet." }
         if f.joined, !f.counted { return "It counts only the people it invites, so its board leaves you out." }
         if upcoming { return soon }
         // Its own read answered and the AppView is known to be up: its board
@@ -474,7 +476,7 @@ public enum ChallengePage {
         if members {
             line = SpacesView.remoteSpaceWhy(.signedOut)
         } else if gone {
-            line = signedOut ? "It may have been deleted, or the link is wrong." : "It may have been deleted, or it is in a group you are not in."
+            line = signedOut ? "It may have been deleted, or the link is wrong." : "It may have been deleted, or it is in a group or circle you are not in."
         } else if online {
             line = joined ? "Its host didn’t answer. Try again, or take it off your list if it doesn’t come back."
                 : "Its host didn’t answer. It may load if you try again."

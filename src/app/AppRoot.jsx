@@ -6,7 +6,7 @@
 //    sync (theme, haptics), the toast host, the overlay host (which takes
 //    the store's Bluesky composer requests),
 //    the level, goal and double-stop watchers, the celebration, the sign-in
-//    prompt, the free limits' reading, the PWA updater, the foreground resync and the keyboard layer;
+//    prompt, the free limits' reading, who invited a new account (D-78), the PWA updater, the foreground resync and the keyboard layer;
 //    and the init calls (useBoot).
 //
 // 2. The gate, written on <html data-app> for the preview harness:
@@ -66,6 +66,7 @@ import { overlaysBusy, useOverlays } from './overlays.js'
 import { isUpdateHeld, sealUpdateGate, subscribeUpdateGate } from '../utils/updateGate.js'
 import RouterBridge from './effects/RouterBridge.jsx'
 import PageTransitions from './effects/PageTransitions.jsx'
+import NewsSync from './effects/NewsSync.jsx'
 import PreferencesSync from './effects/PreferencesSync.jsx'
 import Toaster from './effects/Toaster.jsx'
 import LevelWatcher from './effects/LevelWatcher.jsx'
@@ -75,6 +76,7 @@ import Celebration from './effects/Celebration.jsx'
 import SignInPrompt from './effects/SignInPrompt.jsx'
 import LoadErrorPrompt from './effects/LoadErrorPrompt.jsx'
 import LimitsWatcher from './effects/LimitsWatcher.jsx'
+import InviterPrompt from './effects/InviterPrompt.jsx'
 import { useBoot } from './effects/useBoot.js'
 import OverlayHost from './OverlayHost.jsx'
 import Shell, { HELD } from './Shell.jsx'
@@ -258,6 +260,7 @@ export default function AppRoot() {
       {!held && (
         <>
           <PreferencesSync />
+          <NewsSync />
           <LevelWatcher />
           <GoalWatcher />
           <ReconcileTimerWatcher />
@@ -265,6 +268,7 @@ export default function AppRoot() {
           <SignInPrompt />
           <LoadErrorPrompt />
           <LimitsWatcher />
+          <InviterPrompt />
         </>
       )}
       <Gate phase={phase} auth={auth} store={store} online={online} deletion={deletion} />

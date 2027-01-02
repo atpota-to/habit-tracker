@@ -22,16 +22,14 @@
 // the head, with no heading of its own (RouteHead): a private one once the
 // parts are read, a block of the same size while they load. A workout
 // without a route draws exactly as before; the inspector draws none.
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  IconButton,
+  DayBoxes,
   Icons,
   List,
   ListRow,
   Loading,
-  MonthGrid,
-  MonthHeat,
   PrivacyNote,
   ProgressBar,
   Section,
@@ -57,9 +55,7 @@ import {
   latestRoute,
   metricTiles,
   metricYields,
-  monthModel,
   rowWords,
-  shiftMonth,
   startAgainWrite,
   visibilityOf,
   weekStats,
@@ -68,14 +64,14 @@ import { metricsOf } from '../../utils/trackerMetrics.js'
 import { isWorkout } from '../../utils/workout.js'
 import { metricReadsPrivate } from '../../utils/fieldPrivacy.js'
 import { usePrivatePartsHold, useRouteHold } from '../../hooks/usePrivateInputLocks.js'
-import { dayKey, shortDate } from '../../utils/dates.js'
+import { shortDate } from '../../utils/dates.js'
 import { lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
 import { goalPartsHold } from '../../utils/project.js'
 import { columnPrivacyNote } from '../../utils/trackerPageLog.js'
 import { hasConnection } from '../../utils/connection.js'
 import { sourceOf } from '../../utils/connectionForm.js'
-import { libraryApp, libraryOf } from '../../utils/library.js'
+import { libraryApp, libraryOf, yearlyLibraryOf } from '../../utils/library.js'
 import LibraryParts from '../library/LibraryParts.jsx'
 import History from './History.jsx'
 import TimeParts, { TimeTop } from './time/TimeParts.jsx'
@@ -85,12 +81,10 @@ import MetricTiles from './MetricTiles.jsx'
 import WorkoutParts from './WorkoutParts.jsx'
 import RouteFigure from '../shared/RouteFigure.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
-import { WEEKDAY_NAMES, dayInWords, monthShades } from '../../utils/trend.js'
 import { TrendsSection, WeekdaysSection, useTrends } from './Trends.jsx'
-import t from './Trends.module.css'
+import { MonthSection } from './MonthSection.jsx'
 import s from './Tracker.module.css'
 
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const NO_ROWS = Object.freeze([])
 const NO_TILES = Object.freeze([])
 const VIS_ICON = { public: Icons.globe, 'off-profile': Icons.eyeOff, space: Icons.lock }
@@ -108,113 +102,9 @@ export function TrackerFigure({ tracker, entries, now, ctx, liveSeconds }) {
         </span>
       )}
       {h.progress && <ProgressBar value={h.progress.value} max={h.progress.max} mark={h.progress.mark} partial={h.progress.partial} />}
+      {h.slots && <DayBoxes days={h.slots.days} columns={h.slots.columns} decorative />}
       {h.note && <span className={s.figNote}>{h.note}</span>}
     </div>
-  )
-}
-
-/**
- * A month of the tracker. With `basis` (the page, once its trend is known:
- * Trends.jsx#useTrends) the days are shaded by how much each held
- * (ui/charts/MonthHeat over utils/trend.js#monthShades), the heading's total
- * gives way to the day under the pointer or the keys ("Sun 11 Oct · 7.8
- * km"), and a legend names the ramp's ends; a yes/no, whose days are done or
- * not, the inspector (`compact`) and a trend still waiting for its private
- * parts keep MonthGrid's done days. `viewer`: someone else's page.
- */
-export function MonthSection({ tracker, entries, now, compact, headingLevel, withoutTotal = false, ctx, basis = null, viewer = false }) {
-  const [anchor, setAnchor] = useState(() => now)
-  const [picked, setPicked] = useState(null)
-  const reader = useReader()
-  // Only the month a tile reads (this one) leaves its total to the tile.
-  const thisMonth = dayKey(anchor).slice(0, 7) === dayKey(now).slice(0, 7)
-  const m = monthModel(tracker, entries, anchor, now, { withoutTotal: withoutTotal && thisMonth, ctx })
-  const current = m.key === dayKey(now).slice(0, 7)
-  const title = `${m.name}${m.year !== now.getFullYear() ? ` ${m.year}` : ''}`
-  const heat = useMemo(
-    () => (basis && !compact ? monthShades(tracker, entries, m.key, { viewer, basis }) : null),
-    // `reader`: whose units the days' figures read in.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [basis, compact, tracker, entries, m.key, viewer, reader],
-  )
-  const dayDate = (d) => new Date(m.year, Number(m.key.slice(5, 7)) - 1, d)
-  // A day ahead has nothing to say; one with nothing says so.
-  const ahead = (d) => m.today === 0 || (m.today != null && d > m.today)
-  const dayText = (d) => heat?.texts[d - 1] || (ahead(d) ? '' : 'Nothing')
-  const pickedWords = heat && picked ? [dayInWords(dayDate(picked), now), dayText(picked)].filter(Boolean).join(' · ') : ''
-  const meta = pickedWords || m.meta
-  const move = (next) => {
-    setPicked(null)
-    setAnchor(next)
-  }
-  return (
-    <Section
-      title={title}
-      meta={compact ? m.meta : undefined}
-      headingLevel={headingLevel}
-      action={
-        <span className={s.headEnd}>
-          {!compact && meta && <span className={s.sectionMeta}>{meta}</span>}
-          {(m.hasPrev || !current) && (
-            <span className={s.monthNav}>
-              <IconButton
-                variant="bare"
-                label="Previous month"
-                icon={<Icons.chevronLeft size={18} />}
-                aria-disabled={!m.hasPrev || undefined}
-                onClick={() => m.hasPrev && move(shiftMonth(m.key, -1))}
-              />
-              <IconButton
-                variant="bare"
-                label="Next month"
-                icon={<Icons.chevronRight size={18} />}
-                aria-disabled={!m.hasNext || undefined}
-                onClick={() => m.hasNext && move(shiftMonth(m.key, 1))}
-              />
-            </span>
-          )}
-        </span>
-      }
-    >
-      <div data-label={colorIdOf(tracker)} className={heat ? t.heat : undefined}>
-        {heat ? (
-          <>
-            <MonthHeat
-              days={m.days}
-              startWeekday={m.startWeekday}
-              shades={heat.shades}
-              steps={heat.steps}
-              today={m.today}
-              weekdays={WEEKDAYS}
-              picked={picked}
-              onPick={setPicked}
-              dayLabel={(d) => `${WEEKDAY_NAMES[(dayDate(d).getDay() + 6) % 7]} ${d} ${m.name}${dayText(d) ? `: ${dayText(d)}` : ''}`}
-              label={title}
-              drawKey={m.key}
-            />
-            <p className={t.legend} aria-hidden="true">
-              {heat.legend[0]}
-              <span className={t.ramp} data-steps={heat.steps}>
-                {Array.from({ length: heat.steps }, (_, i) => (
-                  <span key={i} />
-                ))}
-              </span>
-              {heat.legend[1]}
-            </p>
-          </>
-        ) : (
-          <MonthGrid
-            days={m.days}
-            startWeekday={m.startWeekday}
-            done={m.done}
-            today={m.today}
-            weekdays={WEEKDAYS}
-            size={compact ? 'sm' : 'md'}
-            monthName={title}
-          />
-        )}
-      </div>
-    </Section>
   )
 }
 
@@ -321,7 +211,7 @@ function AboutRows({ tracker, editable }) {
           (libraryOf(tracker) ? (
             <ListRow size="md" title="Kept in" value={libraryApp(tracker)} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
           ) : (
-            <ListRow size="md" title="Counts" value={sourceOf(tracker.value.connection.collection).name} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
+            <ListRow size="md" title="Counts" value={sourceOf(tracker.value.connection).name} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
           ))}
         <ListRow
           size="md"
@@ -439,6 +329,9 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   const substrate = substrateOf(tracker)
   const workout = isWorkout(tracker)
   const library = !!libraryOf(tracker)
+  // Books and Films (D-31) read the year, with no days to chart; Coffee (D-82) is a count like any other, and more.
+  const yearly = !!yearlyLibraryOf(tracker)
+  const coffee = library && !yearly && !compact && editable
   const props = { tracker, entries, now, headingLevel, compact }
   // The running clock counts toward a time tracker's metrics, in its category.
   const liveSeconds = useLiveSeconds(tracker.uri)
@@ -466,8 +359,8 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
     [tracker, entries, now, liveSeconds, liveCategory, partsHold, reader],
   )
   const yields = metricYields(tracker, tiles)
-  // The trends (D-51): the page's, never the inspector's. Books and Films read another app's records.
-  const trends = useTrends(tracker, entries, { now, hold: partsHold, off: compact || library || substrate === 'project' })
+  // The trends (D-51): the page's, never the inspector's.
+  const trends = useTrends(tracker, entries, { now, hold: partsHold, off: compact || yearly || substrate === 'project' })
   return (
     <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')} data-sections={compact ? 'quiet' : undefined}>
       {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveSeconds} />}
@@ -478,13 +371,16 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
       {workout && !compact && <RouteHead tracker={tracker} entries={entries} now={now} />}
       <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
       {substrate !== 'project' && <GoalPlan {...props} partsState={partsState} editable={editable} />}
-      {/* Books and Films (D-31): the shelf or the diary is the page, read from the other app's records. */}
-      {library && history && !compact && editable && <LibraryParts tracker={tracker} headingLevel={headingLevel} />}
+      {/* Kept in another app (D-31, D-82): the shelf, the diary or the brews are the page, read from that app's records.
+          The desktop page has the brews in its rail, and the beans here. */}
+      {library && history && !compact && editable && <LibraryParts tracker={tracker} headingLevel={headingLevel} part="all" />}
+      {coffee && !history && <LibraryParts tracker={tracker} headingLevel={headingLevel} part="shelf" />}
       {!compact && <TrendsSection trends={trends} tracker={tracker} headingLevel={headingLevel} editable={editable} />}
-      {substrate !== 'project' && !library && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} basis={trends.basis} />}
+      {substrate !== 'project' && !yearly && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} basis={trends.basis} />}
       {!compact && <WeekdaysSection trends={trends} tracker={tracker} headingLevel={headingLevel} />}
       <AboutRows tracker={tracker} editable={editable} />
-      {substrate === 'number' && !compact && !library && <NumberWeek {...props} without={yields.weekRows} />}
+      {substrate === 'number' && !compact && !yearly && <NumberWeek {...props} without={yields.weekRows} />}
+      {coffee && <LibraryParts tracker={tracker} headingLevel={headingLevel} part="gear" />}
       {substrate === 'time' && <TimeParts {...props} />}
       {substrate === 'dataset' && !compact && (workout ? <WorkoutParts {...props} tiles={tiles} ctx={ctx} /> : <DatasetParts {...props} tiles={tiles} />)}
       {substrate === 'game' && <GameParts {...props} />}
@@ -498,7 +394,7 @@ export function TrackerHistorySection({ tracker }) {
   const store = useTrackers()
   const now = useMinute()
   if (substrateOf(tracker) === 'project') return null
-  // Books and Films (D-31): the shelf or the diary takes the history's place.
+  // Kept in another app (D-31, D-82): the shelf, the diary or the brews take the history's place.
   if (libraryOf(tracker)) return <LibraryParts tracker={tracker} />
   return <History tracker={tracker} entries={store.entriesByTracker[tracker.uri] || []} now={now} />
 }

@@ -45,9 +45,13 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
     public var terms: Bool = false
     /// Whether it keeps accounts' email addresses.
     public var email: Bool = false
+    /// Whether the backend's list of moderators names this account (web
+    /// D-66). It only decides what is drawn: the server checks every action
+    /// itself. False from a backend that doesn't say.
+    public var moderator: Bool = false
 
     public init(spaces: Bool = false, accountDeletion: Bool = false, groups: Bool = false, groupHost: String? = nil,
-                groupGrant: Bool = true, terms: Bool = false, email: Bool = false) {
+                groupGrant: Bool = true, terms: Bool = false, email: Bool = false, moderator: Bool = false) {
         self.terms = terms
         self.email = email
         self.spaces = spaces
@@ -55,6 +59,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
         self.groups = groups
         self.groupHost = groupHost
         self.groupGrant = groupGrant
+        self.moderator = moderator
     }
 
     init(json: JSONValue?) {
@@ -66,6 +71,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
         groupGrant = o?["groupGrant"] != .bool(false)
         terms = o?["terms"] == .bool(true)
         email = o?["email"] == .bool(true)
+        moderator = o?["moderator"] == .bool(true)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -82,6 +88,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
             .init("spaces", .bool(spaces)), .init("accountDeletion", .bool(accountDeletion)), .init("groups", .bool(groups)),
             .init("groupHost", groupHost.map(OrderedJSON.string) ?? .null), .init("groupGrant", .bool(groupGrant)),
             .init("terms", .bool(terms)), .init("email", .bool(email)),
+            .init("moderator", .bool(moderator)),
         ])
     }
 }
@@ -234,6 +241,8 @@ struct SessionResponse: Decodable, Sendable, Hashable {
     /// Whether the server keeps an email address for it. Never the address:
     /// only `/account/email` says that.
     var isEmailHeld: Bool
+    /// The origin its writes go to; nil when the server didn't say.
+    var pds: String?
 
     /// This session's account had its data deleted (§4.6 of
     /// docs/design/account-deletion.md). Believed from here alone.
@@ -249,6 +258,7 @@ struct SessionResponse: Decodable, Sendable, Hashable {
         issuer = o["issuer"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         termsAccepted = capabilities.terms ? o["terms"]?.objectValue?["accepted"]?.intValue : nil
         isEmailHeld = o["email"]?.objectValue?["held"] == .bool(true)
+        pds = Self.hostOf(o["pds"])
         user = o["user"]?.objectValue.map { u in
             User(did: u["did"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }, handle: u["handle"]?.stringValue,
                  displayName: u["displayName"]?.stringValue, avatar: u["avatar"]?.stringValue)
@@ -257,6 +267,15 @@ struct SessionResponse: Decodable, Sendable, Hashable {
 
     init(from decoder: any Decoder) throws {
         self.init(json: try JSONValue(from: decoder))
+    }
+
+    /// An account's host as the backend gives it: https, or one on this
+    /// machine (a development setup's). nil for anything else.
+    private static func hostOf(_ value: JSONValue?) -> String? {
+        guard let url = value?.stringValue.flatMap({ URL(string: $0) }), let scheme = url.scheme?.lowercased(),
+              let host = url.host()?.lowercased(), !host.isEmpty,
+              scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1"].contains(host)) else { return nil }
+        return "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
     }
 
     /// Whether the session is live, and that account's: a body that names nobody is taken at its word.
@@ -398,13 +417,17 @@ public struct SpaceReadResult: Sendable, Hashable, Codable {
     init?(json: JSONValue?, reader: String?) {
         guard let o = json?.objectValue, let records = json?.rows("records") else { return nil }
         let read = records.compactMap { SpaceReadRecord(json: $0, reader: reader) }
+        // A row that names no record is a hole in whoever's repo it is from.
+        let unread = read.count == records.count ? [] : records.filter { SpaceReadRecord(json: $0, reader: reader) == nil }.map {
+            Failure(did: $0.objectValue?["did"]?.stringValue ?? "", collection: $0.objectValue?["collection"]?.stringValue, error: "unreadable")
+        }
         self.init(space: o["space"]?.stringValue,
                   records: read,
                   members: o["members"]?.arrayValue?.compactMap(\.stringValue) ?? [],
-                  partial: jsTruthy(o["partial"]) || read.count < records.count,
-                  failures: o["failures"]?.arrayValue?.compactMap { row in
+                  partial: jsTruthy(o["partial"]) || !unread.isEmpty,
+                  failures: (o["failures"]?.arrayValue?.compactMap { row in
                       guard let f = row.objectValue, let did = f["did"]?.stringValue else { return nil }
                       return Failure(did: did, collection: f["collection"]?.stringValue, error: f["error"]?.stringValue ?? "")
-                  } ?? [])
+                  } ?? []) + unread)
     }
 }

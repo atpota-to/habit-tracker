@@ -7,9 +7,10 @@
 // not a toggle button (ui/TrackerRow's rule): its name says what a press
 // does, and done keeps the pressed look (data-done) without aria-pressed.
 import { Button, Pick } from '../../ui'
-import { addRow, logNumber, privatePartSpace, stepCounter, tapToggle, toggleArchive, toggleMilestone, useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
+import { addRow, logNumber, privatePartSpace, tapToggle, toggleArchive, toggleMilestone, useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { openLibrarySheet, openLogSheet, openSupport } from '../../app/overlays.js'
+import { stepNow } from '../../hooks/logNow.js'
 import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { mainAction } from '../../utils/trackerPage.js'
@@ -53,7 +54,7 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
       const w = presetWrite(tracker, quick.preset)
       const res = await logNumber(tracker, w.value, w.opts)
       if (res?.ok) pushToast(`${w.opts.op === 'add' ? 'Added' : 'Logged'} ${quick.label} ${w.opts.op === 'add' ? 'to' : 'for'} ${name}`, 'success', 2500)
-    } else if (quick.kind === 'step') await stepCounter(tracker, toStored(quick.step, tracker.value?.scale || 0) || 1)
+    } else if (quick.kind === 'step') await stepNow(tracker, toStored(quick.step, tracker.value?.scale || 0) || 1)
     else if (quick.kind === 'toggle') await tapToggle(tracker, entries)
     else if (quick.kind === 'repeat') {
       // The owner's rows are whole (joined with their parts): addRow splits

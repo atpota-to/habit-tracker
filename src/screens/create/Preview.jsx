@@ -13,6 +13,7 @@ import { goalLineFor, kindOf, previewModel, projectStepsWords, shapeOf } from '.
 import { useMinute } from '../../hooks/useMinute.js'
 import { outlastsWeek } from '../../utils/boardTiles.js'
 import { drawnTile } from '../../utils/tileViews.js'
+import { timesGoalOf } from '../../utils/timesGoal.js'
 import { draftAsTracker } from '../../utils/trackerGlyph.js'
 import TilePicture from '../shared/TilePicture.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -107,7 +108,7 @@ export function PreviewCard({ draft, model, badge = false, tracker = null }) {
     <div className={s.card} data-label={m.color} data-surface="solid">
       <div className={s.cardHead}>
         <span className={s.cardIcon}>
-          <TrackerGlyph tracker={tracker || draftAsTracker(draft)} kind={m.card?.kind} size={16} />
+          <TrackerGlyph tracker={tracker || draftAsTracker(draft)} kind={m.card?.kind} size={16} changes />
         </span>
         <span className={s.cardName}>{m.name}</span>
         {badge && <span className={s.cardBadge}>Preview</span>}
@@ -140,15 +141,18 @@ function TileChart({ tile }) {
   }
 }
 
-// The tile a new tracker starts with where its goal adds up over longer than a
-// week (D-58): the goal's progress, as the board will draw it on its first day.
-// Null for anything else, and for one that logs itself, which has nothing to
-// count until it is made.
+// The tile a new tracker starts with where that is its goal, as the board will
+// draw it on its first day: one that adds up over longer than a week (D-58), a
+// yes or no to do so many times a week or a month (D-74). Null for anything
+// else, and for one that logs itself, which has nothing to count until it is
+// made.
 function firstTile(draft, now) {
-  if (!outlastsWeek(draft.goal) || draft.connection || (draft.substrate !== 'number' && draft.substrate !== 'time')) return null
+  if (draft.connection || (draft.substrate !== 'number' && draft.substrate !== 'time')) return null
   const { substrate, ...value } = shapeOf(draft)
-  const tile = drawnTile({ uri: '', substrate, value: { ...value, goal: draft.goal, createdAt: now.toISOString() } }, [], { now })
-  return tile.kind === 'progress' ? tile : null
+  const tracker = { uri: '', substrate, value: { ...value, goal: draft.goal, createdAt: now.toISOString() } }
+  if (!outlastsWeek(draft.goal) && !timesGoalOf(tracker)) return null
+  const tile = drawnTile(tracker, [], { now })
+  return tile.kind === 'progress' || tile.kind === 'times' ? tile : null
 }
 
 // The metric lines in words, for the preview's description ("This month
@@ -221,7 +225,7 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
           as="div"
           className={s.previewRow}
           color={m.color}
-          icon={<TrackerGlyph tracker={glyphOf} size={20} />}
+          icon={<TrackerGlyph tracker={glyphOf} size={20} changes />}
           name={m.name}
           subtitle={subtitle}
           action={action}
@@ -232,7 +236,7 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
           <Tile
             className={s.previewTile}
             color={m.color}
-            mark={<TrackerGlyph tracker={glyphOf} size={14} />}
+            mark={<TrackerGlyph tracker={glyphOf} size={14} changes />}
             title={m.name}
             offProfile={offProfile}
             meta={t.metaShort || t.meta || undefined}
@@ -245,11 +249,11 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
             <TilePicture model={t} size="small" />
           </Tile>
         ) : auto ? (
-          <Tile className={s.previewTile} color={m.color} mark={<TrackerGlyph tracker={glyphOf} size={14} />} title={m.name} offProfile={offProfile} value={auto.value} unit={auto.unit || undefined} note={auto.note} valueSize="sm">
+          <Tile className={s.previewTile} color={m.color} mark={<TrackerGlyph tracker={glyphOf} size={14} changes />} title={m.name} offProfile={offProfile} value={auto.value} unit={auto.unit || undefined} note={auto.note} valueSize="sm">
             <MiniBars values={auto.values} height={36} label={auto.summary} />
           </Tile>
         ) : (
-          <Tile className={s.previewTile} color={m.color} mark={<TrackerGlyph tracker={glyphOf} size={14} />} title={m.name} offProfile={offProfile} value={m.tile.value || undefined} unit={m.tile.unit} note={m.tile.note || undefined} valueSize="sm">
+          <Tile className={s.previewTile} color={m.color} mark={<TrackerGlyph tracker={glyphOf} size={14} changes />} title={m.name} offProfile={offProfile} value={m.tile.value || undefined} unit={m.tile.unit} note={m.tile.note || undefined} valueSize="sm">
             <TileChart tile={m.tile} />
           </Tile>
         )}

@@ -1,6 +1,8 @@
 // A tracker's history (P4.3; data-map §2.3): every entry, newest first, each
 // editable (it opens the log sheet on that entry) and deletable (with Undo;
-// a row with photos asks first and has none, journal/DeletePhotosSheet.jsx).
+// a row with photos asks first and has none, journal/DeletePhotosSheet.jsx),
+// and a public one shared by its own link (P19.7), a day a connected tracker
+// counted too.
 // On the page it is the History section (a list's is its Journal) with "See
 // all"; in the board's inspector it is "Recent", read only; at …/history it
 // is the whole of it, a page at a time.
@@ -49,7 +51,9 @@ import { refusalFor } from '../../utils/trackerPageLog.js'
 import { countWords, isWorkout, sportOf } from '../../utils/workout.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import EntryImages from './EntryImages.jsx'
+import { useAuth } from '../../hooks/useAuth.js'
 import RouteFigure from '../shared/RouteFigure.jsx'
+import { shareEntryItem } from '../shared/shareItems.jsx'
 import { focusRowAt } from './focusRow.js'
 import MatchSheet from './game/MatchSheet.jsx'
 import DeletePhotosSheet from './journal/DeletePhotosSheet.jsx'
@@ -94,6 +98,7 @@ function refocusAfterDelete(list, section, index, wait = false) {
 
 export function HistoryList({ tracker, items, compact = false, editable = true }) {
   const did = splitAtUri(tracker.uri)?.did
+  const { session } = useAuth()
   const listRef = useRef(null)
   // A game's match is corrected in its scorecard (game/MatchSheet), not the log sheet.
   const [matchRkey, setMatchRkey] = useState(null)
@@ -139,32 +144,37 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
   return (
     <>
       <ul role="list" className={s.history} ref={listRef}>
-        {items.map((it, index) => (
-          <li key={it.id} className={s.item}>
-            <span className={s.when}>
-              <span>{it.day}</span>
-              {it.time && <span className={s.whenTime}>{it.time}</span>}
-            </span>
-            <span className={s.what}>
-              {it.title && <span className={s.entryTitle}>{it.title}</span>}
-              {it.reading && <span className={s.reading}>{hasDots(it.reading) ? <DotLine text={it.reading} /> : it.reading}</span>}
-              {!compact && it.route && <RouteFigure size="sm" tone="surface" tracker={tracker} polyline={it.route.polyline} label={it.route.label} className={s.itemRoute} />}
-              {it.text && <span className={s.text}>{compact && it.text.length > 120 ? `${it.text.slice(0, 119)}…` : it.text}</span>}
-              {it.flag && <span className={s.flag}>{it.flag}</span>}
-              {!compact && it.images.length > 0 && <EntryImages did={did} space={tracker.space || null} images={it.images} />}
-            </span>
-            {!compact && canChange && (
-              <Menu
-                className={s.itemMenu}
-                label={`Change the entry from ${[it.day, it.at].filter(Boolean).join(', ')}`}
-                items={[
-                  ...(canEdit ? [{ label: 'Edit', onSelect: () => (substrate === 'game' ? setMatchRkey(it.entry?.rkey || null) : editEntry(tracker, it.entry)) }] : []),
-                  { label: 'Delete', onSelect: () => remove(it, index) },
-                ]}
-              />
-            )}
-          </li>
-        ))}
+        {items.map((it, index) => {
+          const share = !compact && editable ? shareEntryItem(tracker, it.entry, { session }) : null
+          const from = [it.day, it.at].filter(Boolean).join(', ')
+          return (
+            <li key={it.id} className={s.item}>
+              <span className={s.when}>
+                <span>{it.day}</span>
+                {it.time && <span className={s.whenTime}>{it.time}</span>}
+              </span>
+              <span className={s.what}>
+                {it.title && <span className={s.entryTitle}>{it.title}</span>}
+                {it.reading && <span className={s.reading}>{hasDots(it.reading) ? <DotLine text={it.reading} /> : it.reading}</span>}
+                {!compact && it.route && <RouteFigure size="sm" tone="surface" tracker={tracker} polyline={it.route.polyline} label={it.route.label} className={s.itemRoute} />}
+                {it.text && <span className={s.text}>{compact && it.text.length > 120 ? `${it.text.slice(0, 119)}…` : it.text}</span>}
+                {it.flag && <span className={s.flag}>{it.flag}</span>}
+                {!compact && it.images.length > 0 && <EntryImages did={did} space={tracker.space || null} images={it.images} />}
+              </span>
+              {!compact && (canChange || share) && (
+                <Menu
+                  className={s.itemMenu}
+                  label={canChange ? `Change ${share ? 'or share ' : ''}the entry from ${from}` : `Share the entry from ${from}`}
+                  items={[
+                    ...(canChange && canEdit ? [{ label: 'Edit', onSelect: () => (substrate === 'game' ? setMatchRkey(it.entry?.rkey || null) : editEntry(tracker, it.entry)) }] : []),
+                    ...(share ? [share] : []),
+                    ...(canChange ? [{ label: 'Delete', onSelect: () => remove(it, index) }] : []),
+                  ]}
+                />
+              )}
+            </li>
+          )
+        })}
       </ul>
       {substrate === 'game' && !compact && <MatchSheet tracker={tracker} rkey={matchRkey} onClose={() => setMatchRkey(null)} />}
       {!compact && canChange && <DeletePhotosSheet open={ask.open} item={ask.item} onClose={() => settle(false)} onConfirm={() => settle(true)} />}

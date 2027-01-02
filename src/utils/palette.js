@@ -47,10 +47,11 @@
 
 import { substrateOf } from '../constants/kinds.js'
 import { refusalFor } from './trackerPageLog.js'
-import { libraryOf } from './library.js'
+import { LIBRARY_WORDS, libraryOf } from './library.js'
 import { areaFolders } from './areas.js'
 import { boardName, liveBoards } from './dashboard.js'
 import { PALETTE_BUTTON, PALETTE_NAME, goKeysFor } from './shortcuts.js'
+import { NAMELESS_CIRCLE, kindTitle, newGroupLabel } from './groupKind.js'
 import { fold, tokensOf, wordsOf } from './searchText.js'
 
 export { tokensOf }
@@ -80,7 +81,7 @@ export const GROUP_LABELS = Object.freeze({
   areas: 'Areas',
   boards: 'Boards',
   challenges: 'Challenges',
-  groups: 'Groups',
+  groups: 'Groups and circles',
   make: 'Make something',
   go: 'Go to',
   actions: 'Actions',
@@ -112,11 +113,14 @@ const PLACES = Object.freeze([
   { key: 'areas', title: 'Areas', nav: 'trackers', keywords: 'folders trackers by area' },
   // Trackers' third view (D-51), found as the list is: it has no key.
   { key: 'insights', title: 'Insights', icon: 'trend', keywords: 'trends charts stats analytics changed week trackers' },
+  // The challenges the app hosts (D-81).
+  { key: 'community', title: 'Community challenges', icon: 'trophy', keywords: 'everyone public join event' },
   { key: 'achievements', title: 'Achievements', icon: 'star', keywords: 'badges level xp' },
   { key: 'leaderboard', title: 'Leaderboard', icon: 'trophy', keywords: 'levels ranking' },
   { key: 'editProfile', title: 'Edit profile', icon: 'pencil', keywords: 'name bio avatar picture banner' },
   { key: 'invites', title: 'Invite friends', icon: 'invite', keywords: 'referral link share' },
   { key: 'feedback', title: 'Feedback', icon: 'bubble', keywords: 'bug report problem idea suggestion request question vote roadmap' },
+  { key: 'updates', title: 'Updates', icon: 'news', keywords: 'what’s new changelog news announcements features release' },
   { key: 'spaces', title: 'Private spaces', icon: 'lock', needs: 'spaces', keywords: 'privacy' },
   { key: 'blocked', title: 'Blocked accounts', icon: 'block', keywords: 'blocks' },
   { key: 'privacy', title: 'Privacy policy', icon: 'noteDoc', keywords: 'legal data' },
@@ -147,9 +151,9 @@ const hasClock = (t, running) => substrateOf(t) === 'time' && (running?.trackerU
 function logItem(tracker) {
   const name = nameOf(tracker)
   const library = libraryOf(tracker)
-  // Books and Films (D-31) keep another app's record, through their own sheet.
+  // Books, Films (D-31) and Coffee (D-82) keep another app's record, through their own sheet.
   if (library && isLive(tracker) && !tracker.overLimit) {
-    const title = library === 'books' ? `Add a book to ${name}` : `Log a film in ${name}`
+    const title = LIBRARY_WORDS[library].addTo(name)
     return { group: 'log', id: `log:${tracker.uri}`, title, glyph: { tracker }, keywords: 'log add', run: { overlay: 'library', uri: tracker.uri } }
   }
   if (refusalFor(tracker)) return null
@@ -173,12 +177,13 @@ const historyItem = (t, paths) => ({ group: 'trackers', id: `history:${t.uri}`, 
  *   next            the check-in Start would open now ({ checkin: { id }, name, text }), or null
  *   challenges      utils/friendsGroups.js#challengeEntries' rows
  *   dashboards      the store's boards
- *   groups          [{ key, name }]: your private groups and Atmosphere Groups
+ *   groups          [{ key, name, kind }]: your Atmosphere Groups and circles
  *   kinds           New tracker's kinds ([{ id, title, sub }], utils/trackerForm.js)
  *   page            { path, tracker? }: where the palette was opened, and the
  *                   tracker of yours whose page that is
  *   theme           the theme chosen now ('system' | 'light' | 'dark')
- *   can             { spaces, groups }: what works for this account here
+ *   can             { spaces, groups, ownGroups }: what works for this account here
+ *                   (`groups` a circle, `ownGroups` an Atmosphere Group too)
  *   paths           the app's paths (app/commands.js#PALETTE_PATHS): named
  *                   strings, and builders for a record's page
  */
@@ -276,7 +281,7 @@ export function paletteItems({
   /* ---- groups ---- */
   for (const g of groups || []) {
     if (!g?.key) continue
-    items.push({ group: 'groups', id: `group:${g.key}`, title: g.name || 'A group', keywords: 'group', glyph: { icon: 'people' }, run: { go: paths.group(g.key) } })
+    items.push({ group: 'groups', id: `group:${g.key}`, title: g.name || NAMELESS_CIRCLE, subtitle: kindTitle(g.kind), keywords: 'group circle', glyph: { icon: 'people' }, run: { go: paths.group(g.key) } })
   }
 
   /* ---- make something ---- */
@@ -284,7 +289,7 @@ export function paletteItems({
   make('tracker', 'New tracker', 'create add habit goal', { go: paths.newTracker }, ['N'])
   make('checkin', 'New check-in', 'create add routine', { go: paths.checkinSetup('new') })
   make('challenge', 'Start something together', 'new challenge create compete friends', { go: paths.newChallenge })
-  if (can.groups) make('group', 'New group', 'create private space', { go: paths.newGroup })
+  if (can.groups) make('group', newGroupLabel(can.ownGroups), 'create private space group circle', { go: paths.newGroup })
   make('area', 'New area', 'create folder', { overlay: 'newArea' })
   make('board', 'New board', 'create dashboard charts', { overlay: 'newBoard' })
   for (const k of kinds || []) {

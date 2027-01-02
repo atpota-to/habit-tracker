@@ -25,6 +25,11 @@ is_version "$version" || die "GROUP_HOST_VERSION in .env isn't a version: '$vers
 check_cpus
 [[ -n $(setting GROUP_HOST_ADMINS) ]] ||
 	echo "-- note: GROUP_HOST_ADMINS is empty, so nobody can read the host's logs or take a group down"
+[[ $(setting GROUP_GATE_ASK_URL) == off || ( -n $(setting GROUP_GATE_ASK_URL) && -n $(setting GROUP_GATE_SECRET) ) ]] ||
+	die 'GROUP_GATE_ASK_URL and GROUP_GATE_SECRET in .env say who may start a group: fill both in'
+census_key=$(setting GROUP_HOST_CENSUS_KEY)
+[[ -z $census_key || ${#census_key} -ge 32 ]] ||
+	die 'GROUP_HOST_CENSUS_KEY in .env is under 32 characters: make one with openssl rand -hex 32'
 chmod 600 .env
 
 # Something else on the web ports would stop Caddy, and Caddy would take them from it.
@@ -54,6 +59,7 @@ say 'folders'
 # The host runs as uid 1000 and writes its keys here on its first start.
 install -d -o 1000 -g 1000 -m 700 "$data"
 install -d -o 1000 -g 1000 -m 700 /var/backups/group-host
+install -d -m 755 "$CENSUS"
 # The compose file names this network, though our proxy doesn't join it.
 docker network inspect group-host >/dev/null 2>&1 || docker network create group-host >/dev/null
 
@@ -107,6 +113,20 @@ if [[ "$(cat "$conf" 2>/dev/null)" != "$want" ]]; then
 	install -d /etc/systemd/journald.conf.d
 	printf '%s\n' "$want" >"$conf"
 	systemctl restart systemd-journald
+fi
+
+# Last, so that a count that can't be made leaves nothing else undone.
+if [[ -n $census_key ]]; then
+	say 'counting the groups'
+	install -m 644 group-host-census.service group-host-census.timer /etc/systemd/system/
+	systemctl daemon-reload
+	./census.sh
+	systemctl enable --now group-host-census.timer >/dev/null
+	check_census "$census_key"
+else
+	echo '-- note: GROUP_HOST_CENSUS_KEY is empty, so Groups we host in the app shows no counts'
+	systemctl disable --now group-host-census.timer >/dev/null 2>&1 || true
+	rm -f "$CENSUS/census.json"
 fi
 
 cat <<EOF

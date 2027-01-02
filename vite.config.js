@@ -163,6 +163,33 @@ function namesHold() {
   }
 }
 
+// The page and the entry can be of two builds: the service worker that answers
+// the one may have given way to the next by the time the other is asked for.
+// The page names its stylesheet by its hash and the entry has one name in every
+// build, so the new code then runs over the old styles, and nothing says so.
+// So the entry carries the name of the stylesheet made with it, and puts that
+// one in the page when it isn't there (src/utils/chunkFiles.js#pageStyles).
+// The name is written in after the stylesheet has it, which changes the entry
+// whenever the stylesheet does: it is listed with its revision, so a device
+// hears of that, and it changes with nearly every deploy as it is.
+const OWN_STYLES = '%OWN_STYLES%'
+function ownStyles() {
+  return {
+    name: 'own-styles',
+    config: (_, { command }) => ({ define: { __OWN_STYLES__: JSON.stringify(command === 'build' ? OWN_STYLES : '') } }),
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const entry = Object.values(bundle).find((f) => f.type === 'chunk' && f.isEntry)
+        const styles = [...(entry?.viteMetadata?.importedCss || [])]
+        if (styles.length !== 1) throw new Error(`own-styles: the entry has ${styles.length} stylesheets, not one`)
+        if (!entry.code.includes(OWN_STYLES)) throw new Error('own-styles: the entry has no place for its name')
+        entry.code = entry.code.replaceAll(OWN_STYLES, `/${styles[0]}`)
+      },
+    },
+  }
+}
+
 // The splash (the animated mark, the name, a line of words: src/ui/splash.js)
 // is written into index.html where it says <!--BOOT_SPLASH-->, in dev and in
 // the build, so a slow first load paints it before any of the app's code is
@@ -255,6 +282,7 @@ export default defineConfig({
     appWords(),
     screenAhead(),
     namesHold(),
+    ownStyles(),
     bootSplash(),
     outDirOf(),
     VitePWA({
@@ -317,7 +345,7 @@ export default defineConfig({
         // never the app shell: without this an installed PWA answers /s from
         // the cache and its `to` redirect is lost (data-map §5.5). Workbox
         // tests these against the path and query.
-        navigateFallbackDenylist: [/^\/s(?:[?#]|$)/, /^\/api\//],
+        navigateFallbackDenylist: [/^\/s(?:[?#]|$)/, /^\/api\//, /^\/\.well-known\//],
       },
     }),
     oneWorker(),

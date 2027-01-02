@@ -35,7 +35,7 @@ public struct ScratchKind: Sendable, Hashable, Identifiable {
 
 /// What a draft is built from: one of your trackers, or a kind from scratch.
 public enum DraftSource: String, Sendable, Codable { case tracker, scratch }
-/// Who a draft is for: a public challenge, or a private group.
+/// Who a draft is for: a public challenge, or a group or circle.
 public enum DraftWhere: String, Sendable, Codable { case `public`, group }
 
 /// Start something together, as it is set up (`emptyDraft`).
@@ -435,7 +435,7 @@ public extension Groups {
             if Analytics.precedes(end, cal.dayKey(now)) { return at(.end, "The end has already passed.") }
         }
         if step == nil || step == .who, let d, d.where == .group, (d.group ?? "").isEmpty, JSText.trim(d.groupName).isEmpty {
-            return DraftProblem(step: .who, field: .group, message: "Name the new group, or pick one.")
+            return DraftProblem(step: .who, field: .group, message: "Name the new circle, or pick one.")
         }
         return nil
     }
@@ -474,10 +474,10 @@ public extension Groups {
         // The copy of one that fills itself in doesn't (`sourceNote`).
         let how = Connections.hasConnection(t) ? "you log by hand" : "set up the same way"
         if home(t, spaceOf) != nil {
-            return TakePart(label: label, description: "\(name) is in a private space, so a new one \(how) counts for you\(group ? " in the group" : "").")
+            return TakePart(label: label, description: "\(name) is in a private space, so a new one \(how) counts for you\(group ? " there" : "").")
         }
         if group {
-            return TakePart(label: label, description: "\(name) isn’t in the group, so a new one \(how) counts for you there.")
+            return TakePart(label: label, description: "\(name) isn’t there, so a new one \(how) counts for you.")
         }
         // Not in a space and not binding to a public challenge: it isn't public.
         return TakePart(label: label, description: "\(name) is off your profile, so a new public one \(how) counts for you.")

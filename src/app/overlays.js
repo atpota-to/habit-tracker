@@ -8,12 +8,16 @@
 //   const { open, held } = useOverlays()
 //
 // Kinds: 'compose' (the Bluesky composer, app/Composer.jsx), 'log' (the log
-// sheet), 'report' (openReport), 'import' (a workout's Import from a file,
+// sheet), 'add' (the sheet behind the tab bar's plus, openAddSheet, D-76),
+// 'report' (openReport), 'import' (a workout's Import from a file,
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
-// openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
-// Popfeed, openLibrarySheet, D-31), and 'support' (Support the app,
+// openAccounts, P9.1) and 'library' (a book, a film or a coffee kept in Bookhive,
+// Popfeed or Arabica, openLibrarySheet, D-31, D-82), 'support' (Support the app,
 // openSupport: the Support card, the sidebar's link and every place a free
-// limit is met, D-43, D-47).
+// limit is met, D-43, D-47) and 'moderate' (a moderator's confirm before an
+// account is kept off feeds or stopped showing, openModerate, D-66) and
+// 'invite' (Invite friends, openInvite, D-78) and 'referral' (who invited a
+// new account, openReferral, D-78).
 // 'palette' (Search and commands, openPalette, D-49) and what it can make
 // without a page of its own: 'newArea' (openNewArea) and 'newBoard'
 // (openNewBoard). These act as the account
@@ -24,7 +28,9 @@
 // for through state/uiStore.js#askToLeave), 'who' (who can see a health
 // tracker about to be copied, askWhoCanSee, D-35) and 'supporter' (what a
 // supporter badge means, openSupporter, D-47: it only says, so it opens
-// signed out too). A group's members
+// signed out too) and 'bskyApps' (which Bluesky app to open something in, or
+// to always use, openBskyApps, D-72: signed out it opens a profile). A
+// group's members
 // are a block on the group page (screens/groups/GroupPage.jsx, whose sheets
 // for adding people and naming the group are its own), and the double-stop
 // resolver is a card on the tracker's page
@@ -86,6 +92,15 @@ export function openLogSheet(trackerUri = null, { date = null } = {}) {
 }
 
 /**
+ * The tab bar's plus (D-76): a press on a tracker logs it, and under them what
+ * can be started. One at a time, so a second press while it opens returns the
+ * one on its way. Drawn by screens/add/AddSheet.jsx.
+ */
+export function openAddSheet() {
+  return findOverlay('add') || openOverlay('add')
+}
+
+/**
  * Import workouts from GPX and FIT files into a workout tracker (D-28
  * decision 4, P8.6): the sheet that reads the files in memory, lists the
  * workouts found and writes the ones picked. Drawn by
@@ -96,13 +111,14 @@ export function openImportSheet(trackerUri) {
 }
 
 /**
- * A book or a film (D-31, P10): the sheet that finds one in the catalogue
- * and keeps it in Bookhive or Popfeed, or edits one already there (`uri`,
- * the book's or the diary entry's record; `film` a watchlist film to log).
- * Drawn by screens/library/LibrarySheet.jsx.
+ * A book, a film or a coffee (D-31, P10; D-82, P56): the sheet that makes one
+ * and keeps it in Bookhive, Popfeed or Arabica, or edits one already there
+ * (`uri`, its record: a book, a diary entry, a brew, a bag of beans, a brewer
+ * or a grinder; `film` a watchlist film to log; `add` 'bean' a new bag rather
+ * than a brew). Drawn by screens/library/LibrarySheet.jsx.
  */
-export function openLibrarySheet(trackerUri, { uri = null, film = null } = {}) {
-  return openOverlay('library', { trackerUri, uri, film })
+export function openLibrarySheet(trackerUri, { uri = null, film = null, add = null } = {}) {
+  return openOverlay('library', { trackerUri, uri, film, ...(add ? { add } : {}) })
 }
 
 /**
@@ -113,6 +129,16 @@ export function openLibrarySheet(trackerUri, { uri = null, film = null } = {}) {
  */
 export function openReport(target) {
   return openOverlay('report', { target })
+}
+
+/**
+ * A moderator's confirm before an account is kept off feeds or no longer
+ * shown (D-66): `target` is a report's, `choice` one of
+ * utils/moderator.js#moderatorChoices. Drawn by
+ * screens/moderation/ModerateSheet.jsx.
+ */
+export function openModerate(target, choice) {
+  return openOverlay('moderate', { target, choice })
 }
 
 /**
@@ -130,6 +156,21 @@ export function openSupport() {
 }
 
 /**
+ * Invite friends (D-78): to the app, or to a challenge or a group of yours.
+ * `to` opens it on one of those (utils/inviteTargets.js#challengeTarget or
+ * groupTarget; null for one in a space, which no link opens: the caller offers
+ * none). Drawn by screens/invite/InviteSheet.jsx.
+ */
+export function openInvite(to = null) {
+  return openOverlay('invite', { to: to?.id ? to : null })
+}
+
+/** Who invited you, asked of a new account (D-78). `referrer` is the store's pendingReferrer. Drawn by screens/settings/ReferralSheet.jsx. */
+export function openReferral(referrer) {
+  return findOverlay('referral') || openOverlay('referral', { referrer })
+}
+
+/**
  * What a supporter badge means, and whose it is (D-47): opened by a press on
  * the badge. `name` is the person's name as printed beside it, `own` your own
  * badge. It acts as nobody, so it opens signed out too (a public profile).
@@ -137,6 +178,17 @@ export function openSupport() {
  */
 export function openSupporter({ name = '', own = false } = {}) {
   return openOverlay('supporter', { name, own })
+}
+
+/**
+ * The Bluesky apps (D-72): which one to open `target` in (a profile, a post,
+ * or a post still to be written: utils/bskyApps.js); with none, the setting,
+ * which one to always use. `onOpened` is told when an app was opened. Ask for
+ * a target through app/bluesky.js#openOnBluesky, which goes straight to the
+ * app the account picked. Drawn by screens/bluesky/AppSheet.jsx.
+ */
+export function openBskyApps(target = null, { onOpened = null } = {}) {
+  return openOverlay('bskyApps', { target, onOpened })
 }
 
 /**
@@ -192,7 +244,7 @@ export function askWhoCanSee(record, { name, starts, action }) {
  * switch as you): signed out (a public page, D-22) OverlayHost closes one at
  * once.
  */
-export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard', 'feedback'])
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'add', 'report', 'moderate', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard', 'feedback', 'invite', 'referral'])
 
 /**
  * The newest open overlay of `kind` whose payload `same(payload)` accepts

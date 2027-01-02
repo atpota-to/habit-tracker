@@ -5,7 +5,7 @@
 // health one starts on neither, and Finish waits for it: D-35) and
 // D0b's one honest sentence about what each means. Where spaces work on this
 // account a pick's menu has a third choice, A private space (`choicesOf`:
-// never for Books or Films, and one line under the list says why:
+// never for Books, Films or Coffee, and one line under the list says why:
 // `lockLine`, utils/firstRun.js#libraryLockLine), and the words under the
 // first sentence say what it means, ending in the not-encrypted sentence,
 // which follows every offer of a space. Before the picks, so it is in view
@@ -34,13 +34,13 @@
 // Each pick says under its name what it is about to be (D-60): its kind and
 // its goal as the tracker will hold it, "A count · 8 times a day", "A
 // workout · 500 km in all by 31 Dec" (a goal for the year is the share of it
-// the rest of the year asks for: utils/yearGoal.js), and for Books and Films
-// where they are kept, since who can see those is not this menu's to say
+// the rest of the year asks for: utils/yearGoal.js), and for Books,
+// Films and Coffee where they are kept, since who can see those is not this menu's to say
 // (utils/trackerForm.js#ideaLine).
 import { useMemo } from 'react'
 import { Checkbox, CheckboxList, Emoji, Field, Icons, PrivacyNote, RowIcon, Select } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { CHECKIN_TIMES, ideaEmoji, spaceMeans } from '../../utils/firstRun.js'
+import { CHECKIN_TIMES, ideaMark, spaceMeans } from '../../utils/firstRun.js'
 import { VISIBILITY, VISIBILITY_MEANS, ideaLine } from '../../utils/trackerForm.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useReader } from '../../hooks/useReader.js'
@@ -101,6 +101,7 @@ export default function SetupStep({
   // What each pick will be, dated today and in the reader's units.
   const now = useMinute()
   const reader = useReader()
+  const marks = useMemo(() => new Map(ideas.map((i) => [i.id, ideaMark(i)])), [ideas])
   const lines = useMemo(() => new Map(ideas.map((i) => [i.id, i.preset ? ideaLine(i.preset, { now }) : ''])), [ideas, now, reader])
   return (
     <>
@@ -163,7 +164,7 @@ export default function SetupStep({
             })}
             {ideas.map((i) => (
               <li key={i.id} className={s.whoRow}>
-                <RowIcon size={32} color={i.preset?.color || 'grey'} icon={<Emoji size={18}>{ideaEmoji(i)}</Emoji>} />
+                <RowIcon size={32} color={marks.get(i.id).color} icon={<Emoji size={18}>{marks.get(i.id).icon}</Emoji>} />
                 <span className={s.whoName}>
                   <span className={s.whoLabel}>{i.label}</span>
                   {lines.get(i.id) && <span className={s.whoLine}>{lines.get(i.id)}</span>}

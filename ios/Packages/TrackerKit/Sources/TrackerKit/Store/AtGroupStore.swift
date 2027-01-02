@@ -121,6 +121,13 @@ import Observation
         /// Whoever asks for the same thing meanwhile shares its one read.
         let profiles = SharedReads<String, AtGroupProfile?>()
         let rosters = SharedReads<String, AtGroupRoster?>()
+        /// The same, of the group's own repo and this account's word alone.
+        let ownRosters = SharedReads<String, AtGroupRoster?>()
+        /// How often a group's members were all asked, or were closed to this
+        /// account. A smaller read that was out meanwhile is older than that.
+        var timesAsked: [String: Int] = [:]
+        /// How many are in each group is being read.
+        var isCounting = false
         /// And one of a group's tracker space being made, or there would be two.
         let trackings = SharedReads<String, String?>()
 
@@ -201,7 +208,7 @@ import Observation
     /// `knownGroupDids`: whether an account is a group the app knows of, this
     /// account's or one it has come across since. Having looked is enough on the
     /// web; here something was read of it (C-299). A person's own handle, or an
-    /// invite that names a person, would hide the private groups on their account.
+    /// invite that names a person, would hide the circles on their account.
     public func isKnown(_ did: String) -> Bool {
         mine.contains(did) || groups[did]?.isGroup == true
     }
@@ -484,19 +491,24 @@ import Observation
         let unread = (mine + invites.map(\.group)).filter { again || groups[$0]?.profile == nil || groups[$0]?.profileState != .ready }
         Task.immediate { await sweep(unread, at) { _ = await $0.loadProfile($1) } }
         async let letIn: Void = checkAsked(at)
-        // Who may let people in is read off the rosters, so the requests wait for them.
-        await sweep(mine.filter { again || groups[$0]?.rosterState != .ready }, at) { _ = await $0.loadRoster($1) }
+        // Who may let people in is read off the rosters, so the requests wait for
+        // them. Who confirmed is asked of every member's host, so only where a
+        // screen has asked it before.
+        await sweep(mine.filter { again || groups[$0]?.rosterState != .ready }, at) {
+            _ = $0.groups[$1]?.roster?.hasAskedAll == true ? await $0.loadRoster($1) : await $0.loadOwnRoster($1)
+        }
         if holds(at) { await checkRequests(at) }
         await letIn
     }
 
     /// Reads something of each group, a few at a time, and keeps it all at the end.
-    private func sweep(_ groups: [String], _ at: Account, _ read: @escaping @MainActor @Sendable (AtGroupStore, String) async -> Void) async {
+    func sweep(_ groups: [String], _ at: Account, atOnce: Int = AtGroupStore.readsAtOnce,
+               _ read: @escaping @MainActor @Sendable (AtGroupStore, String) async -> Void) async {
         guard !groups.isEmpty else { return }
         at.sweeps += 1
         await withTaskGroup(of: Void.self) { reads in
             for (i, group) in groups.enumerated() {
-                if i >= Self.readsAtOnce { await reads.next() }
+                if i >= atOnce { await reads.next() }
                 guard holds(at) else { break }
                 reads.addTask { await read(self, group) }
             }
@@ -519,7 +531,7 @@ import Observation
     /// read is a request still waiting.
     private func checkAsked(_ at: Account) async {
         for group in asked.keys.sorted() {
-            let roster = await loadRoster(group)
+            let roster = await loadOwnRoster(group)
             guard holds(at) else { return }
             if roster?.member(at.did) != nil { await letIn(group, at) }
             guard holds(at) else { return }

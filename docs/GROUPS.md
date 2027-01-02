@@ -14,9 +14,11 @@ leans on something that isn't settled. Read SPACES.md first: everything here
 sits on it. The scopes, records and methods below were compared with what
 `atgrp.org` had published on 2026-12-27, and matched.
 
-The app has two kinds of group, side by side (owner decision D-34):
+The app has two kinds of group, side by side (owner decision D-34). On screen only
+the first is called a group; the second is a **circle** (D-84, `utils/groupKind.js`).
+The code, the records and these docs also call a circle a private group.
 
-| | A group of its own (this file) | A private group on your account (SPACES.md) |
+| | A group (this file) | A circle, on your account (SPACES.md) |
 | --- | --- | --- |
 | Whose DID | the group's | yours |
 | Where it lives | a group host | your PDS |
@@ -50,8 +52,10 @@ Three things, all needed:
    `groups.ethogram.app` with groups at `<name>.ethogram.app`. That host is
    installed (2026-12-31) and is the one production names, so New group
    starts groups there; its first group is `community.ethogram.app`. What a
-   group there may not be called is ours to say: "Names under our domain",
-   below.
+   group there may not be called is ours to say ("Names under our domain",
+   below), and so is who may start one: that needs `sql/041_group_starts.sql`,
+   without which the backend refuses every new group ("Who may start a
+   group").
 
 Two more pieces are optional and light up on their own once their parts are
 there:
@@ -263,10 +267,100 @@ and how to change them. They are read twice:
   group on another host is named by that host's rules, not ours.
 
 A refusal is `InvalidHandle` for the address and `NameNotAllowed` for the
-name, and New group says so and goes to that field
-(`utils/atgroups.js#groupErrorWords`). The gate answers other apps with
+name, and New group says so at that field and goes to it
+(`utils/atgroups.js#groupErrorWords`, `addressAnswerOf`). The gate answers other apps with
 `InvalidHandle` and `InvalidRequest`, which the host's console shows as they
 are, and says an address it would refuse isn't free (`checkAddress`).
+
+**Asked as it is typed** (D-83). `GET /groups/address?handle=` answers a signed-in
+person `{ state }`: `free`, `taken` or `refused`. What the rules refuse is answered
+here, without the host. The rest is the host's `checkAddress`. Anything else, a host
+that is down included, is an error and never a no.
+
+**Names kept for us, for an admin of ours** (D-83). Someone who may change People with
+full access (D-55) may start a group with an address or a name that is refused only as
+`official`: one that passes for us or for an official page. `lib/group-names.js` takes
+`{ ours: true }` for it; what is offensive, in another alphabet, or one of `IN_USE`'s
+(an address that leads somewhere of ours) stays refused. `lib/access.js#isAdminNow` is
+asked only when such a name comes up, and a read that failed starts nothing (503
+`GROUP_ROOM_READ_FAILED`). Three things to know:
+
+- **The gate goes by its own list**, the operators in `GROUP_HOST_ADMINS` on the
+  droplet. An admin who isn't one is refused there, which comes back as 403
+  `NotOperator` with words that say which settings decide it.
+- **The gate calls every kept address unavailable**, whoever asks, so whether one of
+  those is really taken is asked by `com.atproto.identity.resolveHandle` instead. The
+  answer carries `kept: true`, and only an admin ever sees it.
+- **Only a start.** `/groups/act` holds a group's `org.atgrp.about` to the rules
+  whoever asks, as the gate does. A group of ours with an official name needs its DID
+  in `OWN_GROUPS` (`names.cjs`, both copies, and the gate restarted) before its
+  details can be saved.
+
+## Who may start a group
+
+On our own host (D-73). It keeps somebody from making groups there at will,
+and it is something support gives.
+
+| | How many at a time | When |
+| --- | --- | --- |
+| Without support | 1 | once they have logged on 7 different days |
+| Supporting, Anisota's members and full access given by hand (D-55) included | 5 | at once |
+
+Joining a group is never asked about, nor is a private group on one's own
+account, which isn't on the host. The numbers are the backend's: `GROUP_DAYS`,
+`FREE_GROUPS`, `SUPPORTER_GROUPS`.
+
+**What a day is.** A day on which a log of theirs first reached our index
+(`first_seen_at`, sql/041), by our clock, in UTC. Never the date in the record
+and never XP, which are whatever their writer says: a made-up year of logs can
+be written in a minute and is one day here. Logs in a private space never
+reach the index, so they don't count, and New group says so to someone who
+keeps trackers in one. Nothing reached the index before 2026-12-29 but by the
+consumer's backfill, which counts as the one day it ran.
+
+**What counts as having one.** A group they started that is still on the host:
+switched off and taken down count, deleted doesn't. When someone is at their
+most, the host is asked (`com.atproto.sync.getRepoStatus`) which are still
+there, and the ones that are gone are forgotten. So:
+
+- Handing a group to someone else doesn't free the place. Nor does moving one
+  to another host, which leaves it here switched off, until it is deleted
+  here.
+- When support ends, every group goes on as it was. They can't start another
+  until they have none left.
+- Deleting your data forgets which groups you started. A group you run stays,
+  as D-32 has it.
+
+**Where it is asked.** `backend/lib/group-room.js` is the one place that
+decides. Three ask it:
+
+- **The gate** in front of the host (`group-host/gate.cjs`), for the host's
+  console and every other app, and for ours too, since all five ways a group
+  can get onto the host go through it: a new one, one an app starts as the
+  person, an account imported, a move, and a group received from another host.
+  It asks `POST /groups/gate` with a secret the two share
+  (`GROUP_GATE_SECRET`). Before that it has the host itself say who is
+  calling, so nobody can spend someone else's place or learn from the answer
+  whether they support the app. Afterwards it tells us which group was made.
+  Without an answer no group is started.
+- **`POST /groups/rpc`**, before it starts a group from our app
+  (`NoGroupRoom`, 403).
+- **`GET /groups/room`**, which New group asks each time it opens, to show how
+  far along someone is in place of the form (`utils/groupRoom.js`).
+
+`trackerapp_group_starts` keeps who started each group, and when. Only the
+backend reads it.
+
+**What it leaves open.** Seven days on several accounts is still several
+groups: it makes them slow, not impossible. What is made anyway is taken down
+("Running it" in `group-host/README.md`), and an account a moderator stopped
+(D-66) can't start another. The gate holds a group it couldn't tell us about in
+memory and tries each minute, so one made just before the gate is restarted,
+while our server is down, isn't counted.
+
+**Why not the host's invite codes.** `GROUP_HOST_INVITE_REQUIRED` only says who
+is a founder: for good, with as many groups as they like, and by a code our app
+has no field for. It can't count, and it can't tell a supporter.
 
 ## The picture
 
@@ -360,18 +454,35 @@ and in again asks afresh.
 - **Private-meta groups' names before you join**: a group whose meta space
   only its members read shows its handle, and says only members see the rest.
 
+## Looking after our own host
+
+Settings → Admin has Groups we host (`/settings/groups`, D-70) for a moderator or an
+admin: which groups are on the host we run and how many people are in each. It
+never says who: the host counts for itself and sends our server the figures
+alone (`group-host/README.md`, "Counting the groups"), and a group's name is read
+from the group, as anyone may, only where it lets anyone. It acts on nothing.
+
+`capabilities.hostsGroups` in `/oauth/session` says the host is ours
+(`backend/lib/group-census.js#isOurHost`: under the app's own domain, or one whose
+key we hold). With `GROUP_HOST_URL` naming somebody else's host there is no row
+and the endpoint answers `NO_HOST`.
+
 ## Where it lives
 
 - Backend: `lib/config.js` (the flags and scopes), `lib/group-oauth.js` (the
   per-person group sessions), `api/groups/[action].js` (`/groups/*`),
   `lib/spaces.js` (the credentialed reads, the takedown filter),
   `lib/space-notify.js` and `api/space-notify.js` (served at `/xrpc/*`: invites by push),
-  `lib/group-names.js` (a copy of `group-host/names.cjs`);
-  `scripts/check-groups.mjs`, and `scripts/check-group-names.mjs` at the root.
+  `lib/group-names.js` (a copy of `group-host/names.cjs`),
+  `lib/group-room.js` (who may start a group); `lib/group-census.js` and
+  `api/admin/groups.js` (Groups we host); `scripts/check-groups.mjs`,
+  `scripts/check-group-room.mjs`, and `scripts/check-group-names.mjs` and
+  `check-group-census.mjs` at the root.
 - SQL: `029_group_notify.sql` (private: the inbox registrations),
   `030_group_declarations.sql` (public: the declarations the consumer
   indexes), `031_groups_account_deletion.sql` (account deletion and the sweep
-  know both, and the group sessions). The consumer's registry entry is in
+  know both, and the group sessions), `041_group_starts.sql` (private: who
+  started which group here, and the day each log first came). The consumer's registry entry is in
   `jetstream-consumer/src/collections.js`.
 - Frontend: `constants/groups.js`, `utils/atgroups.js` (pure, asserted by
   `scripts/check-atgroups.mjs`), `services/groupService.js`,
@@ -380,7 +491,9 @@ and in again asks afresh.
   `NewAtGroupForm.jsx`, and `GroupAdminSheets.jsx` (roles, rules, who can
   see and find it, who takes part, invites waiting, delete), with
   `GroupMembers.jsx` (everyone in a group of either kind, searched; a group's
-  page shows five: `utils/groupMembers.js`, `members.jsx`) and New group
+  page shows five: `utils/groupMembers.js`, `members.jsx`),
+  `GroupRequests.jsx` (everyone waiting to join, for whoever lets people in;
+  its page shows three: `requests.jsx`) and New group
   (`NewGroup.jsx`) asking which kind and Start something together offering a
   group's tracker space. Notifications draws the group rows
   (`screens/notifications/Notifications.jsx`).
@@ -388,7 +501,9 @@ and in again asks afresh.
   more that only declared themselves, and Tuesday Track Club, which asks people
   in and is opened by its handle, `track.groups.test`:
   `scripts/preview/groups.mjs`), `--group-session`, `--group-members <n>` (a
-  long list of people in Long Run), and the shortcuts
+  long list of people in Long Run), `--group-requests <n>` (n people waiting
+  to join it, signed in as the group), `--hosted-groups <mode>` (the groups on
+  our own host, for an admin or a moderator), and the shortcuts
   `group:longrun` and `group:walkers`.
   With `--social` too, the fake AppView indexes the declarations, so Find a
   group shows Lido Early Swimmers (Members Only Rowing keeps its profile to

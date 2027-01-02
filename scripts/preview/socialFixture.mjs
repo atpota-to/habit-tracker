@@ -83,6 +83,7 @@ import {
   C,
   FRIENDS,
   NS,
+  SHARED_PUBLICATION,
   SPACE_MEMBERS,
   at,
   challengeDay,
@@ -96,6 +97,7 @@ import {
   toMeasured,
   trackImport,
 } from './fixture.mjs'
+import { COMMUNITY_PEOPLE } from './community.mjs'
 // A workout's columns and metrics, as New tracker writes them (pure).
 import { defaultMetrics, workoutColumns } from '../../src/utils/workout.js'
 
@@ -204,14 +206,28 @@ export function findPerson(directory, label) {
 /**
  * --referral <who>: what `?ref=` would carry for one of the named people
  * (their handle; a DID stays a DID), as `tracker-pending-ref` holds it.
+ * `nobody` is an invite whose handle no longer leads anywhere.
+ * `mira:app`, `mira:challenge` and `mira:group` are an invite's own address
+ * (D-78), which says who invited you on the public pages too.
  */
 export function referrerRef(value, base) {
+  // An invite from a handle that leads nowhere.
+  if (value === 'nobody') return 'nobody.example#app'
+  const [, who, to] = /^(.+?):(app|challenge|group)$/.exec(String(value)) || []
+  if (to) return `${referrerRef(who, base)}#${to}`
   const p = findPerson(buildDirectory(base), value)
   if (!p) {
     const have = [...buildDirectory(base).values()].filter((x) => !x.crowd && !x.you && !x.blocked).map((x) => x.key)
     throw new Error(`--referral ${value}: not one of the fixture people (${have.join(', ')}; a name, handle or DID works too)`)
   }
   return String(value).startsWith('did:') ? p.did : p.handle
+}
+
+/** Who joined through someone's link: the DIDs whose referral record names them. */
+export function invitedBy(social, did) {
+  return Object.entries(social.repos)
+    .filter(([, r]) => r[C.referral]?.[0]?.value.referrer === did)
+    .map(([who]) => who)
 }
 
 // ----------------------------------------------------------------- the repos
@@ -360,6 +376,7 @@ export function buildSocialFixture(base, now, opts = {}) {
   const privateFieldsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('private-fields')
   // --variant sittings (D-59): Jonas's Book and Guitar (below).
   const sittingsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('sittings')
+  const publicationsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('publications')
   // --variant routes (P8.6): Mira's Running, her imported runs with public routes (below).
   const routesOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('routes')
   const MIRA_RUN_METRICS = [
@@ -648,6 +665,9 @@ export function buildSocialFixture(base, now, opts = {}) {
     r.session(guitar, at(now, 0, 19, 42), 10, 'Scales')
   }
 
+  // --variant publications (D-79): the one Alex writes in that is Jonas's.
+  if (publicationsOn) P.jonas.put('site.standard.publication', SHARED_PUBLICATION.split('/').pop(), { $type: 'site.standard.publication', name: 'The allotment', url: 'https://allotment.example.net' })
+
   // ============================================================ Sam Lee (DD5)
   // 19:15: Reading 1h 10m (18:00 to 19:10), then Water 6 of 8.
   const sam = {}
@@ -829,6 +849,19 @@ export function buildSocialFixture(base, now, opts = {}) {
     P.mira.join(readDaily.uri, mira.reading, at(now, 16, 20, 5))
     P.sam.join(readDaily.uri, sam.reading, at(now, 15, 19, 0))
   }
+  // The streaks variant's two (D-67): any tracker of theirs says which days were done.
+  const move = ownChallenge('Move three days a week')
+  const limber = ownChallenge('Three weeks of stretching')
+  if (move) {
+    P.mira.join(move.uri, mira.run, at(now, 26, 20, 0))
+    P.jonas.join(move.uri, jonas.stretch, at(now, 26, 21, 0))
+    P.sam.join(move.uri, sam.run, at(now, 25, 7, 50))
+    P.ana.join(move.uri, ana.pushups, at(now, 25, 12, 40))
+  }
+  if (limber) {
+    P.jonas.join(limber.uri, jonas.stretch, at(now, 33, 21, 0))
+    P.mira.join(limber.uri, mira.meditate, at(now, 33, 20, 0))
+  }
   const challenges = []
   // D12, D14: 100 km in November, Ana's, starting on the 1st; 214 in, Jonas among them.
   const november = P.ana.challenge(at(now, 5, 10, 0), {
@@ -879,6 +912,24 @@ export function buildSocialFixture(base, now, opts = {}) {
     visibility: 'unlisted',
   })
   challenges.push(sundays)
+  // The streaks variant's one to join: Sam's, a yes or no, the longest run of months.
+  if (move) {
+    const pages = P.sam.challenge(at(now, 20, 20, 0), {
+      name: 'Ten days a month',
+      description: 'Something made, mended or practised.',
+      icon: '🛠️',
+      substrate: 'number',
+      goal: { type: 'streak', cadence: { frequency: 'monthly', timesPerPeriod: 10 } },
+      winBy: 'run',
+      template: { inputMethod: 'toggle', scale: 0, color: 'plum' },
+      startDate: noon(OCT(1)),
+      endDate: noon(OCT(92)), // 31 December
+      visibility: 'public',
+    })
+    challenges.push(pages)
+    P.sam.join(pages.uri, sam.reading, at(now, 20, 20, 5))
+    P.mira.join(pages.uri, mira.reading, at(now, 18, 20, 5))
+  }
   P.jonas.join(sundays.uri, jonas.run, at(now, 2, 8, 1))
   P.mira.join(sundays.uri, mira.run, at(now, 2, 12, 30))
   P.sam.join(sundays.uri, sam.run, at(now, 1, 9, 10))
@@ -891,6 +942,24 @@ export function buildSocialFixture(base, now, opts = {}) {
   }
   for (let i = 0; i < 1203; i++) cloneJoin(i, glasses, 1 + (i % 24))
   for (let i = 0; i < 212; i++) cloneJoin(i, november, 1 + (i % 4))
+  // --community (D-81): the app's own account's challenges, which aren't in
+  // `challenges` (Starting soon leaves that account out), and who is in them.
+  const friends = { mira, jonas, sam, ana, tomas }
+  for (const c of opts.community?.rows || []) {
+    const host = (repos[opts.community.owner] ||= {})
+    // The sample account's own (--community host) are in its repo already.
+    if (opts.community.owner !== base.did) (host[C.challenge] ||= []).push({ uri: c.uri, cid: fakeCid(c.uri), value: c.value })
+    const who = COMMUNITY_PEOPLE[c.id]
+    for (const [key, name, off] of who.friends) P[key].join(c.uri, friends[key][name], at(now, off, 8, 10))
+    for (let i = 0; i < who.strangers; i++) {
+      const r = crowdRepo(i)
+      const off = Math.max(1, who.since - (i < 6 ? 0 : i % (who.since + 1)))
+      const t = r.tracker(c.value.substrate, off, { name: c.value.name, ...c.value.template, visibility: 'unlisted' })
+      r.join(c.uri, t, at(now, off, 9 + (i % 12), i % 60), 'clone')
+      const days = who.logs?.days[i] || 0
+      for (let d = 0; d < days; d++) r.num(t, at(now, who.logs.from - d, 19, 5 + i), who.logs.value?.[i] ?? 1)
+    }
+  }
 
   // ====================================================== likes and replies
   const today = (h, m) => at(now, 0, h, m)
@@ -1106,6 +1175,8 @@ export function buildSocialFixture(base, now, opts = {}) {
     levelsExempt: new Set(alexLike ? [alexLike.uri] : []),
     supporters,
     challenges,
+    // Whoever has records here and isn't one of the people: the app's own account.
+    names: opts.community?.owner && opts.community.owner !== base.did ? { [opts.community.owner]: 'ethogram.app' } : {},
     notifSeen: at(now, 1, 21, 0).getTime(),
   }
 }

@@ -124,8 +124,7 @@ private struct ChallengeHead: View {
         let pace = ChallengePage.pace(facts, now: now, words: words, locale: clock.locale, viewer: viewer)
         SolidHero(
             color: color,
-            eyebrow: Groups.eyebrowFor(
-                space: facts.inSpace, atGroup: facts.inAtGroup, visibility: v.raw["visibility"]?.stringValue, count: facts.peopleIn),
+            eyebrow: Groups.eyebrowFor(kind: facts.kind, visibility: v.raw["visibility"]?.stringValue, count: facts.peopleIn),
             // No lock on a group anyone may be able to join, as on Friends' strip.
             eyebrowIcon: facts.inAtGroup ? nil : facts.inSpace ? .lock : .globe, title: name, size: .challenge,
             description: Groups.ruleSentence(v, now: now, words: words, cal: clock.cal, viewer: viewer),
@@ -263,6 +262,8 @@ private struct ChallengeMenu: View {
     @Environment(TrackerStore.self) private var store
     @Environment(AppRouter.self) private var router
     @Environment(\.services) private var services
+    @Environment(\.isSignedOut) private var isSignedOut
+    @AsModerator private var staff
 
     var body: some View {
         let report = report, owner = facts.owner, joined = facts.joined
@@ -271,10 +272,16 @@ private struct ChallengeMenu: View {
             joined ? MenuItem(title: "Leave the challenge", icon: .leave) { model.openLeave() } : nil,
             owner ? MenuItem(title: "Delete the challenge", icon: .close, separated: true) { model.openDelete() } : nil,
             report,
-        ].compactMap(\.self)
+        ].compactMap(\.self) + staffItems
         if !items.isEmpty {
             MoreMenu(label: ChallengePage.menuLabel(owner: owner, joined: joined, report: report != nil), items: items)
         }
+    }
+
+    /// A moderator's items (web D-66), on someone else's public challenge.
+    private var staffItems: [MenuItem] {
+        guard !isSignedOut, let staff, let target = model.reportTarget(challenge) else { return [] }
+        return staff.items(target)
     }
 
     private var report: MenuItem? {

@@ -15,7 +15,7 @@ import Testing
     static let run = World.run, walk = World.walk, swim = World.swim, crew = World.crew
     static let resting = World.resting, pulse = World.pulse
     static let ok = AreaWriteResult(ok: true)
-    static let groupWords = "A tracker in a group’s space can’t be in an area."
+    static let groupWords = "A tracker in a group or circle can’t be in an area."
     static let unavailableWords = "A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here."
     static let loadingWords = "Resting wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet."
     static let fresh: Set<String> = ["$type", "visibility", "members", "name", "createdAt", "updatedAt"]

@@ -5,12 +5,12 @@
 //   startVisibility(idea, def)        'public' | 'unlisted' an idea starts on, or
 //                                     null: a health one is picked (D-35)
 //   spaceOffered(idea)                may it be kept in a private space? (never
-//                                     Books or Films, D-31)
+//                                     Books, Films or Coffee, D-31)
 //   visibilityFor(idea, choice, def, { spaces })
 //                                     who sees it: what was chosen ('public',
 //                                     'unlisted' or 'space'), else its start
 //   whoChoices(idea, { spaces })      the menu's values, in order
-//   libraryLockLine(ideas, { spaces }) why Books or Films has no private space
+//   libraryLockLine(ideas, { spaces }) why Books, Films or Coffee has no private space
 //   stillToPick(ideas, visOf, have)   the picks nobody has said who can see
 //   planCheckins(ideas, times, opts)  which check-in asks which idea (D-11: the
 //                                     Morning and Evening `times` check-ins),
@@ -37,8 +37,8 @@
 // No React, no store: scripts/check-welcome.mjs covers it.
 
 import { buildFields, draftFromPreset } from './trackerDraft.js'
-import { emojiForWords } from './emojiSearch.js'
 import { emojiFor } from './trackerGlyph.js'
+import { colourForEmoji, wordMark } from './trackerMark.js'
 import { SECONDS_PER_CARD } from './checkin.js'
 import { listWords, timeWords } from './homeModel.js'
 import { areaFolders, canJoinArea } from './areas.js'
@@ -93,8 +93,8 @@ export function startVisibility(idea, accountDefault) {
 }
 
 /**
- * May an idea be kept in a private space? Anything but Books and Films
- * (D-31): their records are Bookhive's and Popfeed's, public there whatever
+ * May an idea be kept in a private space? Anything but Books, Films and
+ * Coffee (D-31, D-82): their records are another app's, public there whatever
  * the tracker says, and a space tracker could never name them.
  */
 export function spaceOffered(idea) {
@@ -135,7 +135,7 @@ export function whoChoices(idea, { spaces = false } = {}) {
  * reason, spec 7): "Books can’t go in a private space: it’s kept in
  * Bookhive, where anyone can see it." Only where spaces work here (`spaces`):
  * elsewhere no menu has the word, and there is nothing to explain. '' with
- * no Books or Films among `ideas`.
+ * none kept in another app among `ideas`.
  */
 export function libraryLockLine(ideas, { spaces = false } = {}) {
   if (!spaces) return ''
@@ -309,13 +309,15 @@ export function checkinsToPick(plan) {
 }
 
 /**
- * The emoji an idea's tracker will wear (D-37), for the last step's rows: its
- * own, else the one its words point at, else its kind's, as seedItemsFor
- * writes it.
+ * The emoji and colour an idea's tracker will wear (D-37, D-77), for the last
+ * step's rows: its own, else what its words ask for (utils/trackerMark.js, as
+ * New tracker does while a name is typed), else its kind's emoji and the
+ * colour that goes with it. seedItemsFor writes the same.
  */
-export function ideaEmoji(idea) {
+export function ideaMark(idea) {
   const preset = idea?.preset || {}
-  return preset.icon || emojiForWords(idea?.label || '') || emojiFor({ substrate: preset.substrate, value: preset })
+  const icon = preset.icon || wordMark(idea?.label)?.emoji || emojiFor({ substrate: preset.substrate, value: preset })
+  return { icon, color: preset.color || colourForEmoji(icon) }
 }
 
 /**
@@ -355,11 +357,10 @@ export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = 
       // fields that lost their space on the way are never stamped Public.
       draft.visibility = 'unlisted'
     }
+    // Every tracker starts with an emoji and a colour. Nobody picks them here,
+    // so an idea without its own takes the ones its words ask for.
+    Object.assign(draft, ideaMark(idea))
     const fields = buildFields(draft, { now })
-    // Every tracker starts with an emoji (D-37). Nobody picks one here, so an
-    // idea without its own takes the one its words point at ("Guitar" is the
-    // guitar), else its kind's.
-    if (!fields.icon) fields.icon = emojiForWords(idea.label) || emojiFor({ substrate: draft.substrate, value: fields })
     const item = { id: idea.id, substrate: draft.substrate, fields }
     if (apart) item.space = space
     // One suggested from another app starts with some of its past (D-45).

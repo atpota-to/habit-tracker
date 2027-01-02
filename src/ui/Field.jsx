@@ -4,6 +4,7 @@
 //   <Field label="Weight" type="number" unit="kg" value="71.4" onChange={...} />
 //   <Field label="Unit" note="fixed once you log" readOnly value="km" />
 //   <Field label="Goal" error="Use a number, like 20." ... />
+//   <Field label="Address" status="yes" hint="run-club is available." ... />
 //
 // The outline is --line-field (3:1, spec 10.1); focused, or `active`, it is a
 // 2px ink inset ring. Hints and errors are tied to the input with
@@ -21,6 +22,11 @@
 //              mobile number pad work; read the string with
 //              utils/scale.js#typedNumber) | any other
 //              native type ('email', 'url', 'time'...)
+//   status     a value being checked as it is typed: 'checking' (an arc),
+//              'yes' (a filled check) or 'no' (a ringed cross) at the field's
+//              end, null for nothing yet. The words go in hint for a yes and
+//              in error for a no, and are said aloud as they come. Leave it
+//              out for a field that isn't checked.
 //   leading    a node before the input (an icon)
 //   active     draw the focused ring without focus (a preview, or a field
 //              the flow is waiting on)
@@ -62,21 +68,41 @@ export function useFieldIds({ id, hint, error, unit }) {
   return { inputId, hintId, errorId, unitId }
 }
 
-export function FieldMessages({ hint, hintId, error, errorId }) {
+/** `marked`: the field shows a yes or no of its own, so a yes is ink and a no needs no icon here. */
+export function FieldMessages({ hint, hintId, error, errorId, marked = false }) {
   return (
     <>
       {hint && (
-        <p id={hintId} className={s.hint}>
+        <p id={hintId} className={cx(s.hint, marked && s.strong)}>
           {hint}
         </p>
       )}
       {error && (
         <p id={errorId} className={s.error}>
-          <AlertIcon />
+          {!marked && <AlertIcon />}
           <span>{error}</span>
         </p>
       )}
     </>
+  )
+}
+
+/** The mark at the end of a field whose value is checked as it is typed. */
+function StatusMark({ status }) {
+  if (status === 'checking') {
+    return (
+      <span className={s.checking} aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+          <path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5" />
+        </svg>
+      </span>
+    )
+  }
+  const Glyph = status === 'yes' ? Icons.check : Icons.close
+  return (
+    <span key={status} className={cx(s.mark, status === 'yes' ? s.yes : s.no)} aria-hidden="true">
+      <Glyph size={16} />
+    </span>
   )
 }
 
@@ -89,6 +115,7 @@ const Field = forwardRef(function Field(
     error,
     unit,
     type = 'text',
+    status,
     leading,
     trailing,
     active = false,
@@ -152,9 +179,15 @@ const Field = forwardRef(function Field(
             {unit}
           </span>
         )}
+        {status && <StatusMark status={status} />}
         {trailing}
       </div>
-      <FieldMessages hint={hint} hintId={hintId} error={error} errorId={errorId} />
+      <FieldMessages hint={hint} hintId={hintId} error={error} errorId={errorId} marked={status === 'yes' || status === 'no'} />
+      {status !== undefined && (
+        <span className="sr" role="status">
+          {status === 'yes' ? hint : status === 'no' ? error : ''}
+        </span>
+      )}
     </div>
   )
 })

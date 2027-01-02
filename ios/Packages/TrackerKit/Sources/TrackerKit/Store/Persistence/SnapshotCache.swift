@@ -6,6 +6,10 @@
 // launch and a change of account read the file ahead of asking for it
 // (`readAhead`), off the main actor too: years of entries take a while.
 //
+// A load that brought nothing new writes nothing (`saveLoaded`): every launch
+// and every return to the front ends in one, and the file is megabytes for an
+// account of a few years.
+//
 // A write lost costs a stale first paint, which the next load puts right: what
 // must not be lost is the outbox's. One that fails leaves the file it would
 // have replaced.
@@ -25,6 +29,9 @@ import Synchronization
     private var pending: (did: String, snapshot: StoreSnapshot)?
     /// The last write handed to the writer for each account, until it is done.
     private var inHand: [String: Write] = [:]
+    /// What the file of the account last read or written says: nil where that
+    /// isn't known, a write that failed among them.
+    private var inFile: (did: String, snapshot: StoreSnapshot)?
     private var timer: StoreTimer?
     /// An account's snapshot read before it was asked for: on its way, then here.
     private var reading: (did: String, id: Int, read: Task<StoreSnapshot?, Never>)?
@@ -56,13 +63,17 @@ import Synchronization
     /// `readCache`: the account's snapshot; nil when there is none, or none
     /// that paints.
     public func snapshot(did: String) -> StoreSnapshot? {
+        let read: StoreSnapshot?
         if let ahead, ahead.did == did {
             self.ahead = nil
-            return ahead.snapshot
+            read = ahead.snapshot
+        } else {
+            // One still being read ahead has nobody left to be ready for.
+            isStale(did)
+            read = json(did: did).flatMap { Self.painting($0, did: did) }
         }
-        // One still being read ahead has nobody left to be ready for.
-        isStale(did)
-        return json(did: did).flatMap { Self.painting($0, did: did) }
+        inFile = read.map { (did, $0) }
+        return read
     }
 
     /// Reads and decodes the account's snapshot off the main actor, for the
@@ -86,6 +97,13 @@ import Synchronization
         guard reading?.id == id else { return }
         reading = nil
         ahead = (did, snapshot)
+    }
+
+    /// The same, and what it holds: nil when nothing of the account's would
+    /// paint. It stays ready for `snapshot(did:)`.
+    func copyAhead(did: String) async -> StoreSnapshot? {
+        await readAhead(did: did)
+        return ahead?.did == did ? ahead?.snapshot : nil
     }
 
     /// Lets go of what was read ahead for nobody: the session was over.
@@ -134,6 +152,15 @@ import Synchronization
         timer = timers.after(Self.interval) { [weak self] in self?.writePending() }
     }
 
+    /// The state after a load, which mostly found what was here: saved unless
+    /// the file says all of it already. With a write waiting or on its way it
+    /// isn't known what the file will say, so this one is asked for too.
+    public func saveLoaded(_ snapshot: StoreSnapshot, did: String) {
+        if pending == nil, inHand.isEmpty, let inFile, inFile.did == did, snapshot.isSaved(as: inFile.snapshot),
+           FileManager.default.fileExists(atPath: files.snapshot(did: did).path) { return }
+        save(snapshot, did: did)
+    }
+
     /// Writes the state waiting, if any, before it returns, and one the writer
     /// was handed and hasn't written yet: leaving the foreground, where the
     /// app may be stopped before the writer's turn comes, and before the
@@ -143,7 +170,7 @@ import Synchronization
         let late = inHand.values.sorted { $0.version < $1.version }
         inHand = [:]
         for write in late + [last].compactMap(\.self) {
-            report(writer.writeNow(write.snapshot, to: write.url, version: write.version))
+            wrote(write, writer.writeNow(write.snapshot, to: write.url, version: write.version))
         }
     }
 
@@ -157,6 +184,7 @@ import Synchronization
         if pending?.did == did { _ = takePending() }
         isStale(did)
         inHand[did] = nil
+        if inFile?.did == did { inFile = nil }
         version += 1
         if let error = writer.remove(files.snapshot(did: did), version: version) {
             log(.error, "The snapshot wasn't deleted: \(error)")
@@ -190,8 +218,11 @@ import Synchronization
         guard let write = takePending() else { return }
         inHand[write.did] = write
         Task {
-            report(await writer.write(write.snapshot, to: write.url, version: write.version))
-            if inHand[write.did]?.version == write.version { inHand[write.did] = nil }
+            let error = await writer.write(write.snapshot, to: write.url, version: write.version)
+            // One taken over by a later write or a delete says nothing of the file.
+            guard inHand[write.did]?.version == write.version else { return report(error) }
+            inHand[write.did] = nil
+            wrote(write, error)
         }
     }
 
@@ -204,6 +235,11 @@ import Synchronization
         inHand[taken.did] = nil
         version += 1
         return Write(did: taken.did, snapshot: taken.snapshot, url: files.snapshot(did: taken.did), version: version)
+    }
+
+    private func wrote(_ write: Write, _ error: (any Error)?) {
+        inFile = error == nil ? (write.did, write.snapshot) : nil
+        report(error)
     }
 
     private func report(_ error: (any Error)?) {

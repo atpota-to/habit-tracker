@@ -24,6 +24,8 @@ import Observation
     public enum State: Sendable, Hashable {
         case loading
         case unavailable(ChallengePage.Unavailable)
+        /// A moderator hid it, or stopped showing its maker (web D-66).
+        case takenDown(stopped: Bool)
         case page(ChallengeRef)
     }
 
@@ -62,6 +64,8 @@ import Observation
     @ObservationIgnored private let maker: PeopleNamesModel
     @ObservationIgnored private let invitedPeople: PeopleNamesModel
     @ObservationIgnored private let writers: PeopleNamesModel
+    /// Whether a moderator hid it, or stopped showing its maker (web D-66).
+    @ObservationIgnored private let taken: TakenDownModel
     @ObservationIgnored private let watch = SocialWatch()
 
     /// - Parameter given: What opened the page already held of it, drawn until
@@ -82,6 +86,10 @@ import Observation
         maker = PeopleNamesModel(cx) { [store = cx.store] in made.flatMap { store.did == nil || $0 == store.did ? nil : [$0] } ?? [] }
         invitedPeople = PeopleNamesModel(cx) { [weak record, store = cx.store] in Self.invited(record?.challenge, myDid: store.did) }
         writers = PeopleNamesModel(cx) { [weak notes, store = cx.store] in notes?.notes.compactMap(\.did).filter { $0 != store.did } ?? [] }
+        // The page reads it from its maker's own server, so the index is
+        // asked. Never about your own, nor one in a space.
+        let asked = SpaceURI.isSpace(uri) ? TakenDownModel.Asked.nothing : TakenDownModel.Asked(did: made, uris: [uri])
+        taken = TakenDownModel(cx) { asked }
     }
 
     public func start() {
@@ -94,6 +102,7 @@ import Observation
         board.start()
         people.start()
         notes.start()
+        taken.start()
         for names in [maker, invitedPeople, writers] { names.start() }
     }
 
@@ -103,6 +112,7 @@ import Observation
         board.stop()
         people.stop()
         notes.stop()
+        taken.stop()
         for names in [maker, invitedPeople, writers] { names.stop() }
     }
 
@@ -111,7 +121,13 @@ import Observation
     public var state: State {
         if let last { return last }
         if record.isMembersOnly { return .unavailable(unavailable(missing: false, members: true)) }
-        if let challenge = record.challenge { return .page(challenge) }
+        if let challenge = record.challenge {
+            let taken = taken.state
+            if taken.down { return .takenDown(stopped: taken.stopped) }
+            // Until the index has said, nothing of it is shown; a read that failed says so.
+            if !taken.known { return taken.failed ? .unavailable(Self.unread) : .loading }
+            return .page(challenge)
+        }
         let isFound = record.isMissing || record.isUnreachable
         // A challenge of yours may still be on its way with the rest of them.
         if record.isLoading || !isFound && cx.store.did != nil && cx.store.status != .ready { return .loading }
@@ -123,8 +139,20 @@ import Observation
                                   online: cx.sync.online)
     }
 
-    /// Reads the challenge again.
-    public func retry() { record.retry() }
+    /// The index couldn't say whether it may be shown.
+    static let unread = ChallengePage.Unavailable(title: "This challenge didn’t load", line: MissingRecord.failedLine, actions: [.retry],
+                                                  undoes: false)
+
+    /// Reads the challenge again, and what the index says of it.
+    public func retry() {
+        record.retry()
+        taken.retry()
+    }
+
+    /// What the page that stands in its place is of, once it is taken down.
+    public var takenTarget: ReportTarget {
+        ReportTarget(type: ReportType.challenge.rawValue, did: Permalinks.splitAtUri(uri)?.did, uri: uri)
+    }
 
     /// Your place in it.
     public var participation: ParticipantRef? { cx.store.participation(forChallenge: uri) }
@@ -201,7 +229,8 @@ import Observation
     /// What can count it: your trackers that measure the same, and a new one.
     public func joinModel(_ challenge: ChallengeRef) -> JoinModel {
         let words = DateWords(locale: cx.clock.locale, cal: cx.clock.cal)
-        var model = Groups.joinModel(challenge, trackers: cx.store.trackers, checkins: cx.store.checkinList, words: words, cal: cx.clock.cal)
+        var model = Groups.joinModel(challenge, trackers: cx.store.trackers, checkins: cx.store.checkinList,
+                                     kind: cx.groups.kind(ofSpace: challenge.spaceURI), words: words, cal: cx.clock.cal)
         let room = cx.store.room
         if room.isFull, Limits.challengeOwner(challenge.uri) == cx.store.did { model.copyRefusal = LimitsWords.trackersFull(room) }
         return model
@@ -415,13 +444,28 @@ import Observation
 
     /// Clears your place in one that can't be shown. False when there is none.
     public func remove(_ why: ChallengePage.Unavailable) -> Bool {
-        guard !isRemoving, let place = participation else { return false }
+        guard !isRemoving, participation != nil else { return false }
+        last = .unavailable(why)
+        return clearPlace(undoes: why.undoes)
+    }
+
+    /// You joined it: there is a place of yours to clear.
+    public var hasPlace: Bool { cx.store.did != nil && participation != nil }
+
+    /// `OffYourList`: clears your place in one a moderator took down, with
+    /// Undo, as one that is gone has. False when there is none.
+    public func removeTakenDown() -> Bool {
+        guard !isRemoving, hasPlace else { return false }
+        return clearPlace(undoes: true)
+    }
+
+    private func clearPlace(undoes: Bool) -> Bool {
+        guard let place = participation else { return false }
         isRemoving = true
         defer { isRemoving = false }
-        last = .unavailable(why)
         let store = cx.store, uri = uri, p = place.value
         store.leaveChallenge(uri)
-        guard why.undoes else {
+        guard undoes else {
             cx.toasts.push(ChallengePage.removedToast)
             return true
         }

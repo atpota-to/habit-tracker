@@ -2,7 +2,9 @@
 /**
  * check-connection — auto-tracking's form model (src/utils/connectionForm.js,
  * plan P6.9): where it counts from, what it counts, conditions, what stops a
- * save, the preview's figures and words, and the connected summary; and how a
+ * save, the preview's figures and words, and the connected summary; which
+ * publications an article's source counts (src/utils/publications.js, D-79);
+ * and how a
  * source that hasn't changed is told from the repo's tree
  * (src/utils/repoRange.js), with a mark of the code that counts one, which
  * `COUNTED_AS` (src/state/countedSources.js) goes with.
@@ -15,8 +17,10 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { transformSync } from 'esbuild'
 import * as C from '../src/utils/connectionForm.js'
-import { APP_SUGGESTIONS } from '../src/utils/appSuggestions.js'
+import { APP_SUGGESTIONS, draftMatchesSuggestion, trackedSuggestion } from '../src/utils/appSuggestions.js'
 import { KNOWN_SOURCES, cleanConnection, connectionDefinition, countsRecords, deriveEntries, fieldPath, flattenPaths, getByPath, knownSource, matchesFilters, recordLocalDate, unitFor, usualDateField } from '../src/utils/connection.js'
+import * as P from '../src/utils/publications.js'
+import { templateConnection, templateFromTracker } from '../src/utils/challenge.js'
 import { PRESETS, buildPresetFields } from '../src/constants/onboardingPresets.js'
 import { createBlocker, kindOf, pickKind } from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT, buildFields, withConnection } from '../src/utils/trackerDraft.js'
@@ -623,15 +627,128 @@ group('a connected count reads in its own words', () => {
   // Every tracker the app itself makes that counts records: none reads "1 articles".
   const made = [
     ...APP_SUGGESTIONS.flatMap((s) => s.sources.map((c) => [s.label, s.unit, c.collection, s.metric || 'count'])),
-    ...Object.values(PRESETS).filter((p) => ['count', 'distinct'].includes(p.connection?.metric)).map((p) => [p.name, p.unit, p.connection.collection, p.connection.metric]),
+    ...Object.values(PRESETS).filter((p) => ['count', 'distinct'].includes(p.connection?.metric)).map((p) => [p.name, p.unit, p.connection.collection, p.connection.metric, p.connection.linkPath]),
   ]
   ok(made.length >= 15, `the suggestions and the ideas that count records (${made.length})`)
-  for (const [name, unit, collection, metric] of made) {
-    const t = { value: { unit, connection: { collection, metric } } }
+  for (const [name, unit, collection, metric, linkPath] of made) {
+    const t = { value: { unit, connection: { collection, metric, ...(linkPath ? { linkPath } : {}) } } }
     ok(unitFor(t, 1) !== unit && unit.startsWith(unitFor(t, 1).slice(0, 3)) && unitFor(t, 2) === unit, `${name}: 1 ${unitFor(t, 1)}, 2 ${unit}`)
   }
   ok(unitFor({ value: { unit: 'shows', connection: { collection: 'site.standard.document', metric: 'count' } } }, 1) === 'shows' && unitFor({ value: { unit: 'articles', connection: { collection: 'a.b.c', metric: 'count' } } }, 1) === 'articles', 'and only where the app wrote it')
   ok(countsRecords(posts) && countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'distinct' } } }) && !countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'sum' } } }) && !countsRecords({ value: {} }), 'counts records: how many and new ones, not a total')
+})
+
+group('a condition with more than one value', () => {
+  const posts = [{ langs: ['en'] }, { langs: ['nl', 'de'] }, { langs: ['fr'] }, {}]
+  const hits = (f) => posts.map((r) => (matchesFilters(r, [{ path: 'langs', ...f }]) ? 1 : 0)).join('')
+  ok(hits({ op: 'eq', equals: 'en' }) === '1000' && hits({ op: 'eq', equals: 'en', orEquals: ['de', 'es'] }) === '1100', 'is: any of them')
+  ok(hits({ op: 'neq', equals: 'en' }) === '0111' && hits({ op: 'neq', equals: 'en', orEquals: ['de'] }) === '0011', 'is not: none of them')
+  ok(hits({ op: 'contains', equals: 'e' }) === '1100' && hits({ op: 'contains', equals: 'x', orEquals: ['r'] }) === '0010', 'contains: any of them')
+  ok(hits({ op: 'exists', orEquals: ['x'] }) === '1110' && hits({ op: 'absent', orEquals: ['en'] }) === '0001', 'a test with no value takes none')
+  ok(hits({ op: 'eq', equals: 'en', orEquals: ['', null] }) === '1000' && hits({ op: 'contains', equals: 'x', orEquals: [''] }) === '0000' && hits({ op: 'eq', equals: 'en', orEquals: 'nl' }) === '1000', 'an empty one matches nothing, and only a list is one')
+  const stored = (f) => cleanConnection({ collection: 'app.bsky.feed.post', filters: [{ id: 'c1', path: 'langs', ...f }] }).filters?.[0]
+  ok(same(stored({ op: 'eq', equals: 'en', orEquals: ['nl', 'en', '', 'nl', 7] }), { path: 'langs', op: 'eq', equals: 'en', orEquals: ['nl', '7'] }), 'stored once each, never empty')
+  ok(same(stored({ op: 'eq', equals: 'en', orEquals: [] }), { path: 'langs', op: 'eq', equals: 'en' }) && same(stored({ op: 'exists', equals: 'en', orEquals: ['nl'] }), { path: 'langs', op: 'exists' }), 'and not at all where it says nothing')
+  ok(stored({ op: 'eq', equals: '', orEquals: ['nl'] }) === undefined, 'nothing stands beside no value')
+  ok(stored({ op: 'eq', equals: 'a', orEquals: Array.from({ length: 300 }, (_, i) => `v${i}`) }).orEquals.length === 100, 'as many as the lexicon takes')
+  const ed = C.editableConnection({ collection: 'app.bsky.feed.post', filters: [{ path: 'langs', op: 'eq', equals: 'en', orEquals: ['nl'] }] })
+  ok(same(ed.filters[0].orEquals, ['nl']) && same(cleanConnection(C.updateCondition(ed, ed.filters[0].id, { equals: 'de' })).filters, [{ path: 'langs', op: 'eq', equals: 'de', orEquals: ['nl'] }]), 'an edit of the first keeps the others')
+  ok(C.moreValuesWords(ed.filters[0]) === 'Or nl.' && C.moreValuesWords({ op: 'exists', orEquals: ['nl'] }) === '' && C.moreValuesWords({ op: 'eq', equals: 'en' }) === '', 'and the form says they are there')
+  ok(C.conditionWords(ed.filters[0]) === 'langs is en or nl', C.conditionWords(ed.filters[0]))
+  const lex = (n) => JSON.parse(readFileSync(new URL(`../lexicons/app.ethogram.${n}.json`, import.meta.url), 'utf8')).defs.connectionFilter
+  ok(same(lex('number'), lex('challenge')) && lex('number').properties.orEquals.maxLength === 100 && lex('number').properties.orEquals.items.maxLength === 256, 'the two lexicons say it in the same words')
+})
+
+const DOC = 'site.standard.document'
+const PUB = (key) => `at://did:plc:me/site.standard.publication/${key}`
+const SHARED = 'at://did:plc:jonas/site.standard.publication/allot'
+const ZINE = 'https://zine.example.org'
+
+group('which publications: the condition a pick is stored as', () => {
+  ok(P.publicationSource({ collection: DOC }).path === 'site' && P.publicationSource({ collection: 'pub.leaflet.document' }).path === 'publication', 'the two whose articles name one')
+  ok([{ collection: 'app.bsky.feed.post' }, { collection: 'app.offprint.document.article' }, { collection: DOC, linkPath: '.site' }, { collection: 'toString' }, {}, null].every((c) => P.publicationSource(c) === null), 'and no other, nor one that counts records naming you')
+  const every = C.chooseSource(null, DOC)
+  ok(P.pickedPublications(every) === null && same(cleanConnection(every), { collection: DOC, metric: 'count' }), 'every one is no condition')
+  const none = C.pickPublications(every, [])
+  ok(same(P.pickedPublications(none), []) && C.connectionBlocker(none) === 'Pick a publication' && same(cleanConnection(none), cleanConnection(every)), 'none picked yet stops a save')
+  const one = C.pickPublications(every, [PUB('a')])
+  ok(C.connectionBlocker(one) === '' && same(cleanConnection(one).filters, [{ path: 'site', op: 'eq', equals: PUB('a') }]), 'one')
+  const two = C.pickPublications(one, [SHARED, PUB('a'), PUB('a')])
+  ok(same(cleanConnection(two).filters, [{ path: 'site', op: 'eq', equals: SHARED, orEquals: [PUB('a')] }]), 'two, in one order')
+  ok(connectionDefinition(two) === connectionDefinition(C.pickPublications(every, [PUB('a'), SHARED])) && !C.definitionChanged(cleanConnection(two), C.editableConnection(cleanConnection(two))), 'picked either way round they are the same, and opening the form changes nothing')
+  ok(connectionDefinition(C.pickPublications(two, null)) === connectionDefinition(every), 'and back to every one')
+  const docs = [PUB('a'), PUB('b'), SHARED, ZINE, PUB('a')].map((site, i) => ({ site, publishedAt: `2026-10-0${i + 1}T09:00:00Z` }))
+  const days = (c) => deriveEntries(docs, { ...cleanConnection(c), dateField: 'publishedAt' }).map((e) => e.value.date.slice(-2)).join()
+  ok(days(every) === '01,02,03,04,05' && days(one) === '01,05' && days(two) === '01,03,05', 'and those are what is counted')
+
+  // Beside other conditions, and told from one typed by hand.
+  const both = C.addCondition(one)
+  ok(both.filters.length === 2 && P.otherConditions(both).length === 1 && both.filters[0].id === P.PUBLICATION_ROW, 'a row of its own')
+  const typed = (() => {
+    const c = C.addCondition(every)
+    return C.updateCondition(c, c.filters[0].id, { path: 'site', equals: PUB('b') })
+  })()
+  ok(P.pickedPublications(typed) === null && P.otherConditions(typed).length === 1, 'one typed stays where it is typed')
+  ok(same(P.pickedPublications(cleanConnection(typed)), [PUB('b')]) && C.editableConnection(cleanConnection(typed)).filters[0].id === P.PUBLICATION_ROW, 'and once saved it is the pick')
+  ok(P.pickedPublications({ collection: DOC, filters: [{ path: 'site', op: 'neq', equals: PUB('b') }, { path: 'title', op: 'exists' }] }) === null, 'a test for anything else is a condition')
+  ok(P.pickedPublications({ collection: 'app.bsky.feed.post', filters: [{ path: 'site', op: 'eq', equals: 'x' }] }) === null, 'as it is on any other source')
+  const keep = cleanConnection({ ...two, filters: [...two.filters, { path: 'title', op: 'exists' }] })
+  ok(same(P.withoutPublications(keep), { collection: DOC, metric: 'count', filters: [{ path: 'title', op: 'exists' }] }) && same(P.withoutPublications(cleanConnection(two)), { collection: DOC, metric: 'count' }) && P.withoutPublications(every) === every, 'taken away it leaves the others')
+  const inPlace = C.pickPublications({ collection: DOC, filters: [{ path: 'title', op: 'exists' }, { path: 'site', op: 'eq', equals: PUB('a') }] }, [PUB('b')])
+  ok(same(inPlace.filters.map((f) => f.equals), ['', PUB('b')]), 'changed, it keeps its place')
+})
+
+group('which publications: the ones to pick from', () => {
+  const own = [
+    { uri: PUB('a'), value: { name: ' Field  notes ', url: 'https://notes.example.com/' } },
+    { uri: PUB('b'), value: { name: 'Slow kitchen', url: 'https://Kitchen.example.com' } },
+    { uri: PUB('c'), value: { name: 'Long runs', url: 'https://runs.example.com/log/' } },
+  ]
+  const seen = { [PUB('b')]: 1, [PUB('a')]: 9, [SHARED]: 3, [`${ZINE}/`]: 1, [ZINE]: 1, 'https://kitchen.example.com/': 4, [PUB('gone')]: 2, ['x'.repeat(300)]: 5 }
+  const list = P.publicationChoices({ own, seen, named: { [SHARED]: { name: 'The allotment' }, [PUB('gone')]: null } })
+  const line = (c) => `${c.name} ${c.records} ${c.site} ${c.values.length}`
+  const want = ['Field notes 9 notes.example.com 1', 'Slow kitchen 5 kitchen.example.com 2', 'The allotment 3  1', 'Unnamed publication 2 gone 1', 'zine.example.org 2 zine.example.org 2', 'Long runs 0 runs.example.com/log 1']
+  ok(same(list.map(line), want), list.map(line).join(' | '))
+  const src = C.sourceOf(DOC)
+  ok(same(list.map((c) => P.choiceLine(c, src)), ['9 records · notes.example.com', '5 records · kitchen.example.com', '3 records', '2 records · gone', '2 records', 'No records yet · runs.example.com/log']), list.map((c) => P.choiceLine(c, src)).join(' | '))
+  ok(P.choiceLine(list[0], src, { capped: true }) === 'notes.example.com' && P.choiceLine({ ...list[0], records: 1 }, src) === '1 record · notes.example.com', 'no figure from a read that stopped early')
+  // A publication named both ways is one choice, and ticking it takes both.
+  const kitchen = list[1]
+  const on = P.withPublication([PUB('a')], kitchen, true)
+  ok(on.length === 3 && P.isPicked(kitchen, on) && P.isPicked(list[0], on) && !P.isPicked(list[2], on) && same(P.withPublication(on, kitchen, false), [PUB('a')]), 'ticked and unticked whole')
+  const half = P.publicationChoices({ own, seen, picked: [PUB('b')] })
+  ok(half.filter((c) => c.site === 'kitchen.example.com').length === 2, 'two while only one of its names is counted')
+  const all = P.publicationChoices({ own, seen, picked: [PUB('b'), 'https://kitchen.example.com/'] })
+  ok(all.filter((c) => c.site === 'kitchen.example.com').length === 1, 'and one when both are')
+  const old = P.publicationChoices({ own, picked: [PUB('z')] })
+  ok(old.some((c) => c.key === PUB('z') && c.name === P.UNNAMED && c.records === 0), 'one counted before is there to take away, whatever has become of it')
+  ok(same(P.publicationChoices(), []) && P.publicationChoices({ own: [{ uri: PUB('a'), value: null }, { uri: PUB('a'), value: {} }] }).length === 1, 'nothing, and a record that says nothing')
+  ok(P.publicationChoices({ own: [{ uri: 'at://did:plc:me/pub.leaflet.publication/x', value: { name: 'Leaves', base_path: 'me.leaflet.pub' } }] })[0].site === 'me.leaflet.pub', 'Leaflet’s say their address another way')
+})
+
+group('which publications: in words, in the settings and for someone else', () => {
+  const two = [PUB('a'), SHARED]
+  const named = { [PUB('a')]: { name: 'Field notes' }, [SHARED]: { name: 'The allotment' } }
+  ok(P.publicationsValue(two, named) === 'Field notes, The allotment' && P.publicationsValue([ZINE], {}) === 'zine.example.org', 'by name')
+  ok(P.publicationsValue(two) === '2 publications' && P.publicationsValue([PUB('a')], { [PUB('a')]: null }) === '1 publication', 'how many, until every name is known')
+  ok(P.publicationsValue([PUB('a'), 'https://notes.example.com'], { [PUB('a')]: { url: 'https://notes.example.com/' } }) === 'notes.example.com', 'one named both ways is said once')
+  const c = { collection: DOC, metric: 'count', dateField: 'publishedAt', filters: [{ path: 'site', op: 'eq', equals: PUB('a'), orEquals: [SHARED] }, { path: 'title', op: 'exists' }], connectedAt: '2026-09-08T08:30:00Z' }
+  const row = (rows, id) => rows.find((r) => r.id === id)
+  const rows = C.summaryRows(c, { named })
+  ok(same(rows.map((r) => r.id), ['source', 'metric', 'publications', 'filters', 'date', 'since', 'past']) && same(row(rows, 'publications'), { id: 'publications', title: 'Only in', value: 'Field notes, The allotment' }) && row(rows, 'filters').value === 'title exists', 'a row of its own, apart from the conditions')
+  ok(!C.summaryRows({ ...c, filters: [] }).some((r) => r.id === 'publications'), 'and none when every one counts')
+  const facts = { records: 12, days: 0, total: 0, last7: [], dates: [] }
+  ok(C.previewWords(facts, { connection: { ...c, filters: c.filters.slice(0, 1) } }).today === 'None are in the publications you picked.' && /^Check the conditions/.test(C.previewWords(facts, { connection: c }).today), 'why none count')
+
+  const tracker = { uri: 'at://did:plc:me/app.ethogram.number/t', value: { inputMethod: 'value', unit: 'articles', connection: c } }
+  const template = templateFromTracker(tracker)
+  ok(same(template.connection.filters, [{ path: 'title', op: 'exists' }]), 'a challenge built from it leaves yours out')
+  ok(templateFromTracker({ value: tracker.value }).connection.filters.length === 2 && templateConnection({ substrate: 'number', template: templateFromTracker({ value: tracker.value }) }).filters[0].orEquals.length === 1, 'and keeps what was typed for the challenge')
+  const idea = { id: 'app:articles', key: 'articles', suggestion: true, preset: { connection: { collection: DOC, metric: 'count', dateField: 'publishedAt' } } }
+  const draft = { connection: C.pickPublications({ ...idea.preset.connection }, [PUB('a')]) }
+  ok(draftMatchesSuggestion(draft, idea) && !draftMatchesSuggestion({ connection: c }, idea), 'its suggestion stays chosen while you pick')
+  ok(trackedSuggestion(idea, [tracker]) === null && trackedSuggestion(idea, [{ value: { connection: idea.preset.connection } }]) !== null, 'one that counts some of them doesn’t stand for all')
+  for (const words of Object.values(P.PUBLICATION_COPY)) ok(!EM_DASH.test(words) && !/'/.test(words), words)
 })
 
 group('whether a collection has changed, told from the repo’s tree', () => {
@@ -717,16 +834,18 @@ group('the code that counts a source is the one COUNTED_AS is of', () => {
     })
   }
   const code = [
-    ...from('utils/connection.js', 'OLD_FIELDS', 'fieldPath', 'hop', 'getByPath', 'BARE_DATE', 'recordLocalDate', 'localDateOf', 'testFilter', 'matchesFilters', 'toEntries', 'deriveEntries', 'LAST_FEW', 'reachedDay'),
+    ...from('utils/connection.js', 'OLD_FIELDS', 'fieldPath', 'hop', 'getByPath', 'BARE_DATE', 'recordLocalDate', 'localDateOf', 'valuesOf', 'testFilter', 'matchesFilters', 'toEntries', 'deriveEntries', 'LAST_FEW', 'reachedDay'),
     ...from('utils/scale.js', 'toStored'),
-    ...from('services/connectionService.js', 'PAGE', 'DEFAULT_MAX_PAGES', 'listForeignRecords'),
-    ...from('state/trackerStore.js', 'toWrite', 'countIn'),
+    ...from('utils/tid.js', 'tidMillis'),
+    ...from('utils/linkSources.js', 'MENTION', 'pathsOf', 'stopsAtADay', 'FIRST_MOMENT', 'AHEAD_MS', 'linkRecord'),
+    ...from('services/connectionService.js', 'PAGE', 'DEFAULT_MAX_PAGES', 'listForeignRecords', 'ENOUGH_OLDER', 'listLinkedRecords'),
+    ...from('state/trackerStore.js', 'readFor', 'connectedDayOf', 'firstDayWanted', 'toWrite', 'countIn'),
   ]
   ok(!code.some((c) => c.startsWith('no ')), code.filter((c) => c.startsWith('no ')).join(', '))
   const mark = createHash('sha256')
   for (const c of code) mark.update(transformSync(c.replace(/^export /, ''), { minifyWhitespace: true }).code)
   const got = mark.digest('hex').slice(0, 12)
-  ok(COUNTED_AS === 1 && got === 'd5d4fed70b30', `it has changed: where the same records now count as anything else, raise COUNTED_AS in src/state/countedSources.js; then this is ${got}`)
+  ok(COUNTED_AS === 2 && got === 'c74e8a2b4f74', `it has changed: where the same records now count as anything else, raise COUNTED_AS in src/state/countedSources.js; then this is ${got}`)
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

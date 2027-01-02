@@ -8,18 +8,21 @@
 //   const { items, loading } = useChallengeList()
 //   items: [{ uri, challenge: { uri, value } | null, participation | null,
 //             tracker | null, mine: bool,
-//             state: 'ready' | 'loading' | 'missing' | 'unreachable' }]
+//             state: 'ready' | 'loading' | 'missing' | 'unreachable' | 'down' }]
 //
 // Sorted: running ones first (ending soonest), then those still to start
 // (starting soonest), then finished ones (most recent first). A row whose
 // record is still being read is 'loading'; one that is gone (deleted, or in
 // a group this account is no longer in) is 'missing'; one that couldn't be
-// read just now (offline, a host that didn't answer) is 'unreachable'.
+// read just now (offline, a host that didn't answer) is 'unreachable'; one a
+// moderator hid, or whose maker isn't shown, is 'down' and carries no
+// challenge (D-66, hooks/useModerated.js#useTakenDown).
 import { useEffect, useMemo } from 'react'
 import { useTrackers } from '../state/trackerStore.js'
 import { dayOf, phaseOf } from '../utils/groups.js'
 import { useAuth } from './useAuth.js'
 import { cachedChallenge, readChallenge, readState, useChallengeReads } from './useChallengeRecord.js'
+import { useTakenDown } from './useModerated.js'
 import { useGroupCacheVersion } from './useGroupsChallenges.js'
 
 export { cachedChallenge }
@@ -58,6 +61,10 @@ export function useChallengeList(now = new Date()) {
     [participations, own],
   )
   const key = remoteUris.join(' ')
+  // One a moderator hid, or whose maker isn't shown (D-66): it is read from
+  // its maker's own server, so the index is asked. Its row says so (`down`)
+  // and draws nothing of it.
+  const down = useTakenDown(did, remoteUris)
 
   useEffect(() => {
     for (const uri of key ? key.split(' ') : []) readChallenge(uri, { oauthClient, did })
@@ -72,9 +79,10 @@ export function useChallengeList(now = new Date()) {
       if (!uri || byUri.has(uri)) continue
       const local = own.get(uri)
       const rs = local ? 'ready' : readState(uri)
+      const taken = !local && down.has(uri)
       // A record read before shows while it is read again, unless the read says it is gone.
-      const remote = local || rs === 'gone' ? null : cachedChallenge(uri, did) || null
-      const state = local || remote ? 'ready' : rs === 'gone' ? 'missing' : rs === 'unreachable' ? 'unreachable' : 'loading'
+      const remote = local || taken || rs === 'gone' ? null : cachedChallenge(uri, did) || null
+      const state = local || remote ? 'ready' : taken ? 'down' : rs === 'gone' ? 'missing' : rs === 'unreachable' ? 'unreachable' : 'loading'
       byUri.set(uri, { uri, challenge: local || remote || null, participation: p, tracker: trackerOf(p), mine: !!local, state })
     }
     for (const c of challenges || []) {
@@ -83,7 +91,7 @@ export function useChallengeList(now = new Date()) {
     }
     return sortChallengeItems([...byUri.values()], new Date(day))
     // `reads` and `groupReads` re-read the caches once the remote reads land.
-  }, [participations, challenges, trackers, own, day, did, reads, groupReads])
+  }, [participations, challenges, trackers, own, day, did, reads, groupReads, down])
 
   return { items, loading: items.some((it) => it.state === 'loading') }
 }

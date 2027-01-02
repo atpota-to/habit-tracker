@@ -63,7 +63,7 @@ public struct TrackerVisibilityWords: Sendable, Hashable {
     /// The web's own words, its straight apostrophe too.
     public static let space = TrackerVisibilityWords(
         title: "A private space",
-        description: "Only you, or a group you pick. It can't be moved out later.")
+        description: "Only you, or a group or circle you pick. It can't be moved out later.")
 
     /// `VISIBILITY_MEANS`: what the first two mean, said once over a list of
     /// trackers (first run's last step, New area).
@@ -598,7 +598,7 @@ public enum TrackerForm {
     /// `AREA_CHOICE_NOTES`: why a tracker in a space can't join an area, in
     /// place of the choices.
     public static let areaChoiceNotes: [AreaSpaceKind: String] = [
-        .group: "A tracker in a group’s space can’t be in an area.",
+        .group: "A tracker in a group or circle can’t be in an area.",
         .personal: "Your private space isn’t available here, so this tracker can’t join an area.",
     ]
 

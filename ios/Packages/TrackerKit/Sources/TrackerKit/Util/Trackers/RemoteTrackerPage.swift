@@ -24,6 +24,8 @@ public enum RemoteTrackerPage {
         /// By their name or handle.
         case blockedByYou(who: String)
         case blockedByThem
+        /// A moderator hid it, or stopped showing its owner (web D-66).
+        case takenDown(stopped: Bool)
         /// `Again` for a read that didn't answer.
         case missing(MissingRecord, Again?)
         case page(TrackerRef)
@@ -36,10 +38,14 @@ public enum RemoteTrackerPage {
     ///   - youBlocked: by the store's own blocks, or the AppView's row until those are known.
     ///   - eitherBlocked: `BlockSet.both` has them.
     ///   - blocks: the AppView's word on the pair.
+    ///   - taken: the index's word on what a moderator took down; what could
+    ///     be shown waits for it as it does for `blocks`.
     public static func state(_ read: Read, isMine: Bool, youBlocked: Bool, eitherBlocked: Bool, blocks: BlockSet.BlockedBy,
-                             person: PersonRef, inSpace: Bool, online: Bool) -> State {
+                             taken: TakenDown = .nothing, person: PersonRef, inSpace: Bool, online: Bool) -> State {
         if !isMine, youBlocked { return .blockedByYou(who: Moderation.personWords(person)) }
         if !isMine, eitherBlocked { return .blockedByThem }
+        let blocks = blocks.with(taken)
+        if !isMine, blocks.known, taken.down { return .takenDown(stopped: taken.stopped) }
         switch read {
         case .loading: return .loading
         case .offline: return .missing(.someoneElses(.offline), nil)
@@ -81,8 +87,9 @@ public enum RemoteTrackerPage {
     }
 
     /// - Parameters:
-    ///   - inYourGroup: the space it is in is one of your groups.
-    public static func copying(_ t: TrackerRef, yours: [TrackerRef], inYourGroup: Bool, own: OwnRecordsState, signedIn: Bool) -> Copying {
+    ///   - inYourGroup: the space it is in is one of your groups or circles.
+    ///   - kind: which of the two that space is.
+    public static func copying(_ t: TrackerRef, yours: [TrackerRef], inYourGroup: Bool, kind: GroupKind? = nil, own: OwnRecordsState, signedIn: Bool) -> Copying {
         guard signedIn else { return .notOffered }
         if let copy = yours.first(where: { ($0.value["source"]?.objectValue?["uri"]?.stringValue).map { JSText.utf8Equal($0, t.uri) } ?? false }) {
             return .have(copy)
@@ -90,6 +97,6 @@ public enum RemoteTrackerPage {
         // A copy of one in a space stays in it.
         guard t.spaceURI == nil || inYourGroup && spaceAcceptsCollection(SpaceType.group.nsid, t.collection) else { return .notOffered }
         let waits = TrackThisToo.waits(own)
-        return .offer(note: RemoteTrackerWords.copyNote(inSpace: t.spaceURI != nil, waits: waits, own: own), waits: waits, isLoading: own == .wait)
+        return .offer(note: RemoteTrackerWords.copyNote(in: t.spaceURI == nil ? nil : kind ?? .circle, waits: waits, own: own), waits: waits, isLoading: own == .wait)
     }
 }

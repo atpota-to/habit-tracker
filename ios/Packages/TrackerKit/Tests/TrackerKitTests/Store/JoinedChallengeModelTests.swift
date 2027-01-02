@@ -59,6 +59,36 @@ private let me = StoreVectors.me, mira = "did:plc:mira"
         #expect(first.picked(now: social.world.clock.now()) == nil)
     }
 
+    /// One a moderator hid is never the one on Home's rail or the check-in's
+    /// summary, however soon it ends (web D-66, `useJoinedChallenge`).
+    @Test func oneAModeratorTookDownIsNeverPicked() async throws {
+        let social = try await SocialWorld(), clock = social.world.clock
+        let hidden = Self.uri(mira, "3kc1"), later = Self.uri(mira, "3kc2")
+        social.net.put(mira, .challenge, "3kc1", Self.value("Hidden", ends: "2026-10-20"))
+        social.net.put(mira, .challenge, "3kc2", Self.value("October km", ends: "2026-10-25"))
+        social.net.answer(ModerationService.probe) { _ in ["dids": [], "uris": [.string(hidden)]] }
+        _ = await signIn(social, joined: [hidden, later])
+        let model = JoinedChallengeModel(social.cx)
+        model.start()
+        await social.until { !model.awaits(hidden) && !model.awaits(later) && model.picked(now: clock.now())?.challenge.uri == later }
+        await social.settle()
+        #expect(model.picked(now: clock.now())?.challenge.uri == later)
+        model.stop()
+
+        // Shown, it is the one: it ends first.
+        let open = try await SocialWorld()
+        open.net.put(mira, .challenge, "3kc1", Self.value("Hidden", ends: "2026-10-20"))
+        open.net.put(mira, .challenge, "3kc2", Self.value("October km", ends: "2026-10-25"))
+        open.net.answer(ModerationService.probe) { _ in ["dids": [], "uris": []] }
+        _ = await signIn(open, joined: [hidden, later])
+        let plain = JoinedChallengeModel(open.cx)
+        plain.start()
+        await open.until { !plain.awaits(hidden) && !plain.awaits(later) }
+        await open.settle()
+        #expect(plain.picked(now: open.world.clock.now())?.challenge.uri == hidden)
+        plain.stop()
+    }
+
     /// The check-in's summary asks only about what it answered.
     @Test func onlyTheseTrackers() async throws {
         let social = try await SocialWorld(), clock = social.world.clock

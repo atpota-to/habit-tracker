@@ -144,7 +144,7 @@ export default function AtGroupsSection({ desk }) {
   }, [capable])
   if (!st.capable) return null
 
-  // New group opens on "A group of its own" from here (?kind=own).
+  // New group opens on "A group" from here (?kind=own).
   const action = { label: 'New group', href: `${NEW_GROUP_PATH}?kind=own`, linkAs: Link }
   let body
   if (!st.rows.length && (st.status === 'waiting' || st.status === 'loading')) {

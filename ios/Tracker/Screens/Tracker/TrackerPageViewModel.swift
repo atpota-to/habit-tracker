@@ -219,7 +219,7 @@ struct TrackerHistory: Hashable {
             let library = Library.libraryApp(t)
             rows.append(library.isEmpty
                 ? TrackerAboutRow(id: .source, title: "Counts",
-                                  value: ConnectionForm.sourceOf(t.value["connection"]?.objectValue?["collection"]?.stringValue).name,
+                                  value: ConnectionForm.sourceOf(connection: t.value["connection"]?.objectValue).name,
                                   target: .settings(.connection))
                 : TrackerAboutRow(id: .source, title: "Kept in", value: library, target: .settings(.connection)))
         }

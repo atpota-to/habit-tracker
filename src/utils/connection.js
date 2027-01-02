@@ -1,6 +1,8 @@
 // Auto-tracking: derive a tracker's datapoints from another AT Protocol
 // collection in the user's own repo (e.g. app.bsky.feed.post → posts per day,
-// fm.teal.feed.play → scrobbles / unique artists).
+// fm.teal.feed.play → scrobbles / unique artists), or from the records in
+// other people's repos that name the user (a connection with a `linkPath`:
+// app.bsky.graph.follow at .subject → new followers, D-69, utils/linkSources.js).
 //
 // These are PURE, network-free helpers. connectionService.js does the reads;
 // here we only map raw record values onto synthetic entries shaped exactly like
@@ -8,6 +10,7 @@
 // existing metric / heatmap / progress path (utils/metrics.js) renders them
 // unchanged. Values are scaled to the tracker's `scale`, matching manual entries.
 
+import { LINK_FIELD, isLinkPath, isLinked, knownLink } from './linkSources.js'
 import { toStored, fromStored } from './scale.js'
 
 // Does this tracker pull its data from a connected collection?
@@ -44,6 +47,8 @@ export const KNOWN_SOURCES = [
   // The Books and Films trackers' apps (D-31, utils/library.js), by name here too.
   { collection: 'buzz.bookhive.book', name: 'Bookhive books', one: 'book', many: 'books', about: 'Each book on your Bookhive shelf', dateField: 'finishedAt' },
   { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn', units: { films: 'film', episodes: 'episode' } },
+  // The Coffee tracker's (D-82).
+  { collection: 'social.arabica.alpha.brew', name: 'Arabica brews', one: 'brew', many: 'brews', about: 'Each coffee you brew, kept in Arabica', dateField: 'createdAt' },
   // The other apps a tracker is suggested from (D-45, utils/appSuggestions.js), by name here too.
   // Not standard.site's documents: the landing's sample shows that one by its NSID, as the
   // source the form doesn't know (utils/landingFeatures.js, check-welcome).
@@ -57,14 +62,39 @@ const KNOWN_BY_ID = new Map(KNOWN_SOURCES.map((s) => [s.collection, s]))
 // suggested from standard.site's documents (utils/appSuggestions.js).
 const UNNAMED_UNITS = { 'site.standard.document': { articles: 'article' } }
 
-/** A known app's entry in KNOWN_SOURCES, or null. */
-export function knownSource(collection) {
+/**
+ * A source we can name: its entry in KNOWN_SOURCES, or null. `source` is a
+ * collection's name, or a connection, which may count records that name its
+ * owner instead (D-69): then the entry in LINK_SOURCES. Pass the connection
+ * wherever there is one: a follower is not an account you follow.
+ */
+export function knownSource(source) {
+  if (isLinked(source)) return knownLink(source)
+  const collection = source && typeof source === 'object' ? source.collection : source
   return KNOWN_BY_ID.get(String(collection || '').trim()) || null
 }
 
+/**
+ * Where a connected tracker's numbers come from, in plain words (spec §2.6:
+ * never an NSID): "your Bluesky posts" or "your Bluesky followers" for one we
+ * know (knownSource, the names the connection form uses), else "another app",
+ * or "records that name you" (D-69).
+ */
+export function sourceName(connection) {
+  const k = knownSource(connection)
+  return k ? `your ${k.name}` : isLinked(connection) ? 'records that name you' : 'another app'
+}
+
 /** The date a source's records are put on a day by when none is given: playedTime for teal.fm, else createdAt. */
-export function usualDateField(collection) {
-  return knownSource(collection)?.dateField || 'createdAt'
+export function usualDateField(source) {
+  return knownSource(source)?.dateField || 'createdAt'
+}
+
+/** One thing counted, in words: `{ one, many }`, a follower, a post, a record, or a person where a link is counted by person. */
+export function wordsOfCount(connection) {
+  const k = knownSource(connection)
+  if (k && (!isLinked(connection) || k.metric || (connection.metric || 'count') === 'count')) return { one: k.one, many: k.many }
+  return isLinked(connection) && connection.metric === 'distinct' ? { one: 'person', many: 'people' } : { one: 'record', many: 'records' }
 }
 
 /**
@@ -101,9 +131,15 @@ export function countsRecords(tracker) {
  */
 export function unitFor(tracker, n) {
   const unit = tracker?.value?.unit || ''
-  if (Number(n) !== 1 || !unit || !countsRecords(tracker)) return unit
-  const records = (tracker.value.connection.metric || 'count') === 'count'
-  const collection = String(tracker.value.connection.collection || '').trim()
+  if (Number(n) !== 1 || !unit || !hasConnection(tracker)) return unit
+  const { connection } = tracker.value
+  if (isLinked(connection)) {
+    const w = wordsOfCount(connection)
+    return unit === w.many ? w.one : unit
+  }
+  if (!countsRecords(tracker)) return unit
+  const records = (connection.metric || 'count') === 'count'
+  const collection = String(connection.collection || '').trim()
   const k = knownSource(collection)
   if (records && k && unit === k.many) return k.one
   const units = k ? k.units : Object.hasOwn(UNNAMED_UNITS, collection) ? UNNAMED_UNITS[collection] : null
@@ -184,6 +220,15 @@ export const FILTER_OPS = [
   { op: 'absent', label: 'is empty', needsValue: false },
 ]
 const opNeedsValue = (op) => FILTER_OPS.find((o) => o.op === op)?.needsValue ?? true
+// How many values may stand beside a condition's first (`orEquals`, the lexicons' maxLength).
+const MOST_OR = 100
+
+/**
+ * The values a condition looks for: `equals`, and the ones that stand beside
+ * it (`orEquals`), any of which will do: how a tracker counts two of your
+ * publications and not a third (utils/publications.js).
+ */
+export const valuesOf = (f) => [String(f?.equals ?? ''), ...(Array.isArray(f?.orEquals) ? f.orEquals.map((x) => String(x ?? '')).filter(Boolean) : [])]
 
 // Evaluate a single condition against a record (string comparison, like the
 // value at `path` coerced to text). Arrays test element-wise for eq/contains.
@@ -192,18 +237,11 @@ function testFilter(rec, f) {
   const op = f.op || 'eq'
   if (op === 'exists') return v != null && v !== ''
   if (op === 'absent') return v == null || v === '' || (Array.isArray(v) && v.length === 0)
-  const target = String(f.equals ?? '')
-  if (op === 'contains') {
-    if (Array.isArray(v)) return v.some((x) => String(x ?? '').includes(target))
-    return String(v ?? '').includes(target)
-  }
-  if (op === 'neq') {
-    if (Array.isArray(v)) return !v.some((x) => String(x ?? '') === target)
-    return String(v ?? '') !== target
-  }
-  // eq
-  if (Array.isArray(v)) return v.some((x) => String(x ?? '') === target)
-  return String(v ?? '') === target
+  const wanted = valuesOf(f)
+  const held = (Array.isArray(v) ? v : [v]).map((x) => String(x ?? ''))
+  if (op === 'contains') return held.some((x) => wanted.some((w) => x.includes(w)))
+  const is = held.some((x) => wanted.includes(x))
+  return op === 'neq' ? !is : is
 }
 
 // Every AND-ed condition must pass for a record to count.
@@ -314,11 +352,19 @@ export function deriveEntries(records, connection, scale = 0, opts = {}) {
 }
 
 // Normalize an editor draft into a storable connection (drop blanks). Returns
-// null when there's no collection (i.e. nothing to connect).
+// null when there's no collection (i.e. nothing to connect). One that counts
+// records naming its owner (D-69) is known only by its records' addresses, so
+// it has no condition, no date of its own and nothing to add up; and a place we
+// can't read makes it nothing, never a count of the owner's own records.
 export function cleanConnection(draft) {
   const collection = (draft?.collection || '').trim()
   if (!collection) return null
   const metric = draft.metric || 'count'
+  if (isLinked(draft)) {
+    if (!isLinkPath(draft.linkPath)) return null
+    const link = { collection, metric: metric === 'distinct' ? metric : 'count', linkPath: draft.linkPath }
+    return link.metric === 'distinct' ? { ...link, field: LINK_FIELD } : link
+  }
   const out = { collection, metric }
   if (metric !== 'count' && draft.field) out.field = fieldPath(collection, draft.field.trim())
   // A date field left blank is the source's usual one (teal.fm's playedTime),
@@ -333,7 +379,11 @@ export function cleanConnection(draft) {
     const needsValue = opNeedsValue(op)
     if (needsValue && (f.equals === '' || f.equals == null)) continue // incomplete condition
     const cond = { path, op }
-    if (needsValue) cond.equals = String(f.equals)
+    if (needsValue) {
+      cond.equals = String(f.equals)
+      const more = [...new Set(valuesOf(f).slice(1))].filter((x) => x !== cond.equals).slice(0, MOST_OR)
+      if (more.length) cond.orEquals = more
+    }
     filters.push(cond)
   }
   if (filters.length) out.filters = filters

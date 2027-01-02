@@ -280,12 +280,13 @@ await check('Autumn kilometres board (D13): Jonas 58.3, Mira 52.0, Alex 47.6, An
   eq(rows, [['jonasberg', 583, 'total'], ['miraokafor', 520, 'total'], ['alexrivera', 476, 'total'], ['anaruiz', 310, 'total'], ['samlee', 224, 'total'], ['tomaskral', 98, 'total']])
 })
 
-await check('time boards (sql/022): Read every day has rows for Mira, Sam and Alex, days logged ranked', () => {
+await check('a board won on days (sql/039): Read every day has rows for Mira, Sam and Alex, ranked by the longest run', () => {
   const read = base.snapshot.challenges.find((c) => c.value.name === 'Read every day')
   const rows = av.views.trackerapp_challenge_leaderboard.filter((r) => r.challenge_uri === read.uri)
   eq(rows.map((r) => r.participant_handle.split('.')[0]).sort(), ['alexrivera', 'miraokafor', 'samlee'])
-  ok(rows.every((r) => r.days_logged > 0 && r.total > 0), 'days and seconds')
-  eq([...new Set(rows.map((r) => r.rank_by))], [read.value.goal?.type === 'streak' ? 'days_logged' : 'total'], 'rank_by')
+  eq([read.value.goal?.type, read.value.winBy], ['streak', undefined], 'an old one: a streak, with no winBy')
+  ok(rows.every((r) => r.total > 0 && r.days_logged >= r.total), 'a run is never longer than the days logged')
+  eq([...new Set(rows.map((r) => `${r.rank_by} ${r.measure}`))], ['total run'], 'what it ranks by')
 })
 
 await check('an invite-only board counts only its list (sql/020): Sunday long runs', () => {
@@ -699,7 +700,13 @@ await check('the fake AppView never throws, and stands in for a sick one: a bad 
   const fresh = A.buildAppView(social, { mode: 'empty', warn: () => {} })
   const e = fresh.handle({ method: 'GET', url, headers: { prefer: 'count=exact' } })
   eq([e.status, e.body, e.headers['content-range']], [200, '[]', '*/0'], 'empty')
-  eq(A.APPVIEW_MODES, ['hold', 'error', 'empty'])
+  // quiet: everyone else's check-ins are there, the last days of who Alex follows aren't.
+  const feedOf = (mode) => JSON.parse(A.buildAppView(social, { mode, warn: () => {} }).handle({ method: 'GET', url: new URL(`http://preview.test${A.APPVIEW_PATH}/rest/v1/trackerapp_feed_entries?select=did,created_at`), headers: {} }).body)
+  const late = (rows, did) => rows.filter((r) => (r.did === did) && Date.parse(r.created_at) > +now - 5 * 86400000).length
+  const [as, quiet] = [feedOf(null), feedOf('quiet')]
+  ok(late(as, MIRA) > 0 && late(quiet, MIRA) === 0 && quiet.some((r) => r.did === MIRA), 'quiet: only her older ones')
+  eq(late(quiet, social.byKey.get('tomas').did), late(as, social.byKey.get('tomas').did), 'quiet: whom he doesn’t follow are as they were')
+  eq(A.APPVIEW_MODES, ['hold', 'error', 'empty', 'quiet'])
 })
 
 // ---------------------------------------------------------- the other hosts
@@ -1840,7 +1847,7 @@ await check('workouts: the shot names (tracker-running-workouts…), names found
   const help = shootList('--help').stdout.replace(/\s+/g, ' ')
   ok(readme.includes('| `workouts` |') && readme.includes('`detail:Running`') && readme.includes('`"detail:Pool swims"`') && readme.includes('You have Running: it joins the area.') && readme.includes('XP 2900'), 'the README’s variant row')
   ok(readme.includes('--click "A workout" --click Run --click Next') && readme.includes('--click "Lifts, meals" --click Next') && !readme.includes('Workouts, meals'), 'the README’s New tracker recipes: the workout, and the form by its new words')
-  ok(readme.includes('`private-fields`, `workouts`, `routes`, `pace` and `library` (which add or answer') && readme.includes('`private-fields`, `workouts`, `routes`, `pace`, `library` and `evening:*`'), 'the README’s clashes (routes, P8.6, beside workouts; pace, P9.2; library, P10)')
+  ok(readme.includes('`private-fields`, `workouts`, `routes`, `pace`, `library` and `coffee` (which add or answer') && readme.includes('`private-fields`, `workouts`, `routes`, `pace`, `library`, `coffee` and `evening:*`'), 'the README’s clashes (routes, P8.6, beside workouts; pace, P9.2; library, P10)')
   ok(help.includes('workouts (three workouts in base units: detail:Running, detail:Cycling, "detail:Pool swims"'), '--help has the variant')
   ok(readme.includes('`--all --variant <v>` shoots every row with the variant too') && help.includes('with --variant, every row with the variant too'), 'README and --help: --all takes an adding variant')
   ok(readme.includes('a press by the card\'s own name') && help.includes('a choice card\'s hidden radio through its label'), 'README and --help: a choice card pressed by its own name')
@@ -2229,7 +2236,7 @@ await check('--upload (P8.6): parseUpload checks each file before the run (a mis
   const missing = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--upload', 'nope.gpx', '/'], { encoding: 'utf8' })
   ok(missing.status === 1 && missing.stderr.includes('--upload nope.gpx: no such file') && !missing.stdout.includes('Shooting'), `refused before the run: ${missing.stderr.trim()}`)
   const all = shootList('--all', '--upload', 'scripts/preview/fixtures/run-morning.gpx')
-  ok(all.status === 1 && all.stderr.includes('--click/--type/--press/--swipe/--goto/--absent/--upload'), `--all refuses it: ${all.stderr.trim()}`)
+  ok(all.status === 1 && all.stderr.includes('--click/--type/--press/--swipe/--drag/--goto/--absent/--upload'), `--all refuses it: ${all.stderr.trim()}`)
   const res = F.resolveUploads(F.parseUpload('fixture:run-morning.gpx,scripts/preview/fixtures/rides.fit'), new Date(SB.SAMPLE_NOW))
   ok(Buffer.isBuffer(res[0].buffer) && res[0].mimeType === 'application/gpx+xml' && res[1].path, 'a sample built as a buffer, a path kept as a path')
   eq(Buffer.compare(res[0].buffer, readFileSync(fileURLToPath(new URL('./preview/fixtures/run-morning.gpx', import.meta.url)))), 0, 'fixture:<name> at the samples’ moment is the committed file')
@@ -2289,7 +2296,7 @@ await check('routes: README and --help', () => {
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shootList('--help').stdout.replace(/\s+/g, ' ')
   ok(readme.includes('| `routes` |') && readme.includes('XP 2900, as `workouts`') && readme.includes('"Imported"') && readme.includes('`fixture.mjs#RUN_ROUTES`'), 'the README’s variant row: the imports, the XP, History')
-  ok(readme.includes('`private-fields`, `workouts`, `routes`, `pace` and `library` (which add or answer') && readme.includes('`private-fields`, `workouts`, `routes`, `pace`, `library` and `evening:*`'), 'the README’s clashes')
+  ok(readme.includes('`private-fields`, `workouts`, `routes`, `pace`, `library` and `coffee` (which add or answer') && readme.includes('`private-fields`, `workouts`, `routes`, `pace`, `library`, `coffee` and `evening:*`'), 'the README’s clashes')
   ok(readme.includes('--upload <file>[,<file>…]') && readme.includes('| `fixtures/` |') && readme.includes('fixture:<name>'), 'the README’s --upload and fixtures/')
   ok(['node scripts/preview/shoot.mjs --variant routes detail:Running history:Running settings:Running/input /trackers/board', 'node scripts/preview/shoot.mjs --spaces --variant routes detail:Cycling', 'node scripts/preview/shoot.mjs --spaces off --variant routes detail:Cycling', '--click "Import 3 runs" --writes', '--tag again   # the two-pass: "Already here."', 'node scripts/preview/shoot.mjs --social --variant routes /friends'].every((x) => readme.includes(x)), 'the README’s examples')
   ok(readme.includes('Cycling\'s private routes, three entry parts each holding only a route') && readme.includes('detail:Mira/Running'), 'the README’s personal space and Mira’s route')
@@ -2361,8 +2368,8 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
   const { createHash } = await import('node:crypto')
   const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
   const WANT = {
-    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '0af36d7a3f32c12a', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: '373349b0dea3d4a8' },
-    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'a227176180a1a46f', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: 'd1d0a7a20d9a1bd2' },
+    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '0af36d7a3f32c12a', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: 'ab73465e0e7c1ede' },
+    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'a227176180a1a46f', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: 'e6752378600063ec' },
   }
   for (const [v, want] of Object.entries(WANT)) {
     const f = buildFixture(PREVIEW_DID, now, { variant: v })
@@ -2395,7 +2402,10 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     // sql/033 (D-38) gave the feeds a view: the public entries, whose trackers
     // are all public here, so it is digested as nothing but checked to be those.
     eq(av2.views.trackerapp_feed_entries.map((r) => r.uri), entryRows.filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: the feeds' entries`)
-    const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, trackerapp_feed_entries: _en, ...olderViews } = av2.views
+    const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, trackerapp_feed_entries: _en, trackerapp_profile_entries: pe, trackerapp_profile_trackers: pt, trackerapp_xp_leaderboard: xl, trackerapp_challenge_discovery: cd, trackerapp_challenge_standings: cs, ...olderViews } = av2.views
+    // sql/038's five (D-66), left out of the digest: with nobody moderated each is the view it stands beside.
+    ok(pe === av2.views.trackerapp_feed_entries && pt === av2.views.trackerapp_tracker_discovery && xl === av2.views.trackerapp_levels && cs === board, `${v}: sql/038's views are the ones they stand beside`)
+    eq(cd.map((r) => r.uri), (av2.tables.get('trackerapp_challenge_records') || []).filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: Starting soon's challenges`)
     const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, measure: _m, ...rest }) => rest) }
     const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(views) }
     eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
@@ -2426,8 +2436,8 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 13, `every LOADERS screen and the thirteen other lazies (${urls.length} of ${loaders} + 13)`)
-  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/you/SupporterSheet.jsx', '/src/screens/palette/Palette.jsx', '/src/screens/palette/ShortcutsSheet.jsx', '/src/screens/trackers/NewArea.jsx', '/src/screens/boards/BoardSheets.jsx', '/src/screens/feedback/FeedbackSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), a supporter badge’s sheet (D-47), the palette, the shortcuts sheet and the palette’s New area and New board (D-49), the feedback form (D-61), the landing')
+  ok(loaders > 20 && urls.length === loaders + 17, `every LOADERS screen and the seventeen other lazies (${urls.length} of ${loaders} + 17)`)
+  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/you/SupporterSheet.jsx', '/src/screens/palette/Palette.jsx', '/src/screens/palette/ShortcutsSheet.jsx', '/src/screens/trackers/NewArea.jsx', '/src/screens/boards/BoardSheets.jsx', '/src/screens/moderation/ModerateSheet.jsx', '/src/screens/feedback/FeedbackSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), a supporter badge’s sheet (D-47), the palette, the shortcuts sheet and the palette’s New area and New board (D-49), a moderator’s confirm (D-66), the feedback form (D-61), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 

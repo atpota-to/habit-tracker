@@ -3,16 +3,16 @@
 **Precedence.** Where any port spec (`01-model.md` …
 `13-screens-social-you.md`, `14-books-and-films.md`, `20-healthkit.md` …
 `23-swiftui-xcode27.md`, `24-supporters-storekit.md`, `25-health-opt-in.md`,
-`26-health-history.md`, `27-bluesky-graph.md`) disagrees with this file,
-**this file wins**; 26 wins over 20 and 25, and 27 over 01, 02,
-03, 06, 11 and 13. Where this file is silent, the **owning spec** wins (§4 names
+`26-health-history.md`, `27-bluesky-graph.md`, `28-moderation.md`) disagrees
+with this file, **this file wins**; 26 wins over 20 and 25, 27 over 01, 02,
+03, 06, 11 and 13, and 28 over 02, 03, 06, 11, 12 and 13. Where this file is silent, the **owning spec** wins (§4 names
 the owner of every file and type). The coordinator's architecture decisions
 A1–A6 (restated in §0) bind this file too. The specs are not rewritten to
 match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-189; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -37,10 +37,24 @@ access, I-157 that of the web's Friends and Bluesky follows, I-158
 that of the web's challenges of nearly any kind, I-159 that of picking
 how a tile is drawn there, I-160 that of the consistency pass's Low
 findings, I-161 that of the web's feedback board, I-162 that of the web's
-sheet of what a friend logged, I-163 that of the web's 12-hour times,
-I-166 that of the web's You as your profile and I-167 that of the web's
-New artists and New albums (all twenty-four 2027-01-01),
-I-169 that of a group's members on the web (2027-01-02).
+sheet of what a friend logged, I-163 that of the web's 12-hour times and
+I-166 that of the web's You as your profile (all twenty-three
+2027-01-01), I-167 that of the web's Friends opening on All, I-169
+that of a group's members on the web, I-170 that of the web's
+challenges won by the longest streak, I-171 that of the web's Updates,
+I-172 that of the web's trackers that count records naming you,
+I-173 that of its page of the groups on our own host, I-174 that of
+its Admin page, I-175 that of which Bluesky app things open in there,
+I-176 that of who may start a group on our own host, I-177 that of
+its yes or nos to do so many times a month, I-179 that of its emoji and
+colour following a tracker's name, I-180 that of its inviting friends,
+I-181 that of its trackers dragged into another order, I-182 that of
+picking which publications count, I-183 that of its community challenges,
+I-184 that of its Coffee, kept in Arabica, I-185 that of what each tap of a
+count adds, I-186 that of its sheets opening with the keyboard down,
+I-187 that of a group's address checked as it is typed, I-188 that of
+sharing one tracker or one log (all twenty 2027-01-02), and I-189 that of
+the web's New artists and New albums (2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -513,6 +527,51 @@ Apple's prices on the plan buttons (24 §8), and the chip. No exporter reads
 `supportPitch.js`, `useSupportInfo.js`, `SupporterBadge.jsx` or the shell;
 `export-trackerkit-data.mjs` was run and wrote nothing (135 files). No Swift
 changed: the session was on Linux and compiled nothing.
+**What a moderator can do (web D-66; 2027-01-01).** Carried, whole
+(`28-moderation.md`; web plan Phase 40, this is P40.3; web spec §6
+"Moderators", §10.78; `docs/MODERATION.md` §4). On the web an account the
+backend's `MODERATOR_DIDS` names can hide one record for everyone, keep an
+account off feeds or stop showing it, and dismiss reports, each undone the
+same way, and the person isn't told. What the web added, and where each is
+in the app: (1) `src/utils/moderator.js`, the rules and every word →
+`Util/Social/Moderator.swift`, held to it by `Fixtures/moderator.json`,
+which `export-trackerkit-data.mjs` writes from the JS (`moderatorModel()`:
+every function over made-up reports and actions, `itemsShown` and
+`trackersShown` included, and since the review `canHide`, `alreadyWords`,
+`probeKeys` and `probeOwner`). (2) `/oauth/session`'s `capabilities.moderator`
+(`backend/lib/moderators.js`) → `BFFCapabilities.moderator`,
+`AuthSession.moderator`. (3) `src/services/moderationService.js`
+(`loadModerated`, the probe `rpc trackerapp_moderated`, a GET for 20 things
+or fewer; the queue and the actions at `backend/api/moderation/review.js`)
+→ `Services/ModerationService.swift`. (4) `src/services/views.js#onView`,
+the five reads that ask a new view of `sql/038` first and the older name
+where the index has none, remembered five minutes, a refusal being an
+answer → `AppViewClient.execute(_:onView:)` in
+`FeedService`, `LevelingService` and `ChallengeService`. (5)
+`src/state/moderationStore.js`, `src/hooks/useModerator.js` and
+`src/screens/moderation/moderate.js` → `ModeratorStore`,
+`ModeratorActions` and the app's `ModeratorHandle` (`@AsModerator`). (6)
+`src/hooks/useModerated.js` (the page gate, `withTaken`) →
+`ModeratedReads`, `TakenDownModel`, and a `.takenDown(stopped:)` state on
+`RemoteTrackerPage`, `ActivityPage` and `ChallengePageModel`, `down` on
+`ProfilePage.Blocks` (C-325, C-326), and `useTakenDown` for the challenges
+you joined → `TakenDownList` in `ChallengeListModel`, `JoinedChallengeModel`
+and `FriendsGroupsModel`, with `Challenge.jsx#OffYourList` →
+`ChallengePageModel.removeTakenDown()` (C-329). (7) `src/screens/moderation/items.jsx`,
+`ModerateSheet.jsx`, `TakenDown.jsx` and `src/screens/settings/Moderation.jsx`
+with its Settings row → `Screens/Moderation/` and
+`Screens/Settings/ModerationView.swift`, `AppRoute.moderation`,
+`OverlayPayload.moderate` (C-327, C-328). (8) The harness's `--moderator`
+and `--moderated <marks>` → the Debug build's `-moderator` and `-moderated`,
+over `Store/Preview/PreviewModeration.swift`. What the web changed that a
+spec quotes: a hidden check-in leaves the feed (no card says it was
+hidden); a stopped account's profile has no name, face or handle for anyone
+but a moderator; link previews fail closed (the web's alone). The exporter
+was run and wrote `Fixtures/moderator.json`, its line in the fixtures'
+`README.md`, the two `preview-worlds-*.json` and
+`Tracker/Resources/Preview/fixture-catalogues.json`. The session was on
+Linux: TrackerKit was built and tested there, and the app's Swift was only
+parsed, never built, run or seen (the README's log has the counts).
 
 **The web's Search and commands, and its keys (2027-01-01).** Not carried
 (I-147). The web has a palette over the signed-in app (`⌘K` or `Ctrl K`, the
@@ -753,7 +812,7 @@ quote that changed: (1) `/api/stripe/status`'s `source` may be `anisota` or
 answer has `admin`; (2) `limits.js#cleanReading` keeps `via` for those two
 alone and `endedWords(via)` begins `withoutSupportWords`'s sentence, which is
 as it was for everyone else; (3) the privacy policy has a paragraph and a line
-more, and `POLICY_DATE` is January 3, 2027 (`Terms.policyDate`;
+more, and `POLICY_DATE` is January 4, 2027 (`Terms.policyDate`;
 `TERMS_VERSION` is unchanged, so nobody is asked again). Carried (C-322): the
 sheet's sentence, the row's word, `SupportReading.via` and the words of what ended, held to
 the web by `limits.json`. Not carried (I-156): the page that keeps the list.
@@ -796,6 +855,7 @@ is as 05 and 12 say, and `tileModel`'s callers on the landing and
 `previewModel` are untouched. `export-trackerkit-data.mjs` was run with Node
 22 and wrote only the harness's new `tiles` variant (`fixture-tiles.json`, its
 name in `fixture-default.json`, its row in `preview-worlds-london.json`).
+The model reads the field (`TilePicture`, 01 §2.3) and nothing acts on it.
 
 **How precise a measured tracker is (2027-01-01; web D-54, plan P8.8).** Not
 carried (I-155). On the web a measured amount, and a form's measured column,
@@ -820,7 +880,10 @@ code (not run): it reads at the unit's own places; a save in settings keeps a
 tracker's, since it writes only the keys that changed; but a save that changes
 a form's columns writes them whole from rows that don't hold it, so a
 column's is lost. `export-trackerkit-data.mjs` was run with Node 22 and wrote
-nothing. No Swift changed: the session was on Linux and compiled nothing.
+nothing. No Swift changed: the session was on Linux and compiled nothing. The
+model has read the key since later that day (`PrecisionDef`, on a number
+tracker and a form's column: 01 §1.2, §2.2), since the suites over the
+lexicons fail on a key no lens reads; nothing else of it is carried.
 
 **No number atproto can't hold (2027-01-01; web plan P7.15, architecture rule
 23).** Nothing to carry was found by reading, and none was run: the app's
@@ -889,6 +952,186 @@ is unchanged. Everything else is new files (`utils/feedback.js`,
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
 
+**Community challenges (2027-01-02; web plan P55, web D-81, web spec §10.93).**
+Not carried (I-183). On the web a public challenge in the app's own account is a
+community one: it has a page (`/community`), a section on Groups and challenges
+and a line in Notifications. The records are ordinary challenges, so this app
+opens, joins and ranks one as it does any public challenge. What the specs quote
+that changed: (1) a challenge's line reads "Community challenge · 214 people" on
+the web for those, where this app says "Public challenge"; (2) New challenge asks
+what it's about (the record's `description`, which the app's edit already has),
+and the web's challenge page shows it for every challenge, which 13's doesn't;
+(3) Friends' featured card offers a community challenge before a stranger's; (4)
+Notifications has a row of a new type, `community`, made on the device and never
+sent by the index, so the app meets none; (5) the privacy policy's line about
+updates names them too, with `POLICY_DATE` moved on (`Terms.policyDate`,
+`terms.json`) and `TERMS_VERSION` as it was.
+
+**Inviting friends (2027-01-02; web plan P52, web D-78, web spec §10.90).** Not
+carried (I-180) but for how someone who earned their support is spoken to
+(C-338). What the specs quote that changed: (1) an invite has an address of its
+own, `/invite/<handle>[/challenge/…|/group/…]` (`utils/inviteLink.js`), where
+the web's links were `/?ref=<handle>`; the app still gives those, and they still
+count, but one of the new addresses opened in the app names nothing it knows
+and goes wherever an unknown address does; (2) Friends' Invite, a challenge's
+Share and a group's page open one sheet, and Friends and You have a card; (3)
+first run asks who invited them first, as a step of its own, with Also follow
+them ticked; the app asks in the profile step as before; (4) the supporter
+status's answer has `invites`, which the app doesn't read, and a new `source`
+and `sources` word, `invites` (C-338); (5) the privacy policy and the terms have
+a line each, with `POLICY_DATE` moved on (`Terms.policyDate`, `terms.json`) and
+`TERMS_VERSION` as it was; (6) `sql/042`'s private table is in the preview's
+catalogue (`fixture-catalogues.json`).
+
+**Updates (2027-01-02; web plan P42, web D-68, web spec §10.80).** Not carried
+(I-171). The web has a page of news about the app at `/updates`, written in it
+and kept as standard.site's records (`site.standard.publication`, `…document`)
+in the app's own account, and lists them in Notifications. What the specs quote
+that changed: (1) Settings' rows gain `Updates` (12's settings rows) and the
+landing's foot a link; (2) Notifications has a row of a new type, `news`, which
+the web makes on the device and the index never sends, so the app meets none;
+(3) the unread count is the web's own, so a device of each app can differ by an
+update nobody read; (4) the privacy policy has a line for it, with
+`POLICY_DATE` and `TERMS_VERSION` as they were; (5) the backend declares two
+more collections (`backend/lib/scopes.js`' `INTEGRATIONS.standard`), asked for
+by the web's step-up and never at sign-in, so the app's sign-in is unchanged;
+(6) `utils/feedback.js`'s way of counting characters is `utils/graphemes.js`
+now. Everything else is new files. `scripts/check-news.mjs` asserts it. No
+Swift changed.
+
+**Which Bluesky app things open in (2027-01-02; web plan P46, web D-72, web spec
+§10.84).** Not carried (I-175). On the web a profile's Open on Bluesky, View on a
+post just made and the composer's new Open in another app go to the Bluesky app
+picked in Settings, or open a list of seven to pick from. What the specs quote that
+changed: (1) `utils/shareCompose.js#bskyPostUrl` is gone from the web (06), where
+an app's address is `utils/bskyLinks.js`'s, over Aturi's `@aturi.to/waypoints`;
+the app keeps `ShareCompose.bskyPostUrl` and goes to bsky.app; (2) a profile's
+More says `Open in Anisota` once an app is picked; (3) the composer has a
+second small button beside Copy link; (4) Settings' Sharing gains `Bluesky app`
+after Post to Bluesky as you log; (5) one optional field is new, `bskyApp`, on
+`app.ethogram.preferences` and `app.ethogram.privateSettings`: the model reads and
+keeps it (01 §2.7) and nothing acts on it; (6) the privacy policy's Bluesky posts
+line says what an app you take a post to gets, `POLICY_DATE` as it was. No
+exporter reads any of it. `scripts/check-bsky-apps.mjs` asserts it.
+
+**So many times a month (2027-01-02; web plan P48, web D-74, web spec §10.86).**
+Not carried (I-177). For a yes or no whose streak goal is by the week, the month or
+the year (with no `rate`), the web says where the period stands and not its streak of
+whole periods. What the specs quote that changed, all over the new
+`utils/timesGoal.js`: (1) `boardTiles.js#tileModel` is `kind: 'times'` (a slot for
+each time) or `'progress'` past twenty, "1" "of 4 this month", and `rowFigure` the
+same in one line, where both said "0 month streak"; (2) `trackerPage.js#heroModel` is
+"This month", "1" "of 4 times", with `slots` and "3 to go, 14 days left.", and
+`weekStats` has no Days done and missed for one; (3) `homeModel.js`'s row and its
+table of the week ("1 of 4 in Oct"), and `checkinFlow.js#cardMeta`, say the count;
+(4) `dates.js` exports `monthShort`. The exporters were run and wrote nothing:
+none of their fixtures holds these words, and the harness's `times` variant is left
+out of the app's sample accounts (`ios/Tools/preview-fixtures.mjs`).
+
+**The emoji and colour follow the name (2027-01-02; web plan P51, web D-77, web
+spec §10.89).** The core's part is carried, New tracker's is not (I-179). On the
+web a new tracker takes its emoji from the words of its name, and a label colour
+that goes with it, until either is picked by hand, and the emoji sheet takes one
+press. What the specs quote that changed: (1) first run gives a typed idea its
+emoji by the new word list and a colour too, where it had none (05 §2.7.5;
+`FirstRun.ideaMark` over `TrackerMark`, `Resources/tracker-words.json`);
+(2) `emojiSearch.js#emojiForWords` is gone, and `EmojiSearch.emojiForWords` with
+it; (3) on the web New tracker's Details never reads "Pick an emoji" and never
+holds Next for one (11 to 13 still describe the app's, which does:
+`trackerForm.js#createBlocker` and its `EMOJI_BLOCKER` stand); (4) the web's emoji
+sheet has no Cancel and "Use 🎸", while `pickers.js#useEmojiWords` stays for the
+app's. `check-tracker-mark.mjs` asserts the web's.
+
+**Coffee (2027-01-02; web plan P56, web D-82, web spec §10.94).** Not carried
+(I-184). On the web Coffee is a third library beside Books and Films, kept in
+Arabica (`social.arabica.alpha.*`). What the specs quote that changed: (1)
+`trackerForm.js#KINDS` has a thirteenth, `coffee`, after `films`, and
+`KINDS_WITHOUT_IDEAS` with it; (2) `library.js` (14) has `LIBRARIES.coffee`,
+`yearlyLibraryOf`, and no longer takes a connection with a condition for a library
+that has none; (3) `onboardingPresets.js` has `coffee-brews`, last under Food and
+drink; (4) `appSuggestions.js` has Coffee after Films; (5) `GLYPH_EMOJI` has `cup`;
+(6) the landing's shorter item reads "Books, films and coffee"; (7) the policy has a
+Coffee line, `POLICY_DATE` as it was; (8) Delete account says what stays in Arabica.
+`export-trackerkit-data.mjs` and `preview-fixtures.mjs` leave each of these out, so
+the only line they write is one more name in `tracker-marks.json`. In the app such a
+tracker is a connected number, which fills itself in and is counted the same.
+
+**A group or a circle (2027-01-02; web plan P58, web D-84, web spec §10.99).** Carried,
+words and all (C-336): an Atmosphere Group is a group, and a private group is a circle.
+What the specs quote was changed with it (04 §3, 05 §2.31, 06 §2.8 and after, 12 §9, 13
+§2.4 and §6 to §8, 25). Three places where iOS said better than the web are the web's now
+too: a challenge in an Atmosphere Group says Group (C-301), Friends lists the group as
+itself (C-294), and Delete account says what of one stays (C-302). `check-groups.mjs`,
+`check-home.mjs`, `check-spaces.mjs` and `check-account-deletion.mjs` assert the words.
+
+**Sharing one tracker or one log (2027-01-02; web plan P19.7, web D-44, web spec
+§10.98).** Not carried (I-188). On the web the three dots on a friend's card, a
+tracker's page, a history row, a journal entry, a session and a public tile begin with
+Share: that page's own address with `?ref=`, only where it has a card of its own. What
+the specs quote that changed: those menus' items and the names of their buttons ("Change
+or share the entry from …", "More: share Run, report it or block Mira Okafor"). The
+addresses are ones the app already opens.
+
+**A group's address checked as it is typed (2027-01-02; web plan P57, web D-83, web
+spec §10.97).** Not carried (I-187), but the server's half holds here by itself: an
+admin of People with full access may start a group with an address or a name kept for
+us, since `/groups/rpc` decides. What the specs quote that changed: (1) New group's
+address (13) shows a check, a cross or an arc, its words from
+`atgroups.js#addressView`, over `GET /groups/address`; (2) a refusal is said at the
+field it is about, no longer in the foot; (3) a start may be refused `NotOperator`
+(`groupErrorWords`), whose words are the server's. `check-atgroups.mjs` and the
+backend's `check-groups.mjs` assert it.
+
+**Which publications an articles tracker counts (2027-01-02; web plan P53, web
+D-79, web spec §10.91).** The count is carried (C-339) and the picker isn't
+(I-182). On the web a tracker over standard.site's or Leaflet's articles can count
+only the publications picked, one or several. What the specs quote that changed:
+(1) one optional field is new, `orEquals`, on `#connectionFilter` (01 §2.2), and
+with it `connection.js`'s `testFilter` and `cleanConnection` (05 §2.21); (2)
+`connectionForm.js` (05 §2.22): `summaryRows` has a row `Only in` after Counts,
+`conditionWords` joins the values with "or", `previewWords` says "None are in the
+publications you picked." where that is why, and `readyConnection`'s blocker has
+`Pick a publication`; (3) `copyTracker` (someone else's) and
+`templateFromTracker` (here only the first, I-158) leave the pick behind; (4) the privacy policy's line about
+your other apps' records says whose host is asked for a publication's name,
+`POLICY_DATE` as it was. `utils/publications.js` and `hooks/usePublications.js`
+are new. `scripts/check-connection.mjs` asserts it.
+
+**What each tap of a count adds (2027-01-02; web plan P7.23, web spec §10.95).**
+Not carried (I-185). Somebody typed their goal, 26, into New tracker's "Each tap
+adds", then pressed the "+26" it made and had no way back. What the specs quote that
+changed: (1) a count's details and How you log it (12 §10.5 and
+§11.4) say "Each tap adds 1" as a sentence with a Change button,
+which opens the stepper (`trackerForm.js#tapAddsWords` and `tapStep`, new), and the
+unit has the row to itself; (2) a count's plus in a row, on a tile and at the foot
+of its page is `hooks/logNow.js#stepNow`, which toasts "Added 1 to Water" with Undo;
+(3) `addSheet.js#loggedWords` takes no day's total (null) and then leaves it out,
+and is otherwise as it was. `logNow.js` moved from `screens/add/` to `hooks/`. No
+exporter's output changed. `check-add-sheet.mjs` and `check-tracker-form.mjs` assert
+the web's.
+
+**A sheet opens with the keyboard down (2027-01-02; web plan P7.24, web spec §8,
+§10.96).** Not carried (I-186). On a touch device no web sheet takes keyboard focus
+as it opens or changes step. What the specs quote that changed: the exceptions 10
+§8.1, 11 §2.17, 12 §1 and C-202 name are fewer. A note `Add a note` opens, the name
+New board and Rename open, New area's Name and the search a book's or film's Back
+brings back no longer take focus on the web; the big number tapped to type it, a new
+condition's field and Find people's search still do. `mobileAutofocus.js#sheetFocus`
+is new. No exporter's output changed. `check-shell.mjs` asserts the web's.
+
+**Trackers dragged into your own order (2027-01-02; web plan P54, web D-80, web
+spec §10.92).** Not carried (I-181). On the web's board Edit lets a tile be dragged
+to another place in its group, or moved by two buttons in its sheet, whose title is
+"How Books is displayed" now. What the specs quote that changed: (1) an area's move
+is a write of its members and a check-in's of the order it asks in, as they always
+were, so the app draws both; (2) the trackers in no area or no check-in may carry a
+`position` (an integer, on all six tracker lexicons; the lower the earlier, those
+without one first), and `boardGroups.js`' `checkinGroups` and `folderGroups` draw
+them by it, where the app's `BoardGroups` still draws the last edited first;
+(3) `copyTracker` never copies it, the app's either (02 §2.15). The model reads and
+keeps it (01 §2.3), and nothing else acts on it. No exporter's output changed.
+`check-tile-order.mjs` asserts the web's.
+
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
 and says `Ethogram is in beta, and parts of it may change.` in Settings'
@@ -940,12 +1183,27 @@ the app's sample account: `fixture-people.json` lists her,
 `fixture-no-follows.json` is new, and `fixture-default.json` and
 `preview-worlds-london.json` name the variant.
 
+**Friends opens on All (2027-01-02; web D-65, web plan P39.1, web spec
+§10.76).** Not carried (I-167). Two things 13 §2 quotes changed on the web.
+(1) **Where it opens** (13 §2.1): on the view last pressed, and on All where
+that is Following and nobody you follow has logged anything for three days, or
+you follow nobody, with one line over the feed ("Nothing new in Following, so
+this is everyone.", "You don’t follow anyone yet, so this is everyone."). The
+rules and words are new in `utils/friendsFeed.js` (`quietFollowing`,
+`newestTime`, `standInWords`); nothing there that the app ports changed. (2)
+**The Invite menu** (13 §2.2, §2.3) is gone: one button that says `Invite`
+(named `Invite friends`) opens the share sheet with 13's url, title and text.
+The app's `FriendsView` and `InviteMenu` are still 13's. The exporters wrote
+nothing.
+
 **A group's members (2027-01-02; web plan P7.19, web spec §10.77).** Not
 carried (I-169). On the web a group's page, of either kind, shows its first
 five members and `See all`, which opens a page of its own, `Members`, with a
 search by name, handle or role; whoever runs the group is first there and on
-the group's page. 13 describes the app's pages, which list everyone. No record,
-rule or word the two share changed.
+the group's page. Waiting to join is the same since later that day (web plan
+P7.20): the newest three, a message cut at about 120 characters, and
+`See all 24` to a `Waiting to join` page. 13 describes the app's pages, which
+list everyone. No record, rule or word the two share changed.
 
 **You is your profile (2027-01-01; web D-63, web plan P37.1, web spec
 §10.73).** Not carried (I-166). The web's You is no longer D16: it is
@@ -1001,7 +1259,7 @@ on Bluesky matches “x”."). The policy has a line for it, under January 3, th
 day's other changes had given it (`Terms.policyDate`, `terms.json`).
 
 **New artists and New albums, from the plays (2027-01-01; web D-45's 11, web
-plan P20.7).** Not carried (I-167). The web's catalogue of suggestions (05
+plan P20.7).** Not carried (I-189). The web's catalogue of suggestions (05
 §2.28a, C-314) has two more entries after Articles published: New artists and
 New albums, over the three collections Songs played reads, each a number
 tracker whose connection counts new values (`metric` `distinct`) of a name:
@@ -1047,9 +1305,9 @@ quote its times as they were, `16:47`, and the app prints those. On the web
 `clockSpan`), words every time, and 04, 05 and 06 describe what the app
 keeps. Two times said together name the half of the day once (`5:30 to
 6:07 PM`). One optional field is new, `timeFormat` (`12h`, `24h`), on
-`app.ethogram.preferences` and `app.ethogram.privateSettings`: the app
-doesn't read it. A CSV and everything stored are as they were. No exporter
-words a time.
+`app.ethogram.preferences` and `app.ethogram.privateSettings`: the model
+reads and keeps it (`TimeFormat`, 01 §2.7) and nothing acts on it. A CSV and
+everything stored are as they were. No exporter words a time.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -1797,7 +2055,7 @@ a request, so the op stays queued (C-128).
 ```swift
 // Net/HTTPTransport.swift  (absorbs QueryValue/QueryItems from 03's Net/JSEncoding.swift)
 public enum HTTPMethod: String, Sendable { case GET, POST, HEAD }
-public struct HTTPRequest: Sendable { /* method, url, headers, body, timeout, followRedirects (03 §3.3) */ }
+public struct HTTPRequest: Sendable { /* method, url, headers, body, timeout, idle, followRedirects (03 §3.3) */ }
 public struct HTTPResponse: Sendable { /* status, lowercased headers, body; header(_:) */ }
 public protocol HTTPTransport: Sendable { func send(_ request: HTTPRequest) async throws -> HTTPResponse }  // throws only without a response
 public final class URLSessionTransport: HTTPTransport, @unchecked Sendable
@@ -1810,10 +2068,13 @@ public protocol RepoAgent: Sendable {
     func queryOrdered(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> OrderedJSON   // added: sample records (C-33)
     func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue
     func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue
+    func listInRanges(repo: String, collection: String, cuts: @escaping @Sendable () async -> [String]) async throws -> ListRecordsOutput?
+        // nil (the default): read it a page at a time (03 §3.5a, C-330)
 }
 // + 03 §3.5's typed extensions (repo / space / memberspace) returning
 //   GetRecordOutput, WriteOutput, ListRecordsOutput(ListedRecord), SpaceListRecordsOutput, SpaceMember.
 public struct XRPCAgent: RepoAgent { /* over BFFClient */ }
+final class OwnRepoReader: RepoAgent { /* an account's own public records from its host itself; BFFClient.ownReads(of:) (03 §3.5a) */ }
 
 public actor BFFClient { /* 03 §3.4 verbatim: initialize, completeSignIn(callbackURL:), revalidate, loginURL,
                             resolveAuthURL, signOut (-> the DID carried on as), proxyCall(…, as:), readSpace,
@@ -1841,11 +2102,14 @@ Reconciled signature (C-6). Lens in, lens out where a 01 lens exists (C-7).
 ```swift
 // Store/Core/StoreEnvironment.swift
 public protocol StoreServices: Sendable {
+    func forOneLoad(of did: String) async -> OneLoad                                            // what one load reads through (C-330)
     // trackerService.js
     func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord]            // paged; byNewest
     func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]]               // byEntryTime per tracker
     func loadOwnCollection(did: String, collection: TrackerCollection) async throws -> [RepoRecord]
         // sorted exactly as the JS loader of THAT collection sorts (byNewest; `checkin` byOccurrence)
+    func loadCheckinRecords(did: String, setup: @escaping @Sendable () async -> JSONObject?) async throws -> [RepoRecord]
+        // the occurrences; the same load's read of the setup says how the list may be cut (03 §3.5a)
     func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?   // nil = absent (isRecordMissing, C-263)
     func loadBskyProfileRecord(did: String) async throws -> JSONObject?                          // nil = there is none; a read that failed throws
     // raw repo I/O for the drain and confirmSingleton
@@ -1868,6 +2132,8 @@ public protocol StoreServices: Sendable {
     // didResolver.js
     func resolveHandleToDid(_ handle: String) async throws -> String?
 }
+public struct OneLoad: Sendable { public var services: any StoreServices
+    public var stands: (@Sendable () async -> Bool)? }   // nil: the reads carry the session themselves
 public struct SpaceBundle: Sendable, Hashable { public var space: String; public var trackers: [RepoRecord]
     public var entriesByTracker: [String: [RepoRecord]]; public var folders: [RepoRecord]; public var challenges: [RepoRecord]
     public var participations: [RepoRecord]; public var parts: [RepoRecord]; public var folderParts: [RepoRecord]
@@ -2574,6 +2840,7 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Model/JSON/JSONValue.swift` | `JSONValue`, `JSONObject`, literals, accessors | 01 | 02 `Model/JSONValue.swift` |
 | `Model/JSON/JSONCoding.swift` | `TrackerJSON` | 01 | 03 `Net/JSONBody.swift` |
 | `Model/JSON/OrderedJSON.swift` | `OrderedJSON` | 01 (§3.1b) | — |
+| `Model/JSON/JSONByteWriter.swift` | `JSONByteWriter`, what writes `TrackerJSON.encode`'s bytes | 01 (§4.2) | — |
 | `Model/Lens/JSONConvertible.swift` | `JSONConvertible`, `LexEnum` (+ `Codable`) | 01 | |
 | `Model/Lens/LexiconObject.swift` | `LexiconObject`, `LexiconRecord` | 01 | |
 | `Model/Lens/RecordPatch.swift` | `RecordPatch`, `PatchValue` | 01 | 02 `Store/Core/StoreTypes.swift` (`PatchValue`, typealias) |
@@ -2719,7 +2986,7 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Util/Routing/Permalinks.swift` | `Permalinks`, `RecordRoute`, `SplitURI` | 06 | |
 | `Util/Routing/Paths.swift` | `Place`, `TrackerSuffix`, `TrackerSettingsSection`, `NewTrackerStep`, `Paths`, `RouteParser`, `LegalPage` (+ `PublicPage.legal`, `areasPath`, the `.area` record target) | 11 | 12 `FlowRoute.newTracker(step: FormStep)` with `.all` |
 | `Util/Routing/PageTransition.swift` | `PageTransitionKind`, `NavAction`, `kind`, `sameScreen` (`app/pageTransition.js`; C-101) | 11 | added 2026-11-22 |
-| `Util/Shell/GatePhase.swift`, `SyncWords.swift`, `OverlayQueue.swift`, `StateToastRule.swift`, `KeyboardRules.swift`, `Theme.swift`, `LevelClaim.swift` | shell logic (`OverlayQueue` + `.import`, `.accounts`, `.library`; `needsAccount` all six kinds, §3.14) | 11 | 11 §16 |
+| `Util/Shell/GatePhase.swift`, `LaunchAhead.swift` (C-332), `SyncWords.swift`, `OverlayQueue.swift`, `StateToastRule.swift`, `KeyboardRules.swift`, `Theme.swift`, `LevelClaim.swift` | shell logic (`OverlayQueue` + `.import`, `.accounts`, `.library`; `needsAccount` all six kinds, §3.14) | 11 | 11 §16 |
 | `Util/Auth/AuthWords.swift`, `PDSHosts.swift` | auth copy, PDS hosts | 11 | |
 | `Util/Auth/SignInIdentity.swift` | `SignInIdentity` and the sign-in lookup's rules and words (`utils/signInIdentity.js`, P9.1) | 11 | — |
 | `Util/Auth/AccountList.swift` | `AccountEntry`, `DeviceAccount`, `AccountList` (`utils/accounts.js`, its words included; P9.1, C-196) | 03 | 11 §16 (usage) |
@@ -2756,6 +3023,8 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Store/Core/StoreTypes.swift` | `LoadStatus`, `SingletonSlice`, `RunningClock`, `PendingReferrer`, result structs, `OkResult`, `StoreRefusal` (+ `privateLeak`, `unsavedPrivate`, C-121), `SpaceBundle` (+ `parts`, `folderParts`, C-131), `ReferralReason`, `CounterOp`, `MilestoneStatus`, `ProjectPercent`, `AreaPartsState`, `AreaWriteResult`, `AreaDeletion`, `AreaSeedResult`, `RouteWriteState`, `ImportWorkout` (+ `backfill`, C-211), `ImportSkip`, `ImportSkipReason`, `ImportRoutes`, `ImportResult` (no `PartsState` or `PartsHold`: 08's `PrivateInputs.swift`) | 01 `RunningClock`; 02 `RecordPatch`, `PatchValue`, `SessionConflict`, `ToastKind`, `HapticKind` (moved out) |
 | `Store/Core/StoreEnvironment.swift` | `StoreClock`, `SystemStoreClock`, `FixedStoreClock`, `IDSource`, `ConnectivityProvider`, `StoreServices`, `StoreFiles` | |
 | `Store/Core/StoreCollections.swift` | slice maps keyed by `TrackerCollection` | |
+| `Store/Core/Resyncs.swift` | `Resyncs`: which resync is out, and what changed meanwhile (C-330) | |
+| `Store/Core/SourceCounts.swift` | `SourceCounts`: which connected trackers are being counted, and what was asked of one meanwhile (02 §2.11) | |
 | `Store/Outbox/OutboxOp.swift`, `Outbox.swift`, `OutboxLog.swift` | outbox; `OutboxOp.key(did:collection:rkey:space:)`, `OutboxOp.since`, `versions: [PartVersion]?`, `origin` (C-210), `isPastCopy` (C-278: `Outbox.pending(for:)` counts all but those and their parts); `Outbox.removeQueued(where:) throws` beside `delete(key:)` (one `{"del": key}` log line per op; the Health purge on stop, 25 §9.5 step 5); `OutboxLog`'s `{"puts": [...]}` line, one per `add(_ ops:)` | 01 `opKey` |
 | `Store/Outbox/WriteLedger.swift` | `WriteLedger` (the session's write bookkeeping: `tagStatus`, `mayHaveLanded`, `ownSince`, `sinceFor`, `stamp`, `refusedPartOp`, `resetForSignOut`) | — |
 | `Store/Persistence/StoreSnapshot.swift`, `SnapshotCache.swift`, `KeyValueStore.swift` | persistence (`SnapshotCache` + `json(did:)`, `remove(did:)`) | |
@@ -2794,7 +3063,7 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Net/AppConfig.swift` | `AppConfig` (`webAppURL`, `oauthCallbackURL` default `app.ethogram://oauth/callback`, `nativeCallback: NativeCallback?` and `NativeCallback` (C-135), `termsURL: URL` default `standardEULA`, Apple's standard EULA, `privacyPolicyURL: URL?`; `bookhiveURL: URL` default `defaultBookhive` (`https://bookhive.buzz`, trailing `/`s stripped) and `wikidataSparqlURL: URL` default `defaultWikidataSparql` (`https://query.wikidata.org/sparql`, as given), P10, §1.4; no `patreonURL`, 24 §6.6) | 06 `AppConfig.webAppOrigin` |
 | `Net/HTTPTransport.swift` | transport, `QueryValue`, `QueryItems`, `URLSessionTransport` (built so far: `QueryValue` and `QueryItems` only, K1.1, which `FormURLEncoding.query(items:)` needs; the rest joins in K3) | 03 `Net/JSEncoding.swift` (QueryItems) |
 | `Net/XRPCError.swift` | §3.5; `ReadErrorHandler` (`@Sendable (any Error) -> Void`, the `onError:` of social reads, 03 §2.8) | 01 `XRPCErrorInfo` |
-| `Net/BFF/BFFClient.swift`, `BFFModels.swift` (+ `BFFGrants`, `StepUpAnswer`, `AccountSwitch`), `SessionTokenStore.swift`, `WebAuthenticator.swift`, `AuthSession.swift`, `RepoAgent.swift`, `XRPCAgent.swift` (+ `did`), `AtprotoOutputs.swift`, `CallbackQuery.swift` (`CallbackTrip`, `CallbackQuery.read`/`read(url:)`/`stripped`, added 2026-11-22: 03 §3.4) | BFF and auth (the accounts on this device, P9.1: C-136, C-196) | 01 `RepoClient`, `FetchedRecord`, `PutRecordResult`, `ListRecordsPage`; 11 `AuthModel` |
+| `Net/BFF/BFFClient.swift`, `BFFModels.swift` (+ `BFFGrants`, `StepUpAnswer`, `AccountSwitch`), `SessionTokenStore.swift`, `WebAuthenticator.swift`, `AuthSession.swift`, `RepoAgent.swift`, `XRPCAgent.swift` (+ `did`), `OwnRepoReader.swift` and `BFFClient+OwnReads.swift` (03 §3.5a, C-330), `AtprotoOutputs.swift`, `CallbackQuery.swift` (`CallbackTrip`, `CallbackQuery.read`/`read(url:)`/`stripped`, added 2026-11-22: 03 §3.4) | BFF and auth (the accounts on this device, P9.1: C-136, C-196) | 01 `RepoClient`, `FetchedRecord`, `PutRecordResult`, `ListRecordsPage`; 11 `AuthModel` |
 | `Net/BFF/BFFClient+Groups.swift`, `BFFGroupModels.swift` | `/groups/*` (03 §2.4.15): the calls, `GroupActMethod`, `GroupRPCMethod`, `AtGroupHost`, `AtGroupIdentity`, `AtGroupSession`, `AtGroupPicture`, `AtGroupSignIn` (C-291) | |
 | `Net/BFF/WriteAccess.swift` | `grantAllowsWrite(_:_:)`, `allowedFor(_ collections: [String], _ has: (String) -> Bool?) -> Bool?` (the list form, P10), `RequestAccessOutcome`, `AccessWords` (write access to another app's records, C-132); `AuthSession.hasWriteAccess(_ collections: [String]) async -> Bool?` reads it (03 §3.4; `BFFClient.hasWriteAccess(_:)` stays per NSID) | |
 | `Net/AppView/PostgRESTQuery.swift`, `AppViewClient.swift` | PostgREST | |
@@ -2806,6 +3075,7 @@ extension and into the Debug app, whose `-glance` page draws them.
 | Canonical path | Proposed as |
 |---|---|
 | `Services/TrackerService.swift` | 01 `Services/TrackerService.swift` (merged here) |
+| `Services/OwnReadCuts.swift` | where a long list of an own repo is cut into ranges (03 §2.8.1, §3.5a) |
 | `Services/ProjectWriteChain.swift` | 01 `Services/ProjectWriteQueue.swift` |
 | `Services/SpaceService.swift`, `ConnectionService.swift`, `PostService.swift`, `BskyService.swift`, `FriendsService.swift`, `FeedService.swift` (no `FeedItem`), `UserLevelCache.swift`, `ChallengeService.swift`, `DiscoveryService.swift`, `LevelingService.swift`, `NotificationService.swift`, `ReferralService.swift`, `ReportService.swift`, `LiveStoreServices.swift` | |
 | `Services/SupporterService.swift` (owner 03, behaviour 24 §6.6: `SupporterInfo.sources` decoded leniently, `appAccountToken(token:)`, `verifyAppStore(token:signedTransaction:signedRenewalInfo:)`, `SupportVerifyAnswer`) | 03 §3.8's `checkoutURL`, `portalURL`, `patreonURL`, `stripeEnabled` (removed, C-93) |
@@ -3023,11 +3293,11 @@ its own file.
 
 | Folder | Suites | Owner |
 |---|---|---|
-| `Tests/TrackerKitTests/Model/` | `JSONValueTests`, `OrderedJSONTests` (with `negativeZeroReadsAsZero`, 01 §4.2, a pin added at K2.2 wave 3's fold), `LensRoundTripTests`, `CollectionsTests`, `KindsTests`, `SpacesTests`, `RecordOrderTests`, `RecordBuilderTests`, `LexiconFixtureTests` (C-51: from `URL(fileURLWithPath: #filePath).deletingLastPathComponent()` walk up until a directory holds both `lexicons/` and `ios/`, i.e. six levels, `<repo>/lexicons`; skips only when no ancestor contains `ios/` (outside a repo checkout); records an `Issue` when one contains `ios/` but no ancestor holds `lexicons/`), `AppInfoTests` (`AppInfo` equals `src/constants/app.js`, 01 §6.16), `SourceLintTests` (C-117: the `.none` grep over `Sources/`, found through C-51's walk-up and gated as `LexiconFixtureTests`); 08: `AreaTemplatesTests` | 01, 08 |
+| `Tests/TrackerKitTests/Model/` | `JSONValueTests`, `OrderedJSONTests` (with `negativeZeroReadsAsZero`, 01 §4.2, a pin added at K2.2 wave 3's fold), `JSONByteWriterTests`, `LensRoundTripTests`, `CollectionsTests`, `KindsTests`, `SpacesTests`, `RecordOrderTests`, `RecordBuilderTests`, `LexiconFixtureTests` (C-51: from `URL(fileURLWithPath: #filePath).deletingLastPathComponent()` walk up until a directory holds both `lexicons/` and `ios/`, i.e. six levels, `<repo>/lexicons`; skips only when no ancestor contains `ios/` (outside a repo checkout); records an `Issue` when one contains `ios/` but no ancestor holds `lexicons/`), `AppInfoTests` (`AppInfo` equals `src/constants/app.js`, 01 §6.16), `SourceLintTests` (C-117: the `.none` grep over `Sources/`, found through C-51's walk-up and gated as `LexiconFixtureTests`); 08: `AreaTemplatesTests` | 01, 08 |
 | `Tests/TrackerKitTests/Util/Core/` | `JSCalendarTests`, `JSFormatTests` (04); `JSNumberTests`, `JSDateTests` (was `LocalDayTests`), `JSCoercionTests`, `JSCollationTests` (01); `JSTextTests`, `JSLocaleNumberTests`, `FormURLEncodingTests` (06; absorbs 03 `JSEncodingTests`); `TypedNumberTests` (04); `LogSinkTests` (00) | 04, 01, 06, 00 |
 | `Tests/TrackerKitTests/Util/` | 01: `ScaleTests`, `SHA256Tests`, `Base32Tests`, `TIDTests`, `RecordKeyTests`, `SpaceURITests`; 04: `DatesTests`, `DurationTests`, `NumMathTests`, `LabelsTests`, `MetricsTests`, `AnalyticsTests`, `RollupTests`, `GameAnalyticsTests` (built, K2.2 wave 1: 39, 42, 21 and 14 tests; the last three in `Util/Analytics/`), `GoalEngineTests`, `GoalFormTests`, `GoalTextTests`, `GoalPaceTests` (built, K2.2 wave 3: 25, 38, 31 and 32 tests, in `Util/Goals/`; `GoalPaceTests` holds 04 §5.20, `check-goal-pace`'s pace rows, and C-237's, `aTodayThatDoesNotParse` pinning `canStartAgain` false as well, a pin added at the fold), `ReadingsTests`, `LevelingTests`, `ReachedTests`, `LevelTextTests`, `SchemesTests` (in `Util/`, though its source is `Model/Schemes.swift`), `PaceTests` (built, K2.2 wave 3: 7 tests), `TimeTrackingTests`, `TimeEntryTests`, `DatasetTests`, `ProjectTests`, `ProjectStepsTests`, `CompletionsTests`, `CricketTests`, `GameTests`, `GameScorecardTests`, `JournalTests`, `CheckinModelTests`, `CheckinStreakTests`, `CheckinFlowTests`, `CheckinFlowMergeTests`, `CheckinSetupTests`, `RemindersTests`, `PushScheduleParityTests`; 05: every suite of 05 §3.1 with `ChartsTests` → `ChartModelsTests` (including `OwnRecordsTests`, and `missingState`/`remoteReadFailure` in `TrackerPageTests`); 06: every suite of 06 §5; 11: `GatePhaseTests`, `SyncWordsTests`, `PathsTests`, `OverlayQueueTests`, `StateToastRuleTests`, `KeyboardRulesTests`, `ThemeTests`, `LevelClaimTests`, `NextCheckinTests`, `CheckinFlowEngineTests`, `CheckinSetupStateTests`, `AuthWordsTests`, `SignInIdentityTests`, `PageTransitionTests` (check-shell's `transitionFor` cases; `publicPageOf`, `signedOutView`, `bootChrome` and `bootShape` join `PathsTests` and `GatePhaseTests`); 03: `AccountListTests`; 07 (in `Util/Measure/`): `UnitsTests`, `UnitsParityTests`, `FiguresTests`, `FigureHelpersTests` (with `statusOptsOverGoalStatus`, K2.2 wave 3), `MeasureRecordTests`, `TrackerMetricsTests`, `MetricFormTests`; 08: `FieldPrivacyTests`, `RowLocksTests`, `PrivateInputsTests` (in `Util/Privacy/`), `AreasTests` (in `Util/Trackers/`); 09 (in `Util/Workouts/`): `WorkoutRouteTests`, `GpxReaderTests`, `FitDecoderTests`, `WorkoutFileTests`, `WorkoutTests`, `WorkoutImportTests`, `WorkoutImportStateTests`; 12: `TrackersViewStateTests`, `NewAreaDraftTests`, `AreaEditTests` (were `FolderSheetDraftTests`), `LineBreaksTests`, `SettingsWordsTests`, `ChartSheetStateTests`, `TrackerSettingsDraftTests`, `CreateTrackerStateTests`, `GoalFormStateTests`, `ConnectionEditorStateTests`, `ConnectionFormStateTests`, `ProjectStepsEditorTests`, `CategoryListEditorTests`, `GameMatchStateTests`, `CricketTurnTests`, `PhotoViewerStateTests`, `ClockWordsTests`, `LoadNoticeTests` (12 §1.5); 14 (in `Util/Trackers/`): `LibraryTests`, `CatalogSearchStateTests`, `LibrarySheetStateTests`; 13: `SettingsRowsTests`, `ThreadGateTests`, `BlockSetTests`, `ActorSearchTests`, `SupportStatusTests`, `ChallengeBoardsTests`; 24: `SupportSheetModelTests` (in `Util/Social/`, 24 §6.8); Atmosphere Groups' (in `Util/Social/AtGroups/`, 06 and 13): `AtGroupsTests`, `AtGroupRosterTests`, `AtGroupRecordsTests`, `AtGroupPolicyTests`, `AtGroupAbilitiesTests`, `AtGroupRolesTests`, `AtGroupJoiningTests`, `AtGroupNoticesTests`, `AtGroupWordsTests`, `AtGroupPageTests`, `AtGroupAdminTests`, `NewAtGroupStateTests`, over `AtGroupsBench.swift`; 27: `BskyGraphTests`; D-37's: `TrackerMarksTests`, `TrackerPickersTests` (05, 12) (each in the subfolder of its source file) | per owner |
-| `Tests/TrackerKitTests/Store/` | `OutboxTests`, `OutboxLogTests`, `RetryableTests` (absorbs 03 §5.3), `LoadJournalTests`, `LocalOverlayTests`, `ClockResolutionTests`, `LeakRuleTests`, `MilestoneOpsTests`, `CheckinSetupNormalizeTests`, `AutoEntryDiffTests`, `SnapshotTests`, `EntryWriterTests`, `RunningClockStoreTests`, `DrainLoadTests`, `SingletonTests`, `CheckinDeviceStoreTests`, `ComposeRequestsTests`, `SpaceStoreTests`, `NotificationStoreTests`, `AtGroupStoreTests`, `AtGroupActionsTests`, `AtGroupLeavingTests`, `AtGroupAccountsTests`, `AtGroupMeanwhileTests` (02 §5.13a; `AtGroupDeed.swift` lists what a group can be asked to do), `PreviewGroupHostTests`, `PreviewGroupClientTests`, `ReferralStoreTests`, `ReachedRecorderTests`, `SharingStoreTests`, `SmallStoresTests`, `IntentInboxTests`, `HealthOverlayTests` (overlay entries never enqueued or persisted; 25 §9.5 step 3's merge: copied days never counted twice, a manual day wins, held days still show), `HealthPastPassTests`, `HealthPastPicksTests`, `HealthPastDrainTests`, `HealthPastKeptTests` (26 §6.2), `StoreSignOutTests`, `DrainOrderTests`, `PartVersionsTests`, `WriteLedgerTests`, `PartsStoreTests`, `PartsRefusalTests`, `AreasStoreTests`, `ImportStoreTests`, `TrackerWritesTests`, `UnitsViewerTests`, `AccountsStoreTests`, `ConnectedSyncTests` (02 §5.20: `syncConnectedTracker` over the store, and P10's `syncLibraryCount` rows; `AutoEntryDiffTests` keeps the pure diff); `EntryWriterTests` includes the case "an edit keeps `createdAt` and never writes `updatedAt`" (01 correction 10); 13: `AppViewTrustTests`, `SocialCachesTests`, `ChallengeListModelTests`, `ChallengeBoardModelTests`, `GroupRowsModelTests`, `AtGroupsListModelTests`, `AtGroupPageModelTests`, `AtGroupSpacesTests`, `AtGroupSheetModelsTests`, `AtGroupRolesModelTests`, `AtGroupRulesModelTests`, `AtGroupInvitesModelTests`, `NewAtGroupModelTests`, `LevelingModelTests`; 24: `SupportModelTests` (new, 24 §10.1); 25: `HealthDeviceStoreTests` (25 §9.6 D6: a failed read holds writes until `reload()`); 14: `LibraryStoreTests` (14 §5.4); 27: `BskyGraphStoreTests`, `BskyGraphModelTests`, `BskyBlocksInGroupsTests` | 02, 13, 14, 24, 25, 27 |
-| `Tests/TrackerKitTests/Net/` | `BFFClientTests`, `PostgRESTQueryTests`, `AppViewClientTests`, `IdentityTests`, `CallbackQueryTests` (03 §5.16), `WriteAccessTests` (03 §5.17), `BFFGroupsTests` (03 §5.6a) | 03 |
+| `Tests/TrackerKitTests/Store/` | `OutboxTests`, `OutboxLogTests`, `RetryableTests` (absorbs 03 §5.3), `LoadJournalTests`, `LocalOverlayTests`, `ClockResolutionTests`, `LeakRuleTests`, `MilestoneOpsTests`, `CheckinSetupNormalizeTests`, `AutoEntryDiffTests`, `SnapshotTests`, `EntryWriterTests`, `RunningClockStoreTests`, `DrainLoadTests`, `ResyncTests` and `OwnReadsOnADeviceTests` (C-330), `SingletonTests`, `CheckinDeviceStoreTests`, `ComposeRequestsTests`, `SpaceStoreTests`, `NotificationStoreTests`, `AtGroupStoreTests`, `AtGroupActionsTests`, `AtGroupLeavingTests`, `AtGroupAccountsTests`, `AtGroupMeanwhileTests` (02 §5.13a; `AtGroupDeed.swift` lists what a group can be asked to do), `AtGroupMembersTests` (C-331), `PreviewGroupHostTests`, `PreviewGroupClientTests`, `ReferralStoreTests`, `ReachedRecorderTests`, `SharingStoreTests`, `SmallStoresTests`, `IntentInboxTests`, `HealthOverlayTests` (overlay entries never enqueued or persisted; 25 §9.5 step 3's merge: copied days never counted twice, a manual day wins, held days still show), `HealthPastPassTests`, `HealthPastPicksTests`, `HealthPastDrainTests`, `HealthPastKeptTests` (26 §6.2), `HealthWakeTests` (C-333), `StoreSignOutTests`, `DrainOrderTests`, `PartVersionsTests`, `WriteLedgerTests`, `PartsStoreTests`, `PartsRefusalTests`, `AreasStoreTests`, `ImportStoreTests`, `TrackerWritesTests`, `UnitsViewerTests`, `AccountsStoreTests`, `LaunchAheadOnADeviceTests` (C-332), `ConnectedSyncTests` (02 §5.20: `syncConnectedTracker` over the store, and P10's `syncLibraryCount` rows; `AutoEntryDiffTests` keeps the pure diff), `SharedSourceTests` (02 §2.11: a source read once for several trackers, and counts asked for meanwhile); `EntryWriterTests` includes the case "an edit keeps `createdAt` and never writes `updatedAt`" (01 correction 10); 13: `AppViewTrustTests`, `SocialCachesTests`, `ChallengeListModelTests`, `ChallengeBoardModelTests`, `GroupRowsModelTests`, `AtGroupsListModelTests`, `AtGroupPageModelTests`, `AtGroupSpacesTests`, `AtGroupSheetModelsTests`, `AtGroupRolesModelTests`, `AtGroupRulesModelTests`, `AtGroupInvitesModelTests`, `NewAtGroupModelTests`, `LevelingModelTests`; 24: `SupportModelTests` (new, 24 §10.1); 25: `HealthDeviceStoreTests` (25 §9.6 D6: a failed read holds writes until `reload()`); 14: `LibraryStoreTests` (14 §5.4); 27: `BskyGraphStoreTests`, `BskyGraphModelTests`, `BskyBlocksInGroupsTests` | 02, 13, 14, 24, 25, 27 |
+| `Tests/TrackerKitTests/Net/` | `BFFClientTests`, `LaunchAheadClientTests` (C-332), `PostgRESTQueryTests`, `AppViewClientTests`, `IdentityTests`, `CallbackQueryTests` (03 §5.16), `WriteAccessTests` (03 §5.17), `BFFGroupsTests` (03 §5.6a), `OwnRepoReaderTests` and `OwnReadsTests` (03 §3.5a) | 03 |
 | `Tests/TrackerKitTests/Services/` | `TrackerServiceTests` (absorbs 01 §6.15), `SpaceServiceTests`, `ConnectionServiceTests`, `PostServiceTests`, `BskyFriendsServiceTests`, `FeedServiceTests`, `ChallengeServiceTests`, `SocialServicesTests` (+ 24 §10.1's `SupporterService` cases: `appAccountToken`, `verifyAppStore`, `sources`), `ReminderPlannerTests` (was `ReminderMathTests`), `IdentityServiceTests` (03 §5.13a), `ImageServiceTests` (05), `WorkoutFileReaderTests` (09), `CatalogServiceTests`, `LibraryServiceTests` (14 §5.2, §5.3), `AtGroupServiceTests`, `AtGroupPicturesTests` (03 §5.6a), `BskyGraphServiceTests` (27) | 03, 05, 09, 14, 27 |
 | `Tests/TrackerKitTests/Design/` | `ContrastTests` (+ the iOS-only `l.mark` on `sunken`, C-191), `ChartGeometryTests`, `A11yTextTests`, `StepValueTests`, `ScrollEdgeStateTests` (10 §13), `CustomColorTests` (10 §3.3.1); `TokenOracle.swift` (generated by `ios/Tools/export-tokens.mjs`; not a suite) | 10 |
 | `Tests/TrackerKitTests/Health/` | `HealthLogicTests` (20); `HealthConsentTests.swift` with the suites `HealthPolicyTests`, `HealthGateTests`, `HealthLinkFlowTests`, `HealthWordsTests`, `HealthDeviceStateTests`, `HealthReviewTests`, `HealthJoinConsentTests` (25 §9.6's vectors); `HealthPastTests`, `HealthPastWorkoutTests` (26 §3's tables); `HealthWorkoutTests.swift` with the suites `HealthWorkoutKeyTests`, `HealthWorkoutPlanTests`, `HealthWorkoutLedgerTests`, `HealthWorkoutViewTests` (20 §11) | 20, 25 |
@@ -4055,15 +4325,15 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-291 | Signing in as an Atmosphere Group (D-34): the web leaves the page for the group's host and comes back to it with `group-signin=done`; the app has one callback address and no page (03 §2.5) | `AuthSession.signInAsGroup(_:as:)`: the sign-in's own sheet and its own callback address. The session as the group is made and kept on the server, so no consent page is asked for on the scheme kind. The login's answer names where the trip will end, and one that isn't the address sent is refused before a sheet opens. The return is a hint, read only from the sheet the app itself opened; `/groups/session`, asked as the account it was for, decides, a closed sheet's too; the return's words are shown only when that says no, and one carrying `session` and `did` signs nobody in. `GROUP_SESSION_MISSING` is about the group and never sets `needsSignIn`. Owner 03 | any page or app can open the callback address, and a session believed from it would be somebody else's |
 | C-292 | Atmosphere Groups in the app (D-34): what they are called, since a private group and Apple's App Group are groups too; and who holds them, since the web's `groupStore.js` asks after a read whether the account is still the one that asked, and never after an action | Names begin `AtGroup`, `AtGroups` or `AtGrp`. One store, `AtGroupStore` (02 §2.23a, §3.8), over the network and never the outbox. After every wait it asks whether this is still the account that asked and may still be written for (C-258): if not, no state, no toast, nothing kept, no further write, but for an account's own side of a membership whose other half was sent. A test does every action with the account gone at each wait (`AtGroupLeavingTests`). Its rows are merged into `NotificationStore.items`, and one dated ahead marks nothing past now as read. `SpaceStore.refresh()` follows a group joined or confirmed and a tracker space made. Owner 02 | the web reloads its page on a switch, and here an answer would land in the next account |
 | C-293 | A group's picture (D-34): it is in the group's space, read with the person's own access, and the web keeps an object URL for the page's life (03 §2.8.17) | `AtGroupPictures`, an actor, in memory only: never the app's image cache or a file. One read at a time for each picture; a failure left alone five minutes (C-53); 60 pictures and 20 MB at most; kept under the account that read it and let go when that account goes, a read still out included. Owner 03 | a space is access control: what one account may see is not left on the device for the next |
-| C-294 | Atmosphere Groups' screens (D-34): where iOS doesn't copy the web, which reads "not known yet" as an answer in places and leaves a group's space without its name | **Not known is said as that.** A group of yours whose list isn't in, or couldn't be read, stands as `reading`, with nothing to press (the web offers Ask to join). A look-up nobody answered is unreached, with Try again, and only a no is not found. A session as the group that couldn't be asked about says so, with Try again (the web keeps loading). The list, waiting with no signal, says it needs one. Try again on a group's page reads its challenges too, and all of it is read again when the network is back. A sheet that runs the group opens with nothing chosen until what it changes is read, and its Try again shows that it is running. New group, asked for a group of its own, waits for the host's answer and says when none came (the web shows the other form and swaps it, or leaves it there). **Nothing passes in silence.** A press with no signal says why and opens no sheet. A host that answers a request to join with neither yes nor wait is "Couldn’t ask to join.", and Ask to join stays up with its message. The people waiting are answered one at a time. **A group's space wears the group's name**: Friends' strip (its picture too), New tracker's Which space, a tracker's Sharing section, the words before one is filled in from Apple Health, and someone's tracker in it (`SpaceStore.groupName`, 13 §6.2); over Atmosphere Groups alone the strip says "Only the group’s members can open what’s in it.", not "Private groups…"; the web says "A private group", "A group" or nothing. Someone's tracker in it opens the group's page, and leaving New group's own form names the group. **The page goes as it was**: after leaving or deleting it shows the group until it is gone, and a sheet closes only when what it was for has gone. Owner 13 (§6.10, §6.7, §2.4) | a failed read is never read as none, and a space is the group's, not "a private group" |
+| C-294 | Atmosphere Groups' screens (D-34): where iOS doesn't copy the web, which reads "not known yet" as an answer in places and leaves a group's space without its name | **Not known is said as that.** A group of yours whose list isn't in, or couldn't be read, stands as `reading`, with nothing to press, and its page speaks as to a member (the web does too since `f77ba88c`, `countsAsMember`; before that it offered Ask to join). A look-up nobody answered is unreached, with Try again, and only a no is not found. A session as the group that couldn't be asked about says so, with Try again (the web keeps loading). The list, waiting with no signal, says it needs one. Try again on a group's page reads its challenges too, and all of it is read again when the network is back. A sheet that runs the group opens with nothing chosen until what it changes is read, and its Try again shows that it is running. New group, asked for a group of its own, waits for the host's answer and says when none came (the web shows the other form and swaps it, or leaves it there). **Nothing passes in silence.** A press with no signal says why and opens no sheet. A host that answers a request to join with neither yes nor wait is "Couldn’t ask to join.", and Ask to join stays up with its message. The people waiting are answered one at a time. **A group's space wears the group's name**: Friends' strip (its picture too), New tracker's Which space, a tracker's Sharing section, the words before one is filled in from Apple Health, and someone's tracker in it (`SpaceStore.groupName`, 13 §6.2); over Atmosphere Groups alone the strip says "Only the group’s members can open what’s in it.", not "Private groups…"; the web says "A private group", "A group" or nothing. Someone's tracker in it opens the group's page, and leaving New group's own form names the group. **The page goes as it was**: after leaving or deleting it shows the group until it is gone, and a sheet closes only when what it was for has gone. Owner 13 (§6.10, §6.7, §2.4) | a failed read is never read as none, and a space is the group's, not "a private group" (the strip's line is C-336's since web D-84) |
 | C-295 | A group's invite as a push (D-34): the web registers its server for the person's inbox (`registerInviteNotify`, `POST /groups/notify`) and sends a web push | not ported: iOS has no web push and its reminders are local (03 §2.9). It never calls `/groups/notify` and doesn't read `capabilities.groupNotify`; an invite is found when the app reads the inbox. Owner 03 | a server push needs APNs, which nothing here has |
 | C-296 | When the groups are read again (D-34): the web reads them when its page is loaded, and an app stays open for days (02 §2.23a) | `AtGroupStore.cameToFront()`: as the app comes to the front, at most once in 15 minutes by the store's clock, never while a read is out, and the same `refresh()`, with the profiles and rosters already in read again too: a page's own `refresh()` leaves those. Owner 02 | an invite is only found by looking (C-295) |
 | C-297 | Several people may run an Atmosphere Group, and its records are written whole (D-34): a role, a membership, the details, a rule or a policy saved from what this device last read puts back what another admin changed or took away since, a permission or a member's role included. The web did, until 2027-01-01 | Read again, then written: the action takes what was shown (`from:`) beside what it is to be, reads the record as it is now, and applies only the difference (`AtGroups.merged`, `AtGroupPolicy.with(rolesTakingPart:from:)`, `DetailsDraft.patch(from:)`). What has gone meanwhile isn't made again: nothing is sent, and the store says so. A new write over a group's record follows this. Owners 02 (§2.23a), 13 (§6.10). (`AtGroupActionsTests`, `AtGroupSheetModelsTests`, `AtGroupRolesModelTests`, `AtGroupRulesModelTests`, `AtGroupPolicyTests`) | a permission taken away must not come back from a sheet that was open |
 | C-298 | Reporting an Atmosphere Group (D-34): its page shows what strangers wrote (its name, picture and about, its members, who asks to join and what they say), and Apple asks for a way to report that (App Review 1.2). The web's page had none until 2027-01-01 | The group's page has More with `Report the group`, for whoever doesn't run it (13 §6.10): `ReportItems.item` over a `ReportTarget` of the kind `account`, with the group's DID, handle and name. The sheet, what is sent and who reads it are those of a person's profile: nothing new. A private group's page has none: each member's own page does. Owner 13 | the web does the same since 2027-01-01; a report to the group's own host is left to that host's tools |
 | C-299 | Reading an Atmosphere Group again before each write (C-297) asked every member's host too, so one that was slow held up the write, and what was read had grown old by the time it went; and what the web's `groupStore.js` does around a write and a read, seen again (D-34): the fields another app keeps in a group's record go, a person whose handle was looked up counts as a group from then on, a list closed to this account goes on being shown, and an app ended while a host lets it in never hears of it | **Around a group's write**: only the group's own repo is read again (`AtGroupService.ownRoster`), and nothing slow stands between that and the write: a picture goes up first. Who has confirmed stays as last read. What the app doesn't know in a record is kept beside what it does (`others`, never on the device), and written back as it was. What can't be meant any more is refused, with nothing sent: a role someone has by now, a request that went, a policy that would leave nobody taking part, details that are gone. **Around a read**: a DID is a group once something of one was read under it (`isKnown`), never for having been asked about. A roster that is closed takes the members and the tracker space's address with it. That this account asks to join is kept on the device before the request goes. Many groups are read eight at a time, and kept once. Owners 02 (§2.23a), 03 (§2.8.17). (`AtGroupMeanwhileTests`, `AtGroupStoreTests`, `AtGroupSpacesTests`, `AtGroupRecordsTests`) | the write must not depend on who is slow, nor undo what this app can't see; an account's own private groups never disappear because of what was typed in a field |
 | C-300 | Where VoiceOver goes in a sheet, once a press has taken its own button away or the sheet has turned to another page: `.accessibilityFocused` moves it on a page and does nothing in a sheet, not even in a bare SwiftUI one of a text and a button (iOS 27.2's simulator, heard on 28 December 2026), and `AccessibilityNotification.ScreenChanged()` alone lands on the grabber | **`.takesVoiceOver(turn)`** (`DesignSystem/Foundations/VoiceOverLanding.swift`), which looks the element up by its place and asks UIKit; a sheet's title through `SheetTitleFocus`. A page keeps `RouteFocus` and `.accessibilityFocused`. New sheets use it. The sheets that run an Atmosphere Group do; the others are in README's "Known and left". Owner 10 (§9.7). | nobody who can't see the sheet should be left at its top edge |
-| C-301 | A challenge in an Atmosphere Group (D-34): the web's page says "Private group · 3 people" over a lock for a challenge in any space, a group's among them, though anyone may be able to join that group (13 §7.4, 06 §2.8) | Its page's eyebrow says **"Group · 3 people"**, with no icon, as its card has none on Friends' strip. `Groups.eyebrowFor` takes `atGroup:`, from `ChallengePage.Facts.inAtGroup`, which `AtGroupStore.group(ofSpace:)` answers. A private group's keeps the lock and its words. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`) | C-294's rule, which the page missed: a space is the group's, not "a private group" |
-| C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one |
+| C-301 | A challenge in an Atmosphere Group (D-34): the web's page says "Private group · 3 people" over a lock for a challenge in any space, a group's among them, though anyone may be able to join that group (13 §7.4, 06 §2.8) | Its page's eyebrow says **"Group · 3 people"**, with no icon, as its card has none on Friends' strip. `Groups.eyebrowFor` takes `atGroup:`, from `ChallengePage.Facts.inAtGroup`, which `AtGroupStore.group(ofSpace:)` answers. A private group's keeps the lock and its words. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`) | C-294's rule, which the page missed: a space is the group's, not "a private group". The web says the same since D-84, and a circle's page Circle (C-336) |
+| C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one. The web's too since D-84, its first line of circles (C-336) |
 | C-303 | The web's landing has a second section of words under How your data works, `Coming soon to iPhone and iPad` (an h2, a lede and three cards: Apple Health, Shortcuts and Siri, Widgets; `screens/landing/IosSoon.jsx`, 2026-12-31) | The app's landing doesn't draw it: after `How your data works` come the legal links, as before. Owner 11 (§10). | it tells a visitor on the web that the app is coming; someone reading it in the app has it |
 | C-304 | The free limits (web D-43, plan Phase 18): without supporting the app, so many active trackers and custom boards are in use at once, the oldest first, and the rest are read only. What the web says beside each is a button that opens its Support sheet, with Stripe's prices | **The web's rules and words**, in `Util/Limits/Limits.swift` and `LimitsWords.swift`, held to `src/utils/limits.js` by `Fixtures/limits.json`. The store marks what is past a limit (`RepoRecord.overLimit`, never in the record) and refuses (`StoreRefusal.readOnly`, `.trackersFull`, `.boardReadOnly`, `.boardsFull`); a screen asks `isReadOnly` where it means "takes no log" and `isArchived` only where it means archived. The numbers and the end of support come with the status answer and are kept on the device (`tracker-support-<did>`), read at sign-in and again on coming back after ten minutes (`LimitsWatcher`). Siri, Shortcuts, the widgets, the Control Center controls and Apple Health go by the same mark: Health waits as it does for an archived tracker (`HoldReason.pastLimit`, "Paused while read only") and carries on when the limit goes. **Different here**: the button opens the App Store's sheet (24 §8), and isn't drawn where nothing can be bought or managed from this device, the sentence staying; no price and no other way to pay is named (C-91); a subscription this phone holds for the account lifts the limits at once, before the server has heard (`keepSupportHere`). `LimitNote` and `SupportButton` (`Screens/Shared/LimitNote.swift`) open the sheet from where they stand, so one works inside another sheet. | one account is under one limit on both apps, and what was paid for never waits |
 | C-305 | What a tracker reached (web D-46, P21.3) is written into its record, which is public for a public tracker, by the watcher that celebrates (`GoalWatcher.jsx`) | `ReachedRecorder` (02 §2.24) is a class of its own in TrackerKit, followed by the app container for as long as the app runs, and it reads the stored entries only (`entriesByTracker`), never the ones Apple Health adds to a page (`effectiveEntriesByTracker`). Owner 02. | the app's own watcher runs only while there is a window, and a log made by Siri or a widget can reach a goal with none. A figure that stays on this device must not be told by saying that a goal over it was reached; a figure copied into the account is a stored entry and counts |
@@ -4086,6 +4356,20 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-322 | Someone who has what supporters have and doesn't pay (web D-55, 2027-01-01): the status answers `source` and `sources` with `anisota` (an Anisota membership) or `grant` (given by an admin), which 24 §8.3 read as support on the web | The Support sheet is state `web` with no reading and no action, its description the web's `thanksWords`, word for word (`SupportWords.thanks(_:)`), and Settings' row reads `Anisota member` or `Full access`, as the web's; where Stripe, Patreon or Apple counts too, that one is named, as before. `SupportReading.via` keeps which it is (only those two words), so once it has ended `LimitsWords.without` says `Your Anisota membership has ended.` or `Your full access has ended.` where it said `Your support has ended.` (`limits.json`). No plan is offered to either, as to any supporter. Their badge, limits and 30 days are any supporter's. |
 | C-323 | The heading over the trackers no check-in asks (web spec §10.68, 2027-01-01; 12 §1.3): the web's `checkinGroups` titled them `Not in a check-in` whenever there were check-ins, and 05 §`checkinGroups` quotes that line | **`BoardGroups.checkinGroups` titles that group only under another group**: where it is the one group (check-ins that ask no live tracker) its `title` is `nil`, as with no check-ins, and the list and the board draw it with no heading. Owner 05 (the algorithm), 12 (§1.3). (`BoardGroupsTests.theRestAloneIsUntitled`) | a heading over everything says nothing; the web's rule, and Home's list already had it |
 | C-324 | The ideas (web D-60, 2027-01-01): the web rewrote the catalogue (159 presets in 23 groups), gave 35 of them a goal for the year, put a second line on first run's chips, made More ideas the groups as chips, said under each pick on the last step what it will be, and listed the ideas of the kind picked in New tracker | Carried whole, and the same in both apps. The rules are 05 §2.33.0 (`YearGoal`, `PresetGoal`, `PresetNotes`, `TrackerForm.ideaLine`, `ideasForKind`), held to the web by `ideas.json`. How the app draws it: a chip with a second line is 48pt high (`ChipToggle`'s `sub`; one beside it without is as tall), and More ideas' groups are `ChipRadio`s in a row that scrolls sideways on iPhone and wraps on iPad, each spoken with how many of its ideas are picked ("Fitness, 2 picked"). Every detail of D-60 is a default the owner hasn't reviewed, so a change to the web's lists or figures is carried by running the exporter. Written on Linux: the screens were parsed, never built. |
+| C-325 | The page gate for a moderator (28 §4; web D-66, `src/hooks/useModerated.js`). **Both apps go by one rule since the review of 1 January 2027**: (1) what stands in this moderator's own list is taken down without asking; (2) an answer ASKED before this moderator last acted on the account that owns the key is stale and asked for again (the store's `touched`; an answer is stamped with when it was asked, not when it landed); (3) otherwise an answer is good for ten minutes. As first written the two apps differed, the web going by the older of two answers (web-faults.md, AZ, mended), and the app keeping a moderator's own action as the newest answer | The web's rule, in `ModeratedReads` (`stands`, `fresh`, `said`, `missing`) over `ModeratorStore.touched`, which `take(_:)` stamps for the account acted on; what is asked is `Moderator.probeKeys`'. The app's own part is only how it notices: nothing re-renders a model when ten minutes pass, so an answer that aged out is asked for again when whoever shows the page next reads `TakenDownModel.state` (or `TakenDownList.down`), never after a failure, which waits for Try again or the connection; and two askers of one question at once share one read | One rule is the point: a moderator sees what everyone sees except for what they did themselves, at once. What a moderator did may reach further than the one record (a hidden tracker's check-ins), so everything of that account is asked about again rather than worked out here. Change `useModerated.js#useAnswers` and `ModeratedReads` together; `ModeratorStoreTests.aModeratorsOwnActionsAreLaidOverAtOnce` holds it |
+| C-326 | Where the gate is (28 §5): the web composes `useModerated` into each screen and draws `TakenDown` there | The gate is in the page models: `RemoteTrackerPage.State`, `ActivityPage.State` and `ChallengePageModel.State` each gain `.takenDown(stopped:)`, and `ProfilePage.Blocks` gains `down` (with `ProfileModel.isNameless`, `takenTarget`, `standingLine`). The models ask `TakenDownModel`, never about your own things, never about a tracker in a space. A challenge whose gate failed to answer is `.unavailable` with "This challenge didn’t load" and Try again | A `switch` over a page's state is exhaustive, so a screen that forgets the state doesn't compile; and the rule "a failed answer is never not hidden" is tested once, in the package, where it can run on Linux |
+| C-327 | The confirm before Keep off feeds and Stop showing (28 §6; the web's `overlays.js#openModerate`) | An app overlay: `OverlayQueue.Kind.moderate` (needs an account, like `report`), `OverlayPayload.moderate(ReportTarget, ModeratorChoice)`, `OverlayCenter.openModerate(_:_:)`, drawn by `ModerateSheet` as a `ConfirmSheet` sized by its content. The Moderation page's group sheet closes itself first, so one sheet is up at a time. A failure keeps the sheet and says why in a toast | The web's shape; the overlay queue already orders a sheet over a menu's close, and keeps it from a signed-out visitor |
+| C-328 | Who is a moderator inside TrackerKit, and Settings' row (28 §4, §7) | **The app decides**: `ModeratorHandle.isModerator(auth:backendConfigured:)` is `capabilities.moderator` for a signed-in account on a build with a backend, and only then does `AppEffects`' `ModeratorQueueLoader` call `ModeratorStore.ensure(as:)`, which binds the queue to the account. **TrackerKit asks the queue**: `SocialContext.staff` is the store when it holds the viewer's account, nil otherwise, so a page model never reads `AuthSession`. Settings' row is `SettingsRows.RowID.moderation` (group `.account`, after Blocked accounts, `Inputs.moderation: Staff?`, nil for everyone else), its value nothing until the queue is read, then "No reports" or "4 reports" | Page models have no session (02's `SocialContext` carries the store's account alone); the row's words are the package's, so `SettingsRowsTests` holds them on Linux |
+| C-329 | The challenges you joined that a moderator took down (28 §5; web D-66, `useModerated.js#useTakenDown` in `useChallengeList`, `useJoinedChallenge` and `useFriendsGroups`, `Challenge.jsx#OffYourList`) | Ported whole, in the three list models rather than in screens: `ChallengeListModel` (an item's `state` is `.down` and it carries no challenge; the row's words are `GroupPage.unread(gone:down:online:)`), `JoinedChallengeModel` (never the one picked) and `FriendsGroupsModel` (left out), each over a `TakenDownList`; the challenge's taken-down page has Remove it from your list for someone who joined it (`ChallengePageModel.hasPlace`, `removeTakenDown()`; `TakenDownView`'s `extra`), which goes back as a gone challenge's Remove does, to Groups where there is nowhere to go back to. **So the app's own surfaces go by it with no code of their own**: an area's page, the Challenge widget and Home's glance (`GlanceSurfaces`), Siri's challenge intents (`IntentServiceAdapter.joined()`, where a taken-down one is not found) and the free limits' watcher, which like the web's `challengesOver` doesn't read a taken-down challenge as over. As the web: a challenge the index can't say about stays in the list, since its page asks again before it draws | A widget or an intent that named a hidden challenge would be the one place it still showed; putting the question in the models every one of them reads is the only way none can forget it |
+| C-330 | When an account is read, and from where (02 §2.5, §2.10; 03 §3.5a): the web asks the account's own host for its public records, reads the two long lists in ranges, and reads the account once a load | **The same reads and the same rules** (`OwnRepoReader`, `BFFClient.ownReads`, `OwnReadCuts`): the host itself for the own public repo, the backend for anything that isn't a plain answer and for the rest of that load, never for a write, a space or a part. Two things are the app's. The second read, for spaces that changed after the merge began, is the same resync's (`Resyncs`), so what follows a resync follows it too. And **the app coming back to the front begins no read beside one that is out**: that one's answer is as new, and when it brings nothing another begins then. A resync out for two minutes (`StoreLimits.resyncStands`) is taken for lost, since iOS may never answer a request a sleeping phone left open. Owners 02, 03. (`OwnRepoReaderTests`, `OwnReadsTests`, `OwnReadsOnADeviceTests`, `ResyncTests`) | an app is brought to the front far more often than a page |
+| C-331 | Who is in an Atmosphere Group, and whether they confirmed (D-34; web `c8fe5884`): that is in each member's own repo, and every launch asked every member's host, for a list most launches never show | **The web's**: a launch reads the group's own repo and this account's confirmation (`AtGroupStore.loadOwnRoster`), everyone's is read by the screens that show who is in a group or how many, and a member's `isConfirmed` is true, false or not known: "Haven’t confirmed yet" is said on false alone. The count last read is kept on the device (`lastCount`), never who. **Its own** (the app stays open for days, C-296): reading again in front reads everyone again only in the groups a screen had read them in; Friends' strip says how many are in each, so it asks for them as Groups does; and one read that was out while everyone was read isn't held over it. Owners 02 (§1.17, §2.23a), 03 (§2.8.17), 13 (§6.10). (`AtGroupMembersTests`, `AtGroupServiceTests`) | as many hosts as the groups have members, one of them slow, for a launch that shows none of it |
+| C-332 | A launch waited for the session's check, 8 s at most, though the account and its copy are on the phone; the web opens ahead of it since `c8fe5884` (`useAuth.js#opensAhead`) | **The web's conditions and rules** (03 §2.2 "Opening ahead"), in one pure rule, `LaunchAhead` (`Util/Shell/`), that the app target knows nothing of: `AuthSession.start()` gives it what the client kept of the session, the deletion's notes and flags and `OnboardingFacts` of this device's copy. Every call waits for the answer in the one place the client hands out the token, so a call added later can't leave early; a token taken from the Keychain for a request of its own must be `settledToken(as:)` instead. A saved profile from before this has no terms in it, which is unknown, so **the first launch after the update that brings this still waits**. Widgets, intents and a Health wake in the app's process go through the same client and wait the same way. Owners 03, 02, 11, 12. (`LaunchAheadTests`, `LaunchAheadClientTests`, `LaunchAheadOnADeviceTests`) | the app is up as soon as its copy is read, and nothing is sent that wouldn't have been |
+| C-333 | A change in Apple Health may start the app in the background, for about thirty seconds, and each such start read the whole account, 100 rows a request: with years of entries it ends before they are in, the change is never done with, and the next wake starts over (20 §5.4; the web has nothing like it) | **A start for Apple Health binds the account and paints this phone's copy, and doesn't read it** (`TrackerStore.initialize(did:handle:reading:)`, `readIfUnread()`; 02 §3.9), nor does a scene made in the background, nor what its spaces answer. The app coming into view reads it, and so do a widget's or an intent's start and the background refreshes, as before. **A change that only goes on this phone is done with once the overlay's file holds it** (`healthNeedsAccount`), which is when no tracker of those types here is agreed to be copied from this phone, by its receipt. What is copied still waits for a whole load (rule 9), or a run logged by hand on another device would be copied beside it. Reading only the days that changed, for those, was left out: an account holds no other proof that a row isn't there, and a space's row has no swap to refuse a second one. Owners 20, 02. (`HealthWakeTests`) | the wake does what it was for, and the account's records aren't asked for when it has no use for them |
+| C-334 | The web counts records in other people's repos that name the tracker's owner, new Bluesky followers (web D-69): a connection with a `linkPath`, which the app doesn't count (I-172). New followers and New follows name the same collection, so an app that read the collection alone would write the accounts you follow over the people who follow you, in the account, and the web would write them back | **Such a tracker is left alone** (`Connections.isLinked`): no sync, no Bring in past history, no preview, no Change it; its days show as they are, and its settings say where it counts ("It catches up when you open Ethogram in a browser, not here."). It can be disconnected, renamed, given a goal, duplicated. `linkPath` is read and kept, its source and unit are worded as on the web (`sourceName(connection:)`, `knownSource(of:)`, `unitFor`), and the two ideas that make one aren't in the app's catalogue (`presetsHere()` in the exporter). A `linkPath` of any shape counts as one. Owners 01, 02, 05. (`LinkedConnectionTests`) | two apps never write the same day two ways |
+| C-335 | The web's tab bar has a plus in its middle (D-76; 11 §2.3, §2.20): a button in a bar the web draws itself. The system's bar holds tabs, and draws a tab's symbol at the size of the others' whatever size it is asked for | **The plus is a tab that is never selected.** The bar holds `BarItem`, the four places with `.add` between the second and the third; `TabPressGuard` answers a press on it before the bar moves, opens the sheet and says no, and the selection's own setter does the same where the guard isn't asked. Its disc is `plus.circle.fill` drawn once at 36 pt into a template picture, which the bar colours as it colours the symbols, with no word; VoiceOver reads `Log or start something`. While the app loads it is there and does nothing. The web draws it quiet then, and this app can't say that of one tab without the system's disabled look, which wasn't tried. What else differs from the web's sheet: a tracker Apple Health fills in is no tile, as one another app fills in isn't (C-8); Invite friends opens the system's share sheet over it, since a `ShareLink` needs its button; the tiles are two to a row and the starts one at the accessibility text sizes. iPad keeps its sidebar, New tracker in it and Home's `Log something`. Owner 11. (`AddSheetTests`, `AddSheetStoreTests`, `WindowSizeTests`, `AddSheetUITests`) | the system's bar, with the one thing it has no word for |
+| C-336 | The two kinds of group have two names (web D-84, 2027-01-02): an Atmosphere Group is a **group**, and what the code, the records and these specs call a private group is a **circle** | **The web's words and rule.** `GroupKind` (`Util/Social/Spaces/`) is `groupKind.js`, and `AtGroupStore.kind(ofSpace:)` says which a space is: a group only where its account is one the store knows. The words that name one take the kind: `Groups.eyebrowFor(kind:)`, `ChallengeEntry.spaceKind`, `GroupPage`'s, `RemoteTrackerWords.membersOnly`, `HomeChallengeCard`, `qualifyWords`. Where no group can be started the ways in say `New circle`, else `New group or circle` (`AtGroupStore.canStart`). Apple Health's words, which the web hasn't got, say neither: `the private space Runners`, `the challenge’s private space`. Type names, files, launch arguments and accessibility identifiers keep the older words. Where a spec here still says private group about what is read on screen, read circle. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`, `GroupPageTests`, `SpacesViewTests`) | one word for two things is what the owner found confusing |
+| C-338 | Someone who earned what supporters have by bringing friends (web D-78, 2027-01-02): the status answers `source` and `sources` with `invites`, which the app read as support on the web ("You support the app on the web. You can change it there.") | As C-322 has the other two that don't pay: `SupportReading.Via.invites`, the sheet's description the web's `thanksWords` (`You’re a supporter because you brought friends here. Thank you.`) with no reading and no action, Settings' row `Supporter`, and once it has ended `The time you earned as a supporter has ended.` (`limits.json`). Where more than one of the three counts, an Anisota membership is named first, then full access given, then this. The web's sheet also says until when (`utils/invites.js#earnedWords`), which comes with the rest (I-180). |
+| C-339 | On the web a tracker of your articles can count only the publications you pick (web D-79): a condition with more values than one, `orEquals`. An app that read `equals` alone would count the first publication only, write those days into the account, and the web would write them back | **The app counts by every value** (`Connections.values(of:)`, `passes`), keeps `orEquals` through every edit (`cleanFilter`, a `ConditionRow`'s), and says the pick in a tracker's settings as how many, "Only in · 2 publications" (`Publications.words`), with no read of their names. Change it shows the pick as the condition it is, its other values under the field ("Or …"). Track this too leaves it behind (`Publications.without`) and Duplicate keeps it; a challenge's template carries no connection here (I-158). No picker (I-182). Owners 01, 02, 05, 12. (`PublicationsTests`, `TrackerCopyTests`) | two apps never write the same day two ways |
 
 ---
 
@@ -4229,7 +4513,10 @@ day" at the end.
 **Raised by the web's You as your profile (2027-01-01): I-166**, under "You is
 your profile" at the end.
 
-**Raised by the web's New artists and New albums (2027-01-01): I-167**,
+**Raised by the web's Friends opening on All (2027-01-02): I-167**, under
+"Friends opens on All" at the end.
+
+**Raised by the web's New artists and New albums (2027-01-01): I-189**,
 under "New artists and New albums" at the end.
 
 **Raised by a group's members on the web (2027-01-02): I-169**, under "A
@@ -5669,7 +5956,7 @@ group's members" at the end.
   the core and testable on Linux, with the bar in the tile's view); (c) both,
   with the edit mode and its sheet. Meanwhile an edit made in the app keeps the
   web's pick: `updateTracker` lays a patch over the record as it was read (by
-  reading it; not run). **Default: (a)** until a session takes it
+  reading it; not run), and Track this too leaves someone else's out (02 §2.15). **Default: (a)** until a session takes it
   up; then (c), and (b) first if there is no Mac. Touches 05, 10, 12.
 
 **The consistency pass's Low findings** (web plan P7.11, web spec §10.66,
@@ -5746,7 +6033,7 @@ group's members" at the end.
   owner: "i think time should default to be formatted in 12 hour time rather
   than 24 … and a setting to change this optionally"). The app prints 24-hour
   everywhere but its time pickers, whatever the iPhone's own 24-Hour Time
-  says, and doesn't read `timeFormat`. Options: (a) left so; (b) the web's:
+  says, and doesn't act on `timeFormat`. Options: (a) left so; (b) the web's:
   12-hour until the account picks, with the `Time format` row, one choice
   across every device; (c) the iPhone's own setting, as the system's apps do,
   the account's pick laid over it where there is one. In each of (b) and (c)
@@ -5771,9 +6058,22 @@ group's members" at the end.
   owner asked of the web. Touches 13 §5, §13.2, §13.3, 22. I-162 to I-165
   were left to the web's branches open that day.
 
+**Friends opens on All** (web D-65, web spec §10.76, 2027-01-02)
+
+- **I-167 Friends where Following has nothing new, and the Invite button.** The
+  owner, of the web's Friends on a phone: the button at the top right "doesn't
+  make any sense", and where Following is empty or has nothing new "maybe it
+  defaults to showing All?". The web does both now (the front matter). The app
+  has the same two: `InviteMenu` behind a person and a plus, and `FriendsView`
+  opening on the scope it kept. Options: (a) left so; (b) the port: `Invite` as
+  one labelled button that presents the share sheet, and the stand-in with its
+  line, `quietFollowing` and its words in TrackerKit beside `FriendsFeed`, held
+  by a fixture. **Default: (a)**, until it can be built and seen on a Mac; (b)
+  is what the owner asked of the web. Touches 13 §2.1 to §2.3, §2.5, 06.
+
 **New artists and New albums** (web D-45's 11, web plan P20.7, 2027-01-01)
 
-- **I-167 The web suggests New artists and New albums, and the app
+- **I-189 The web suggests New artists and New albums, and the app
   doesn't.** Two more rows under From your other apps on the web, in first
   run and in New tracker, for an account with recent teal.fm plays or
   Rocksky scrobbles: each makes a number tracker counting the names in those
@@ -5799,10 +6099,235 @@ group's members" at the end.
   two pages (`AtGroupParts.swift`, `GroupPageView.swift`) list everyone, so
   they have the same fault. Options: (a) left so; (b) the port: five rows, See
   all, and a `Members` screen with the system's search field over the same
-  rows, its rules from the web's `utils/groupMembers.js`. **Default: (a)**,
+  rows, its rules from the web's `utils/groupMembers.js`; and Waiting to join
+  the same way, three rows and a screen of everyone. **Default: (a)**,
   until it can be built and seen on a Mac; (b) is what the owner asked of the
   web. Touches 13. I-167 and I-168 were left to the web's branches open that
   day.
+
+**Won by the longest streak** (web D-67, web spec §10.79, 2027-01-02)
+
+- **I-170 A challenge won by the longest streak, or by the weeks that count**
+  (web D-67, spec §10.79, `sql/039`). On the web a challenge with a streak goal
+  says how it is won (`winBy`, `run` or `periods`, new and optional on the
+  challenge lexicon) over days, weeks or months, scored by
+  `utils/challengeStreaks.js`; a yes or no won that way counts with any
+  tracker; an ended one says who won and can be done again. The app's port
+  (06) still ranks a streak by the days logged, a No among them, keeps `winBy`
+  without acting on it, and now that `sql/039` is in shows that view's `days_logged` on a public
+  board beside the web's longest run: the same challenge, two different
+  standings. Options: (a) left so; (b) the port: `ChallengeStreaks.swift` in
+  TrackerKit, held to the web's file by a fixture, read by `Groups`,
+  `ChallengeView` and the boards, then the create step, the Join sheet's last
+  card and Do it again. **Default: (a)**, until it can be built and seen on a
+  Mac; (b)'s rules, without the screens, should go first, since they decide
+  who is ahead. Touches 03, 06 §3, 13. I-168 was left to the web's branch open
+  that day.
+
+**Updates** (web plan P42, web D-68, web spec §6 and §10.80, 2027-01-02)
+
+- **I-171 The news about the app.** On the web since 2027-01-02 (the owner:
+  "some sort of system … by which I'm able to send out announcements about new
+  features and things added to the app … in everyone's notifications"): a page
+  at `/updates`, each update a public record in the app's own account, a row in
+  everyone's Notifications, and writing them for whoever has that account signed
+  in on their device. The app has none of it: someone using only the app hears
+  of nothing. Options: (a) left so; (b) reading them: `News` in TrackerKit held
+  to `utils/news.js` and `utils/markdown.js` by fixtures, the page, one update and
+  the row in Notifications, with writing left to the web; (c) writing them too,
+  which needs the step-up the app doesn't have (I-161 says the same of
+  feedback). **Default: (a)** until the web's has met real use, then (b): the
+  records are public and the read needs no sign-in, so it is small. An update
+  about the web alone would then show here too, so each would have to say which
+  app it is about. Touches 02, 06, 12, 13.
+- **I-174 The app's own side, and how much the app is used.** On the web since
+  2027-01-02 (the owner: "improve the admin side of the app … a little dashboard of
+  trackers that are basically like internal trackers"): one Admin row in Settings
+  in place of Moderation, Groups we host and People with full access, its page with
+  a row for each,
+  and for an admin eight tiles of usage, each with a page of its own. The app keeps
+  its Moderation row and has neither the page nor the figures; its own opens are
+  counted, since it asks `/oauth/session` as the web does. Options: (a) left so;
+  (b) the Admin row and page, `UsageModel` in TrackerKit held to `utils/usage.js`
+  by fixtures, the tiles drawn by the board's and a measure's page by
+  `TrendsSection`'s port, which the app doesn't have (I-149). **Default: (a)** until
+  the owner says otherwise. Touches 03, 13, 28.
+
+- **I-172 Trackers that count records naming you** (web D-69, spec §10.81).
+  On the web From another app can count the records in other people's accounts
+  that name you, asked of Microcosm's public index: New followers and Mentions
+  are ideas, and See what else names you lists the rest. The app counts none of
+  them (C-334): one made on the web shows its days here and catches up only in
+  a browser. Options: (a) left so; (b) the port: `LinkSources.swift` in
+  TrackerKit held to `utils/linkSources.js` by a fixture, the index's client,
+  the picker's two groups and the two ideas, and the privacy label looked at
+  again. **Default: (a)**, until the web's has been used with a real account.
+  Touches 03, 05 §2.21, 11, 12 §10.9.
+
+**The groups on our own host** (web D-70, web spec §10.82, 2027-01-02)
+
+- **I-173 Groups we host** (web D-70, spec §10.82). Settings on the web has a
+  page for a moderator or an admin with the groups on our own group host and how
+  many people are in each. Options: (a) not in the app, as People with full
+  access isn't (I-156); (b) the page and its row, over `GET
+  /api/admin/groups`, with `hostedGroups.js` ported and held by a fixture.
+  **Default: (a)**: it is for a few people looking after the host, who have the
+  web. The privacy policy's words the app opens are the web's. Touches 13.
+
+**Which Bluesky app things open in** (web D-72, web spec §10.84, 2027-01-02)
+
+- **I-175 A Bluesky app to open things in.** On the web since 2027-01-02 (the
+  owner: "a pre-built list of client options that we curate, as well as a setting
+  that would allow someone to choose their default"). The app opens bsky.app, which
+  the Bluesky app takes over where it is installed, and keeps the account's pick
+  (`bskyApp`) without acting on it. Options: (a) left so; (b) the web's: the list,
+  the row and the three places, with the seven apps' addresses for a profile, a
+  post and a draft written in TrackerKit and held to the package by a fixture, and
+  their marks as assets. **Default: (a)**, until the web's list has been used and
+  the owner has settled which apps are on it. Touches 06, 12, 13.
+
+**Who may start a group** (web D-73, web spec §10.85, 2027-01-02)
+
+- **I-176 How far along someone is toward a group on the app's host** (web D-73,
+  spec §10.85). On the app's own host someone who doesn't support the app may
+  have one group, after logging on seven different days, and a supporter five.
+  The server decides, in every app, so the iOS app is held to it with nothing
+  built: a start refused answers `NoGroupRoom`, and the app says the server's
+  own words, which give the days so far (`AtGroups.errorWords`). The web also
+  asks `GET /groups/room` as New group opens and shows "4 of 7 days" in place of
+  the form, and its Support sheet has the point "Start up to 5 groups, with no
+  wait". Options: (a) left so: the form is filled in before the refusal is
+  read; (b) the port: `GroupRoom.swift` over `groupRoom.js`, held by a fixture,
+  `NewAtGroupState` showing it in place of the form, and the point in the Support
+  sheet from the status's `groups`. **Default: (a)**, until it can be seen on a
+  Mac. Touches 03, 13 §6.7, 24.
+
+**So many times a month** (web D-74, web spec §10.86, 2027-01-02)
+
+- **I-177 A yes or no to do so many times a week, a month or a year.** On the web
+  since 2027-01-02 (the owner, of a tile at "0 month streak" with the goal 4 times a
+  month: it "should be better like reflect the current state of it") its tile, page,
+  rows and check-in card say "0 of 4 this month" over a slot for each time. The app
+  says the streak of whole periods, over the week's days. Options: (a) left so; (b) the
+  web's, with `timesGoal.js` ported and held by a fixture, in the widgets too.
+  **Default: (a)** until it can be built and seen on a Mac, then (b): the two apps
+  say different figures of the same tracker until then. Touches 04, 05, 11, 21.
+
+**The emoji and colour follow the name** (web D-77, web spec §10.89, 2027-01-02)
+
+- **I-179 New tracker picks the emoji and colour.** On the web typing "Guitar"
+  puts 🎸 on the button and turns the colour Plum, a pick by hand of either is
+  kept, and one press in the emoji sheet uses an emoji. The app's New tracker
+  still holds Next until an emoji is picked, and its sheet has Use. Options: (a)
+  left so; (b) the web's: `wornMark` and `pickMark` ported beside `TrackerMark`
+  (the word list is in the core already, for first run), the draft's picks kept
+  apart, and the sheet's one tap. **Default: (a)**, until it can be built and seen
+  on a Mac; (b) is what the owner asked of the web. Touches 05 §2.7.5, 12.
+
+**Inviting friends** (web D-78, web spec §10.90, 2027-01-02)
+
+- **I-180 Inviting friends in the app.** On the web an invite is to the app, a
+  challenge or a group, with a card of its own, and friends who use the app earn
+  months as a supporter. Options: (a) as it is: the app shares `/?ref=` links
+  and asks in first run's profile step, and someone who earned their support is
+  told so (C-338); (b) the whole of it: the sheet, the card on Friends and You,
+  the invite's address as a universal link (AASA), the question first, and
+  `utils/invites.js`, `inviteTargets.js` and `inviteLink.js` ported and held by
+  fixtures. **Default: (a)** until the web's has been used for a while (plan
+  P52.6). Support earned this way is time given, not sold, so nothing of it goes
+  through StoreKit; whether App Review reads it as an incentive to share the app
+  (3.2.2) is to be looked at before (b) ships. Touches 11, 12, 13 and 24.
+
+**Trackers dragged into your own order** (web D-80, web spec §10.92, 2027-01-02)
+
+- **I-181 Your own order, and dragging.** On the web since 2027-01-02 (the owner:
+  "I'd like to be able to drag trackers to reorder on there also"). An order made
+  there for an area or a check-in shows in the app, which reads both; one made for
+  the trackers in neither doesn't, since it is their `position`, which the app keeps
+  and doesn't read. Options: (a) left so; (b) reading it (`byPosition` in
+  `BoardGroups`, in the core and testable on Linux); (c) that and the drag, with the
+  system's own reordering, and `positionsFor` ported for what it writes. **Default:
+  (a)** until a session takes it up; then (c), and (b) first if there is no Mac.
+  Touches 05, 12.
+
+**Which publications count** (web D-79, web spec §10.91, 2027-01-02)
+
+- **I-182 Picking which publications count.** On the web since 2027-01-02 (the
+  owner: "I want my tracker to only count blog posts that are for a specific
+  publication … also optionally allow people to have it be across multiple
+  publications"). The app counts by the pick and says it (C-339). Options: (a) left
+  so, a pick made and changed on the web; (b) the web's: two choices and the list of
+  publications in From another app and New tracker, with `publicationChoices` ported
+  and held by a fixture, and the two reads it makes. **Default: (a)**, until the
+  web's has been used with a real account. Touches 03, 05, 12.
+
+**Community challenges** (web D-81, web spec §10.93, 2027-01-02)
+
+- **I-183 The challenges the app hosts.** On the web the public challenges in the
+  app's own account are for everyone: a page of their own, a Community section on
+  Groups and challenges, the featured card on Friends and a line in
+  Notifications. Options: (a) as it is: the app opens, joins and ranks one as any
+  public challenge, and says "Public challenge"; (b) the whole of it:
+  `utils/community.js` and `communityView.js` ported and held by fixtures, the
+  read and its store, the page, the section, the card and the line; (c) the word
+  alone on a challenge's page, from its address. **Default: (a)** until the web's
+  first one has been run. Showing what a challenge is about on its page is worth
+  carrying first: the record has it and the app can already edit it. **A target
+  reached together** (web D-81 §14: `sharedTarget` on the challenge record, a
+  total in place of your rank, nobody the winner) comes with it: until then this
+  app reads such a challenge as a race for the most, its goal being that, with
+  a leader and a winner, and never writes the field nor drops it
+  (`ChallengeValue.sharedTarget`). Touches 11 and 13.
+
+**Coffee** (web D-82, web spec §10.94, 2027-01-02)
+
+- **I-184 Coffee kept in Arabica.** On the web since 2027-01-02 (the owner: "nicer
+  fuller support for tracking coffee via the same framework and lexicons as"
+  Arabica). In the app a Coffee tracker is one that fills itself in: its days and
+  its goal are right, and there is no page of brews and no sheet. Options: (a) left
+  so; (b) the web's: `coffee.js` and `coffeeEdit.js` ported and held by fixtures,
+  beside `Library` (14), with the page's three lists, the three sheets and the
+  permission asked at the first save. **Default: (a)**, until the web's has written
+  to a real account. Touches 05, 12, 13, 14.
+
+**What each tap of a count adds** (web plan P7.23, web spec §10.95, 2027-01-02)
+
+- **I-185 A goal typed as a step, and a plus with no Undo.** On the web since
+  2027-01-02, after somebody's feedback. The app has both faults: its stepper is
+  beside Unit in the details (`TrackerSettings/InputFields.swift`), and a count's
+  button in a row (`Shared/OneTapViewModel.swift`), on a tile
+  (`Trackers/BoardTileView.swift`) and on its page
+  (`Tracker/TrackerPageViewModel.swift`) calls `stepCounter` and says nothing.
+  `TrackerStore.logNow(_:)` has the toast and the Undo already, for the sheet behind
+  the plus. Options: (a) left so; (b) the web's, both parts. **Default: (b)** at the
+  next session that touches the app, the Undo first. Touches 11, 12.
+
+**A sheet opens with the keyboard down** (web plan P7.24, web spec §10.96, 2027-01-02)
+
+- **I-186 The fields that still take focus as their sheet opens.** On the web since
+  2027-01-02 none does on a touch device (the owner, over New board: the keyboard
+  "covers the sheet initially"). The web's reason is the web's: its sheet stays at
+  the foot of the screen, under the keyboard, where the system moves the app's above
+  it. Options: (a) left so, the exceptions of 10 §8.1 as they are; (b) the web's,
+  with the keyboard waiting for a tap in every sheet. **Default: (a)**, until the
+  owner has seen New board on a phone in the app. Touches 10, 11, 12, 14.
+
+**A group's address checked as it is typed** (web D-83, web spec §10.97, 2027-01-02)
+
+- **I-187 A check or a cross by the address.** On the web since 2027-01-02 (the
+  owner: "more visual and have a check or x maybe if it's available"). The app's New
+  group says what the handle would be, and the refusal once Make is pressed. Options:
+  (a) left so; (b) the web's: `addressView` ported and held by a fixture, the field's
+  mark, and the refusal at its own field. **Default: (b)** at the next session that
+  touches the app on a Mac. Touches 13.
+
+**Sharing one tracker or one log** (web D-44, web spec §10.98, 2027-01-02)
+
+- **I-188 Share behind the three dots.** On the web since 2027-01-02 (the owner: "you
+  should be able to tap 3 dots on entries and trackers and stuff to share a link to that
+  specific entry, log, or tracker"). Options: (a) left out; (b) the web's, as a
+  `ShareLink` in the same menus over `recordShare.js`'s rules, held by a fixture.
+  **Default: (b)** at the next session that touches the app on a Mac. Touches 12, 13.
 
 **Numbers that name no question**
 
@@ -5816,6 +6341,171 @@ group's members" at the end.
 
 ## Review notes
 
+**A group or a circle (2027-01-02; web D-84, plan P58.1 and P58.2).** The front matter
+says what the web changed. §7: C-336 new; C-294, C-301 and C-302 are the web's too now.
+§8: nothing new. The core was built and its tests run on Linux; the screens were only
+parsed. The next free numbers are 337 for a ruling (338 and 339 are taken) and 189 for an
+owner question.
+
+**Sharing one tracker or one log (2027-01-02; web D-44, plan P19.7).** The front matter
+says what the web changed. §8: I-188 new. No Swift changed or was compiled. The next
+free numbers are 336 for a ruling (338 and 339 are taken) and 189 for an owner question.
+
+**A group's address checked as it is typed (2027-01-02; web D-83, plan P57.1 and
+P57.2).** The front matter says what the web changed. §8: I-187 new. No Swift changed
+or was compiled. The next free numbers are 336 for a ruling (338 and 339 are taken)
+and 188 for an owner question.
+
+**Coffee (2027-01-02; web D-82, plan P56.1 to P56.3).** §7: nothing new. §8: I-184
+new, clear of an open pull request's I-183. The exporters leave it out and
+were run: `tracker-marks.json` has one more name. No Swift changed or was compiled.
+The next free numbers are still C-336 for a ruling and I-186 for an owner question
+(183 is the community challenges').
+
+**A sheet opens with the keyboard down (2027-01-02; web plan P7.24).** The front
+matter says what the web changed. §7: nothing new, C-202 as it was. §8: I-186 new. No
+Swift changed, and no exporter reads what did. The next free numbers are still 336 for
+a ruling, and 187 for an owner question.
+
+**What each tap of a count adds (2027-01-02; web plan P7.23).** The front matter says
+what the web changed. §8: I-185 new, taken clear of the open pull requests (183 and
+184 are theirs). No Swift changed, and the exporter was run and wrote nothing. The
+next free numbers are 336 for a ruling (338 and 339 are taken) and 183 for an owner
+question; with those pull requests in, 186.
+
+**Trackers dragged into your own order (2027-01-02; web D-80, plan P54.1 and
+P54.2).** The front matter says what the web changed. §8: I-181 new. The model reads
+and keeps `position` (01 §2.3, §4.5 and §4.6), which `LexiconFixtureTests`,
+`LensRoundTripTests` and `KindsTests` ask for, and `copyTracker` leaves it out of
+every copy (02 §2.15). The exporter was run and wrote nothing. The next free numbers
+are 336 for a ruling (338 and 339 are taken) and 183 for an owner question (164,
+165, 168 and 178 are free).
+
+**Which publications an articles tracker counts (2027-01-02; web D-79, plan P53.1 to
+P53.3).** §7: C-339 new; §8: I-182 new; 01 §2.2, 05 §2.21. The front matter says what
+the web changed. Both were taken clear of
+the open pull requests: the next free numbers are still 336 for a ruling (338 and
+339 are taken) and 181 for an owner question (182 is taken).
+
+**Community challenges on the web (2027-01-02; web D-81, plan P55).** §8: I-183
+new. §7: nothing. `Terms.policyDate` is January 6, 2027, and
+`export-trackerkit-data.mjs` was run with Node 22 and wrote `terms.json`.
+`ChallengeValue` keeps `sharedTarget` (D-81 §14), with its lens in the lexicon
+tests. Nothing else in the app changed; the package was built and its record
+tests run on Linux, and the app wasn't compiled. The next free numbers are
+C-336 (338 and 339 are taken) and I-186.
+
+**The plus in the tab bar (2027-01-02; web D-76, plan P50.1 and P50.2).** Built
+in both apps together, this one on Linux. §7: C-335 new. §8: nothing new. 11
+§2.3, §2.8 and §3.2 and 12 §2.2 were brought in line, and 11 §2.20 is the sheet's.
+`export-trackerkit-data.mjs` was run with Node 22 and wrote `Fixtures/add-sheet.json`
+and its line in the fixtures' `README.md`. The package was built and tested; the app
+was only parsed. The next free numbers are C-336 and I-181.
+
+**Inviting friends (2027-01-02; web D-78, plan P52.1 to P52.4).** §7: C-338 new.
+§8: I-180 new. `SupportReading.Via` has a third word, `invites`, with the web's
+words for it; `limits.json` and `terms.json` were written again
+(`Terms.policyDate` is January 5, 2027) and so was the preview's table
+catalogue. Written on Linux: the core built and its suites for support, limits
+and the terms run there; no app file changed. 338 was taken clear of the
+open pull requests: the next free numbers are still 335 for a ruling, and 181 for
+an owner question.
+
+**The emoji and colour follow the name (2027-01-02; web D-77, plan P51.1 to
+P51.3).** The front matter says what is carried: first run's typed ideas, in the
+core. §8: I-179 new. New: `Util/Trackers/TrackerMark.swift` and
+`Resources/tracker-words.json`; `FirstRun.ideaMark`; first run's setup step draws
+its swatch in that colour. The exporter was run (the resource and
+`tracker-marks.json`, which gained `marks`, `markColours` and a typed idea's
+`color`). The next free numbers are 335 for a ruling and 180 for an owner
+question (164, 165, 168 and 178 are free).
+
+**So many times a month (2027-01-02; web D-74, plan P48.1).** The front matter says
+what the web changed and that none of it is carried. §8: I-177 new. The exporters
+were run and wrote nothing. No Swift changed. The next free numbers are 335 for a
+ruling and 178 for an owner question (164, 165 and 168 are free).
+
+**Who may start a group (2027-01-02; web D-73, plan P47.1 to P47.4).** §8: I-176
+new; nothing of the web's screen is carried. One Swift file changed:
+`AtGroups.errorWords` says the server's own words for `NoGroupRoom`, and has words
+for `GROUP_ROOM_READ_FAILED`, `Couldn’t check whether you can start a group. Try
+again in a minute.`, as `atgroups.js#groupErrorWords` does (13 §6.7).
+The privacy policy and the terms say a line each; `POLICY_DATE` is January 4,
+2027 already. The exporter was run with Node 22 and wrote `fixture-catalogues.json`,
+for `sql/041`'s table and column. The next free numbers are 335 for a ruling and
+177 for an owner question (164, 165 and 168 are free).
+
+**Which Bluesky app things open in (2027-01-02; web D-72, plan P46.1 and P46.2).**
+The front matter says what the web changed and that none of it is carried. §8:
+I-175 new. The model reads and keeps `bskyApp` (01 §2.7 and §4.7), which
+`LexiconFixtureTests` and `LensRoundTripTests` ask for. No exporter was run (none
+reads what changed). The next free numbers are 335 for a ruling and 176 for an
+owner question (164, 165 and 168 are free).
+
+**Trackers that count records naming you (2027-01-02; web D-69, plan P43.1 and
+P43.2).** §7: C-334 new; §8: I-172 new; 01 §2.2. The web's From another app counts
+records in other people's repos too; here one is left alone. What the specs
+quote that changed: `connectionForm.js` and `connection.js` take a whole connection
+where they took a collection (`knownSource`, `sourceOf`, `sourceName`,
+`chooseSource`), its picker is in two groups, and New tracker's line under From
+another app is "Logs itself: new followers, Bluesky posts, songs played", where the
+app keeps "Logs itself from Bluesky posts or teal.fm plays". The privacy policy
+says what the index is asked, so `POLICY_DATE` is January 4, 2027
+(`Terms.policyDate`; `TERMS_VERSION` unchanged). Three ideas in Online have another
+of the seven colours. The exporters were run with Node 22: the presets, their
+fields, the marks and the terms changed.
+The next free numbers are 335 for a ruling and 174 for an owner question (164,
+165 and 168 are free).
+
+**Groups we host (2027-01-02; web D-70, plan P44.1 to P44.3).** A page in the
+web's Settings for moderators and admins; none of it is carried. §8: I-173 new.
+`Terms.policyDate` is January 4, 2027, the day the policy's line about it takes
+effect, and `terms.json` was written again. No other Swift changed. No ruling
+was added.
+
+**Challenges won by the longest streak (2027-01-02; web D-67, plan P41.1 to
+P41.3).** The front matter says what the web changed and that none of it is
+carried. §8: I-170 new. One Swift file changed, and only the sample account
+reads it: `PreviewAppView` scores the public board as the web's harness does
+now (`sql/039`: the longest run, or the periods that count; `rank_by` always
+`total`), since `PreviewWorldTests` holds the two to each other. The exporters
+were run with Node 22 and wrote the two preview worlds, `fixture-default.json`'s
+list of variants and a new `fixture-streaks.json`. The model reads and keeps
+`winBy` since (01 §2.5, §4.5 and §4.7: `ChallengeWinBy`), and does nothing with
+it: without it `LexiconFixtureTests` and `LensRoundTripTests` failed on `main`.
+The next free numbers are 334 for a ruling (moderators' controls took 325 to 329,
+the iPhone app's speed 330 to 333) and 171 for an owner question (164, 165 and 168
+are free).
+
+**A start for Apple Health (2027-01-01).** §7: C-333 new. 20 §5.4 and Copying, and 02
+§3.9, say it. No fixture changed.
+The next free numbers are 329 for a ruling and 170 for an owner question.
+
+**A launch on the saved session (2027-01-01; the web at `c8fe5884`).** §7: C-332
+new. 03 §2.2, §2.8.2 and §3.4, 02 §2.4, §2.23 and §3.9, 11 §2.1 and 12 §1.5, §2.2 and
+§2.7 say it. No fixture changed.
+
+**How an account is read and kept (2027-01-01; the web at `c8fe5884`).** §7: C-330
+and C-331 new. 02 §1.3, §2.5 and §2.10 and
+03 §2.2, §2.8.1, §3.3, §3.5a and §3.8 say it. 01 §4.2 and 02 §3.6: how this
+device's copy is written, and when not. 02 §2.11: a source read once for every
+tracker that counts it. 02 §1.17 and §2.23a, 03 §2.8.17, 13 §6.10 and 14: who is in
+a group, and a save's count. §3.2 and §4: the files. Built and tested on Linux, the
+app's one line (`AtGroupRoleSheets.swift`, a role's count left blank until it is
+known) only parsed, and no time here is a phone's.
+
+**Friends opens on All (2027-01-02; web D-65, web plan P39.1).** The front
+matter says what the web changed and that none of it is carried. §8: I-167
+new. No Swift changed, and no spec: 13 §2 describes what the app does.
+`export-trackerkit-data.mjs`, `export-tokens.mjs` and `export-collation.mjs`
+were run with Node 22 and wrote nothing. The next free numbers are 325 for a
+ruling and 170 for an owner question (164, 165 and 168 are the open branches'
+to take).
+
+**People waiting to join a group (2027-01-02; web plan P7.20).** The front
+matter's paragraph on a group's members and I-169 say it with them; not
+carried. No Swift changed, and the three exporters wrote nothing.
+
 **A group's members (2027-01-02; web plan P7.19).** The front matter says what
 the web changed and that none of it is carried. §8: I-169 new. No Swift
 changed, and no spec: 13 describes what the app does. The three exporters were
@@ -5825,14 +6515,13 @@ take).
 
 **New artists and New albums (2027-01-01; web D-45's 11, web plan P20.7).**
 The front matter says what the web changed and that none of it is carried.
-§8: I-167 new (written as I-161, then I-162: `main` gave them to the feedback
-board and to what a friend logged).
+§8: I-189 new (written as I-161, then I-162 and I-167: `main` gave each away
+while this waited).
 No spec is edited: 05 §2.28a describes what the app does,
 which is the web before this. `export-trackerkit-data.mjs` was run and wrote
 nothing (143 files: the first-run oracle's plays name no artist or album),
-and no Swift changed or was compiled. The next free numbers are 325 for a
-ruling (`main` took C-323 and C-324 meanwhile) and 170 for an owner
-question (164, 165 and 168 are free too).
+and no Swift changed or was compiled. The next free numbers are 337 for a
+ruling and 190 for an owner question.
 
 **Times of day, 12-hour or 24-hour (2027-01-01; web D-64, plan P38.1).** The
 front matter says what the web changed and that none of it is carried. §8:
@@ -5841,7 +6530,7 @@ one line: `workout-import.json` names where its block sits in
 `check-workout-import.mjs`, five lines further down now. `LexiconFixtureTests` and `LensRoundTripTests`, which hold the app's
 lenses to every lexicon field, name `timeFormat` beside the fields of the
 same day the app doesn't read (`precision`, `tile` and others), for which they
-failed before it. The next free numbers are 325 for a ruling and 167 for an
+failed before it; the model has read all three since later that day. The next free numbers are 325 for a ruling and 167 for an
 owner question (164 and 165 are free too).
 
 **You is your profile (2027-01-01; web D-63, web plan P37.1).** The front
@@ -6031,6 +6720,34 @@ what the web changed; it is carried, in `AtGroupWords.swift`,
 `NewAtGroupState.swift` and `NewAtGroupModel.swift`, and 13 §6.7 says it. No new
 ruling or question. `export-trackerkit-data.mjs` was run and wrote nothing. The
 next free numbers stay 311 for a ruling and 147 for an owner question.
+**What a moderator can do (2027-01-01; web D-66).** The front matter says
+what the web added and where each part is; `28-moderation.md` is new. §7:
+C-325 to C-328 new. §8: nothing new. The front matter's Precedence names 28.
+`export-trackerkit-data.mjs` was run. Written on Linux: the package built
+and tested there, the app only parsed. No owner's question was written.
+
+**What a moderator can do, after the review (2027-01-01; web D-66).** The
+web and `sql/038` changed under review the same day, and 28 carries it:
+what can be hidden, the toast for what had been done already, what a page
+may ask the index, the challenges you joined, the five-minute memory of an
+index from before `sql/038`, and the fake's sixteen tables. §7: **C-325
+reworded** (the web's gate was wrong and is rewritten; both apps now go by
+one rule, and the app was changed to it), **C-329 new**. §8: nothing new.
+The exporter was run (it wrote `Fixtures/moderator.json` and its line in the
+fixtures' `README.md`). Written on Linux: the package built and tested
+there, the app only parsed. `main` took C-311 to C-324 and I-147 to I-166
+meanwhile, so these rulings, written as C-311 to C-315, are C-325 to C-329,
+and the web's decision, written as D-49, is D-66.
+The next free ruling was C-330; C-330 to C-333 are in since (the log above), then C-334 (records that name you),
+so it is C-335 (C-338, Inviting friends, and C-339, which publications count, were taken clear of the open pull requests); and the next owner's question I-171, in since too (Updates), I-172
+(records that name you), I-173 (Groups we host), I-174 (the web's Admin page), I-175
+(which Bluesky app things open in there), I-176 (who may start a group), I-177
+(so many times a month), I-179 (the emoji and colour follow the name), I-180
+(Inviting friends), I-181 (trackers dragged into your own order), I-182 (picking
+which publications count), I-183 (community challenges), I-184 (Coffee), I-185 (what
+each tap adds), I-186 (a sheet opens with the keyboard down), I-187 (a group's
+address checked as it is typed), I-188 (sharing one tracker or one log) and I-189
+(New artists and New albums), so it is I-190.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

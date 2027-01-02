@@ -17,6 +17,7 @@ struct ChallengeNotesView: View {
     @Environment(\.services) private var services
     @Environment(TrackerStore.self) private var store
     @Environment(AppRouter.self) private var router
+    @AsModerator private var staff
 
     var body: some View {
         let section = ChallengePage.notes(facts, now: now, cal: clock.cal), notes = model.notes
@@ -76,7 +77,9 @@ struct ChallengeNotesView: View {
         let target = ReportTarget(type: ReportType.comment.rawValue, did: did, uri: note.uri, collection: TrackerCollection.comment.nsid,
                                   handle: person.handle, name: person.name, label: note.text, noun: "note")
         let report = ReportItems.item(target: target, viewerDid: store.did, label: ChallengePage.noteReport, services: services, router: router)
-        return MoreMenu(label: ChallengePage.noteMenu(Moderation.personWords(person)), items: [report, moderation.blockItem(person)].compactMap(\.self))
+        // A moderator's items last (web D-66): the note to hide, the account.
+        return MoreMenu(label: ChallengePage.noteMenu(Moderation.personWords(person)),
+                        items: [report, moderation.blockItem(person)].compactMap(\.self) + (staff?.items(target) ?? []))
     }
 
     private func send(_ words: String) {

@@ -224,6 +224,42 @@ public enum Connections {
         return knownSources.first { JSText.utf8Equal($0.collection, id) }
     }
 
+    // MARK: Records that name the owner
+
+    /// `isLinked(connection)` (`utils/linkSources.js`): it counts the records
+    /// in other people's repos that name the tracker's owner, new Bluesky
+    /// followers, and not the owner's own of that collection. True for a
+    /// `linkPath` of any shape.
+    ///
+    /// This app doesn't count one (00, I-172): the web does, and its days are
+    /// read here as they are. Whatever reads a source asks this first. To take
+    /// one for the owner's own records would write the accounts they follow
+    /// over the people who follow them.
+    public static func isLinked(_ connection: JSONObject?) -> Bool {
+        guard let connection, jsTruthy(connection["collection"]) else { return false }
+        return present(connection["linkPath"]) != nil
+    }
+
+    /// The links we can name (`LINK_SOURCES`), each with the places it is
+    /// written at: a mention's facet is filed apart where it has no type.
+    private static let linkSources: [(source: KnownSource, paths: [String])] = [
+        (KnownSource(collection: "app.bsky.graph.follow", name: "Bluesky followers", one: "follower", many: "followers",
+                     about: "Each person who follows you", dateField: "createdAt"), [".subject"]),
+        (KnownSource(collection: "app.bsky.feed.post", name: "Bluesky mentions", one: "mention", many: "mentions",
+                     about: "Each post that mentions you", dateField: "createdAt"),
+         [".facets[app.bsky.richtext.facet].features[app.bsky.richtext.facet#mention].did",
+          ".facets[].features[app.bsky.richtext.facet#mention].did"]),
+    ]
+
+    /// `knownSource(connection)`: the same for a whole connection, which may
+    /// count records that name its owner.
+    public static func knownSource(of connection: JSONObject?) -> KnownSource? {
+        let collection = text(connection?["collection"])
+        guard isLinked(connection) else { return knownSource(collection) }
+        let path = text(connection?["linkPath"])
+        return linkSources.first { $0.source.collection == JSText.trim(collection) && $0.paths.contains(path) }?.source
+    }
+
     /// `usualDateField(collection)`: the field a source's records are dated by
     /// when none is given, `createdAt` for an app we don't know.
     public static func usualDateField(_ collection: String?) -> String {
@@ -306,7 +342,13 @@ public enum Connections {
     /// (`FigureHelpers.itemTracker`).
     public static func unitFor(value: JSONObject?, _ n: Double?) -> String {
         let unit = text(value?["unit"])
-        guard n == 1, !unit.isEmpty, let c = connection(in: value), metricText(c) == "count" else { return unit }
+        guard n == 1, !unit.isEmpty, let c = connection(in: value) else { return unit }
+        if isLinked(c) {
+            let isPeople = metricText(c) == "distinct", known = knownSource(of: c)
+            if let known, !isPeople || known.many == "followers" { return JSText.utf8Equal(unit, known.many) ? known.one : unit }
+            return isPeople ? unit == "people" ? "person" : unit : unit == "records" ? "record" : unit
+        }
+        guard metricText(c) == "count" else { return unit }
         let collection = text(c["collection"]), k = knownSource(collection)
         if let k, JSText.utf8Equal(unit, k.many) { return k.one }
         let units = k?.units ?? unnamedUnits.first { JSText.utf8Equal($0.collection, JSText.trim(collection)) }?.units
@@ -368,21 +410,30 @@ public enum Connections {
         return filters.allSatisfy { jsTruthy($0) && passes(rec, $0.objectValue ?? [:]) }
     }
 
+    /// `valuesOf(f)`: what a condition compares with, `equals` and then the
+    /// values beside it (`orEquals`), any of which will do. An empty one beside
+    /// it is nothing to compare with.
+    static func values(of f: JSONObject) -> [String] {
+        let more = (f["orEquals"]?.arrayValue ?? []).compactMap { present($0).map(jsString) }.filter { !$0.isEmpty }
+        return [present(f["equals"]).map(jsString) ?? ""] + more
+    }
+
     /// One condition, on text: the value at `path` as `String(x)`, a list
-    /// element by element for eq, neq and contains. An unknown operator reads
-    /// as eq.
+    /// element by element for eq, neq and contains, against each of its
+    /// values: one of them for eq and contains, none of them for neq. An
+    /// unknown operator reads as eq.
     private static func passes(_ rec: JSONValue?, _ f: JSONObject) -> Bool {
         let value = getByPath(rec, text(f["path"]))
         let op = ConnectionFilterOp(rawValue: text(f["op"])) ?? .eq
         let empty = present(value) == nil || value == .string("")
         if op == .exists { return !empty }
         if op == .absent { return empty || value == .array([]) }
-        let target = present(f["equals"]).map(jsString) ?? ""
+        let targets = values(of: f)
         let texts = (value?.arrayValue ?? [value ?? .null]).map { present($0).map(jsString) ?? "" }
         switch op {
-        case .contains: return texts.contains { includes($0, target) }
-        case .neq: return !texts.contains { JSText.utf8Equal($0, target) }
-        default: return texts.contains { JSText.utf8Equal($0, target) }
+        case .contains: return texts.contains { text in targets.contains { includes(text, $0) } }
+        case .neq: return !texts.contains { text in targets.contains { JSText.utf8Equal(text, $0) } }
+        default: return texts.contains { text in targets.contains { JSText.utf8Equal(text, $0) } }
         }
     }
 
@@ -511,6 +562,13 @@ public enum Connections {
         let collection = JSText.trim(text(d["collection"]))
         if collection.isEmpty { return nil }
         let metric = metricText(d)
+        if isLinked(d) {
+            guard let path = d["linkPath"]?.stringValue, path.hasPrefix(".") else { return nil }
+            var link: JSONObject = ["collection": .string(collection), "metric": .string(metric == "distinct" ? metric : "count"),
+                                    "linkPath": .string(path)]
+            if metric == "distinct" { link["field"] = .string("did") }
+            return ConnectionConfig(raw: link)
+        }
         var out: JSONObject = ["collection": .string(collection), "metric": .string(metric)]
         if metric != "count", jsTruthy(d["field"]) { out["field"] = .string(fieldPath(collection, JSText.trim(text(d["field"])))) }
         // Left blank, the date field is the source's usual one, which is what
@@ -531,8 +589,16 @@ public enum Connections {
         let op = opText(f)
         guard opNeedsValue(op) else { return ["path": .string(path), "op": .string(op)] }
         guard let equals = present(f["equals"]), equals != .string("") else { return nil }
-        return ["path": .string(path), "op": .string(op), "equals": .string(jsString(equals))]
+        var out: JSONObject = ["path": .string(path), "op": .string(op), "equals": .string(jsString(equals))]
+        // The others once each, as many as the lexicon takes.
+        var seen: Set<CodeUnits> = [CodeUnits(jsString(equals))]
+        let more = values(of: f).dropFirst().filter { seen.insert(CodeUnits($0)).inserted }.prefix(mostOr)
+        if !more.isEmpty { out["orEquals"] = .array(more.map(JSONValue.string)) }
+        return .object(out)
     }
+
+    /// `MOST_OR`: the values a condition may have beside its first.
+    private static let mostOr = 100
 
     /// `looksLikeNsid(s)`: at least three dot-separated segments, each a
     /// letter then letters, digits or hyphens (ASCII, either case), once

@@ -16,3 +16,37 @@
   white-space: nowrap;
   user-select: none;
 }
+
+/* One that changes where it is (D-77): both in the same place, the new one
+   growing into it as the last shrinks away. */
+.in,
+.out {
+  grid-area: 1 / 1;
+}
+
+.changes {
+  display: inline-grid;
+  place-items: center;
+}
+
+.in[data-in] {
+  animation: emojiIn var(--dur-card) var(--ease-settle);
+}
+
+.out {
+  animation: emojiOut var(--dur-tab) var(--ease-out) both;
+}
+
+@keyframes emojiIn {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - 0.5 * var(--motion-slide)));
+  }
+}
+
+@keyframes emojiOut {
+  to {
+    opacity: 0;
+    transform: scale(calc(1 - 0.3 * var(--motion-slide)));
+  }
+}

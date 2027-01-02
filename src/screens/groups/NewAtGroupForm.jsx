@@ -5,7 +5,10 @@
 //
 // Asks for its name, its address (one label under the host's domain, made
 // from the name until you change it), what it's about, who can join, and
-// whether anyone may read its name and about. Making it is NET: the host
+// whether anyone may read its name and about. The address is checked as it is
+// typed (hooks/useAddressCheck.js, D-83) and the field shows whether it can be
+// had; what stands in the way is said at the field it is about, and the foot
+// keeps what is about neither. Making it is NET: the host
 // makes the group's account, its two spaces and your admin role, and the app
 // writes your confirmation (state/groupStore.js#startGroup). Tracking in it
 // is set up from its page, where signing in as the group lets the app make
@@ -15,6 +18,7 @@ import { Button, Checkbox, ChoiceCard, ChoiceGroup, Field, PrivacyNote, TextArea
 import { startGroup } from '../../state/groupStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { GROUP_COPY, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, JOIN_POLICIES } from '../../constants/groups.js'
+import { useAddressCheck } from '../../hooks/useAddressCheck.js'
 import { addressProblem, suggestAddress } from '../../utils/atgroups.js'
 import c from './NewChallenge.module.css'
 import s from './NewGroup.module.css'
@@ -28,8 +32,12 @@ export default function NewAtGroupForm({ titleId, kindPicker, host, online, phon
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Why the name was refused, until it is changed.
+  const [nameRefusal, setNameRefusal] = useState('')
+  const check = useAddressCheck(draft.address, domain, { online })
   const patch = (p) => {
     setError('')
+    if ('name' in p) setNameRefusal('')
     setDraft((d) => {
       const next = { ...d, ...p }
       if ('name' in p && !d.addressTouched) next.address = suggestAddress(p.name)
@@ -38,9 +46,9 @@ export default function NewAtGroupForm({ titleId, kindPicker, host, online, phon
     })
   }
   const name = draft.name.trim()
-  const nameProblem = !name ? 'Give the group a name.' : null
-  const addrProblem = addressProblem(draft.address)
-  const why = !online ? 'You’re offline. Making a group needs a connection.' : error || (tried ? nameProblem || addrProblem || '' : '')
+  const nameProblem = !name ? 'Give the group a name.' : nameRefusal || null
+  const addrProblem = check.status === 'no' ? check.words : addressProblem(draft.address)
+  const why = !online ? 'You’re offline. Making a group needs a connection.' : error
 
   const submit = async (e) => {
     e?.preventDefault?.()
@@ -62,11 +70,11 @@ export default function NewAtGroupForm({ titleId, kindPicker, host, online, phon
         metaPublicRead: draft.publicMeta,
       })
       if (out.did) onMade({ did: out.did, handle: `${draft.address.trim()}.${domain}`, name })
-      else {
-        setError(out.error || 'Couldn’t start the group.')
-        if (out.code === 'HandleTaken' || out.code === 'InvalidHandle') addressRef.current?.focus()
-        if (out.code === 'NameNotAllowed') nameRef.current?.focus()
-      }
+      else if (check.refused(out.code)) addressRef.current?.focus()
+      else if (out.code === 'NameNotAllowed') {
+        setNameRefusal(out.error)
+        nameRef.current?.focus()
+      } else setError(out.error || 'Couldn’t start the group.')
     } finally {
       setBusy(false)
     }
@@ -76,7 +84,7 @@ export default function NewAtGroupForm({ titleId, kindPicker, host, online, phon
     <form className={c.form} onSubmit={submit} noValidate>
       <div className={c.content}>
         <h1 id={titleId} className={c.title}>
-          Make a group
+          {GROUP_COPY.kindAsk}
         </h1>
         {kindPicker}
         <Field
@@ -85,19 +93,20 @@ export default function NewAtGroupForm({ titleId, kindPicker, host, online, phon
           value={draft.name}
           maxLength={GROUP_NAME_MAX}
           autoComplete="off"
-          error={tried && nameProblem ? nameProblem : undefined}
+          error={nameRefusal || (tried && nameProblem) || undefined}
           onChange={(e) => patch({ name: e.target.value })}
         />
         <Field
           ref={addressRef}
           label="Address"
-          hint={domain ? `Its handle: ${draft.address || 'name'}.${domain}` : undefined}
+          status={check.status}
+          hint={check.status === 'no' ? undefined : check.words || undefined}
           value={draft.address}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
           maxLength={63}
-          error={tried && addrProblem ? addrProblem : undefined}
+          error={check.status === 'no' || tried ? addrProblem || undefined : undefined}
           onChange={(e) => patch({ address: e.target.value.toLowerCase(), addressTouched: true })}
         />
         <TextArea label="About it (optional)" rows={3} maxLength={GROUP_DESCRIPTION_MAX} value={draft.description} onChange={(e) => patch({ description: e.target.value })} />

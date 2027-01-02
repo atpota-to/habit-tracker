@@ -11,6 +11,7 @@
 //   - the like and the replies (`like`, `thread`: the card's own, since a
 //     card has one thread for everything on it, so its figures and these
 //     agree);
+//   - Share (`onShare`: this log's own link, P19.7), where it has one;
 //   - Track this too (TrackTooFoot.jsx).
 //
 // How this week is going is read from the index when the sheet opens
@@ -26,7 +27,7 @@
 // what it showed stays, and stays drawn while the sheet sinks.
 import { useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, DotLine, List, ListRow, ResponsiveSheet, RowIcon, Section, Skeleton } from '../../ui'
+import { Button, DotLine, IconButton, List, ListRow, ResponsiveSheet, RowIcon, Section, Skeleton } from '../../ui'
 import { openTracker, trackerPath } from '../../app/nav.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { usePeopleWeek } from '../../hooks/usePeopleWeek.js'
@@ -34,13 +35,16 @@ import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { weekWindow } from '../../utils/dates.js'
 import { discoverDetails, trackerHead, weekAddsUp } from '../../utils/friendsProfile.js'
 import { emojiFor } from '../../utils/trackerGlyph.js'
+import { shareWords } from '../../utils/recordShare.js'
 import RouteFigure from '../shared/RouteFigure.jsx'
+import { shareIcon } from '../shared/shareItems.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { detailRows } from './DiscoverSheet.jsx'
 import TrackTooFoot, { useTrackTooNote } from './TrackTooFoot.jsx'
+import { canShare } from './share.js'
 import s from './LoggedSheet.module.css'
 
-export default function LoggedSheet({ open, onClose, log, person, name, mine = false, now, like, thread }) {
+export default function LoggedSheet({ open, onClose, log, person, name, mine = false, now, like, thread, onShare }) {
   const last = useRef(null)
   if (log) last.current = log
   const shown = last.current
@@ -65,6 +69,7 @@ export default function LoggedSheet({ open, onClose, log, person, name, mine = f
     openTracker(shown.trackerUri)
   }
   const track = about && !signedOut
+  const share = onShare ? <IconButton label={shareWords(canShare(), 'this check-in')} icon={shareIcon(20)} size="lg" onClick={onShare} /> : null
 
   return (
     <ResponsiveSheet
@@ -75,9 +80,15 @@ export default function LoggedSheet({ open, onClose, log, person, name, mine = f
       leading={<RowIcon color={shown.color} icon={<TrackerGlyph emoji={emoji} size={20} />} />}
       footer={
         track ? (
-          <TrackTooFoot row={row} copy={copy} title={shown.name} onClose={onClose} />
+          <>
+            {share}
+            <TrackTooFoot row={row} copy={copy} title={shown.name} onClose={onClose} />
+          </>
         ) : mine && shown.trackerUri ? (
-          <Button full variant="secondary" onClick={toOwn}>{`Open ${shown.name}`}</Button>
+          <>
+            {share}
+            <Button full variant="secondary" onClick={toOwn}>{`Open ${shown.name}`}</Button>
+          </>
         ) : undefined
       }
     >

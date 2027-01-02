@@ -159,10 +159,36 @@ answering in 150 ms.
    could go out under the name it had with other bytes in it, so a device kept the
    old one and asked for a stylesheet that was gone at every launch
    (`vite.config.js#namesHold`).
+6. **The app's first file leaves out what no launch needs** (P22.18): Home's, a
+   profile's and a tracker page's models, of which the shell used a few small
+   functions (`utils/homeWords.js`, `profileTabs.js`, `whyMissing.js`); every word
+   of the legal pages (`constants/legalFacts.js`); the run of a deletion, which now
+   comes with the pages that draw it. 493 KB compressed became 447, its stylesheet
+   the same bytes. It had been 354 after the second round: what is built since is in
+   it, so look at it again now and then.
 
 Found on the way and mended: a public challenge's board, the leaderboard, Discover,
 Starting soon and the people you follow on Bluesky named people before it was known
 who had blocked you, and went on naming them when that read failed.
+
+### The iPhone app (P22.16)
+
+Counted over the package's pretend server on Linux, not on a phone; the app itself
+has still to be built with it.
+
+| | Before | After |
+|---|---|---|
+| A launch's reads, 1, 3 and 5 years of entries, 60 ms an answer | 1.3, 3.7 and 6.1 s | 0.4, 0.8 and 1.7 s |
+| The same with a private space | 1.5, 3.9 and 6.2 s; 130, 236 and 342 requests | 0.4, 0.8 and 1.7 s; 77, 128 and 178 |
+| The session check slow to answer | the loading screen, 8 s at most | the app, on this phone's copy |
+| Three trackers counting one source, pages of it | 63 | 21 |
+| A change in Apple Health that starts the app, requests | 46, 90 and 134 (58, 102 and 146 with a private space) | 3 |
+| Writing the phone's copy, 2.5 MB | 87 ms | 12 ms |
+
+The app opens on the saved session while `/oauth/session` is asked beside it, and
+nothing of the account leaves before the answer. Your own public records come straight
+from your host, the long lists in ranges, once a launch. A group's members are read
+only where they are shown.
 
 ## What is left, in order
 
@@ -174,17 +200,15 @@ L longer.
 
 | What | Gain | Effort |
 |---|---|---|
-| **The iOS app's launch: open on the saved session, as the web does, and direct reads.** It waits up to 8 s for the session check, reads everything through the server, and reads twice with a space. Its drain doesn't try again by itself either. | 0.3 to 0.6 s usually, 8 s at worst; entries 2 to 15 s sooner | M each |
-| **A stranger opening a shared link loads the whole app first.** The page's reads start from the address now; what is left is an entry of its own for visitors, without the store and the sign-in. Care: a held deletion, a sign-in's return and the update gate must always get the whole app. | on slow 4G a tracker in 2.3 s rather than 3.8 s and the landing drawn 1.6 s sooner, 0.3 to 0.5 s on fast 4G, at best | L |
+| **A stranger opening a shared link loads the whole app first.** A small app of their own was built and tried on 2027-01-02 and is not in: a second entry, the public screens over stand-ins for the store, the sign-in, spaces and groups, 138 KB. It gave what it should, but every change to a public screen then has a second place to keep, and a name missing there stopped the whole build, twice on the day it was written. To take it up again, let a build go out without it when it can't be made. | a first visit alone: on slow 4G a page's words in 2.5 s rather than 3.6, on fast 4G 1.0 rather than 1.3; 100 to 196 KB more fetched in all | M |
 
 ### Smaller, and cheap
 
 | What | Gain | Effort |
 |---|---|---|
 | A check-in's record is read back before each of its writes | a third of a check-in's requests, nothing to see | S |
-| Code in the first file that it doesn't need: legal words, unused primitives, the deletion service, the composer | 68 KB less, about 0.3 s on slow 4G | M |
-| iOS: the copy's writer spends most of its time on quoting | 228 to 54 ms of work a log at 5 years | S |
-| iOS: a HealthKit wake reads the whole account first and can run out of time | copying finishes in the background | M |
+| Code in the first file that it doesn't need: unused primitives (10 KB) and the composer (5.5 KB). Both move styles out of the first stylesheet, and what comes first decides how a screen looks ("Looked at and left alone") | 15 KB less | M |
+| iOS: a HealthKit wake for a tracker that is copied to the account still reads the whole account first | copying finishes in the background | M, and only with a proof that a run logged by hand is never copied twice |
 | iOS: a deleted tracker and its entries are queued in two writes; one `enqueueBatch`, then requests of many (`outboxBatch.js`) | nothing left behind by an app closed between them | S, M |
 
 ### The database
@@ -276,6 +300,9 @@ Supabase, so it is the owner's to approve.
   file. Ten minutes gives most of the gain.
 - **Fewer, bigger files.** With unchanged files no longer renamed, it makes
   updates larger.
+- **Marking `src/ui` as free of side effects.** 10 KB less, but 18 primitives' styles
+  then load with the screens, and where a primitive's come after a screen's the screen's
+  own look loses: You's row of badges went grey.
 - **Two variable fonts in place of seven files.** 53 KB, and no time anyone
   would notice.
 
@@ -289,6 +316,9 @@ Supabase, so it is the owner's to approve.
 - An `OPTIONS` to the backend: `Access-Control-Max-Age: 7200`.
 - Signed in, the network panel: `listRecords` going to your own host.
 - An iPhone with the app installed: launch, log offline, come back online.
+- The iPhone app, signed in, on a slow network, launched twice (the first launch after
+  the update still waits): the trackers are up before `/oauth/session` has answered,
+  and nothing says offline.
 - Signed in, with the network slowed: the page is up before `/oauth/session` has
   answered, and nothing else goes to the backend with the token until it has.
 - `/sw.js`: one file of about 35 KB that imports nothing.

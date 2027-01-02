@@ -428,6 +428,11 @@ div.body {
   box-shadow: inset 0 0 0 1px var(--fill-2);
 }
 
+/* The tint under its emoji, as the card's and the tile's. */
+.previewRow span {
+  transition: background-color var(--dur-card) var(--ease-out);
+}
+
 /* With its metrics' lines under it (a tracker's settings), the row keeps the
    list row's padding above and below (ui/TrackerRow.module.css: 7px). */
 .previewRow[data-details] {
@@ -437,6 +442,8 @@ div.body {
 .previewTile {
   width: 220px;
   max-width: 100%;
+  /* As the card's: the colour runs to the next one (D-77). */
+  transition: background-color var(--dur-card) var(--ease-out);
 }
 
 /* The check-in card, small (DD4 "In the check-in"; D8's Preview card). */
@@ -450,6 +457,7 @@ div.body {
   color: var(--l-on-solid);
   box-shadow: var(--l-ring-shadow);
   min-width: 0;
+  transition: background-color var(--dur-card) var(--ease-out), color var(--dur-card) var(--ease-out);
 }
 
 .cardHead {

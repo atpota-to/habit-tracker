@@ -59,6 +59,7 @@ import { BRIEF_MS } from './briefMemory.js'
 import { weekWindow, dayName, countedAt, isDayOnly, isDayStamp } from './dates.js'
 import { fmtMin } from './timeEntry.js'
 import { clockSpan, clockTime } from './timeOfDay.js'
+import { challengeKind } from './groupKind.js'
 import { gapWords, whenWords } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
@@ -67,13 +68,16 @@ import { reminderEligibility } from './reminders.js'
 import { figureUnit, measuredFigure, measuredFigureStored } from './figures.js'
 import { itemTracker } from './figureHelpers.js'
 import { paceClause, workoutRowWords, workoutWeek } from './trackerPage.js'
+import { timesInWeek, timesReading, timesWords } from './timesGoal.js'
 import { isWorkout } from './workout.js'
-import { libraryOf, libraryRowWords } from './library.js'
+import { libraryOf, libraryRowWords, yearlyLibraryOf } from './library.js'
 import { broadcastFields, privateFieldKeys, privatePartsHold } from './fieldPrivacy.js'
 import { isReadOnly } from './limits.js'
+import { SOON_MINUTES, dateLine, dueSoon, greetingFor, partOfDay } from './homeWords.js'
 
-/** An upcoming check-in this close (minutes) reads as the hero's "6 to go" (D1 at 20:20, asking at 20:30). */
-export const SOON_MINUTES = 60
+// The few of its words the shell says too, in a file of their own
+// (utils/homeWords.js); Home's screens read them from here.
+export { SOON_MINUTES, dateLine, dueSoon, greetingFor, partOfDay }
 
 // The states of a slot today that will still ask (utils/checkin.js#OCCURRENCE_STATES).
 const STILL_TO_COME = new Set(['upcoming', 'due', 'waiting', 'open', 'in-progress'])
@@ -85,18 +89,6 @@ const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const validDate = (d) => d instanceof Date && !Number.isNaN(d.getTime())
 
-/**
- * Does an upcoming occurrence read as due now? A set time later today
- * within SOON_MINUTES (D1 at 8:20 PM, asking at 8:30 PM: "6 to go", "It asks at
- * 8:30 PM, or start now"); a random moment never does. `next` is
- * utils/checkin.js#nextOccurrence's. Home's hero and the sidebar's chip
- * (hooks/useNextCheckin) both ask this, so they say the same at 20:20.
- */
-export function dueSoon(checkin, next, now) {
-  if (next?.state !== 'upcoming' || !validDate(now) || !validDate(next.at)) return false
-  if (normalizeSchedule(checkin?.schedule).kind === 'random') return false
-  return next.date === dayKey(now) && (next.at.getTime() - now.getTime()) / 60000 <= SOON_MINUTES
-}
 const msOf = (x) => (validDate(x) ? x.getTime() : typeof x === 'string' ? Date.parse(x) : NaN)
 const lowerFirst = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s)
 const live = (t) => t && !t.value?.archivedAt
@@ -105,14 +97,6 @@ const entriesOf = (byTracker, uri) => (Array.isArray(byTracker?.[uri]) ? byTrack
 /* ==========================================================================
    Words
    ========================================================================== */
-
-/** 'morning' before noon, 'afternoon' before six, then 'evening' (local time). */
-export function partOfDay(now) {
-  const h = validDate(now) ? now.getHours() : 12
-  if (h < 12) return 'morning'
-  if (h < 18) return 'afternoon'
-  return 'evening'
-}
 
 /**
  * Does this device remind you about this check-in (plan P6.3)? Its switch
@@ -126,17 +110,6 @@ export function partOfDay(now) {
  */
 export function remindsHere(checkin, device, live = true) {
   return live === true && device?.remind === true && reminderEligibility(checkin, device) === 'ok'
-}
-
-/** "Good morning", "Good afternoon", "Good evening" by local time. */
-export function greetingFor(now) {
-  return `Good ${partOfDay(now)}`
-}
-
-/** "Sunday 18 October" in the viewer's locale (en-GB draws the artboards'). */
-export function dateLine(now, locale) {
-  if (!validDate(now)) return ''
-  return now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })
 }
 
 /** A check-in's name as the hero says it: "Evening check-in". */
@@ -648,8 +621,8 @@ export function dayWords(tracker, entries, key, { partsState } = {}) {
   return { text: measuredFigure(tracker, real) ?? `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }
 }
 
-// Trackers in the user's check-in order (each once), then the rest in store order.
-function inCheckinOrder(trackers, config) {
+/** Trackers in the user's check-in order (each once), then the rest in store order. */
+export function inCheckinOrder(trackers, config) {
   const byUri = new Map((trackers || []).map((t) => [t.uri, t]))
   const out = []
   const seen = new Set()
@@ -712,7 +685,7 @@ export function todayTrackers({ trackers = [], entriesByTracker = {}, config = n
 }
 
 // A tracker Home can list as "to log": live, logged from a row (a game's row
-// opens its page), not one that counts itself or is Books or Films, not a
+// opens its page), not one that counts itself or is Books, Films or Coffee, not a
 // project, not one past the free limit. todayTrackers' own rule, said once.
 const byHand = (t) => live(t) && substrateOf(t) !== 'project' && !hasConnection(t) && !isReadOnly(t)
 
@@ -727,7 +700,7 @@ export const NOTHING_BY_HAND = Object.freeze({
 /**
  * Home with trackers and none it asks about (spec §6 Home, §10.57; owner,
  * 2027-01-01: one tracker, Books, and a blank page): every live tracker
- * counts itself from another app, is Books or Films, is a project, or is past
+ * counts itself from another app, is Books, Films or Coffee, is a project, or is past
  * the free limit, so "Still to log today" is empty day after day and no
  * check-in has anything to ask. Home then lists them all, each with its own
  * button (Books' Add, a project's Open, none for one that counts itself), in
@@ -759,7 +732,8 @@ export function steadySplit(today, pins) {
 
 /**
  * A tracker row's reading on Home: a yes/no reads its streak ("13-day
- * streak") or today ("Done today", "Not done yet"), a clock reads today's
+ * streak") or today ("Done today", "Not done yet"), one to do so many times a
+ * week, a month or a year its count ("1 of 4 this month", D-74), a clock today's
  * time when there is some ("1h 06m today"), a rating not given yet reads
  * "Not rated yet" (D4), a workout its Trackers row's week ("27.5 km this
  * week", trackerPage.js#workoutRowWords); anything else is
@@ -770,11 +744,13 @@ export function rowReading(tracker, entries, now, ctx) {
   // Here, never in readings.js: boardTiles imports readings (a cycle).
   if (isWorkout(tracker)) return zeroOf(workoutRowWords(tracker, list, { now, ctx }))
   // Books and Films (D-31) with no goal: "5 books this year", as their head reads.
-  if (!goalOf(tracker) && libraryOf(tracker)) return libraryRowWords(tracker, list, now)
+  if (!goalOf(tracker) && yearlyLibraryOf(tracker)) return libraryRowWords(tracker, list, now)
   const sub = substrateOf(tracker)
   const key = dayKey(now)
   const today = onDay(list, key)
   if (sub === 'number' && inputMethodOf(tracker) === 'toggle') {
+    const times = timesReading(tracker, list, { now })
+    if (times) return timesWords(times)
     const week = weekSummary(tracker, list, { window: weekWindow(now, now), now, ctx })
     if (/-day streak$/.test(week)) return week
     if (!today.length) return 'Not done yet'
@@ -806,7 +782,7 @@ export function rowReading(tracker, entries, now, ctx) {
  * the screen already says it (the desktop ledger's footnote).
  */
 export function trackerSubtitle(tracker, entries, now, ctx, { offProfile = true } = {}) {
-  // Books and Films are logged by hand through their sheet: never "automatic".
+  // Books, Films and Coffee are logged by hand through their sheet: never "automatic".
   const connected = hasConnection(tracker)
   const auto = connected && !libraryOf(tracker)
   let reading = rowReading(tracker, entries, now, ctx)
@@ -929,8 +905,9 @@ function ledgerCell(c, pending, pendingWords) {
 /**
  * The ledger's "This week" figure: kept.weekSummary's, with two of DD1's
  * readings it doesn't give: a weekly streak counts its days against the
- * times a week ("2 of 3", Strength), and a daily target drops its unit
- * ("4 days at 8", the column is 118px).
+ * times a week ("2 of 3", Strength), a yes/no to do so many times a month or
+ * a year names which ("1 of 4 in Oct", D-74), and a daily target drops its
+ * unit ("4 days at 8", the column is 118px).
  */
 export function weekFigure(tracker, entries, summary, win, now) {
   const g = hasActiveGoal(tracker) ? goalOf(tracker) : null
@@ -945,6 +922,8 @@ export function weekFigure(tracker, entries, summary, win, now) {
     const days = new Set(kept.map((e) => e.value.date)).size
     return `${days} of ${per}`
   }
+  const times = timesReading(tracker, entries, { now })
+  if (times) return timesInWeek(times, now)
   // The unit the summary printed (a measured one's in its reader's units).
   const unit = figureUnit(tracker)
   // Zero reads as the phone's "A new week" does: "0 days at 8", "0 of 20 km".
@@ -1199,29 +1178,27 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
 }
 
 /**
- * The line under a challenge's name on Home's card: "Group challenge · 13
- * days left", its days counted as Groups counts them (`space` when it is in one).
+ * The line under a challenge's name on Home's card: "Circle challenge · 13
+ * days left", its days counted as Groups counts them (`kind` is which space it
+ * is in, utils/groupKind.js, null for none; `community` when it is one of the
+ * app's own, D-81).
  */
-export function challengeMeta(v, { space = false, now = new Date() } = {}) {
-  const kind = space ? 'Group challenge' : v?.visibility === 'public' ? 'Public challenge' : 'Challenge'
-  return [kind, whenWords(v, now)].filter(Boolean).join(' · ')
+export function challengeMeta(v, { kind = null, community = false, now = new Date() } = {}) {
+  const what = kind ? challengeKind(kind) : community ? 'Community challenge' : v?.visibility === 'public' ? 'Public challenge' : 'Challenge'
+  return [what, whenWords(v, now)].filter(Boolean).join(' · ')
 }
-
-/** A figure counted in days, as words: "1 day", "5 days" (a streak, a board of days logged). */
-export const daysFmt = (n) => plural(Math.round(Number(n) || 0), 'day', 'days')
 
 /**
  * Your own figure in a challenge, where the rail has no standings to show:
- * "47.6 km", "5 days" on a streak; '' with nothing to read (a range with
- * nothing logged in its days, a column the form no longer has, a tracker that
- * stopped counting), which is no figure rather than a 0. `fmt` formats it,
- * `unit` follows it.
+ * "47.6 km", "5 days"; '' with nothing to read (a range with nothing logged in
+ * its days, a column the form no longer has, a tracker that stopped counting),
+ * which is no figure rather than a 0. `fmt` formats it, `unit` follows it.
  */
-export function ownFigure(status, { streak = false, fmt = String, unit = '' } = {}) {
+export function ownFigure(status, { fmt = String, unit = '' } = {}) {
   if (!status || status.stopped || status.indeterminate || status.current == null) return ''
   const n = Number(status.current)
   if (!Number.isFinite(n)) return ''
-  return streak ? daysFmt(n) : `${fmt(n)}${unit ? ` ${unit}` : ''}`
+  return `${fmt(n)}${unit ? ` ${unit}` : ''}`
 }
 
 /**
@@ -1229,13 +1206,13 @@ export function ownFigure(status, { streak = false, fmt = String, unit = '' } = 
  * "4.4 km to 2nd.", "6.3 km ahead of 2nd.", "Level with 2nd.". `ranked` is
  * utils/groups.js#rankRows output ([{ you, current, rank }], real numbers,
  * ties sharing a rank), `v` the challenge record (its goal decides whether
- * lower is better), `fmt` formats a figure. The words are
+ * lower is better). The words are
  * utils/groups.js#gapWords, which the challenge's page uses, with the rail's
  * full stop, so the two never disagree (a 1st everyone on the board shares
  * is "Level with 1st.").
  */
-export function rankLine(ranked, v, fmt, unit = '') {
-  const words = gapWords(ranked, v, fmt, unit)
+export function rankLine(ranked, v) {
+  const words = gapWords(ranked, v)
   return words ? `${words}.` : ''
 }
 

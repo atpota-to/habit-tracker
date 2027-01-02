@@ -101,8 +101,8 @@ import Testing
         #expect(SpaceCopy.publicSub == "Saved to your public repo. On the firehose, like a Bluesky post.")
         #expect(SpaceCopy.personalLabel == "Private space")
         #expect(SpaceCopy.personalSub == "Saved to a permissioned repo on your PDS. Off the firehose.")
-        #expect(SpaceCopy.groupLabel == "Group space")
-        #expect(SpaceCopy.groupSub == "Only members of the group can read it.")
+        #expect(SpaceCopy.groupLabel == "Group or circle")
+        #expect(SpaceCopy.groupSub == "Only its members can read it.")
         #expect(SpaceCopy.beta == "Spaces are new across the Atmosphere and may still change.")
         #expect(SpaceCopy.unsupported == "Your PDS doesn\u{2019}t serve spaces yet. Everything still works on the public network; this turns on by itself once your host ships support.")
     }

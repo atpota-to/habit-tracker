@@ -135,10 +135,10 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         #expect(model.sheet == nil && model.typedName == "Crew")
         model.openName()
         model.typedName = " "
-        #expect(await !model.saveName() && model.name.error == "Give the group a name." && model.sheet == .name)
+        #expect(await !model.saveName() && model.name.error == "Give the circle a name." && model.sheet == .name)
         model.typedName = "Night runs "
         social.repo.fail(putRecord, with: down)
-        #expect(await model.saveName() && model.sheet == .name && said(social) == ["Couldn’t name the group."])
+        #expect(await model.saveName() && model.sheet == .name && said(social) == ["Couldn’t name the circle."])
         #expect(await model.saveName() && model.sheet == nil && said(social).last == NameGroupState.savedToast("Night runs"))
         #expect(model.title == "Night runs" && !model.isUnnamed)
         model.stop()

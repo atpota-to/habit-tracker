@@ -10,7 +10,8 @@
 //   BlueskyRow    a phone, over the Following feed: one row under the
 //                 card's title that names the first two and how many more,
 //                 and opens the sheet
-//   BlueskyNone   in a Following feed with nobody in it: that none of the
+//   BlueskyNone   in a Following feed with nobody in it, and over All while it
+//                 stands in for one (D-65): that none of the
 //                 accounts you follow there is here so far, and the same
 //                 switch, which then is about those who join
 //   the sheet     all of them, then what Follow all does that its label
@@ -25,7 +26,8 @@ import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, AvatarStack, Button, Card, List, ListRow, ResponsiveSheet } from '../../ui'
 import { profilePath } from '../../app/nav.js'
-import { BLUESKY_TITLE, FOLLOW_ALL_NOTE, SUGGEST_MAX, followAllWords, moreLine, namesLine, noneHereLine, seeAllLabel } from '../../utils/friendsBluesky.js'
+import { seeAllLabel } from '../../utils/format.js'
+import { BLUESKY_TITLE, FOLLOW_ALL_NOTE, SUGGEST_MAX, followAllWords, moreLine, namesLine, noneHereLine } from '../../utils/friendsBluesky.js'
 import FollowButton from '../profile/FollowButton.jsx'
 import { followAll } from './followAll.js'
 import s from './Friends.module.css'
@@ -133,12 +135,13 @@ export function BlueskyRow({ bluesky }) {
   )
 }
 
-export function BlueskyNone({ bluesky }) {
+/** `note`: under the line over All, in its size, where All stands in for Following (D-65). */
+export function BlueskyNone({ bluesky, note = false }) {
   const id = useId()
   const { offer } = bluesky
   if (!offer || offer.here > 0) return null
   return (
-    <div className={s.bskyNone}>
+    <div className={s.bskyNone} data-note={note || undefined}>
       <p id={id} className={s.bskyNoneWords}>
         {noneHereLine(offer.total)}
       </p>

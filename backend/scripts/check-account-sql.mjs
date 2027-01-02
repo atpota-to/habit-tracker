@@ -60,7 +60,7 @@ const group = async (name, fn) => {
 
 const FILES = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
 const OLDER = FILES.filter((f) => f < '028');
-const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032, 034 and 037 make some of 028's functions again
+const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032, 034, 037, 038, 040, 041 and 042 make some of 028's functions again
 
 /**
  * `postgres` on Supabase is no superuser and passes row security; exposing a
@@ -87,9 +87,17 @@ async function project() {
   }
   return db;
 }
+// 036 makes the challenge leaderboard again, and its DROP is refused while
+// 038's view stands on it: the view goes first, as both files' headers say,
+// and 038, later in the list, makes it again.
+const FIRST = { '036_challenge_kinds.sql': 'DROP VIEW IF EXISTS trackerapp.trackerapp_challenge_standings' };
 const run028 = async (db) => {
   for (const f of [FILE_028, ...LATER.map((x) => join(SQL, x))]) {
-    try { await db.exec(readFileSync(f, 'utf8')); } catch (e) { throw new Error(`${f.split('/').pop()}: ${e.message}`); }
+    const name = f.split('/').pop();
+    try {
+      if (FIRST[name]) await db.exec(FIRST[name]);
+      await db.exec(readFileSync(f, 'utf8'));
+    } catch (e) { throw new Error(`${name}: ${e.message}`); }
   }
 };
 const q = async (db, sql, params) => (await db.query(sql, params)).rows;
@@ -186,12 +194,29 @@ async function seed(db, did, other, tag) {
   await ent('patreon', 'pat', {});
   // sql/037: full access given by hand, which bills nothing and goes whole.
   await insert(db, 'trackerapp_supporter_entitlements', { provider: 'grant', external_id: did, did, state: 'active', tier: 'admin' });
+  // sql/042: the friend they brought, who has counted, and the months it
+  // earned. Each brought the other here, so a deletion meets both sides of it.
+  await insert(db, 'trackerapp_invited_friends', { referrer_did: did, friend_did: other === CAT ? `did:web:friend-of-${tag}.example` : other }); // one row a friend
+  await insert(db, 'trackerapp_supporter_entitlements', { provider: 'invites', external_id: `${did}/3`, did, state: 'active', tier: 'invites', will_renew: false, expires_at: '2036-04-04T00:00:00Z' });
   await insert(db, 'trackerapp_appstore_accounts', { did, app_account_token: `00000000-0000-4000-8000-0000000000${tag === 'ann' ? 'aa' : 'bb'}` });
   await insert(db, 'trackerapp_appstore_notifications', { notification_uuid: `00000000-0000-4000-8000-1111111111${tag === 'ann' ? 'aa' : 'bb'}`, notification_type: 'DID_RENEW', original_transaction_id: `apple_live_${tag}` });
   await insert(db, 'trackerapp_away_accounts', { did, said: 'silent' });
   // sql/034: the terms they accepted, and how they can be reached.
   await insert(db, 'trackerapp_terms_acceptances', { did, version: 1, policy_date: 'December 31, 2026', client: 'web' });
+  // sql/040: the days they first and last opened the app, and the count they are in.
+  await insert(db, 'trackerapp_account_seen', { did, first_day: '2026-12-28', last_day: '2027-01-02' });
+  await q(db, "INSERT INTO trackerapp.trackerapp_usage_opened AS o (unit, start, people) VALUES ('day', '2027-01-02', 1) ON CONFLICT (unit, start) DO UPDATE SET people = o.people + 1");
   await insert(db, 'trackerapp_account_emails', { did, email: `${tag}@example.com`, email_confirmed: true, news_opt_in: tag === 'ann', notify_opt_in: tag === 'ann' });
+  // sql/038: what they did as a moderator, about the other: a record hidden,
+  // a limit they lifted again, reports dismissed, and (Ben alone: an account
+  // has one) a stop that still stands.
+  const did036 = (action, more = {}) => insert(db, 'trackerapp_moderation_actions', { action, subject_type: 'account', subject_did: other, actor_did: did, ...more });
+  await did036('hide', { subject_type: 'entry', subject_uri: `at://${other}/${NS}.entry/hidden-by-${tag}`, subject_collection: `${NS}.entry`, reports: { spam: 1 } });
+  await did036('limit', { lifted_at: '2026-02-01T00:00:00Z', lifted_by: did });
+  await did036('dismiss', { note: 'nothing in it', reports: { other: 2 } });
+  if (tag === 'ben') await did036('stop', { note: 'spam' });
+  // sql/041: a group they started on our group host.
+  await insert(db, 'trackerapp_group_starts', { group_did: `did:plc:groupof${tag}`, did });
 }
 
 async function seeded() {
@@ -199,6 +224,9 @@ async function seeded() {
   await run028(db);
   await seed(db, ANN, BEN, 'ann');
   await seed(db, BEN, ANN, 'ben');
+  // A group is an account too: who started each of them, were they one.
+  await insert(db, 'trackerapp_group_starts', { group_did: ANN, did: BEN });
+  await insert(db, 'trackerapp_group_starts', { group_did: BEN, did: ANN });
   await db.query(`SELECT trackerapp.trackerapp_refresh_leaderboard()`);
   return db;
 }
@@ -217,8 +245,17 @@ function expected(before, did) {
     else if (rule.rule === 'ends') out[table] = rows.filter((r) => !r[rule.column].endsWith(did));
     else if (rule.rule === 'rename') out[table] = rows.map((r) => (theirs(r) ? { ...r, [rule.column]: 'deleted' } : r));
     else if (rule.rule === 'mark') out[table] = rows.map((r) => (theirs(r) ? { ...r, user_did: '', data_deleted: true, expires_at: 'a year on' } : r));
+    else if (rule.rule === 'moderation') {
+      const stands = (r) => ['hide', 'limit', 'stop'].includes(r.action) && r.lifted_at === null;
+      // What is kept about them says only that it stands: no note, no count.
+      out[table] = rows.filter((r) => r.subject_did !== did || stands(r))
+        .map((r) => (r.subject_did === did ? { ...r, note: null, reports: null } : r))
+        .map((r) => ({ ...r, actor_did: r.actor_did === did ? 'deleted' : r.actor_did, lifted_by: r.lifted_by === did ? 'deleted' : r.lifted_by }));
+    }
+    // Who they brought goes; whoever brought them keeps the count, unnamed.
+    else if (rule.rule === 'friends') out[table] = rows.filter((r) => r.referrer_did !== did).map((r) => (r.friend_did === did ? { ...r, friend_did: null } : r));
     else if (rule.rule === 'support') {
-      out[table] = rows.filter((r) => !(theirs(r) && (['patreon', 'grant'].includes(r.provider) || r.external_id.startsWith('legacy:'))))
+      out[table] = rows.filter((r) => !(theirs(r) && (['patreon', 'grant', 'invites'].includes(r.provider) || r.external_id.startsWith('legacy:'))))
         .map((r) => (theirs(r) ? { ...r, did: null, customer_ref: null, updated_at: 'now' } : r));
     }
   }
@@ -276,11 +313,14 @@ await group('one account deleted: every row of every table as §3.2 says, the ot
   ]), `answers what was live: ${live.join(' | ')}`);
   const flat = JSON.stringify(await everything(db));
   // What still names them is other people's: Ben's own records, his report and
-  // his invitation, and the address a visitor is signing in to come back to.
+  // his invitation, the address a visitor is signing in to come back to, and
+  // the marks that are kept (sql/038): what a moderator did that still stands,
+  // here a record of hers hidden and a stop.
+  const stands = (row) => ['hide', 'stop'].includes(row.action) && row.lifted_at === null && row.subject_did === ANN && row.note === null && row.reports === null;
   for (const [table, rows] of Object.entries(await everything(db))) {
     for (const row of rows) {
       if (!JSON.stringify(row).includes(ANN)) continue;
-      ok(row.did === BEN || row.reporter_did === BEN || row.key === 'visitor-ann', `${table}: a row that isn't Ben's still names the account: ${text(row)}`);
+      ok(row.did === BEN || row.reporter_did === BEN || row.key === 'visitor-ann' || (table === 'trackerapp_moderation_actions' && stands(row)), `${table}: a row that isn't Ben's still names the account: ${text(row)}`);
     }
   }
   ok(!flat.includes('cus_ann'), 'the Stripe customer is off its rows');
@@ -409,6 +449,7 @@ await group('every table that says whose a row is, is in "every account we hold 
   await run028(db);
   await seed(db, ANN, BEN, 'ann');
   await db.query(`DELETE FROM trackerapp.trackerapp_supporter_entitlements WHERE did = $1`, [BEN]); // his 016 row
+  await db.query(`UPDATE trackerapp.trackerapp_invited_friends SET friend_did = NULL WHERE friend_did = $1`, [BEN]); // named as her friend
   const rows = await everything(db);
   // Left out on purpose: moments of a sign-in, what others were told, 016's record, the away list itself, and
   // 032's two that have a row only where trackerapp_graph_settings has one.
@@ -634,7 +675,8 @@ await group('sql/033: the feeds hold public check-ins of trackers that are publi
   await turn(`'public'`);
   ok(await seen('anon') === 'r1 x1', 'and back: what was public returns, what was not stays out');
   const cols = async (t) => (await q(db, `SELECT column_name AS c FROM information_schema.columns WHERE table_schema = 'trackerapp' AND table_name = $1`, [t])).map((r) => r.c).sort().join(' ');
-  ok(await cols('trackerapp_feed_entries') === await cols('trackerapp_entry_records'), 'every column of the entries: a migration that adds one makes the view again');
+  // But first_seen_at (sql/041), which no feed reads.
+  ok(await cols('trackerapp_feed_entries') === (await cols('trackerapp_entry_records')).replace('first_seen_at ', ''), 'every column of the entries: a migration that adds one makes the view again');
   await db.exec(readFileSync(join(SQL, '033_feed_view.sql'), 'utf8'));
   ok(await seen('anon') === 'r1 x1', 'run again: the same');
   await db.close();

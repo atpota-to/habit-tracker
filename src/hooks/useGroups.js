@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { loadMembers, loadSpaceLabel, useSpaces } from '../state/spaceStore.js'
 import { useGroupStore } from '../state/groupStore.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
+import { spaceKind } from '../utils/groupKind.js'
 import { spaceOfUri } from '../utils/spaceUri.js'
 import { dayOf, phaseOf, rankRows } from '../utils/groups.js'
 import { useAuth } from './useAuth.js'
@@ -57,7 +58,7 @@ export function useGroupRows(now = new Date()) {
   // A tracker space under an Atmosphere Group belongs on that group's page
   // (hooks/useAtGroups.js), not among the friends groups anchored on people.
   const friendsGroups = useMemo(
-    () => (spaces.groups || []).filter((g) => !atgroups.mine.includes(g.authority) && !atgroups.groups[g.authority]),
+    () => (spaces.groups || []).filter((g) => spaceKind(g.uri, atgroups) === 'circle'),
     [spaces.groups, atgroups.mine, atgroups.groups],
   )
   const uris = friendsGroups.map((g) => g.uri).join(' ')

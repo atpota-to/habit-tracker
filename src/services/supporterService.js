@@ -5,6 +5,7 @@
 
 import { supabase } from './supabase.js'
 import { cleanPrices } from '../utils/supportPitch.js'
+import { cleanInvites } from '../utils/invites.js'
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '')
 const SUPPORTER_TABLE = 'trackerapp_supporters'
@@ -62,7 +63,7 @@ export async function openBillingPortal(oauthClient) {
 
 // Read the signed-in user's support info. Returns
 //   { ok, supporter: { active, tier, source, sources, endedAt } | null, stripeConfigured: bool | null,
-//     limits: { trackers, boards } | null }
+//     limits: { trackers, boards } | null, groups: { free, supporters } | null }
 // `ok` is true only for a status the backend actually answered (a 200 with a
 // JSON body): then `supporter: null` means "not a supporter". A failed read
 // (no backend or session, offline, a non-2xx such as a 503, a thrown fetch, a
@@ -75,16 +76,21 @@ export async function openBillingPortal(oauthClient) {
 // null when it couldn't be read or the backend is too old to say.
 // `limits` is what the app allows without supporting it (D-43), and
 // `supporter.endedAt` when support that is over ended (utils/limits.js).
+// `groups` is how many groups one may have on the app's own host without and
+// with support (D-73), or null where groups can't be started.
 // `admin` is whether this account keeps the list of people with full access
 // (D-55): it only decides what is drawn, since the server asks again each time.
 // `prices` is what the plans cost at Stripe now, `{ monthly, yearly }` as
 // utils/supportPitch.js#cleanPrices reads them, or null when the backend sent
 // none (an older one, Stripe not set up, a failed read): the Support sheet
 // then says that Checkout shows the price.
+// `invites` is how the friends this account invited stand and what they earn
+// (D-78, utils/invites.js#cleanInvites), or null when the backend doesn't say:
+// then nothing promises anything for an invite.
 export async function fetchSupportInfo(oauthClient) {
   await oauthClient?.settled?.() // a launch may still be asking about the session
   const token = oauthClient?.sessionToken
-  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null, prices: null, admin: false }
+  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null, groups: null, prices: null, admin: false, invites: null }
   if (!BACKEND_URL || !token) return unknown
   try {
     const res = await fetch(`${BACKEND_URL}/api/stripe/status`, {
@@ -99,8 +105,10 @@ export async function fetchSupportInfo(oauthClient) {
       stripeConfigured: typeof data.stripeConfigured === 'boolean' ? data.stripeConfigured : null,
       billing: Array.isArray(data.billing) ? data.billing : null,
       limits: data.limits || null,
+      groups: data.groups || null,
       prices: cleanPrices(data.prices),
       admin: data.admin === true,
+      invites: cleanInvites(data.invites),
     }
   } catch {
     return unknown

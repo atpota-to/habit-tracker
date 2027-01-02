@@ -164,15 +164,15 @@ private struct YourGroups: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        SectionBlock(title: "Groups", meta: rows.isEmpty ? nil : JSFormat.pluralize(rows.count, "group")) {
+        SectionBlock(title: "Circles", meta: rows.isEmpty ? nil : JSFormat.pluralize(rows.count, "circle")) {
             VStack(alignment: .leading, spacing: 0) {
                 if rows.isEmpty {
-                    SectionLine("No groups yet.")
+                    SectionLine("No circles yet.")
                 } else {
-                    ConceptList(label: "Your groups") {
+                    ConceptList(label: "Your circles") {
                         ForEach(rows) { group in
                             ListRow(
-                                title: group.name.isEmpty ? "A private group" : group.name,
+                                title: group.name.isEmpty ? GroupKind.namelessCircle : group.name,
                                 subtitle: SpacesView.groupRowWords(mine: group.mine, members: group.members),
                                 target: .perform { router.openGroup(group.uri) }
                             ) {
@@ -183,7 +183,7 @@ private struct YourGroups: View {
                     }
                 }
                 SectionActions {
-                    Button("New group") { router.openNewGroup() }.buttonStyle(.concept(.secondary, size: .sm, icon: .plus))
+                    Button("New circle") { router.openNewGroup() }.buttonStyle(.concept(.secondary, size: .sm, icon: .plus))
                 }
             }
         }

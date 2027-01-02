@@ -8,9 +8,9 @@
 // on every route change and every overlay change.
 //
 // Signed out (a public page, P6.19) the kinds that need an account (the
-// composer posts, the log sheet logs, a report is sent as you, an import
+// composer posts, the log sheet and the plus's log, a report is sent as you, an import
 // writes workouts, Accounts switches, the library sheet keeps a book or a
-// film, support is yours, a copy is made in your repo, Search and commands
+// film, support is yours, an invite is, a copy is made in your repo, Search and commands
 // lists your account, an area or a board is made in it:
 // overlays.js#OVERLAY_NEEDS_ACCOUNT) never open: one asked for is closed at once, before it draws, so a stray control
 // can't put a sheet over a page that writes nothing.
@@ -21,17 +21,22 @@ import { setBskyComposeHandler, setLeaveHandler } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { OVERLAY_NEEDS_ACCOUNT, closeOverlay, composeHandler, getOverlays, holdsCompose, leaveHandler, releaseHeld, useOverlays } from './overlays.js'
 import { boardPath, go } from './nav.js'
+import { S } from './screens.jsx'
 import Composer from './Composer.jsx'
 import LeaveSheet from '../screens/accounts/LeaveSheet.jsx'
 import { loadChunk } from '../utils/chunkFiles.js'
 
 const LogSheet = lazy(() => loadChunk(() => import('../screens/log/LogSheet.jsx')))
 const ReportSheet = lazy(() => loadChunk(() => import('../screens/moderation/ReportSheet.jsx')))
+const ModerateSheet = lazy(() => loadChunk(() => import('../screens/moderation/ModerateSheet.jsx')))
 const ImportSheet = lazy(() => loadChunk(() => import('../screens/tracker/workout/ImportSheet.jsx')))
 const AccountsSheet = lazy(() => loadChunk(() => import('../screens/accounts/AccountsSheet.jsx')))
 const LibrarySheet = lazy(() => loadChunk(() => import('../screens/library/LibrarySheet.jsx')))
 const SupportSheet = lazy(() => loadChunk(() => import('../screens/settings/SupportSheet.jsx')))
+const InviteSheet = lazy(() => loadChunk(() => import('../screens/invite/InviteSheet.jsx')))
+const ReferralSheet = lazy(() => loadChunk(() => import('../screens/settings/ReferralSheet.jsx')))
 const SupporterSheet = lazy(() => loadChunk(() => import('../screens/you/SupporterSheet.jsx')))
+const AppSheet = lazy(() => loadChunk(() => import('../screens/bluesky/AppSheet.jsx')))
 const WhoCanSeeSheet = lazy(() => loadChunk(() => import('../screens/shared/WhoCanSeeSheet.jsx')))
 const Palette = lazy(() => loadChunk(() => import('../screens/palette/Palette.jsx')))
 const ShortcutsSheet = lazy(() => loadChunk(() => import('../screens/palette/ShortcutsSheet.jsx')))
@@ -70,6 +75,12 @@ const KINDS = {
       <WhoCanSeeSheet open={open} {...payload} onClose={onClose} />
     </Suspense>
   ),
+  // Loaded ahead with the places (gate.js#screensAhead), so it is up at once.
+  add: ({ open, onClose }) => (
+    <Suspense fallback={null}>
+      <S.AddSheet open={open} onClose={onClose} />
+    </Suspense>
+  ),
   log: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <LogSheet open={open} {...payload} onClose={onClose} />
@@ -78,6 +89,11 @@ const KINDS = {
   report: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <ReportSheet open={open} target={payload?.target} onClose={onClose} />
+    </Suspense>
+  ),
+  moderate: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <ModerateSheet open={open} target={payload?.target} choice={payload?.choice} onClose={onClose} />
     </Suspense>
   ),
   import: ({ open, payload, onClose }) => (
@@ -95,14 +111,29 @@ const KINDS = {
       <SupportSheet open={open} onClose={onClose} />
     </Suspense>
   ),
+  invite: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <InviteSheet open={open} to={payload?.to ?? null} onClose={onClose} />
+    </Suspense>
+  ),
+  referral: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <ReferralSheet open={open} referrer={payload?.referrer ?? null} onClose={() => onClose()} />
+    </Suspense>
+  ),
   supporter: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <SupporterSheet open={open} name={payload?.name ?? ''} own={!!payload?.own} onClose={onClose} />
     </Suspense>
   ),
+  bskyApps: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <AppSheet open={open} target={payload?.target ?? null} onOpened={payload?.onOpened} onClose={onClose} />
+    </Suspense>
+  ),
   library: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
-      <LibrarySheet open={open} trackerUri={payload?.trackerUri ?? null} uri={payload?.uri ?? null} film={payload?.film ?? null} onClose={onClose} />
+      <LibrarySheet open={open} trackerUri={payload?.trackerUri ?? null} uri={payload?.uri ?? null} film={payload?.film ?? null} add={payload?.add ?? null} onClose={onClose} />
     </Suspense>
   ),
   palette: ({ open, payload, onClose }) => (

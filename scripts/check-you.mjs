@@ -495,7 +495,7 @@ check('XP never counts an area’s private part (space activity earns none)', ()
   const dRows = Y.xpRows(dLeveling.sources)
   eq(dRows.find((r) => r.key === 'folder')?.detail, '2 areas × 8 XP', 'the Areas line counts the areas alone')
   const g = dRows.find((r) => r.key === 'groupFolder')
-  eq(g && { title: g.title, detail: g.detail, xp: g.xp }, { title: 'Groups you named', detail: '1 group named × 8 XP', xp: 8 }, 'the descriptor’s own line')
+  eq(g && { title: g.title, detail: g.detail, xp: g.xp }, { title: 'Circles you named', detail: '1 circle named × 8 XP', xp: 8 }, 'the descriptor’s own line')
   eq(Y.xpRowsTotal(dRows), dLeveling.xp, 'the rows add up')
 })
 
@@ -648,6 +648,8 @@ check('Delete account is the last row of Your account, and on Settings alone', (
   const src = readFileSync(new URL('../src/screens/settings/SettingsRows.jsx', import.meta.url), 'utf8')
   const rows = [...src.matchAll(/^    (.*?)\{ id: '(\w+)', group: 'account', title: ([^,]+),(.*)$/gm)].map(([, before, id, title, rest]) => ({ before, id, title, rest }))
   eq(rows.map((r) => r.id), ['accounts', 'notifications', 'emailNews', 'emailNotify', 'blocked', 'bskyGraph', 'data', 'agent', 'deleteAccount'], 'Your account')
+  // What is for a moderator (D-66) or an admin (D-55) is behind one row, Admin (D-71): nothing else here asks who they are.
+  eq(src.split('\n').filter((l) => !/^\s*\/\//.test(l) && /staff\.moderator|supportPlaces\.admin/.test(l)).length, 1, 'one row for whoever looks after the app')
   const row = rows.at(-1)
   eq([row.before, row.title], ['', 'DELETE_WORDS.row'], 'always there')
   ok(/href: DELETE_ACCOUNT_PATH \},/.test(row.rest) && !/value|dialog/.test(row.rest), 'it opens its page, and says nothing more')
@@ -1616,6 +1618,18 @@ export const useToasts = () => T`,
           eq(put('preferences', 'self')?.units, 'imperial', 'beside what was there')
           await store.setTimeFormat('12h')
           eq(store.clockTime('16:47'), '4:47\u00a0PM', 'and back')
+        })
+
+        await step('setBskyApp writes bskyApp, only an app on the list or ask (D-72)', async () => {
+          await store.setBskyApp('impro')
+          eq(store.getTrackerState().settings?.value?.bskyApp, undefined, 'an app that isn’t on the list writes nothing')
+          await store.setBskyApp('anisota')
+          await store.flush()
+          eq(put('preferences', 'self')?.bskyApp, 'anisota', 'it reaches the PDS through the outbox')
+          eq(put('preferences', 'self')?.units, 'imperial', 'beside what was there')
+          await store.setBskyApp('ask')
+          await store.flush()
+          eq(put('preferences', 'self')?.bskyApp, 'ask', 'and back to asking')
         })
 
         let run = null

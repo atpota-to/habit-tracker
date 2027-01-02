@@ -254,9 +254,10 @@ struct PreviewGroupHostTests {
         for route in ["host", "act", "nothing"] { #expect(try await Self.refusal(rig.ask(route, sent: [:])) == "503 GroupsDisabled") }
         #expect(try await Self.refusal(rig.read(Self.meta(Self.longrun), "org.atgrp.about")) == "400 SpaceNotFound")
         func capabilities(_ rig: Rig) async throws -> JSONValue? { try await rig.ask("/oauth/session").json().objectValue?["capabilities"] }
-        #expect(try await capabilities(rig) == ["spaces": true, "accountDeletion": true])
+        #expect(try await capabilities(rig) == ["spaces": true, "accountDeletion": true, "moderator": false])
         // `-groups` brings the spaces with it.
-        #expect(try await capabilities(Rig()) == ["spaces": true, "accountDeletion": true, "groups": true, "groupHost": "groups.test", "groupGrant": true])
+        #expect(try await capabilities(Rig()) == ["spaces": true, "accountDeletion": true, "moderator": false, "groups": true,
+                                                  "groupHost": "groups.test", "groupGrant": true])
     }
 
     /// `-terms` and `-email`, as `flags.mjs#contactAnswer` answers them.

@@ -1,10 +1,10 @@
-// Your books and films as Bookhive and Popfeed keep them (D-31, P10): their
+// Your books, films and coffee as Bookhive, Popfeed and Arabica keep them (D-31, P10; D-82): their
 // records, read whole from your repo, for the shelf, the diary and their
 // sheets. Network only, never persisted (the records are the other app's,
 // and change there): a page reads them when it opens, and keeps them for the
 // session. Keyed by the account, so a switch reads its own.
 //
-//   useLibrary(id)            { status, records, capped, error, loadedAt, refreshing } for 'books' or 'films'
+//   useLibrary(id)            { status, records, capped, error, loadedAt, refreshing } for 'books', 'films' or 'coffee'
 //   useBooksUnderWay(tracker) the books being read, for a Books tracker's head (P10.4)
 //   loadLibrary(id, opts)     read it (again with { force: true }); counts every tracker of it after
 //   saveLibrary(id, ops)      run a plan (utils/library.js), show what it wrote and count,

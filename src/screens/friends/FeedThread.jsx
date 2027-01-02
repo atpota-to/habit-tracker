@@ -41,7 +41,8 @@ import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { useOnline } from '../../state/syncStore.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
-import { reportItem } from '../moderation/items.jsx'
+import { moderatorItems, reportItem } from '../moderation/items.jsx'
+import { useModerator } from '../../hooks/useModerator.js'
 import { personWords } from '../../utils/moderation.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import ReadFailed from './ReadFailed.jsx'
@@ -66,7 +67,7 @@ const NONE_YET = 'No replies yet.'
  * author. None on your own, with nothing it could do, or signed out (both
  * need an account).
  */
-function replyMenu(comment, name, handle, viewerDid, mod) {
+function replyMenu(comment, name, handle, viewerDid, mod, staff) {
   if (!viewerDid || !comment?.did || comment.did === viewerDid) return null
   const person = { did: comment.did, handle: handle || comment.handle || undefined, name: name && !name.startsWith('@') && name !== 'Someone' ? name : undefined }
   const report = reportItem(
@@ -76,7 +77,9 @@ function replyMenu(comment, name, handle, viewerDid, mod) {
   )
   const who = personWords(person)
   const block = mod ? { label: `Block ${who}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) } : null
-  const items = [report, block].filter(Boolean)
+  // A moderator: hide the reply for everyone, or keep its author off feeds (D-66).
+  const staffItems = moderatorItems(staff, { type: 'comment', uri: comment.uri, did: comment.did, handle: person.handle, name: person.name, label: comment.text })
+  const items = [report, block, ...staffItems].filter(Boolean)
   if (!items.length) return null
   return <Menu label={`More: ${who}’s reply`} items={items} />
 }
@@ -90,6 +93,7 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
   const { session } = useAuth()
   const online = useOnline()
   const signedOut = useSignedOut()
+  const staff = useModerator()
   const av = useFriendsAppView()
   const thread = useThread(item?.uri, item)
   const [value, setValue] = useState('')
@@ -103,7 +107,7 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
   const byDid = new Map((profiles || []).map((p) => [p.did, p]))
   const rows = replyRows(thread.comments, profiles, me).map((r, i) => {
     const out = r.did && supporters.has(r.did) ? { ...r, badge: <SupporterBadge size="xs" name={r.name} own={!!me.did && r.did === me.did} /> } : r
-    const more = replyMenu(thread.comments[i], out.name, byDid.get(r.did)?.handle, me.did, mod)
+    const more = replyMenu(thread.comments[i], out.name, byDid.get(r.did)?.handle, me.did, mod, staff)
     return more ? { ...out, more } : out
   })
 

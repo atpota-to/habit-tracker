@@ -166,7 +166,7 @@ group('presetGoal: each kind of goal', () => {
 const NO_GROUP = ['athlete-run', 'reader-shelf', 'film-log', 'writer-wpd', 'musician-minutes', 'student-hours', 'engineer-focus', 'workout-run', 'workout-ride', 'workout-swim', 'workout-walk', 'workout-hike', 'workout-row', 'cycling-maintenance']
 
 group('the catalogue: every idea is whole', () => {
-  eq([all.length, PERSONAS.length, SEARCH_PRESETS.length], [159, 23, 152], '159 ideas in 23 groups, 152 of them searched')
+  eq([all.length, PERSONAS.length, SEARCH_PRESETS.length], [162, 23, 155], '162 ideas in 23 groups, 155 of them searched')
   ok(Object.entries(PRESETS).every(([id, p]) => p.id === id), 'each knows its id')
   for (const p of all) {
     ok(typeof p.name === 'string' && p.name.trim() === p.name && p.name.length >= 3 && p.name.length <= 24, `${p.id}: a short name (${p.name})`)
@@ -218,22 +218,22 @@ group('the catalogue: goals', () => {
   ok(all.filter((p) => p.substrate === 'project').every((p) => !p.goal && p.milestones.length === 5), 'a project has steps, five of them, and no goal')
   // A goal for the year: many of them, each a total, a positive figure.
   const yearly = all.filter((p) => p.goal?.perYear != null)
-  eq(yearly.length, 35, '35 carry a goal for the year')
+  eq(yearly.length, 36, '36 carry a goal for the year')
   ok(yearly.every((p) => p.goal.type === 'reach' && (p.goal.aggregation || 'sum') === 'sum' && p.goal.perYear >= 4 && !('targetValue' in p.goal) && !p.goal.period), 'each a total, four a year or more, with no figure or period of its own')
   ok(yearly.length > all.filter((p) => p.goal?.type === 'reach' && p.goal.perYear == null).length, 'more of them than every other reach together')
   // One that can hold days from before it was made counts from its start:
   // the ones that count another app's records.
-  eq(yearly.filter((p) => p.goal.fromStart).map((p) => p.id), ['reader-books', 'film-count', 'music-artists', 'online-photos'], 'the four that count from their start')
+  eq(yearly.filter((p) => p.goal.fromStart).map((p) => p.id), ['reader-books', 'film-count', 'music-artists', 'online-followers', 'online-photos'], 'the five that count from their start')
   ok(yearly.filter((p) => p.goal.fromStart).every((p) => p.connection) && !yearly.some((p) => p.connection && !p.goal.fromStart), 'which are the connected ones, all of them')
   // A limit is met at its figure or under, but the app words it "Under 7":
   // "Under 1" would read as none, so a limit is 0 or two and more.
   eq(all.filter((p) => p.goal?.type === 'limit').map((p) => [p.id, p.goal.targetValue, p.goal.frequency]), [['less-alcohol', 7, 'weekly'], ['less-screen', 2, 'daily'], ['less-smoking', 0, 'daily'], ['less-takeaway', 2, 'weekly'], ['less-sweets', 3, 'weekly']], 'the limits')
   ok(all.filter((p) => p.goal?.type === 'limit').every((p) => p.goal.targetValue !== 1), 'never "under 1"')
   // Books and Films are D-31's trackers.
-  eq([PRESETS['reader-books'].connection, PRESETS['film-count'].connection], [libraryConnection('books'), libraryConnection('films')], 'Books and Films are kept in Bookhive and Popfeed')
+  eq(['reader-books', 'film-count', 'coffee-brews'].map((id) => PRESETS[id].connection), ['books', 'films', 'coffee'].map(libraryConnection), 'Books, Films and Coffee brews are kept in Bookhive, Popfeed and Arabica')
   ok(all.filter((p) => p.connection).every((p) => p.substrate === 'number' && p.inputMethod === 'value'), 'every idea that counts itself is a number')
-  // Songs played and New artists, the six in Online, Books and Films.
-  eq(all.filter((p) => p.connection).length, 10, 'ten of them')
+  // Songs played and New artists, the eight in Online (two of them records that name you, D-69), Books, Films and Coffee brews.
+  eq(all.filter((p) => p.connection).length, 13, 'thirteen of them')
 })
 
 group('the catalogue: what is built, on two days', () => {
@@ -373,14 +373,14 @@ group('ideasForKind: the ideas New tracker lists under the kind picked', () => {
   const of = (k) => F.ideasForKind(k, SEARCH_PRESETS)
   // The kind cards, and From another app, which is a row under them.
   const KIND_IDS = [...F.KINDS.map((k) => k.id), 'auto']
-  // A workout asks its sport, and Books and Films are one tracker each.
-  eq([of('workout'), of('books'), of('films'), of('nope'), of(null), F.ideasForKind('count', null)], [[], [], [], [], [], []], 'none for a workout, Books, Films, or no kind')
-  // Every searched idea is under exactly one kind, or is one of those three.
+  // A workout asks its sport, and Books, Films and Coffee are one tracker each.
+  eq([of('workout'), of('books'), of('films'), of('coffee'), of('nope'), of(null), F.ideasForKind('count', null)], [[], [], [], [], [], [], []], 'none for a workout, Books, Films, Coffee, or no kind')
+  // Every searched idea is under exactly one kind, or is one of those four.
   const listed = KIND_IDS.flatMap((k) => of(k).map((p) => p.id))
   eq(new Set(listed).size, listed.length, 'no idea under two kinds')
   const unlisted = SEARCH_PRESETS.filter((p) => !listed.includes(p.id))
-  ok(unlisted.every((p) => p.entryMode === 'workout' || p.id === 'reader-books' || p.id === 'film-count'), `the rest are workouts, Books and Films (${unlisted.map((p) => p.id).join(' ')})`)
-  eq(unlisted.map((p) => p.id), ['fit-run', 'fit-ride', 'fit-swim', 'fit-walk', 'reader-books', 'film-count', 'fit-hike', 'pets-walk'], 'eight of them')
+  ok(unlisted.every((p) => p.entryMode === 'workout' || ['reader-books', 'film-count', 'coffee-brews'].includes(p.id)), `the rest are workouts, Books, Films and Coffee (${unlisted.map((p) => p.id).join(' ')})`)
+  eq(unlisted.map((p) => p.id), ['fit-run', 'fit-ride', 'fit-swim', 'fit-walk', 'reader-books', 'film-count', 'coffee-brews', 'fit-hike', 'pets-walk'], 'nine of them')
   eq(listed.length + unlisted.length, SEARCH_PRESETS.length, 'so every idea is accounted for')
   // In the catalogue's order.
   for (const k of KIND_IDS) {
@@ -391,18 +391,18 @@ group('ideasForKind: the ideas New tracker lists under the kind picked', () => {
   eq(of('count').slice(0, 5).map((p) => p.name), ['Water', 'Articles read', 'Podcast episodes', 'Eggs', 'Fruit and veg'], 'a count’s first five')
   eq(of('rating').map((p) => p.name), ['Mood', 'Energy'], 'the two ratings')
   eq(of('game').map((p) => p.name), ['Game night', 'Darts', 'Tennis', 'Golf'], 'the four games')
-  eq(of('auto').map((p) => p.name), ['Songs played', 'New artists', 'Bluesky posts', 'Photos posted', 'Links shared', 'Replies', 'Likes given', 'New follows'], 'the ones that log themselves')
+  eq(of('auto').map((p) => p.name), ['Songs played', 'New artists', 'Bluesky posts', 'New followers', 'Mentions', 'Photos posted', 'Links shared', 'Replies', 'Likes given', 'New follows'], 'the ones that log themselves')
   ok(of('auto').every((p) => p.connection) && !of('amount').some((p) => p.connection), 'a connected number is never listed as an amount')
   ok(of('form').every((p) => p.substrate === 'dataset' && p.entryMode !== 'workout') && of('notes').every((p) => p.substrate === 'list') && of('time').every((p) => p.substrate === 'time') && of('project').every((p) => p.substrate === 'project'), 'each of its own kind')
   ok(of('yesno').every((p) => p.inputMethod === 'toggle') && of('count').every((p) => p.inputMethod === 'counter') && of('rating').every((p) => p.inputMethod === 'rating') && of('amount').every((p) => p.inputMethod === 'value'), 'and the numbers by how they are logged')
-  ok(KIND_IDS.filter((k) => !['workout', 'books', 'films'].includes(k)).every((k) => of(k).length >= 2), 'every other kind has ideas')
+  ok(KIND_IDS.filter((k) => !['workout', 'books', 'films', 'coffee'].includes(k)).every((k) => of(k).length >= 2), 'every other kind has ideas')
   // The kind cards' example words name ideas of that kind.
   const EXAMPLES = { yesno: ['gen-meditate', 'health-vitamins'], count: ['gen-water', 'coffee-cups'], amount: ['health-weight', 'gen-steps', 'money-savings'], rating: ['gen-mood', 'health-energy'], time: ['reader-timer', 'musician-timer', 'engineer-focus-timer'], notes: ['mind-journal', 'gardener-log'], form: ['athlete-strength', 'wine-journal', 'out-places'], game: ['games-darts', 'games-tennis', 'games-golf'] }
   for (const [k, ids] of Object.entries(EXAMPLES)) ok(ids.every((id) => of(k).some((p) => p.id === id)), `${k}: its card’s examples are ideas of it (${F.KINDS.find((x) => x.id === k).sub})`)
   eq(F.KINDS.map((k) => [k.id, k.sub]), [
     ['yesno', 'Meditation, vitamins'], ['count', 'Glasses of water, coffees'], ['amount', 'Weight, steps, savings'], ['rating', 'Mood, energy'], ['time', 'Reading, practice, focus'],
     ['notes', 'A journal, a garden log'], ['form', 'Lifts, wines, places'], ['workout', 'Runs, rides, swims'], ['project', 'Steps to a finish line'], ['game', 'Darts, tennis, golf'],
-    ['books', 'Kept in Bookhive'], ['films', 'Kept in Popfeed'],
+    ['books', 'Kept in Bookhive'], ['films', 'Kept in Popfeed'], ['coffee', 'Kept in Arabica'],
   ], 'the cards’ words')
   // The heading and the button.
   eq(['yesno', 'count', 'amount', 'rating', 'time', 'notes', 'form', 'project', 'game', 'auto', 'nope'].map(F.kindIdeasTitle), ['Ideas for yes or no', 'Ideas for a count', 'Ideas for an amount', 'Ideas for a rating', 'Ideas for time spent', 'Ideas for notes', 'Ideas for a form', 'Ideas for a project', 'Ideas for a game', 'Ideas that log themselves', 'Ideas'], 'the heading over them')

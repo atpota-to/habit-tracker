@@ -16,12 +16,20 @@
 //     no declaration, so nothing lists it: open it by its handle.
 //
 // --group-members <n> adds made-up people until Saturday Long Run has n
-// members (addCrowd), for its page and the page of everyone in it.
+// members (addCrowd), for its page and the page of everyone in it;
+// --group-requests <n> leaves n people waiting to join it (requestCrowd).
 //
 // --group-session starts you signed in as Saturday Long Run; without it,
 // Sign in as the group "round-trips" at once (the fake host approves).
+//
+// A new group's address and name are held to the backend's own rules
+// (backend/lib/group-names.js); with --access list|alone the account is an
+// admin, who may use one kept for us (D-83).
 
+import { createRequire } from 'node:module'
 import { C, NS, SPACE_MEMBERS, at, dateKey, dayOf, deterministicEntryRkey, tidAt } from './fixture.mjs'
+
+const { checkAddress, checkCall } = createRequire(import.meta.url)('../../backend/lib/group-names.js')
 
 export const GROUP_HOST = { url: 'https://groups.test', host: 'groups.test', did: 'did:web:groups.test', domains: ['.groups.test'] }
 export const LONGRUN = { did: 'did:plc:preview7group7longrun', handle: 'longrun.groups.test', name: 'Saturday Long Run' }
@@ -90,6 +98,21 @@ export function addCrowd(sf, n, now) {
   const crew = sf.members[sf.groupUri]
   for (const p of people) if (crew && crew.length < n) crew.push({ did: p.did, read: true, write: true })
   return people
+}
+
+const ASKED = [
+  'I run most Saturdays anyway, usually 15 to 20 km along the river.',
+  '',
+  'Rowan sent me the link!',
+  '',
+  'Coming back from a knee injury, so I would be slow for a while. I ran two marathons before it and would like company while I build up again, if that is all right with everyone. I can do Saturdays from the second week of the month, and I can bring coffee.',
+]
+/** --group-requests <n>: who is waiting to join Saturday Long Run, newest first: Jo, then made-up people, some with a message. */
+export function requestCrowd(n, now) {
+  return Array.from({ length: Math.max(0, n - 1) }, (_, i) => {
+    const message = ASKED[i % ASKED.length]
+    return { person: someone(2000 + i), message, createdAt: new Date(now.getTime() - (30 + i * 7) * 3600e3).toISOString() }
+  })
 }
 
 /** Put the groups into a --spaces fixture (its `repos` and `spaces`), as they'd stand. */
@@ -312,8 +335,22 @@ export function groupStates(now) {
  * The fake group host's state and its /groups/* answers. `spaces` is the
  * --spaces store (makeSpaceRepo); writes as a group land there.
  */
-export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }) {
+/** --group-room's modes: what the real rule (backend/lib/group-room.js) would answer, by hand. */
+export function roomOf(mode) {
+  const base = { may: false, days: 7, daysNeeded: 7, groups: 0, most: 1, supporter: false, supporterMost: 5 }
+  if (mode === 'full') return { ...base, reason: 'full', groups: 1 }
+  if (mode === 'supporter-full') return { ...base, reason: 'full', groups: 5, most: 5, supporter: true }
+  if (mode === 'stopped') return { ...base, reason: 'stopped' }
+  if (/^[0-6]$/.test(mode)) return { ...base, reason: 'days', days: Number(mode) }
+  return { ...base, may: true, reason: null }
+}
+
+export function makeGroupHost({ spaces, me, signedIn = false, now = new Date(), waiting = null, room = null, admin = false }) {
   const states = groupStates(now)
+  if (waiting) {
+    const long = states.find((g) => g.did === LONGRUN.did)
+    long.requests = waiting.count ? [...long.requests, ...waiting.crowd.map(({ person, message, createdAt }) => ({ member: person.did, ...(message ? { message } : {}), createdAt }))] : []
+  }
   const groups = Object.fromEntries(states.map(({ did, handle, name, policy, requests }) => [did, { did, handle, name, policy, signedIn: !!signedIn && did === LONGRUN.did, requests }]))
   const byHandle = Object.fromEntries(Object.values(groups).map((g) => [g.handle, g.did]))
   // Each space's org.atgrp.policy, as the host keeps it (a group's own spaces).
@@ -348,6 +385,8 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
         const rkey = input.rkey || tid()
         const row = spaces.put(input.space, g.did, input.collection, rkey, input.record)
         if (input.collection === ATGRP.config) g.policy = input.record?.joinPolicy || g.policy
+        // A membership written is that person's request approved.
+        if (input.collection === ATGRP.membership) g.requests = g.requests.filter((r) => r.member !== rkey)
         return ok({ uri: `${input.space}/${g.did}/${input.collection}/${rkey}`, cid: row.cid, validationStatus: 'valid' })
       }
       case 'com.atproto.space.deleteRecord':
@@ -395,6 +434,10 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
     if (method === 'org.atgrp.internal.createGroup') {
       const input = b.input || {}
       const handle = String(input.handle || '')
+      if (room === 'fail') return err(503, 'Supabase unavailable', 'GROUP_ROOM_READ_FAILED')
+      if (!roomOf(room).may) return err(403, 'You can’t start a group here.', 'NoGroupRoom')
+      const why = checkCall(method, input, { ours: admin })
+      if (why) return err(400, why.message, why.field === 'name' ? 'NameNotAllowed' : 'InvalidHandle')
       if (byHandle[handle]) return err(400, 'Handle taken', 'HandleTaken')
       const did = `did:plc:preview7group7made${++made}`
       const g = (groups[did] = { did, handle, name: input.displayName, policy: input.joinPolicy || 'approval', signedIn: false, requests: [] })
@@ -493,6 +536,14 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
       switch (action) {
         case 'host':
           return ok(GROUP_HOST)
+        case 'room':
+          return room === 'fail' ? err(503, 'Supabase unavailable', 'GROUP_ROOM_READ_FAILED') : ok(roomOf(room))
+        case 'address': {
+          const handle = String(query.get('handle') || '').toLowerCase()
+          const label = handle.split('.')[0]
+          if (checkAddress(label, { ours: admin })) return ok({ state: 'refused' })
+          return ok({ state: byHandle[handle] ? 'taken' : 'free', ...(checkAddress(label) ? { kept: true } : {}) })
+        }
         case 'resolve': {
           const g = find(query.get('group'))
           return g ? ok({ did: g.did, handle: g.handle, host: GROUP_HOST.url, hostDid: GROUP_HOST.did }) : err(404, 'That group could not be found', 'GroupNotFound')
@@ -532,4 +583,48 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
       }
     },
   }
+}
+
+/**
+ * --hosted-groups <mode>: what /api/admin/groups answers about the groups on
+ * the host we run (D-70; backend/api/admin/groups.js), the fake host's own
+ * five among them.
+ *   list     counted: nine groups, one each switched off, taken down and
+ *            moving here, and two that keep their profile to their members
+ *   crowd    the same with 150 more
+ *   stale    counted five hours ago, and not since
+ *   unset    the host's count has no key yet: only which groups there are
+ *   nocount  the count didn't come: the same, with Try again
+ *   none     no groups yet
+ *   denied   neither a moderator nor an admin, by the server's word
+ *   fail     nothing came
+ */
+export const HOSTED_MODES = ['list', 'crowd', 'stale', 'unset', 'nocount', 'none', 'denied', 'fail']
+export function hostedGroupsAnswer(route, { mode, now }) {
+  if (route !== '/api/admin/groups' || !mode) return null
+  const say = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  if (mode === 'denied') return say({ success: false, error: 'NOT_STAFF' }, 403)
+  if (mode === 'fail') return say({ success: false, error: 'UNAVAILABLE' }, 503)
+  const day = (ago) => new Date(now.getTime() - ago * 86400000).toISOString().slice(0, 10)
+  const one = (did, address, ago, members, open, state = 'on') => ({ did, address, since: day(ago), members, state, public: open })
+  const made = (key) => `did:plc:previewhosted${key}`
+  const groups = [
+    one(LONGRUN.did, LONGRUN.handle, 3, 14, true),
+    one(WALKERS.did, WALKERS.handle, 9, 58, true),
+    one(SWIMMERS.did, SWIMMERS.handle, 21, 7, true),
+    one(CLOSED.did, CLOSED.handle, 22, 1, false),
+    one(TRACK.did, TRACK.handle, 47, 1204, true),
+    one(made('quiet'), 'quiet-mornings-before-anyone-else-is-up.groups.test', 48, 2, false),
+    one(made('off'), 'sketchbook.groups.test', 60, 5, true, 'off'),
+    one(made('down'), 'free-prizes.groups.test', 2, 31, true, 'down'),
+    one(made('arriving'), 'choir.groups.test', 0, 0, false, 'arriving'),
+    ...(mode === 'crowd' ? Array.from({ length: 150 }, (_, i) => one(made(`crowd${i}`), `crowd-${i}.groups.test`, 61 + i, 2 + ((i * 37) % 90), false)) : []),
+  ]
+  if (mode === 'none') return say({ success: true, host: GROUP_HOST.host, counts: 'ready', at: now.getTime(), people: 0, groups: [] })
+  if (mode === 'unset' || mode === 'nocount') {
+    const listed = groups.map((g) => ({ ...g, address: g.state === 'on' ? g.address : null, since: null, members: null, state: g.state === 'arriving' ? 'off' : g.state, public: null }))
+    return say({ success: true, host: GROUP_HOST.host, counts: mode === 'unset' ? 'unset' : 'failed', at: null, people: null, groups: listed })
+  }
+  const at = now.getTime() - (mode === 'stale' ? 5 * 3600 + 120 : 4 * 60) * 1000
+  return say({ success: true, host: GROUP_HOST.host, counts: 'ready', at, people: mode === 'crowd' ? 6410 : 1268, groups })
 }

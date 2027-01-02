@@ -57,7 +57,7 @@ public enum AtGrp {
     public static let memberRole = "member"
 
     /// `TRACKER_SPACE_TYPE`: the app's space inside a group is the type a
-    /// private group's is, under the group's DID.
+    /// circle's is, under the group's DID.
     public static var trackerSpaceType: String { SpaceType.group.nsid }
 
     public static let nameMax = 64
@@ -105,12 +105,13 @@ public enum AtGroupJoinPolicy: String, CaseIterable, Sendable, Hashable {
     }
 }
 
-/// `GROUP_COPY`: the two kinds of group, and the beta line.
+/// `GROUP_COPY`: what New group makes, a group or a circle, and the beta line.
 public enum AtGroupCopy {
-    public static let kindGroup = "A group of its own"
+    public static let kindAsk = "What are you making?"
+    public static let kindGroup = "A group"
     public static let kindGroupSub =
-        "Its own name, members and roles, which other apps that support Atmosphere Groups show too."
-    public static let kindPrivate = "A private group on your account"
-    public static let kindPrivateSub = "Just the people you add."
+        "Has its own name, members and roles. Other apps that support Atmosphere Groups show it too."
+    public static let kindPrivate = "A circle"
+    public static let kindPrivateSub = "Just the people you add. Other group apps don’t show it."
     public static let beta = "Atmosphere Groups is still in beta, and parts of it may change."
 }

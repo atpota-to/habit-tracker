@@ -21,12 +21,13 @@ image and fetches its compose file at the pinned release. What is here is ours.
 | `env.example` | the settings, copied to `.env` on the droplet and filled in |
 | `docker-compose.override.yml` | adds the gate and the proxy to group-host's own compose file |
 | `names.cjs` | what a group here may not be called; `backend/lib/group-names.js` is a copy |
-| `gate.cjs` | the gate: reads the calls that name a group, and refuses what `names.cjs` says to |
+| `gate.cjs` | the gate: reads the calls that name a group, refuses what `names.cjs` says to, and asks our server who may start one |
 | `Caddyfile` | the proxy's routes and certificates |
 | `setup.sh` | installs everything on a fresh droplet; safe to run again |
 | `upgrade.sh` | moves to another release |
 | `backup.sh`, `group-host-backup.*` | the daily snapshot and its timer |
-| `common.sh` | what the three scripts share |
+| `census.sh`, `census.sql`, `group-host-census.*` | the count of groups and the people in them, and its timer ("Counting the groups") |
+| `common.sh` | what the scripts share |
 
 ## The names
 
@@ -69,8 +70,8 @@ group-host has one rule of its own for names: an address that is, word for word,
 `ethogram-support`, `paypal-login` and any slur, and nothing reads a group's name. So the
 rules are ours (D-48), in `names.cjs`, kept in two places:
 
-- **The gate** (`gate.cjs`), on the droplet. Anyone with an Atmosphere account may start a
-  group here from any app, so this is the one that holds.
+- **The gate** (`gate.cjs`), on the droplet. Any app and the host's own console can ask it for
+  a group, so this is the one that holds.
 - **Our backend** (`backend/api/groups/[action].js`), for groups started or renamed from our
   app. It says no sooner, and says which field is wrong.
 
@@ -96,10 +97,16 @@ node scripts/check-group-names.mjs run-club paypal-login "Support Team"
 ```
 
 One person may start five groups in a day (`GROUP_HOST_NEW_PER_DAY`), which the gate counts
-in memory, so a restart of the gate starts the count again. The operators
-(`GROUP_HOST_ADMINS`) are held to neither rule nor count when they sign the call themselves,
-as `atgrp` does, so `ethogram-news` is ours to start. Our app and the console hold them to
-the rules like anyone.
+in memory, so a restart of the gate starts the count again. How many they may have at all is
+"Who may start a group", below. The operators (`GROUP_HOST_ADMINS`) are held to neither rule
+nor count, in the console as with `atgrp`, so `ethogram-news` is ours to start. Our app goes
+by a list of its own, the admins of People with full access (D-83, `docs/GROUPS.md` "Names
+under our domain"): an admin may ask for a name kept for us there, and gets it here only if
+they are an operator too. So put an admin's DID in `GROUP_HOST_ADMINS` if they should have both.
+
+A group started with an official name ("Ethogram Support") is ours, but nothing says so to
+the gate, which holds its name to the rules whenever its details are saved. Add its DID to
+`OWN_GROUPS` in `names.cjs`, as below.
 
 **What it doesn't do.** It catches what is plain, in English and for about a hundred
 companies. It reads no About text and no picture. An account brought here from elsewhere has
@@ -117,8 +124,9 @@ docker compose logs gate --since 168h --no-log-prefix | grep -v listening
 (`cp group-host/names.cjs backend/lib/group-names.js`), run
 `node scripts/check-group-names.mjs`, send the folder to the droplet ("First install", step
 3) and `docker compose restart gate`. Before making a new subdomain of `ethogram.app`, add
-it to `RESERVED` there and to `GROUP_HOST_RESERVED_ADDRESSES`; the check holds every word of
-the second to be in the first.
+it to `RESERVED` and `IN_USE` there and to `GROUP_HOST_RESERVED_ADDRESSES`; the check holds
+every word of the last to be in the first. `RESERVED` is kept from everyone but an admin, and
+`IN_USE` from them too.
 
 ## What runs where
 
@@ -138,6 +146,7 @@ One droplet, four containers, nothing else on its web ports.
 | --- | --- |
 | `/opt/group-host/` | this folder, `.env`, and group-host's `docker-compose.yml` as fetched |
 | `/var/lib/group-host/` | `host.sqlite` (accounts, repos, spaces, members, tokens), `blobs/`, `host-secrets.json` (the keys), and the host's logs and counts. Owned by uid 1000 |
+| `/var/lib/group-host-census/` | the last count of the groups, one small file ("Counting the groups"), which is all the gate is given to read |
 | `/var/backups/group-host/` | the daily snapshots |
 | docker volume `group-host_caddy_data` | the certificates |
 
@@ -198,12 +207,15 @@ Turn on DigitalOcean's backups for it when creating it ("Backups", below).
    cd /opt/group-host && cp env.example .env && chmod 600 .env && nano .env
    ```
 
-   `GROUP_HOST_ADMINS` (your own account's DID), `GROUP_HOST_CONTACT_EMAIL` and `ACME_EMAIL`
-   are the three left empty. Read `GROUP_HOST_INVITE_REQUIRED` ("Who may start a group").
+   `GROUP_HOST_ADMINS` (your own account's DID), `GROUP_HOST_CONTACT_EMAIL`, `ACME_EMAIL` and
+   `GROUP_GATE_SECRET` are the four that have to be filled in. The last is the backend's
+   `GROUP_GATE_SECRET` ("Who may start a group"). `GROUP_HOST_CENSUS_KEY` may wait ("Counting
+   the groups").
 5. **Run `./setup.sh`.** It installs Docker, makes the folders, fetches group-host 0.16.0,
    checks the compose files, the gate and the Caddyfile, opens ports 22, 80 and 443, starts
    the four containers, waits for the host to answer, asks the gate about a name it should
-   refuse, and turns on the daily backup.
+   refuse and whether our server answers it, and turns on the daily backup, and the count of
+   groups where it has a key.
 6. **Check it from outside:**
 
    ```sh
@@ -236,6 +248,9 @@ address or a name, and the one that asks whether an address is free. The console
 host over docker's network, not through Caddy, so its `GROUP_HOST` is the gate, which passes
 everything else straight on. Nothing else should reach port 2600 with one of those calls.
 
+At `groups.ethogram.app` alone one more path goes to the gate, and is its own rather than the
+host's: `/gate/census` ("Counting the groups").
+
 Caddy runs on the droplet's own network, not docker's, so the address it puts in
 `X-Forwarded-For` is the caller's. The host counts its rate limits by that address.
 
@@ -256,27 +271,52 @@ group-host's `docs/deploying.md` has that Caddyfile.
 
 ## Who may start a group
 
-The app starts a group by calling the host's `createGroup` as the person, through their own
-PDS. That call has no field for an invite code, so whether New group works for someone is
-the host's setting alone.
+Ours to say (D-73; `docs/GROUPS.md`, "Who may start a group"): one group for someone who has
+logged in the app on seven different days, five at a time for a supporter. The app's own
+backend decides, and **the gate asks it before any new group**, whichever app or console
+asks the host for one.
 
-- **`GROUP_HOST_INVITE_REQUIRED=false`** (what `env.example` has): anyone with an Atmosphere
-  account may start a group here, from our app, from the console, or from any other app.
-  What holds abuse back is the gate's rules and its five a day for one person ("Names nobody
-  may take"), the host's limits (100 new groups in 5 minutes from one address), and taking a
-  group down as an operator.
-- **`true`**: only founders. The operators are founders; anyone else becomes one by an
-  invite code redeemed in the console (`atgrp admin invite-code create --uses 50`) or by
-  being added (`atgrp admin founder add alice.example.com`). In the app, New group then
-  fails for everyone else with the host's refusal.
+Three lines of `.env` have to do with it:
 
-There is a third way that fits "only people using our app", not built: the host can trust an
-app to vouch for a person (`GROUP_HOST_FOUNDER_ISSUERS`). Our backend would need a `did:web`
-document with a signing key, would sign a ten-minute admission for the person, and the app
-would redeem it before `createGroup`, which adds a method to the sign-in's scopes. Since
-anyone can sign in to the app, it mostly adds a place to put rules of our own.
+- **`GROUP_GATE_ASK_URL`**: what the gate asks, `https://api.ethogram.app/groups/gate`.
+  `off` asks nobody, so anyone with an Atmosphere account may start groups, five a day each.
+- **`GROUP_GATE_SECRET`**: what it shows when it asks. Any long random words
+  (`openssl rand -hex 32`), the same as `GROUP_GATE_SECRET` on the backend. To change it,
+  change both: between the two, no group can be started.
+- **`GROUP_HOST_INVITE_REQUIRED=false`**: the host's own rule, left off. Its invite codes make
+  someone a founder, for good and for any number of groups, so they can't say "one" or
+  "five", and the app has no field for a code. Don't turn it on: everyone without a code,
+  supporters too, would then be refused.
 
-Changing the setting is one line in `.env`, then `docker compose up -d host`.
+How a start goes through the gate:
+
+1. **Who is calling, as the host says.** A token is shown to the host on a call it can make
+   nothing of: 401 is its answer, and the caller gets it. The console's cookie is the host's
+   to read (`getViewer`).
+2. The address and the name ("Names nobody may take").
+3. Five a day for one person, counted here in memory.
+4. **Our server's answer**, asked twice, eight seconds each. A no is passed on in its own
+   words, which the console shows: "You can start a group here once you’ve logged on 7
+   different days in Ethogram. So far that’s 4." No answer is a no too: "Couldn’t check
+   whether you can start a group. Try again in a minute."
+5. The host makes it, and the gate tells our server whose it is. If that can't be told, the
+   gate keeps it in mind, asks again each minute, and lets that person start nothing else
+   meanwhile. A restart of the gate in that time loses it.
+
+One person's starts take turns, so several sent at once are counted one by one. The
+operators (`GROUP_HOST_ADMINS`) are asked about nothing.
+
+Is it asking? On the droplet:
+
+```sh
+curl -s http://127.0.0.1:2602/gate/asks          # {"asks":true}
+docker compose logs gate --since 168h --no-log-prefix | grep '"field":"who"'
+```
+
+The first asks our server about nobody, and answers 502 when the address or the secret is
+wrong or the server is down. The second is who was refused, by the reason alone: `days`,
+`full` or `stopped`. `"gate":"unasked"` is a question with no answer, and
+`"gate":"uncounted"` a group whose starter couldn't be told.
 
 ## Running it
 
@@ -296,10 +336,9 @@ docker compose exec \
 | `atgrp admin stats [--days <n>]` | how the host is used: groups, requests by day and route |
 | `atgrp admin logs --level warn` | what the host logged; `--trace <id>` follows one request by its `x-trace-id` |
 | `atgrp admin group takedown <handle>` | stops a group: nothing reads it or writes as it. `--undo` puts it back. Nothing is deleted |
-| `atgrp admin invite-code create --uses <n>` | a code that lets n people start groups |
-| `atgrp admin founder add <handle>` | lets one person start groups; `--undo` takes it away |
 
-group-host's `docs/reference/cli.md` has the rest. The same lines are in the machine's
+`atgrp admin invite-code` and `founder` are for a host where `GROUP_HOST_INVITE_REQUIRED` is
+on, and do nothing here ("Who may start a group"). group-host's `docs/reference/cli.md` has the rest. The same lines are in the machine's
 journal: `docker compose logs -f host`, or `journalctl CONTAINER_NAME=group-host-host-1`.
 
 To take a group down (the terms say we may, for one that breaks them): `atgrp admin group
@@ -316,6 +355,58 @@ and never a group's name.
 Never run a second host over `/var/lib/group-host`, even for a moment: the host makes its
 writes take turns inside its one process, and two would interleave commits to the same repos.
 
+## Counting the groups
+
+The app has a page, Settings → Admin → **Groups we host** (`/settings/groups`, D-70), for moderators
+(`MODERATOR_DIDS`) and admins (People with full access) alone: which groups are here and how
+many people are in each. It is for looking after the host, so it says that and no more.
+
+Which groups there are is public already: the host tells anyone (`com.atproto.sync.listRepos`),
+as every atproto host does. How many people are in one isn't, so that is counted here.
+
+1. `census.sh`, every 15 minutes, reads the host's database once with `census.sql`, read only
+   and as the host's own user, and writes `/var/lib/group-host-census/census.json`.
+2. The gate answers `GET https://groups.ethogram.app/gate/census` with that file, to whoever
+   sends `GROUP_HOST_CENSUS_KEY`. It is given the one folder, never the host's, which has
+   every group's keys in it.
+3. Our backend asks with the key (`backend/lib/group-census.js`), after checking that whoever
+   is asking it is a moderator or an admin, and keeps nothing.
+
+**What is counted:** each group's DID and address, the day it came here, how many people are in
+it, whether it is running (`on`, `off`, `down` for taken down, `arriving` for one still being
+moved here) and whether it lets anyone read its name; and how many people that is in all, each
+once.
+
+**What never leaves the host:** who is in a group, who runs it or started it, who asked to join,
+its roles and rules, its name (the app reads that from the group itself, as anyone may, and only
+where the group lets anyone), anything written or tracked in it, and when it was last used.
+`scripts/check-group-census.mjs` runs `census.sql` over the host's own tables and fails if any
+of that is in the answer. Adding a figure means saying so in the privacy policy first
+("Groups we host", `src/constants/legal.js`).
+
+**To turn it on**, once the gate is in ("Putting the gate in"):
+
+1. Make a key, `openssl rand -hex 32`, and put it in `.env` here as `GROUP_HOST_CENSUS_KEY`.
+2. `./setup.sh`, which counts once, starts the timer, gives the gate the key and asks for the
+   count with it and without. Then `docker compose restart caddy`.
+3. Put the same key on the backend's Vercel project (Production) under the same name, and
+   Redeploy.
+
+On since 2027-01-02, the backend's key from the same day (Vercel, the project
+`habit-tracker-backend`, Environment Variables).
+
+Without it the page lists the groups with no figures beside them, and says why. To turn it
+off, empty the key and run `./setup.sh` again: the timer stops and the file goes.
+
+```sh
+cat /var/lib/group-host-census/census.json          # the last count
+journalctl -u group-host-census --since today       # why one failed
+```
+
+A count that fails leaves the last one where it is, and the page says how old it is once that
+is over an hour. After an upgrade whose tables `census.sql` can't read, `upgrade.sh` says so
+and goes on.
+
 ## Upgrading
 
 ```sh
@@ -324,7 +415,7 @@ cd /opt/group-host && ./upgrade.sh 0.17.0
 
 Read group-host's `CHANGELOG.md` for the release first. The script backs up, pulls the
 release and its compose file (printing what changed in it), stops the host, starts the new
-one and waits for it. People see a pause of a second or two, which Caddy and the gate hold
+one, waits for it, and counts the groups again where there is a key. People see a pause of a second or two, which Caddy and the gate hold
 requests through. If the new host doesn't come up, the script stops and prints how to go back; it
 doesn't go back by itself, since a release may have changed the database.
 
@@ -370,21 +461,48 @@ before relying on it; this one has never been run.
 
 ## Putting the gate in
 
-For a droplet set up before there was one. From your computer, in this repository:
+For a droplet set up before there was one. First the backend has to know the secret the gate
+will show it: `openssl rand -hex 32`, kept there as `GROUP_GATE_SECRET`, then a Redeploy
+(`docs/SETUP.md`). Then, from your computer, in this repository:
 
 ```sh
 rsync -rlpt --exclude README.md --exclude .env group-host/ root@<droplet>:/opt/group-host/
 ```
 
-Then on the droplet, which takes a few seconds and starts nothing again but the console and
-the proxy:
+Or on the droplet itself, from GitHub, `C` being a commit of `main` in full. It leaves `.env` and
+group-host's own compose file alone:
+
+```sh
+cp -a /opt/group-host /opt/group-host.before && cd /opt/group-host
+C=<commit>
+curl -fsSL https://codeload.github.com/atpota-to/habit-tracker/tar.gz/$C |
+  tar -xz --no-same-owner --strip-components=2 --exclude=README.md habit-tracker-$C/group-host
+```
+
+Nothing sends this folder by itself: the deploy on a push to `main` is the consumer's, and its
+droplet is another one.
+
+On the droplet, add two lines to `/opt/group-host/.env` ("Who may start a group"). Compose
+starts nothing without the first:
+
+```sh
+GROUP_GATE_ASK_URL=https://api.ethogram.app/groups/gate
+GROUP_GATE_SECRET=<the same as on the backend>
+```
+
+And there, which takes a few seconds and starts nothing again but the console and the proxy:
 
 ```sh
 cd /opt/group-host && docker compose up -d && docker compose restart caddy
 ```
 
-`.env` needs nothing new: with no `GROUP_HOST_NEW_PER_DAY` it is five. Then, from anywhere,
-ask about an address the host alone would call free, one anybody may have, and a taken one:
+To have the app count the groups too, do "Counting the groups" now: its `./setup.sh` does the
+first of those two commands itself.
+
+Then ask the gate whether our server answers it (`curl -s http://127.0.0.1:2602/gate/asks`
+there says `{"asks":true}`; if it doesn't, `docker compose logs --tail 5 gate` says why, and a
+401 is a secret that isn't the backend's, so paste it again), and, from anywhere, about an address the host alone would call
+free, one anybody may have, and a taken one:
 
 ```sh
 for a in ethogram-help a-free-one community; do
@@ -392,9 +510,13 @@ for a in ethogram-help a-free-one community; do
 done
 ```
 
-`available` should be false, true, false. Then start a group in the app or the console and
+`available` should be false, true, false. Last, start a group in the app or the console and
 see it in `docker compose logs gate`. To take it out again, go back to the files as they were
 before, send them, and run the same two commands with `--remove-orphans` after `up -d`.
+
+If people can't start groups and it isn't clear why, `GROUP_GATE_ASK_URL=off` in `.env` and
+`docker compose up -d gate` lets everyone start them again while you look, with the names and
+the five a day still held to.
 
 ## Pointing the app at it
 
@@ -449,14 +571,37 @@ group's DID at `/.well-known/atproto-did`, sends `/` to the group's page in the 
 gives a 404 for anything else. The group's DID document names the handle and this host, and
 Bluesky's `resolveHandle` finds it.
 
-The gate came after (2027-01-01) and **is not on the droplet yet** ("Putting the gate in",
-below). It was run with this folder's own compose files and Caddyfile, group-host's compose
+The gate came after (2027-01-01) and is on the droplet since 2027-01-02 ("Putting the gate
+in", below). Before that it was run with this folder's own compose files and Caddyfile, group-host's compose
 file and its console built from source, all at 0.16.0, and **a stand-in for the host**,
 since neither its image nor what it is built from could be fetched there. Seen: refused and
 allowed calls through Caddy at the host's address and at a group's, and through the console;
 the same path written other ways; five a day, and an operator past it; `checkAddress`; a
 20 MB upload by both routes; a call held through a four-second restart of the host; no
-certificate for a stranger's name. So the real host has never been seen behind it.
+certificate for a stranger's name.
+
+In front of the real host, asked from outside the day it went in: `ethogram-help` not available,
+`a-free-one` available and `community` taken; `createGroup` with no sign-in refused; the count
+refused without its key; `/gate/asks` a 404 from outside; the host's health and the console's
+page as before. On the droplet `{"asks":true}`. Nobody has started a group through it yet.
+
+**The count** ("Counting the groups") came after that and went in with the gate
+(2027-01-02): `setup.sh` counted once, started the timer, and was given the count with the key
+and refused it without. Before that, `census.sql` was run over the tables 0.16.0's own migrations leave, made from its
+source, and not over the host's real file: 20,000 people in one group counted in 35 ms with a
+writer at work beside it, the host's files staying its own. It was run with two releases of
+sqlite, 3.45 as Ubuntu 24.04 has and a newer one. The gate's answer was asked for through the
+real Caddy and this Caddyfile. The host itself was asked from outside what the app falls back
+on: `listRepos` and `describeRepo` named its one group, `community.ethogram.app`.
+
+Asking our server who may start a group came on 2027-01-02. Before the droplet had it, it was
+run only in `scripts/check-group-names.mjs`: the gate itself, between a host and a server in memory. What
+it rests on was asked of the live host that day, from outside: a token with a signature that
+isn't the account's gets 401 (`BadJwtSignature`) on `createGroup` and `startAccountMove`
+whatever is sent with it, a call with none gets `AuthMissing`, `getViewer` names nobody to
+nobody, and `getRepoStatus` says `RepoNotFound` of an account that isn't there. That a true
+token on a call it can't read gets 400 is read from group-host's source. `setup.sh` and
+`upgrade.sh` ask whether our server answers, so a wrong secret shows at once.
 
 **Not yet run or seen:** the app against this host, so no group started from New group and
 nothing written in a group's space; `upgrade.sh`; a restore. Whether DigitalOcean's backups are on for the droplet was not checked

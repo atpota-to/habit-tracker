@@ -43,8 +43,8 @@ import { valuesByDate, PERIOD_LABEL } from './metrics.js'
 import { countFromDay, deriveGoalStatus } from './goals.js'
 import { countNouns, goalClause } from './goalText.js'
 import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
-import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
-import { LIBRARY_WORDS, libraryHero, libraryOf, underWayWords } from './library.js'
+import { countsRecords, hasConnection, sourceName, unitFor } from './connection.js'
+import { LIBRARY_WORDS, libraryHero, libraryOf, underWayWords, yearlyLibraryOf } from './library.js'
 import { isSpaceUri } from './spaceUri.js'
 import { goalPartsHold, resolveMilestones, stepsInOrder } from './project.js'
 import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from './dataset.js'
@@ -56,8 +56,13 @@ import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerM
 import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
 import { routeDayWords } from './dates.js'
-import { isRecordNotFound } from './recordNotFound.js'
 import { readOnlyWords } from './limits.js'
+import { timesFigure, timesGoalOf, timesNote, timesReading, timesSlots } from './timesGoal.js'
+
+// Why a record isn't here, and a connected tracker's source in words, for the
+// page's own readers; both live apart from it (utils/whyMissing.js).
+export { missingState, remoteReadFailure } from './whyMissing.js'
+export { sourceName }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -71,66 +76,8 @@ const realOf = (e, scale) => {
 }
 
 /* ==========================================================================
-   A record of yours the store doesn't hold
-   ========================================================================== */
-
-/**
- * Why one of your own records (a tracker at its link, a board in `?board=`)
- * isn't in the store, from the store's `status`, `loadedAt` and `settledAt`
- * and whether the device is online:
- *
- *   'wait'     this session's load hasn't come back yet
- *   'offline'  nothing whole has loaded on this device, and it's offline
- *   'failed'   the load came back failed or partial, so its absence proves
- *              nothing (Try again)
- *   'gone'     a whole load came back without it
- *
- * A snapshot makes the store 'ready' at once with `loadedAt` null; only a
- * load whose every read answered sets `loadedAt` (a failed or partial one
- * sets only `settledAt`). A first load that fails with no snapshot is
- * `status: 'error'`.
- */
-export function missingState({ status, loadedAt = null, settledAt = null } = {}, online = true) {
-  if (status === 'error') return online === false ? 'offline' : 'failed'
-  if (status !== 'ready') return 'wait'
-  if (loadedAt) return 'gone'
-  if (online === false) return 'offline'
-  return settledAt ? 'failed' : 'wait'
-}
-
-/**
- * Someone else's record whose public read threw: 'missing' when something
- * answered no (its PDS has no such record; the PLC directory has no such
- * account or a tombstone, 404 or 410; a handle that no longer resolves; a DID
- * this app can't resolve or one with no PDS), 'failed' when nothing answered
- * (a network error, a server error, a timeout, a page that isn't JSON, a
- * PDS's 404 that doesn't say the record isn't there), so Try again can help.
- * The resolver's own errors carry the HTTP status only in their message
- * ("…: HTTP 404"), so it is read from there.
- */
-export function remoteReadFailure(e) {
-  if (e?.status === 404 && !isRecordNotFound(e)) return 'failed'
-  const status = Number(e?.status) || Number(/HTTP (\d{3})\b/.exec(String(e?.message || ''))?.[1]) || 0
-  if (status) return status >= 500 || status === 408 || status === 429 ? 'failed' : 'missing'
-  const name = e?.name || ''
-  if (name === 'TypeError' || name === 'AbortError' || name === 'TimeoutError' || name === 'SyntaxError') return 'failed'
-  return 'missing'
-}
-
-/* ==========================================================================
    Who can see it, the goal, the check-ins that ask
    ========================================================================== */
-
-/**
- * Where a connected tracker's numbers come from, in plain words (spec §2.6:
- * never an NSID): "your Bluesky posts" for an app we know
- * (connection.js#KNOWN_SOURCES, the names the connection form uses), else
- * "another app".
- */
-export function sourceName(collection) {
-  const k = knownSource(collection)
-  return k ? `your ${k.name}` : 'another app'
-}
 
 /** Is the tracker in a space (a permissioned repo)? */
 export function inSpace(tracker) {
@@ -629,7 +576,7 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   const todayReal = byDate[today] == null ? null : fromStored(Number(byDate[today]) || 0, scale)
   const auto = hasConnection(tracker)
   // Books and Films (D-31) with no goal: this year's count, this month's in the note.
-  if (!g && libraryOf(tracker)) return libraryHero(tracker, entries, now, { underWay: ctx?.underWay })
+  if (!g && yearlyLibraryOf(tracker)) return libraryHero(tracker, entries, now, { underWay: ctx?.underWay })
 
   if (g?.type === 'reach' && g.targetValue != null) {
     const target = fromStored(Number(g.targetValue) || 0, scale)
@@ -676,6 +623,20 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
       unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unitFor(tracker, target)),
       progress: target > 0 && !down ? { value: Math.min(current, target), max: target, ...(mark != null ? { mark } : {}), ...(partial > 0 ? { partial } : {}) } : null,
       note: [paced || note, underWayWords(under)].filter(Boolean).join(' '),
+    }
+  }
+
+  // So many times a week, a month or a year (D-74): this period, a slot for
+  // each time it asks for (`slots`, ui/charts/DayBoxes), a bar past twenty.
+  const times = timesReading(tracker, entries, { now })
+  if (times) {
+    const slots = timesSlots(times)
+    return {
+      label: SCOPE_LABEL[times.scope],
+      ...timesFigure(times, { when: false }),
+      progress: slots ? null : { value: Math.min(times.done, times.of), max: times.of },
+      ...(slots ? { slots } : {}),
+      note: timesNote(times),
     }
   }
 
@@ -1129,10 +1090,12 @@ export function shiftMonth(key, delta) {
 /**
  * A number tracker's week in figures, as `[{ label, value }]` rows: what the
  * Number section prints. Ratings average, yes/no counts the days done, an
- * amount or a count totals, with its best day. [] for any other tracker.
+ * amount or a count totals, with its best day. [] for any other tracker, and
+ * for a yes/no to do so many times a week, a month or a year (D-74): its head
+ * counts the times, and no day of the week was asked of it, or missed.
  */
 export function weekStats(tracker, entries = [], now = new Date()) {
-  if (substrateOf(tracker) !== 'number') return []
+  if (substrateOf(tracker) !== 'number' || timesGoalOf(tracker)) return []
   const win = weekWindow(now, now)
   const f = weekNumberFigures(tracker, entries, win, now)
   const input = inputMethodOf(tracker) || 'value'
@@ -1670,7 +1633,7 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
     if (substrate === 'time' && running && running.trackerUri === tracker.uri) return { main: { kind: 'stop', label: 'Stop' }, quick: null, reason: '' }
     return { main: { kind: 'support', label: 'Support the app' }, quick: null, reason: readOnlyWords(tracker.overLimit) }
   }
-  // Books and Films (D-31): kept in their app, added from the page (the library sheet).
+  // Books, Films (D-31) and Coffee (D-82): kept in their app, added from the page (the library sheet).
   const library = libraryOf(tracker)
   if (library) return { main: { kind: 'library', label: LIBRARY_WORDS[library].add }, quick: null, reason: '' }
   if (substrate === 'number' && hasConnection(tracker)) {

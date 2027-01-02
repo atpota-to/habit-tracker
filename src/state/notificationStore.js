@@ -7,18 +7,30 @@
 // utils/atgroups.js#groupNotifications), read from the group store as it
 // changes. They work without the AppView: a group's records are in spaces,
 // which never reach it.
+//
+// So do the updates about the app (D-68: utils/news.js#newsRows), read from
+// the account that publishes them (newsStore.js), from when they are news to
+// this account on (`setNewsSince`: app/effects/NewsSync.jsx). And the
+// community challenges the same account hosts (D-81: utils/community.js
+// #communityRows over communityStore.js), from the same moment on.
 import { useSyncExternalStore } from 'react'
+import { COMMUNITY_OWNER_DID } from '../constants/community.js'
 import { loadNotificationsResult } from '../services/notificationService.js'
 import { supabase } from '../services/supabase.js'
 import { groupNotifications } from '../utils/atgroups.js'
-import { blockedDids } from './trackerStore.js'
+import { communityRows } from '../utils/community.js'
+import { newsRows } from '../utils/news.js'
+import { blockedDids, isBlocked } from './trackerStore.js'
 import { getGroupState, subscribeGroups } from './groupStore.js'
+import { getCommunity, subscribeCommunity } from './communityStore.js'
+import { getNews, subscribeNews } from './newsStore.js'
 
-// `items` is every row, newest first: the AppView's (`appItems`) and the
-// groups' (`groupItems`). `failed`: the last AppView read didn't answer
-// (offline, an error), so its rows are what an earlier read returned, not a
-// fresh "nothing".
-let state = { items: [], appItems: [], groupItems: [], lastSeen: 0, loading: false, failed: false }
+// `items` is every row, newest first: the AppView's (`appItems`), the
+// groups' (`groupItems`), and the updates' and community challenges', which
+// are the app's own (`newsItems`). `failed`: the last AppView read didn't
+// answer (offline, an error), so its rows are what an earlier read returned,
+// not a fresh "nothing".
+let state = { items: [], appItems: [], groupItems: [], newsItems: [], lastSeen: 0, loading: false, failed: false }
 let _did = null
 const listeners = new Set()
 
@@ -26,7 +38,12 @@ function emit() {
   state = { ...state }
   listeners.forEach((l) => l())
 }
-const merged = (appItems, groupItems) => (groupItems.length ? [...appItems, ...groupItems].sort((a, b) => (tsOf(b) || 0) - (tsOf(a) || 0)) : appItems)
+const merged = ({ appItems, groupItems, newsItems }) => (groupItems.length || newsItems.length ? [...appItems, ...groupItems, ...newsItems].sort((a, b) => (tsOf(b) || 0) - (tsOf(a) || 0)) : appItems)
+// Put one of the three lists in, and the whole again.
+const withItems = (patch) => {
+  const next = { ...state, ...patch }
+  return { ...next, items: merged(next) }
+}
 
 // The group rows follow the group store. Same rows, same array: no emit.
 let groupKeys = ''
@@ -35,9 +52,29 @@ subscribeGroups(() => {
   const keys = rows.map((r) => r.key + '|' + r.group_name).join(',')
   if (keys === groupKeys) return
   groupKeys = keys
-  state = { ...state, groupItems: rows, items: merged(state.appItems, rows) }
+  state = withItems({ groupItems: rows })
   emit()
 })
+
+// The app's own rows follow their two stores, the account and when it joined.
+let _newsSince = null
+let newsKeys = ''
+function newsChanged() {
+  const since = _did ? _newsSince : null
+  const rows = [...newsRows(getNews().updates, { since, me: _did }), ...(isBlocked(COMMUNITY_OWNER_DID) ? [] : communityRows(getCommunity().challenges, { since, me: _did }))]
+  const keys = rows.map((r) => `${r.key}|${r.record.title || r.record.name}|${r.created_at}`).join(',')
+  if (keys === newsKeys) return
+  newsKeys = keys
+  state = withItems({ newsItems: rows })
+  emit()
+}
+subscribeNews(newsChanged)
+subscribeCommunity(newsChanged)
+/** From when what the app posts is a notification to the account in use, in ms; null for not known yet. */
+export function setNewsSince(since) {
+  _newsSince = since
+  newsChanged()
+}
 function subscribe(l) {
   listeners.add(l)
   return () => listeners.delete(l)
@@ -66,6 +103,7 @@ export function initNotifications(did) {
   _did = did
   state = { ...state, lastSeen: readSeen(did) }
   emit()
+  newsChanged()
   refreshNotifications()
 }
 
@@ -86,7 +124,7 @@ export async function refreshNotifications() {
   emit()
   const res = await loadNotificationsResult(forDid, 50, blockedDids())
   if (forDid !== _did) return
-  state = res.ok ? { ...state, appItems: res.items, items: merged(res.items, state.groupItems), loading: false, failed: false } : { ...state, loading: false, failed: true }
+  state = res.ok ? withItems({ appItems: res.items, loading: false, failed: false }) : { ...state, loading: false, failed: true }
   emit()
 }
 

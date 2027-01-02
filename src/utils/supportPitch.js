@@ -209,11 +209,16 @@ export const SUPPORT_LEDE = `${APP_NAME} is paid for by the people who use it, n
 /** The card's line where nothing is limited. */
 export const SUPPORT_CARD_LINE = 'Paid for by the people who use it, not by ads.'
 
-/** What support gives, as the sheet's points: `[{ id, words }]`; `room` only where something is limited. */
-export function supportPoints(limits) {
+/**
+ * What support gives, as the sheet's points: `[{ id, words }]`; `room` only
+ * where something is limited, `groups` only where a supporter may have more
+ * groups (`groups`, how many: groupRoom.js#supporterGroups).
+ */
+export function supportPoints(limits, groups = null) {
   const more = [limits?.trackers == null ? null : 'active trackers', limits?.boards == null ? null : 'custom boards'].filter(Boolean)
   return [
     more.length ? { id: 'room', words: `As many ${more.join(' and ')} as you like` } : null,
+    groups ? { id: 'groups', words: `Start up to ${groups} groups, with no wait` } : null,
     { id: 'badge', words: 'A supporter badge beside your name' },
   ].filter(Boolean)
 }
@@ -266,17 +271,18 @@ export function supportPlaces({ isSupporter = false, wasSupporter = false, heard
   return { supporter, card: !supporter && offered && known, row: supporter }
 }
 
-/* ---- full access without paying (D-55) ---- */
+/* ---- what a supporter has without paying (D-55, D-78) ---- */
 
 /**
  * What stands for support where nobody pays: 'anisota' (an Anisota
- * membership) or 'grant' (given by an admin), from the status read this
- * launch (`supporter`), else what this device kept (`reading`); null for
+ * membership), 'grant' (given by an admin) or 'invites' (earned by bringing
+ * friends), from the status read this launch (`supporter`), else what this
+ * device kept (`reading`); null for
  * support that is paid for, which the server names first.
  */
 export function supportVia(supporter, reading) {
   const via = supporter ? supporter.source : reading?.via
-  return via === 'anisota' || via === 'grant' ? via : null
+  return via === 'anisota' || via === 'grant' || via === 'invites' ? via : null
 }
 
 /** The Support sheet's line for someone who has what support gives. */
@@ -285,7 +291,9 @@ export const thanksWords = (via) =>
     ? 'Everything a supporter has comes with your Anisota membership. Thank you.'
     : via === 'grant'
       ? 'You’ve been given everything a supporter has.'
-      : 'You’re a supporter. Thank you.'
+      : via === 'invites'
+        ? 'You’re a supporter because you brought friends here. Thank you.'
+        : 'You’re a supporter. Thank you.'
 
 /** Settings' Support the app row, for the same people. */
 export const supportRowWord = (via) => (via === 'anisota' ? 'Anisota member' : via === 'grant' ? 'Full access' : 'Supporter')
@@ -294,6 +302,12 @@ export const supportRowWord = (via) => (via === 'anisota' ? 'Anisota member' : v
 
 /** The badge's name: what a screen reader hears and a pointer resting on it reads. */
 export const SUPPORTER_BADGE_NAME = 'Supporter'
+
+const BADGE_COMES = {
+  anisota: 'This badge comes with your Anisota membership.',
+  grant: 'This badge comes with the full access you were given.',
+  invites: 'You earned this badge by bringing friends here.',
+}
 
 /**
  * What the sheet behind a supporter badge says (D-47): whose badge it is, what
@@ -306,7 +320,7 @@ export const SUPPORTER_BADGE_NAME = 'Supporter'
 export function supporterSheetWords({ name = '', own = false, via = null, viewerSupports = false, offered = false } = {}) {
   const who = String(name || '').trim()
   const title = SUPPORTER_BADGE_NAME
-  if (own && via) return { title, lede: via === 'anisota' ? 'This badge comes with your Anisota membership.' : 'This badge comes with the full access you were given.', line: SUPPORT_LEDE, action: null, actionLabel: '' }
+  if (own && via) return { title, lede: BADGE_COMES[via], line: SUPPORT_LEDE, action: null, actionLabel: '' }
   if (own) return { title, lede: `You support ${APP_NAME}. Thank you.`, line: SUPPORT_LEDE, action: 'yours', actionLabel: 'Your support' }
   const lede = viewerSupports ? `${who || 'This account'} supports ${APP_NAME}, as you do.` : `${who || 'This account'} supports ${APP_NAME}.`
   const action = !viewerSupports && offered ? 'support' : null

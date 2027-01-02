@@ -68,6 +68,8 @@ final class GroupBackend: Sendable {
         var sessions: Set<[String]> = []
         /// Whose hosts don't answer a read.
         var silent: Set<String> = []
+        /// Who wrote something a group's host hasn't been told of: it names them only when they are asked for.
+        var unheardOf: Set<String> = []
         /// Accounts whose own sessions here are over.
         var ended: Set<String> = []
         var blobs: [String: (data: Data, type: String)] = [:]
@@ -481,7 +483,7 @@ final class GroupBackend: Sendable {
         guard owner == call.did || !state.roles(call.did, in: owner).isEmpty || state.policies[space]?["publicRead"] == true else {
             throw no(403, "NotAuthorized")
         }
-        let asked = call.body["dids"]?.arrayValue?.compactMap(\.stringValue) ?? records.keys.sorted()
+        let asked = call.body["dids"]?.arrayValue?.compactMap(\.stringValue) ?? records.keys.filter { !state.unheardOf.contains($0) }.sorted()
         let silent = asked.filter(state.silent.contains)
         var rows: [JSONValue] = []
         for did in asked where !silent.contains(did) {

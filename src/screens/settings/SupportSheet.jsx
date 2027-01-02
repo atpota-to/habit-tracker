@@ -12,15 +12,21 @@
 // phone the second one sat under the fold and wasn't seen (the owner,
 // 2027-01-01), and the foot is always in view. With no price known (an older
 // backend, a read that failed) the buttons read Support monthly and Support
-// yearly and the line under them says that Checkout shows the price.
+// yearly and the line under them says that Checkout shows the price. Under
+// that, the way that costs nothing: bringing friends (D-78).
 import { useRef, useState } from 'react'
 import { Avatar, Button, Icons, ResponsiveSheet } from '../../ui'
+import { openInvite } from '../../app/overlays.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useAvatarUrl } from '../../hooks/useAvatarUrl.js'
+import { useInvites } from '../../hooks/useInvites.js'
 import { supportSheetChoice } from '../../hooks/useSupportInfo.js'
 import { useSupportPitch } from '../../hooks/useSupportPitch.js'
+import { useGroupStore } from '../../state/groupStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { useTrackers } from '../../state/trackerStore.js'
+import { supporterGroups } from '../../utils/groupRoom.js'
+import { earnedWords, supportInviteWords } from '../../utils/invites.js'
 import { withoutSupportWords } from '../../utils/limits.js'
 import { effectiveProfile } from '../../utils/profile.js'
 import { SUPPORT_LEDE, checkoutNote, graceDay, planButtons, supportPoints, thanksWords, usageWords } from '../../utils/supportPitch.js'
@@ -55,9 +61,9 @@ function BadgePreview() {
 }
 
 /** The pitch: what is free and how much of it you use, then what support adds. */
-function Pitch({ reading, usage, pending }) {
+function Pitch({ reading, usage, pending, groups }) {
   const line = usageWords(usage, { pending })
-  const points = supportPoints(reading?.limits)
+  const points = supportPoints(reading?.limits, groups)
   return (
     <div className={s.pitch}>
       {line && (
@@ -92,11 +98,15 @@ function Pitch({ reading, usage, pending }) {
 export default function SupportSheet({ open, onClose }) {
   const pitch = useSupportPitch()
   const { reading, usage, prices } = pitch
+  const { invites } = useInvites()
   // A supporter by what this device kept is one here too until this launch's
   // read says (offline it never does): thanked, with nothing to press, rather
   // than offered checkout again.
   const support = { ...pitch.support, isSupporter: pitch.places.supporter }
   const online = useOnline()
+  // Only where this account can have a group at all (its host keeps spaces).
+  const { status: groupsHere } = useGroupStore()
+  const groups = groupsHere === 'off' || groupsHere === 'idle' ? null : supporterGroups(support.groups)
   const first = useRef(null)
   // The plan whose button was pressed: it is the busy one, the other waits.
   const [going, setGoing] = useState(null)
@@ -109,6 +119,8 @@ export default function SupportSheet({ open, onClose }) {
   const pending = !support.isSupporter && !!graceDay(reading, now)
   const stripe = !support.isSupporter && support.showStripe
   const patreon = !support.isSupporter && !!support.patreonUrl
+  // The other way to be one (D-78): bringing friends.
+  const free = support.isSupporter ? '' : supportInviteWords(invites)
   const start = (plan) => {
     setGoing(plan)
     support.support(plan)
@@ -141,6 +153,20 @@ export default function SupportSheet({ open, onClose }) {
         )
       })}
       <p className={s.plansNote}>{checkoutNote(prices)}</p>
+      {free && (
+        <Button
+          variant="text"
+          size="sm"
+          className={s.free}
+          aria-haspopup="dialog"
+          onClick={() => {
+            onClose()
+            openInvite()
+          }}
+        >
+          {free}
+        </Button>
+      )}
     </div>
   ) : patreon ? (
     <Button ref={first} full href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
@@ -158,7 +184,7 @@ export default function SupportSheet({ open, onClose }) {
       open={open}
       onClose={onClose}
       title="Support the app"
-      description={support.isSupporter ? thanksWords(pitch.via) : SUPPORT_LEDE}
+      description={support.isSupporter ? (pitch.via === 'invites' && earnedWords(invites)) || thanksWords(pitch.via) : SUPPORT_LEDE}
       // A disabled button can't take focus: offline, focus starts on the sheet itself.
       initialFocus={online && actions ? first : undefined}
       footer={footer}
@@ -185,7 +211,7 @@ export default function SupportSheet({ open, onClose }) {
         ) : (
           <>
             {pending && <p className={s.ended}>{withoutSupportWords(reading, now)}</p>}
-            <Pitch reading={reading} usage={usage} pending={pending} />
+            <Pitch reading={reading} usage={usage} pending={pending} groups={groups} />
             {stripe && patreon && (
               <div className={s.other}>
                 <Button variant="text" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">

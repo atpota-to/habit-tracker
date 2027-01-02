@@ -189,7 +189,7 @@ import Testing
 
         d.where = .group
         #expect(fields(d, FriendsBench.ME)?.allowlist == nil)
-        #expect(Self.blocker(d, step: .who) == "Name the new group, or pick one.")
+        #expect(Self.blocker(d, step: .who) == "Name the new circle, or pick one.")
         d.groupName = "Crew"
         #expect(Self.blocker(d) == "")
         d.start = "2026-09-01"
@@ -259,14 +259,14 @@ import Testing
         #expect(binds(crew, own) && words(crew, own).label == "Take part, counting Crew km" && !binds(crew, unmade) && !binds(crew, open))
         #expect(!binds(personal, open))
         #expect(words(personal, open).description == "Resting pulse is in a private space, so a new one set up the same way counts for you.")
-        #expect(words(personal, own).description == "Resting pulse is in a private space, so a new one set up the same way counts for you in the group.")
-        #expect(words(run, own).description == "Run isn’t in the group, so a new one set up the same way counts for you there.")
+        #expect(words(personal, own).description == "Resting pulse is in a private space, so a new one set up the same way counts for you there.")
+        #expect(words(run, own).description == "Run isn’t there, so a new one set up the same way counts for you.")
         #expect(!binds(nil, open) && words(nil, open) == TakePart(label: copy))
         // The copy of one that fills itself in doesn't.
         func connected(_ t: TrackerRef) -> TrackerRef { SocialBench.with(t, ["connection": ["collection": "x"]]) }
         #expect(words(connected(run), open) == TakePart(label: "Take part, counting Run"))
         #expect(words(connected(mood), open).description == "Mood is off your profile, so a new public one you log by hand counts for you.")
-        #expect(words(connected(run), own).description == "Run isn’t in the group, so a new one you log by hand counts for you there.")
+        #expect(words(connected(run), own).description == "Run isn’t there, so a new one you log by hand counts for you.")
         #expect(words(connected(personal), open).description == "Resting pulse is in a private space, so a new one you log by hand counts for you.")
         #expect(!binds(SocialBench.with(run, [:], without: ["visibility"]), open))
 

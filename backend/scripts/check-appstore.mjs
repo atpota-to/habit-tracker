@@ -852,8 +852,9 @@ await group('when support ended, the free limits and the status that says both (
   ok(free({ FREE_TRACKERS: ' 12 ' }) === '{"trackers":12,"boards":null}' && free({ FREE_BOARDS: '0' }) === '{"trackers":null,"boards":0}', 'either alone; no custom boards at all is a limit');
   for (const bad of ['0', '-1', '1.5', 'ten', '', '1e3']) ok(free({ FREE_TRACKERS: bad }) === 'null', `FREE_TRACKERS=${JSON.stringify(bad)} is no limit, never none allowed`);
 
-  const status = (env, rows, fail, member = null) => withEnv({ ...STRIPE_ENV, FREE_TRACKERS: '10', FREE_BOARDS: '1', ...env }, async () => {
+  const status = (env, rows, fail, member = null, groupHostUrl = null) => withEnv({ ...STRIPE_ENV, FREE_TRACKERS: '10', FREE_BOARDS: '1', ...env }, async () => {
     const handler = loadWith('api/stripe/status.js', {
+      '../../lib/config': { groupHostUrl },
       stripe: fakeStripe(),
       './supabase': { getSupabaseClient: () => supportClient({ rows, member, fail }) },
       '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALICE, error: null }) } },
@@ -864,6 +865,13 @@ await group('when support ended, the free limits and the status that says both (
   });
   let r = await status({}, []);
   ok(r.statusCode === 200 && r.body.supporter === null && r.body.stripeConfigured === true && JSON.stringify(r.body.limits) === '{"trackers":10,"boards":1}', 'the status: not a supporter, and the limits');
+  // How many groups support gives on the app's own host (D-73).
+  const none = { GROUP_DAYS: undefined, FREE_GROUPS: undefined, SUPPORTER_GROUPS: undefined };
+  ok(r.body.groups === null, 'no group host: nothing said of groups');
+  r = await status(none, [], false, null, 'https://groups.example');
+  ok(JSON.stringify(r.body.groups) === '{"free":1,"supporters":5}', 'with one: 1 group, and 5 for a supporter');
+  r = await status({ ...none, FREE_GROUPS: '2', SUPPORTER_GROUPS: '8' }, [], false, null, 'https://groups.example');
+  ok(JSON.stringify(r.body.groups) === '{"free":2,"supporters":8}', 'or as the backend is set');
   r = await status({}, [row({ state: 'active' })]);
   ok(r.body.supporter.active === true && r.body.supporter.endedAt === null && r.body.limits.trackers === 10, 'a supporter: the same limits, which the app lifts');
   r = await status({}, [row({ signed_at: new Date(Date.now() - 5 * day).toISOString() })]);
@@ -968,6 +976,7 @@ await group("what the plans cost: Stripe's prices, read once and sent with the s
 
   const status = (stripe, env = {}, fail = false) => withEnv({ ...STRIPE_ENV, FREE_TRACKERS: '10', FREE_BOARDS: '2', ...env }, async () => {
     const handler = loadWith('api/stripe/status.js', {
+      '../../lib/config': { groupHostUrl: null },
       stripe,
       './supabase': { getSupabaseClient: () => supportClient({ fail }) },
       '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALICE, error: null }) } },
@@ -988,6 +997,7 @@ await group("what the plans cost: Stripe's prices, read once and sent with the s
   const asked = [];
   const unsigned = await withEnv(STRIPE_ENV, async () => {
     const handler = loadWith('api/stripe/status.js', {
+      '../../lib/config': { groupHostUrl: null },
       stripe: priced(BOOK, asked),
       './supabase': { getSupabaseClient: () => null },
       '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: null, error: 'expired' }) } },

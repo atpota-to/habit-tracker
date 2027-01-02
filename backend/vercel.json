@@ -200,6 +200,10 @@
       "destination": "/api/moderation/report"
     },
     {
+      "source": "/moderation/review",
+      "destination": "/api/moderation/review"
+    },
+    {
       "source": "/spaces/read",
       "destination": "/api/spaces/read"
     },

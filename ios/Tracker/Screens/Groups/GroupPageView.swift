@@ -1,6 +1,6 @@
-// A private group's page (docs/ios/port/13-screens-social-you.md §6.6;
-// `src/screens/groups/GroupPage.jsx`; in D12's rows): its challenges, each with
-// its standings read across its members (`GroupChallengeList`), and who is in it. Its owner adds and
+// A circle's page (the code's private group, C-336; docs/ios/port/
+// 13-screens-social-you.md §6.6; `src/screens/groups/GroupPage.jsx`; in D12's
+// rows): its challenges, each with its standings read across its members (`GroupChallengeList`), and who is in it. Its owner adds and
 // removes people, names it and deletes it, each over the network at once:
 // offline those stay in reach and say why.
 
@@ -60,7 +60,7 @@ private struct GroupScreen: View {
             PageColumns {
                 MainColumn {
                     VStack(alignment: .leading, spacing: layout == .phone ? Space.s4 : Space.s6) {
-                        GroupChallengeList(challenges: group.challenges, state: group.challengesState, spaceUri: group.uri,
+                        GroupChallengeList(kind: .circle, challenges: group.challenges, state: group.challengesState, spaceUri: group.uri,
                                            canStart: model.isOwner) { model.group.retry() }
                         GroupMembers(model: model, group: group)
                         if layout == .phone {
@@ -70,7 +70,7 @@ private struct GroupScreen: View {
                     }
                 }
                 if layout == .desktop {
-                    Rail(label: "About this group") {
+                    Rail(label: "About this circle") {
                         ConceptCard {
                             SpaceNote(GroupPage.note).padding(.top, -Space.s2)
                             if model.isOwner { DeleteGroup(model: model).padding(.top, Space.s4) }
@@ -191,7 +191,7 @@ private struct MemberRow: View {
     private var target: ActionTarget { .perform { router.openProfile(person.did, hint: hint) } }
 
     private func menu(_ name: String) -> [MenuItem] {
-        [MenuItem(title: GroupPage.removeFromGroup, icon: .close, role: .destructive) { remove(name) }]
+        [MenuItem(title: GroupPage.removeFrom(.circle), icon: .close, role: .destructive) { remove(name) }]
     }
 
     private var hint: PersonRef {
@@ -215,7 +215,7 @@ private struct DeleteGroup: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            Button("Delete the group") { model.openDelete() }
+            Button("Delete the circle") { model.openDelete() }
                 .buttonStyle(.concept(.secondary, size: layout == .phone ? .lg : .md, full: true, icon: .close, waits: !sync.online))
                 .accessibilityHint(Text(verbatim: sync.online ? "" : GroupPage.deleteOffline))
             if !sync.online {

@@ -50,6 +50,7 @@ import { BackendOAuthClient, isSignInReturn } from '../../oauth-client-backend.j
 import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceClockOf } from '../state/trackerStore.js'
 import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
+import { resetModeration } from '../state/moderationStore.js'
 import { resetPrivatePhotos } from '../services/privatePhotos.js'
 import { forgetGroupsCacheOf, resetGroups } from '../state/groupStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
@@ -63,7 +64,7 @@ import { forgetPeople } from '../services/feedService.js'
 import { pressOnNotice } from '../utils/readFirst.js'
 import { termsDue } from '../utils/terms.js'
 import { flaggedDids, mayWrite, pageLeaves, pageSignedIn, pageStartsWith, readFlag, readNote, removeFlag, sayAfterReload, watchDeletion } from '../state/deletionStore.js'
-import { POLICY_DATE, TERMS_VERSION } from '../constants/legal.js'
+import { POLICY_DATE, TERMS_VERSION } from '../constants/legalFacts.js'
 import { eraseAccountOnDevice, heardDeleted, pauseDeletion } from '../services/accountDeletionService.js'
 
 const useBackend = import.meta.env.VITE_USE_BACKEND_OAUTH !== 'false'
@@ -126,6 +127,8 @@ let _state = {
   accounts: [],
   termsAccepted: null,
   contact: { offered: false, held: false },
+  moderator: false,
+  hostsGroups: false,
 }
 let _initPromise = null
 let _watching = false
@@ -148,6 +151,12 @@ const termsOf = (client) => ({
     offered: client.capabilities?.email === true,
     held: client.email?.held === true,
   },
+  // A moderator (D-66): the backend's MODERATOR_DIDS names this account. It
+  // only decides what is drawn; the server checks every action itself.
+  moderator: client.capabilities?.moderator === true,
+  // The groups started here are on a host we run, so whoever looks after it
+  // has Groups we host in Settings (D-70).
+  hostsGroups: client.capabilities?.hostsGroups === true,
 })
 
 function getClient() {
@@ -287,7 +296,7 @@ async function ensureInit() {
  * Sign out of the account you're in, then leave nothing of it behind in this
  * tab: the tracker
  * store (and on this device its snapshot and the check-in times), the
- * spaces store (and its cache), the Books and Films records read and what was
+ * spaces store (and its cache), the books, films and brews read and what was
  * read of other people are reset, the pictures the worker keeps go
  * (utils/keptPictures.js), and the
  * page reloads to '/', which
@@ -336,6 +345,7 @@ async function signOutEverywhere(opts) {
   resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn })
   resetSpaces({ forgetCache: true })
   resetLibraries()
+  resetModeration()
   resetPrivatePhotos()
   resetGroups({ forgetCache: true })
   forgetPeople()

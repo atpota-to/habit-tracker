@@ -711,6 +711,8 @@ import TrackerKit
     @discardableResult func openInvites() -> Bool { go(.invites) }
     @discardableResult func openDeleteAccount() -> Bool { go(.deleteAccount) }
     @discardableResult func openBlockedAccounts() -> Bool { go(.blockedAccounts) }
+    /// A moderator's page (web D-66).
+    @discardableResult func openModeration() -> Bool { go(.moderation) }
     /// Native only.
     @discardableResult func openAcknowledgements() -> Bool { go(.acknowledgements) }
     /// Native only.
@@ -873,6 +875,15 @@ import TrackerKit
     func openLogSheet(trackerUri: String? = nil, date: String? = nil, rkey: String? = nil, edit: Bool = false) -> Bool {
         guard phase != nil else { return false }
         overlays.openLogSheet(trackerUri: trackerUri, date: date, rkey: rkey, edit: edit)
+        return true
+    }
+
+    /// The sheet behind the tab bar's plus: log or start something. Nothing
+    /// while the app loads.
+    @discardableResult
+    func openAddSheet() -> Bool {
+        guard phase == .ready else { return false }
+        overlays.openAddSheet()
         return true
     }
 }

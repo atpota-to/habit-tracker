@@ -270,7 +270,7 @@ function Kinds() {
         name={name}
         value="connect"
         title="From another app"
-        description="Logs itself from Bluesky posts or teal.fm plays"
+        description="Logs itself: new followers, Bluesky posts, songs played"
         icon={<I.plug size={22} />}
         checked={kind === 'connect'}
         onChange={() => setKind('connect')}
@@ -588,7 +588,7 @@ export function Section() {
         <Steppers />
       </Demo>
 
-      <Demo title="Star rating" note="Books and Films (D-31): a slider in half stars, as Bookhive and Popfeed keep 1 to 10. Arrows a half, Page Up and Down a whole star, digits that many, Delete none; a press on a star’s left half gives the half.">
+      <Demo title="Star rating" note="Books, Films and Coffee (D-31): a slider in half stars, as Bookhive, Popfeed and Arabica keep 1 to 10. Arrows a half, Page Up and Down a whole star, digits that many, Delete none; a press on a star’s left half gives the half.">
         <Stars />
       </Demo>
     </Demos>

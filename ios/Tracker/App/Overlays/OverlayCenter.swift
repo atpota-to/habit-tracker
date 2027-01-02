@@ -1,5 +1,6 @@
 // The app-wide sheets, opened from any code (docs/ios/port/11-screens-home-checkin.md
-// §2.8; `src/app/overlays.js`): the log sheet, the Bluesky composer, a report,
+// §2.8; `src/app/overlays.js`): the log sheet, the one behind the tab bar's
+// plus, the Bluesky composer, a report, a moderator's confirm,
 // a workout's import, the accounts, a book or a film, who can see a health
 // tracker about to be copied. The rules are TrackerKit's
 // `OverlayQueue`; this holds the stack and says which is up. `OverlayHost`
@@ -17,7 +18,12 @@ nonisolated enum OverlayPayload: Sendable {
     case compose(SharePayload)
     /// No tracker: the picker first. `rkey` with `edit`: History's Edit.
     case log(trackerUri: String?, date: String?, rkey: String?, edit: Bool)
+    /// The tab bar's plus: log or start something (web D-76).
+    case add
     case report(ReportTarget)
+    /// A moderator's confirm before an account is kept off feeds or no longer
+    /// shown (web D-66): what it is done to, and the choice.
+    case moderate(ReportTarget, ModeratorChoice)
     case importFile(trackerUri: String)
     case accounts(intent: AccountsIntent?)
     /// `uri`: the book or film log to edit; `film`: a watchlist row's work.
@@ -30,7 +36,9 @@ nonisolated enum OverlayPayload: Sendable {
         switch self {
         case .compose: .compose
         case .log: .log
+        case .add: .add
         case .report: .report
+        case .moderate: .moderate
         case .importFile: .import
         case .accounts: .accounts
         case .library: .library
@@ -76,8 +84,16 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
         open(.log(trackerUri: trackerUri, date: date, rkey: rkey, edit: edit))
     }
 
+    /// The sheet behind the tab bar's plus. Pressed twice it is still one sheet.
+    @discardableResult
+    func openAddSheet() -> String { open.last { $0.kind == .add }?.id ?? open(.add) }
+
     @discardableResult
     func openReport(_ target: ReportTarget) -> String { open(.report(target)) }
+
+    /// A moderator's confirm (`overlays.js#openModerate`).
+    @discardableResult
+    func openModerate(_ target: ReportTarget, _ choice: ModeratorChoice) -> String { open(.moderate(target, choice)) }
 
     /// A workout's Import from a file.
     @discardableResult

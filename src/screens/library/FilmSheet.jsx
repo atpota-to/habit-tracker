@@ -18,6 +18,7 @@ import { useLibrarySheet } from '../../hooks/useLibrarySheet.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { loadLibrary } from '../../state/libraryStore.js'
 import { networkAccount } from '../../state/trackerStore.js'
+import { sheetFocus } from '../../utils/mobileAutofocus.js'
 import { generateTid } from '../../utils/tid.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import {
@@ -39,7 +40,8 @@ import {
   watchlistItemFor,
 } from '../../utils/library.js'
 import Cover, { didOfUri } from './Cover.jsx'
-import { AccessButton, AccessLine, CatalogSearch } from './LibrarySheet.jsx'
+import { AccessButton, AccessLine } from './LibraryAccess.jsx'
+import { CatalogSearch } from './LibrarySheet.jsx'
 import c from './Library.module.css'
 
 const W = LIBRARY_WORDS.films
@@ -105,7 +107,7 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
     setForm(null)
     setPick(null)
     setTried(false)
-    requestAnimationFrame(() => fieldRef.current?.focus())
+    requestAnimationFrame(() => sheetFocus(fieldRef.current)?.focus())
   }
   const color = colorIdOf(tracker)
   const editing = !!uri

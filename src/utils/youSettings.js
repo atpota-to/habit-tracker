@@ -482,7 +482,7 @@ const SOURCE_NOUNS = {
   checkpoint: ['checkpoint', 'checkpoints'],
   tracker: ['tracker', 'trackers'],
   folder: ['area', 'areas'],
-  groupFolder: ['group named', 'groups named'],
+  groupFolder: ['circle named', 'circles named'],
   challengeCreated: ['challenge started', 'challenges started'],
   challengeJoined: ['challenge joined', 'challenges joined'],
   follow: ['person followed', 'people followed'],
@@ -499,7 +499,7 @@ const SOURCE_TITLES = {
   checkpoint: 'Checkpoints reached',
   tracker: 'Trackers',
   folder: 'Areas',
-  groupFolder: 'Groups you named',
+  groupFolder: 'Circles you named',
   challengeCreated: 'Challenges you started',
   challengeJoined: 'Challenges you joined',
   follow: 'Following',
@@ -700,3 +700,10 @@ export function updateCheckWords(found) {
 export function engagementTargets(trackers = [], inSpace = () => false) {
   return (trackers || []).filter((t) => t && !inSpace(t))
 }
+
+/* ---- Admin (D-71): the app's own side, for its moderators and admins ---- */
+
+/** The row in Settings and the page's title. */
+export const ADMIN_ROW = 'Admin'
+/** What anyone else who types one of its addresses is told. */
+export const ADMIN_ONLY = Object.freeze({ title: 'This page is for the app’s admins', body: 'Your account isn’t one of them.' })

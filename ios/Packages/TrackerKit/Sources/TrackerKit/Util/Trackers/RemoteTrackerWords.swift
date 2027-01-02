@@ -49,16 +49,17 @@ public enum RemoteTrackerWords {
     // MARK: In a space, and your own copy
 
     /// In a space, over `SpaceCopy.notEncrypted`.
-    public static let membersOnly = "Only the group’s members can ask for it."
+    public static func membersOnly(_ kind: GroupKind) -> String { "Only the \(kind.word)’s members can ask for it." }
 
     public static let trackingIt = "Tracking it"
     public static func openYourCopy(_ name: String) -> String { "Tracking it. Open your copy of \(name)" }
 
     public static let trackThisToo = "Track this too"
     /// Over the button: what it makes, or why it holds.
-    public static func copyNote(inSpace: Bool, waits: TrackThisToo.Wait?, own: OwnRecordsState) -> String {
+    /// `kind`: which space it is in; nil for none.
+    public static func copyNote(in kind: GroupKind? = nil, waits: TrackThisToo.Wait?, own: OwnRecordsState) -> String {
         if let waits, own != .wait { return waits.toast }
-        return "Track this too makes your own copy\(inSpace ? " in this group" : ""): the same setup, none of their entries."
+        return "Track this too makes your own copy\(kind.map { " in this \($0.word)" } ?? ""): the same setup, none of their entries."
     }
 
     public static let copying = "Copying"

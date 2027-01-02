@@ -220,9 +220,6 @@ export default function JournalBody({ kind, tracker, text, setText, title, setTi
           onChange={(e) => setText(e.target.value)}
           error={error || undefined}
           aria-describedby={describedBy}
-          // The press on "Add a note" that opened the sheet is the deliberate act,
-          // so a touch device keeps this focus (utils/mobileAutofocus.js).
-          data-tap-focus=""
         />
       )}
       <JournalPhotos photos={photos} did={did} space={tracker.space || null} />

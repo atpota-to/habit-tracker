@@ -132,7 +132,8 @@ import Testing
         let free = try written(clone(.number, ["inputMethod": "value", "unit": "km", "scale": 1]))
         #expect(free["unit"] == "km" && free["scale"] == 1 && free["dimension"] == nil)
         let form = try written(clone(.dataset, ["inputMethod": "form", "dimension": "mass", "fields": [
-            ["key": "weight", "type": "number", "dimension": "mass", "unit": "g", "scale": 1, "unitOverride": "lb"],
+            ["key": "weight", "type": "number", "dimension": "mass", "unit": "g", "scale": 1, "unitOverride": "lb",
+             "precision": ["unit": "lb", "places": 0]],
         ]]))
         #expect(form["dimension"] == nil)
         #expect(form["fields"] == [["key": "weight", "type": "number", "dimension": "mass", "unit": "g", "scale": 1]])

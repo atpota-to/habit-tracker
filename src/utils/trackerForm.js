@@ -80,7 +80,7 @@ import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
 import { clockSpan, clockTime } from './timeOfDay.js'
 import { unitFor } from './connection.js'
-import { connectionBlocker, recordsWords, sourceOf } from './connectionForm.js'
+import { connectionBlocker, figureWords, sourceOf } from './connectionForm.js'
 import { NUMERIC_FIELD_TYPES, fieldsToRows, inferRollupDimension, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
   EMPTY_DRAFT,
@@ -133,7 +133,7 @@ import {
   routesOf,
 } from './workout.js'
 import { ROUTE_TRIM_METRES } from './route.js'
-import { LIBRARY_IDS, LIBRARY_WORDS, libraryById, libraryConnection, libraryOf } from './library.js'
+import { LIBRARIES, LIBRARY_IDS, LIBRARY_WORDS, libraryById, libraryConnection, libraryOf } from './library.js'
 import { GLYPH_EMOJI, SPORT_EMOJI, emojiOf } from './trackerGlyph.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
@@ -162,17 +162,18 @@ export const KINDS = [
   { id: 'workout', title: 'A workout', sub: 'Runs, rides, swims', icon: 'run', presetId: 'workout' },
   { id: 'project', title: 'A project', sub: 'Steps to a finish line', icon: 'project', presetId: 'project' },
   { id: 'game', title: 'A game', sub: 'Darts, tennis, golf', icon: 'trophy', presetId: 'game' },
-  // Kept in another app (D-31): a number tracker whose connection is fixed
-  // at create, with a page and a form of its own (utils/library.js).
+  // Kept in another app (D-31, D-82): a number tracker whose connection is
+  // fixed at create, with a page and a form of its own (utils/library.js).
   { id: 'books', title: 'Books', sub: 'Kept in Bookhive', icon: 'book', library: 'books' },
   { id: 'films', title: 'Films', sub: 'Kept in Popfeed', icon: 'film', library: 'films' },
+  { id: 'coffee', title: 'Coffee', sub: 'Kept in Arabica', icon: 'cup', library: 'coffee' },
 ]
 
 /** Auto-tracking: a number tracker that counts records from another app (D7). */
 export const AUTO_KIND = {
   id: 'auto',
   title: 'From another app',
-  sub: 'Logs itself from Bluesky posts or teal.fm plays',
+  sub: 'Logs itself: new followers, Bluesky posts, songs played',
   icon: 'plug',
 }
 
@@ -183,7 +184,7 @@ export function kindById(id) {
   return KIND_BY_ID[id] || null
 }
 
-/** Is a kind one that logs itself from another app: From another app, Books or Films? */
+/** Is a kind one that logs itself from another app: From another app, Books, Films or Coffee? */
 export function logsItself(kind) {
   return kind === 'auto' || LIBRARY_IDS.includes(kind)
 }
@@ -243,8 +244,8 @@ function blankField() {
 export const EMOJI_BLOCKER = 'Pick an emoji to continue'
 
 // The emoji a kind that names itself starts with (a workout's sport, Books,
-// Films): offered, never held against one the person picked.
-const TEMPLATE_EMOJI = new Set([...Object.values(SPORT_EMOJI), GLYPH_EMOJI.book, GLYPH_EMOJI.film])
+// Films, Coffee): offered, never held against one the person picked.
+const TEMPLATE_EMOJI = new Set([...Object.values(SPORT_EMOJI), ...LIBRARY_IDS.map((id) => GLYPH_EMOJI[LIBRARIES[id].glyph])])
 /** A draft's emoji once a template offers `emoji` ('' for none): the template's, unless the person picked their own. */
 const seededIcon = (draft, emoji) => (!emojiOf(draft?.icon) || TEMPLATE_EMOJI.has(draft.icon) ? emoji || '' : draft.icon)
 
@@ -281,7 +282,7 @@ export function pickKind(draft, kindId) {
 }
 
 /**
- * Books or Films (D-31): a count a day, never measured, connected to its
+ * Books, Films or Coffee (D-31, D-82): a count a day, never measured, connected to its
  * app's records by the library's own connection (fixed: settings never
  * offer to change it), named for the library unless a name was typed, and
  * starting with the past brought in (the books you've already finished
@@ -935,9 +936,9 @@ export function createBlocker(d, { goal = true, emoji = true, privacy = null } =
     const why = connectionBlocker(d.connection || {})
     if (why) return `${why} to continue`
   }
-  // Books or Films is kept public (D-31: its app's records are public, and
-  // a space tracker could never name them).
-  if (libraryOf(d) && d.space) return 'Books and films can’t go in a private space'
+  // One kept in another app is public there (D-31: its app's records are,
+  // and a space tracker could never name them).
+  if (libraryOf(d) && d.space) return `${libraryOf(d) === 'coffee' ? 'Coffee' : 'Books and films'} can’t go in a private space`
   const base = blockerFor(d)
   if (base) return base
   // Every new tracker has an emoji of its own (D-37); asked after its name,
@@ -1253,7 +1254,7 @@ export function areaSpaceKind(space) {
  * its area's private part can't be written.
  */
 export const AREA_CHOICE_NOTES = Object.freeze({
-  group: 'A tracker in a group’s space can’t be in an area.',
+  group: 'A tracker in a group or circle can’t be in an area.',
   personal: 'Your private space isn’t available here, so this tracker can’t join an area.',
 })
 
@@ -1433,7 +1434,7 @@ function presetKind(p) {
   return p.substrate === 'project' || p.substrate === 'game' ? p.substrate : null
 }
 
-// A workout asks its sport and Books and Films are one tracker each, so
+// A workout asks its sport and Books, Films and Coffee are one tracker each, so
 // those kinds list no ideas of their own.
 const KINDS_WITHOUT_IDEAS = new Set(['workout', ...LIBRARY_IDS])
 
@@ -1474,6 +1475,21 @@ export const moreIdeasWords = (n) => `Show ${n} more`
 /* ==========================================================================
    The shape the editors and the preview read
    ========================================================================== */
+
+/**
+ * What a count's tap does, as its settings say it: "Each tap adds 1", "Each
+ * tap adds 5 pages". A sentence, never a figure on its own beside the unit:
+ * under a tracker's name that read as its goal ("rides 26"). A unit is its
+ * owner's word, so beside a 1 it is left out (addSheet.loggedWords).
+ */
+export function tapAddsWords(draft) {
+  const step = tapStep(draft)
+  const unit = (draft?.config?.unit || '').trim()
+  return `Each tap adds ${formatNum(step)}${unit && step !== 1 ? ` ${unit}` : ''}`
+}
+
+/** What a count's tap adds, as the record will hold it: a whole number, 1 or more. */
+export const tapStep = (draft) => Math.max(1, Math.floor(Number(draft?.config?.step) || 1))
 
 /**
  * What a draft serializes to, as the goal editor and the preview read it:
@@ -1576,14 +1592,13 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
       : { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'bars' }
   } else if (k === 'amount' || logsItself(k)) {
     const auto = logsItself(k)
-    card = auto ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection.collection).name : '' } : { kind: 'amount', value: open, unit, picks: pickWords }
-    // Books and Films (D-31) are logged through their sheet: Add, Log
-    // (oneTap.js); their tile is the year's count, no chart.
-    const library = LIBRARY_IDS.includes(k)
-    action = library ? (k === 'books' ? 'Add' : 'Log') : auto ? '' : 'Log'
+    card = auto ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection).name : '' } : { kind: 'amount', value: open, unit, picks: pickWords }
+    // Books, Films and Coffee are logged through their sheet: Add, Log
+    // (oneTap.js); a book's or a film's tile is the year's count, no chart.
+    action = auto && !LIBRARY_WORDS[k] ? '' : LIBRARY_WORDS[k]?.tap || 'Log'
     // One that counts records has nothing to show until it is made and has
     // read them (the connection's own preview has the figures meanwhile).
-    tile = auto ? { value: '', unit: '', note: 'Fills in once it’s made', chart: library ? 'none' : 'bars' } : { value: open, unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
+    tile = auto ? { value: '', unit: '', note: 'Fills in once it’s made', chart: LIBRARIES[k] && !LIBRARIES[k].daily ? 'none' : 'bars' } : { value: open, unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
   } else if (k === 'rating') {
     const min = Number(s.rating?.min ?? 1)
     const max = Number(s.rating?.max ?? 5)
@@ -1643,9 +1658,7 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
  */
 export function autoPreviewTile(facts, { connection = null, unit = '', importPast = false } = {}) {
   if (!facts || !facts.records || !facts.days) return null
-  const metric = connection?.metric || 'count'
-  const source = sourceOf(connection?.collection)
-  const words = (n) => (metric === 'count' ? recordsWords(n, source) : `${formatNum(n)}${unit ? ` ${unit}` : ''}`)
+  const words = (n) => figureWords(n, { connection, unit })
   const today = Number(facts.today) || 0
   const last = (facts.last7 || []).length - 1
   const values = (facts.last7 || []).map((v, i) => (importPast || i === last ? (v == null ? null : Number(v) || 0) : null))
@@ -1821,7 +1834,7 @@ export const VISIBILITY = {
   },
   space: {
     title: 'A private space',
-    description: "Only you, or a group you pick. It can't be moved out later.",
+    description: "Only you, or a group or circle you pick. It can't be moved out later.",
   },
 }
 

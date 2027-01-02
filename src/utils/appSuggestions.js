@@ -35,13 +35,15 @@
 // made in From another app would store for the same source, so the tracker is
 // no special kind. New artists and New albums count "How many new ones"
 // (`metric: 'distinct'`, utils/connection.js#deriveEntries) over the name each
-// play carries. Books and Films are the library trackers (D-31): their
+// play carries. Books, Films and Coffee are the library trackers (D-31,
+// D-82): their
 // connection is utils/library.js's, so the page, the sheet and the one tap
-// are a Books or Films tracker's.
+// are a Books, Films or Coffee tracker's.
 //
 // No React, no store: scripts/check-app-suggestions.mjs covers it.
 
-import { connectionDefinition, deriveEntries, fieldPath, matchesFilters, recordLocalDate } from './connection.js'
+import { connectionDefinition, deriveEntries, fieldPath, matchesFilters, recordLocalDate, valuesOf } from './connection.js'
+import { withoutPublications } from './publications.js'
 import { editableConnection } from './connectionForm.js'
 import { LIBRARIES, libraryConnection } from './library.js'
 import { dayKey, plusDays } from './dates.js'
@@ -122,6 +124,17 @@ export const APP_SUGGESTIONS = Object.freeze([
     windows: [365],
     past: 'all',
     sources: [{ collection: POPFEED_LOG, app: LIBRARIES.films.app, dateField: LIBRARIES.films.connection.dateField, filters: LIBRARIES.films.connection.filters, pages: 2 }],
+  },
+  {
+    key: 'coffee',
+    library: 'coffee',
+    label: LIBRARIES.coffee.name,
+    icon: '☕',
+    unit: LIBRARIES.coffee.many,
+    color: 'kraft',
+    windows: [30, 90],
+    past: 'all',
+    sources: [{ collection: LIBRARIES.coffee.collection, app: LIBRARIES.coffee.app, dateField: LIBRARIES.coffee.connection.dateField, filters: LIBRARIES.coffee.connection.filters, pages: 2 }],
   },
   {
     key: 'episodes',
@@ -319,7 +332,7 @@ export const isSuggestion = (idea) => !!idea?.suggestion
 /** A suggestion's entry in the catalogue, whose sources are every collection counting the same thing (both of teal.fm's, and Rocksky's, for music). */
 const entryOf = (idea) => APP_SUGGESTIONS.find((e) => e.key === idea?.key) || null
 
-const conditions = (conn) => JSON.stringify((conn?.filters || []).map((f) => [f.path, f.op || 'eq', String(f.equals ?? '')]).sort())
+const conditions = (conn) => JSON.stringify((conn?.filters || []).map((f) => [f.path, f.op || 'eq', ...valuesOf(f)]).sort())
 
 /**
  * Does a connection count what a catalogue entry does: one of its
@@ -392,7 +405,7 @@ export function pastLine(ideas) {
 }
 
 /**
- * How far back a suggestion's tracker starts: 'all' (Books and Films, as New
+ * How far back a suggestion's tracker starts: 'all' (Books, Films and Coffee, as New
  * tracker's "Count the books you’ve already finished"), or the local day
  * PAST_DAYS before today.
  */
@@ -405,7 +418,7 @@ export function pastFor(idea, now = new Date()) {
  * New tracker's draft after a suggestion is picked in From another app: the
  * connection as the form edits it, and the suggestion's name, unit and emoji
  * where nothing was typed or picked yet, or where what the last suggestion
- * picked (`before`) filled in is still there. Books and Films aren't drafts
+ * picked (`before`) filled in is still there. Books, Films and Coffee aren't drafts
  * of this kind: New tracker turns to their own kind (trackerForm.pickKind),
  * so this returns null for them.
  */
@@ -423,10 +436,10 @@ export function draftWithSuggestion(draft, s, before = null) {
   return out
 }
 
-/** Whether a draft's connection is still what a suggestion filled in. */
+/** Whether a draft's connection is still what a suggestion filled in, whichever publications were picked since (D-79). */
 export function draftMatchesSuggestion(draft, s) {
   if (!isSuggestion(s) || !draft?.connection?.collection) return false
-  return connectionDefinition(draft.connection) === connectionDefinition(s.preset.connection)
+  return connectionDefinition(withoutPublications(draft.connection)) === connectionDefinition(s.preset.connection)
 }
 
 /** A label two ideas share ("Songs played" is also a Music lover preset), so only one is offered. */

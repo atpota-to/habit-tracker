@@ -75,7 +75,7 @@
  *     a post or a haptic;
  *   - no copy here carries an em dash, "PDS", "encrypted" or the word
  *     "private" outside "A private space" / "private space(s)", the
- *     group's own noun ("A private group", D12's "Private groups"), a form's
+ *     circle's own noun ("A circle", "Circles": D-84), a form's
  *     private columns and an area's private trackers.
  *
  *   node scripts/check-spaces.mjs     → exits 0, prints a line per group
@@ -203,9 +203,10 @@ group('the Settings row', () => {
   })
   check('nothing when the check had no answer (not a no)', () => eq(V.spacesRowValue({ status: 'unsupported', reason: null }), ''))
   check('Just you with no groups', () => eq(keep(V.spacesRowValue({ status: 'ready', supported: true, groups: [] })), 'Just you'))
-  check('1 group, 3 groups', () => {
-    eq(V.spacesRowValue({ status: 'ready', supported: true, groups: [{}] }), '1 group')
-    eq(V.spacesRowValue({ status: 'ready', supported: true, groups: [{}, {}, {}] }), '3 groups')
+  check('1 circle, 3 circles, an Atmosphere Group’s space never one (D-84)', () => {
+    eq(V.spacesRowValue({ status: 'ready', supported: true, groups: [{}] }), '1 circle')
+    eq(V.spacesRowValue({ status: 'ready', supported: true, groups: [{}, {}, {}] }), '3 circles')
+    eq(V.spacesRowValue({ status: 'ready', supported: true, groups: [{ uri: 'a' }, { uri: 'b' }] }, { kindOf: (u) => (u === 'a' ? 'group' : 'circle') }), '1 circle')
   })
 })
 
@@ -239,7 +240,7 @@ group('a new group', () => {
     eq(V.groupDraftHasContent({ members: [{ did: 'did:a' }] }), true)
   })
   check('the name first, then the connection, then spaces at all', () => {
-    eq(keep(V.newGroupProblem({ name: '' })), { field: 'name', message: 'Give the group a name.' })
+    eq(keep(V.newGroupProblem({ name: '' })), { field: 'name', message: 'Give the circle a name.' })
     eq(keep(V.newGroupProblem({ name: 'Crew' }, { online: false })).field, null)
     ok(/offline/.test(V.newGroupProblem({ name: 'Crew' }, { online: false }).message))
     ok(/private spaces/.test(keep(V.newGroupProblem({ name: 'Crew' }, { supported: false })).message))
@@ -256,8 +257,8 @@ group('a new group', () => {
   check('the foot says only what no field shows', () => {
     eq(V.newGroupWhy({ name: '' }, { tried: true }), '', 'a missing name is the field’s own error')
     eq(V.newGroupWhy({ name: '' }, { tried: false }), '')
-    eq(keep(V.newGroupWhy({ name: '' }, { online: false })), 'You’re offline. Making a group needs a connection.', 'offline before anything is typed')
-    eq(V.newGroupWhy({ name: 'Crew' }, { online: false, tried: true }), 'You’re offline. Making a group needs a connection.')
+    eq(keep(V.newGroupWhy({ name: '' }, { online: false })), 'You’re offline. Making a circle needs a connection.', 'offline before anything is typed')
+    eq(V.newGroupWhy({ name: 'Crew' }, { online: false, tried: true }), 'You’re offline. Making a circle needs a connection.')
     eq(keep(V.newGroupWhy({ name: 'Crew' }, { outcome: 'none' })), 'Nothing was made. Try again.')
     eq(V.newGroupWhy({ name: 'Crew' }, { tried: true }), '')
     ok(/private spaces/.test(V.newGroupWhy({ name: 'Crew' }, { supported: false })))
@@ -275,7 +276,7 @@ group('a new group', () => {
   check('what a half-made group is missing, by where it stopped', () => {
     eq(
       keep(V.halfMadeWords({ failed: 'name', pending: [], owner: 'me', picked: 2 })),
-      'Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now.',
+      'Everyone you picked is in it, but its name didn’t save, so it shows as “A circle” for now.',
     )
     ok(!/not everyone/.test(V.halfMadeWords({ failed: 'name', pending: [], owner: 'me', picked: 0 })), 'nobody picked: never “not everyone”')
     eq(keep(V.halfMadeWords({ failed: 'members', pending: ['b'], owner: 'me', picked: 2 })), 'Adding people stopped part way, so 1 of the 2 people you picked isn’t in it yet, and it has no name yet.')
@@ -375,7 +376,7 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   check('who went in is named, never one who was refused', () => {
     eq(V.addedWords(['Sam Lee'], 'Crew km'), 'Sam Lee is in Crew km now.')
     eq(V.addedWords(['Sam Lee', 'Ana Ruiz'], 'Crew km'), '2 people are in Crew km now.')
-    eq([V.addedWords([], 'Crew km'), V.addedWords([''], '')], ['', 'A member is in the group now.'])
+    eq([V.addedWords([], 'Crew km'), V.addedWords([''], '')], ['', 'A member is in the circle now.'])
   })
   check('your place, in ranks', () => {
     eq(V.groupPlace(ranked), { strong: '2nd', rest: 'of 3' })
@@ -723,7 +724,7 @@ group('making a group, press by press', () => {
   const [A, B, C, D] = ['did:plc:a', 'did:plc:b', 'did:plc:c', 'did:plc:d']
   check('someone the host won’t add: the group is kept, and what is missing is said', () => {
     eq([G.first, G.held.pending], [null, [B]])
-    eq(G.line, { title: 'The group is made, but not finished', line: 'Adding people stopped part way, so 1 of the 2 people you picked isn’t in it yet, and it has no name yet.', status: '', action: 'Finish it', busyLabel: 'Finishing' })
+    eq(G.line, { title: 'The circle is made, but not finished', line: 'Adding people stopped part way, so 1 of the 2 people you picked isn’t in it yet, and it has no name yet.', status: '', action: 'Finish it', busyLabel: 'Finishing' })
   })
   check('the next press goes on with that one: one group on the host, one in the list, nobody added twice', () => {
     eq(G.second, null)
@@ -4194,7 +4195,7 @@ if (!storeSkipped) {
 if (!storeSkipped) {
   const { RUN, WALK, SWIM, BODY, HOME, RESTING, PULSE, CREW, DESCRIPTOR, LEGACY, MINE, THEIRS, GONE, DASH } = A
   const LEAK = 'A change that would have made private space data public wasn’t saved.'
-  const GROUP_WORDS = 'A tracker in a group’s space can’t be in an area.'
+  const GROUP_WORDS = 'A tracker in a group or circle can’t be in an area.'
   const ops = (r) => (r?.queued || []).map((o) => [o.type, o.collection, o.rkey, o.space || null])
   const at = (r, collection) => (r?.queued || []).find((o) => o.collection === collection) || null
   const noSpaceInPublic = (r) => [...(r?.queued || []), ...(r?.sent || [])].filter((o) => !o.space).every((o) => !JSON.stringify(o.record || {}).includes('space/did:'))
@@ -4382,7 +4383,7 @@ if (!storeSkipped) {
     check('quiet: left out without a word', () => eq([at(A.areaQuiet, F).record.members, A.areaQuiet.said], [[RUN], []]))
     check('a description, trimmed', () => eq([at(A.areaDescribed, F).record.description, ops(A.areaDescribed).length], ['Lengths', 1]))
     check('seedArea: the new trackers, then the area in the template’s order, the one you had joining', () => {
-      // Tasting lists five; its first three start ticked (D-60), and the
+      // Tasting lists six; its first three start ticked (D-60), and the
       // Coffee you have joins in its place.
       eq(A.seedDraft, [
         ['coffee-cups', A.seedCoffee],
@@ -4390,6 +4391,7 @@ if (!storeSkipped) {
         ['wine-journal', null],
         ['taste-restaurants', null],
         ['taste-new', null],
+        ['coffee-brews', null],
       ])
       const made = A.seed.got.created.map((t) => t.uri)
       eq(A.seed.got.created.map((t) => t.value.name), ['Coffee log', 'Wine journal'])
@@ -5172,7 +5174,7 @@ if (!storeSkipped) {
 group('delete account: whose groups, and a list that wasn’t read', () => {
   const g = (uri, mine) => ({ uri, mine })
   const words = (state, opts) => AD.spacesForWords(state, { did: 'did:me', ...opts })
-  const lines = (spaces) => AD.goesLines({ spaces }).filter((t) => /group|space/.test(t))
+  const lines = (spaces) => AD.goesLines({ spaces }).filter((t) => /group|circle|space/.test(t))
   check('theirs and others’ told apart, and a list that failed is “unread”, never none', () => {
     ok(DW.listed[0] === 'delete' && DW.listed[1].theirs && DW.listed[1].mine.length === 1 && DW.listed[1].mine[0].name === 'Crew two', JSON.stringify(DW.listed))
     eq(DW.unread, ['unread', 'unread', 'unread'])
@@ -5181,7 +5183,7 @@ group('delete account: whose groups, and a list that wasn’t read', () => {
   check('none at all: nothing is said of them', () => {
     eq(words({}), { any: false, theirs: false, mine: [] })
     eq(lines(words({})), [])
-    eq(lines(words({}, { named: ['at://x'] })), ['Your private space, and what you added to groups'])
+    eq(lines(words({}, { named: ['at://x'] })), ['Your private space, and what you added to groups and circles'])
   })
   check('a group of theirs: its people counted once with the owner, unreadable said, unread waited for', () => {
     const state = { groups: [g('a', true), g('b', true), g('c', true), g('d', false)], labelsBySpace: { a: 'Crew km', b: 'Swims' }, membersRead: { a: true, b: false }, membersBySpace: { a: [{ did: 'did:me' }, { did: 'did:x' }], b: [] } }
@@ -5191,13 +5193,13 @@ group('delete account: whose groups, and a list that wasn’t read', () => {
       { name: '', read: false, people: null },
     ])
     eq(lines(words(state)), [
-      'Your private space, and what you added to groups',
-      '3 groups you made, for everyone in them: Crew km (2 people), Swims (we couldn’t see who’s in it), A private group (we couldn’t see who’s in it).',
-      'You stay on the member list of groups you’re in until their owners remove you.',
+      'Your private space, and what you added to groups and circles',
+      '3 circles you made, for everyone in them: Crew km (2 people), Swims (we couldn’t see who’s in it), A circle (we couldn’t see who’s in it).',
+      'You stay on the member list of circles you’re in until their owners remove you.',
     ])
   })
   check('only another person’s: no group is said to go', () => {
-    eq(lines(words({ groups: [g('d', false)] })), ['Your private space, and what you added to groups', 'You stay on the member list of groups you’re in until their owners remove you.'])
+    eq(lines(words({ groups: [g('d', false)] })), ['Your private space, and what you added to groups and circles', 'You stay on the member list of circles you’re in until their owners remove you.'])
   })
 })
 group('copy (spec §7, the honesty rule)', () => {
@@ -5208,7 +5210,7 @@ group('copy (spec §7, the honesty rule)', () => {
       ok(!/encrypt/i.test(t), `encryption claim in: ${t}`)
     }
   })
-  check('"private" only as a private space (or a private group, a form’s private columns, or an area’s private trackers, D-27)', () => {
+  check('"private" only as a private space (or a form’s private columns, or an area’s private trackers, D-27)', () => {
     for (const t of said) {
       const stripped = t.replace(/private (spaces?|groups?|columns|trackers?)/gi, '')
       ok(!/private/i.test(stripped), `"private" outside a space in: ${t}`)

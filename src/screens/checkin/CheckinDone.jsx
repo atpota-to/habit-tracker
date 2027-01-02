@@ -6,7 +6,8 @@
 //
 // Under the streak, what these answers earned and how far the next level is
 // (D-46: utils/leveling.js#checkinXp).
-// Nothing is said when they earned nothing.
+// Nothing is said when they earned nothing. On some days of a streak a row
+// under it asks whether a friend would come along (D-78).
 //
 // It is the end of the flow, so no top bar: the date, the title, the rows,
 // and Done at the foot under the thumb (Esc does the same). The answer that
@@ -46,12 +47,14 @@ import { Screen } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
 import { useShortcuts } from '../../app/keyboard.js'
+import { openInvite } from '../../app/overlays.js'
 import { useOnline } from '../../state/syncStore.js'
 import { useTrackers, challengeSelfProgress, spaceOf, useCheckinsKnown, usePartsState } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { checkinSummaryPayload, datasetShareLine } from '../../utils/shareText.js'
 import { useCheckinDevice, deviceSettingsFor, laterFor } from '../../state/checkinDevice.js'
+import { useInvites } from '../../hooks/useInvites.js'
 import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
 import { useLeveling } from '../../hooks/useLeveling.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -66,8 +69,10 @@ import { broadcastRoute, routeOf } from '../../utils/fieldPrivacy.js'
 import { isPrivateCheckin } from '../../utils/privateCheckins.js'
 import { isWorkout, routeLabel } from '../../utils/workout.js'
 import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
+import { isInviteStreak } from '../../utils/inviteTargets.js'
+import { nextWords } from '../../utils/invites.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
-import { phaseOf } from '../../utils/groups.js'
+import { hasShared, phaseOf } from '../../utils/groups.js'
 import { readingFormat, readingText } from '../../utils/challengeView.js'
 import {
   answerReading,
@@ -286,6 +291,9 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
     pauses: st.checkins?.value?.pauses,
   })
   const streakText = streakWords(checkin, result)
+  // A streak worth asking someone along at (D-78): today's, at a few lengths.
+  const { invites, kept } = useInvites()
+  const along = date === today && isInviteStreak(result) ? nextWords(invites, { kept }) || 'Send them a link, or post it on Bluesky.' : ''
   const leveling = useLeveling()
   const answeredRows = answered.flatMap((x) => occurrenceEntries(occ, x.tracker, st.entriesByTracker[x.uri]))
   const earned = earnedWords(checkinXp(st, { uris: answered.map((x) => x.uri), rkeys: answeredRows.map((e) => e.rkey), since: o.startedAt, until: o.finishedAt }), leveling)
@@ -305,9 +313,8 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
   const part = picked?.participation || null
   const challenge = picked?.challenge || null
   const active = !!challenge && phaseOf(challenge.value, now) === 'active'
-  const raceTracker = active ? st.trackers.find((t) => t.uri === part?.value?.tracker) || null : null
-  const board = useChallengeBoard(active ? challenge : null, { myDid: session?.did || null, joined: true, tracker: raceTracker, active, now })
-  const race = active ? challengeLine(challenge, part, st, raceRank(board.ranked)) : null
+  const board = useChallengeBoard(active ? challenge : null, { myDid: session?.did || null, joined: true, active, now })
+  const race = active ? challengeLine(challenge, part, st, hasShared(challenge.value) ? null : raceRank(board.ranked)) : null
 
   return (
     <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
@@ -363,6 +370,19 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
               </>
             )}
           </p>
+        )}
+
+        {along && (
+          <ListRow
+            as="div"
+            variant="card"
+            className={s.race}
+            leading={<RowIcon icon={<Icons.invite size={20} />} />}
+            title="Bring a friend along"
+            subtitle={along}
+            aria-haspopup="dialog"
+            onClick={() => openInvite()}
+          />
         )}
 
         {race && (

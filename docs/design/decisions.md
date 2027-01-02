@@ -74,6 +74,25 @@ Status key: `open` · `decided` · `deferred`.
 | D-62 | A press on what a friend logged opens it as a sheet | Friends, profiles, a check-in's page | **decided** 2027-01-01 (the owner's ask); built on the web; the numbered details are defaults |
 | D-63 | You is your profile, with Settings a press away | You, Settings, someone's profile | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-64 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-65 | Friends opens on All when Following has nothing new | Friends | asked for by the owner 2027-01-02; built on the web; what counts as nothing new and the other numbered details are defaults |
+| D-66 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
+| D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-68 | Updates: the news about the app, written in it, in standard.site's records | `/updates`, Notifications, Settings, the landing's foot, the backend's scopes, link previews, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-69 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
+| D-71 | Admin: one page for the app's own side, and how much the app is used | Settings, Moderation, People with full access, the server's database (`sql/040`), the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-72 | Bluesky things open in the Bluesky app you pick, from a list we keep | a profile's More, a post's View, the composer, Settings, the preferences and private settings lexicons, the privacy policy | asked for by the owner 2027-01-02; built on the web; which apps are listed and the other numbered details are defaults |
+| D-73 | One group on our own host after logging on seven days; five at a time for supporters | New group, the Support sheet, the backend, the group host's gate, `sql/041` | the rule and its numbers **decided** 2027-01-02; the numbered details are defaults |
+| D-74 | A yes or no to do so many times a month shows this month, a slot for each time | Trackers' board and list, a tracker's page, Home, the check-in's card, New tracker's preview | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-76 | A plus in the middle of the tab bar: log or start something from anywhere | the phone's tab bar in both apps, a new sheet, Home's and Trackers' headers | **decided** by the owner 2027-01-02, from drawings; built on the web and written for the iOS app; the numbered details are defaults |
+| D-77 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-78 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
+| D-79 | A tracker of your articles can count only the publications you pick, one or several | From another app in New tracker and a tracker's settings, the number and challenge lexicons, the iOS app's core | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-80 | Trackers are dragged into your own order on the board | Trackers' board and list, an area, a check-in, the six tracker lexicons | asked for by the owner 2027-01-02; built on the web; the numbered details are defaults |
+| D-81 | Community challenges: ones the app itself hosts, that anyone on it can join, on a page of their own, with a section on Groups and challenges, a place on Friends and a line in everyone's notifications; and a target everyone in a challenge reaches together | The community page, Groups and challenges, Friends, Notifications, making a challenge, a challenge's page, the challenge lexicon, SQL, link cards, the privacy policy | asked for by the owner 2027-01-02, the design left open; the shared target decided by the owner the same day; built on the web; the numbered details are defaults |
+| D-82 | Coffee kept in Arabica: brews with their beans, recipe and rating | New tracker, a tracker's page, new sheets, suggestions, the ideas, the sign-in's scopes, the privacy policy | asked for by the owner 2027-01-02, as Books and Films are; built on the web; the numbered details are defaults |
+| D-83 | New group says as you type whether an address can be had, with a check or a cross, and an admin may use a name kept for us | New group, the fields, the server's groups endpoints | asked for by the owner 2027-01-02, with a phone shot; built on the server and the web; the numbered details are defaults |
+| D-84 | The two kinds of group have two names: a group is an Atmosphere Group, a private group on someone's account is a circle | Everywhere a group is named | **decided** 2027-01-02, the owner saying yes to the word and the New group words; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -128,6 +147,52 @@ they named what the sheet might hold, and its numbered details are defaults,
 none yet reviewed.
 D-63 (You is your profile) is the owner's of the same day, in one sentence; its
 numbered details are defaults chosen while building.
+D-65 (Friends opens on All) is the owner's of 2027-01-02, put as a question; its
+numbered details are defaults, the three days first.
+D-66 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
+server, the person not told in this first pass, the controls on the web and in
+the iOS app. Its numbered details are defaults chosen while building.
+D-68 (Updates) is the owner's of 2027-01-02, in one message that named the
+pieces (written in the app, from their account or the brand's, in everyone's
+notifications, a page of its own, standard.site); how each works is a default
+chosen while building, none yet reviewed.
+D-69 (trackers that count records naming you) is the owner's of 2027-01-02: new
+Bluesky followers, with a goal, out of Microcosm's index. The rest is a default
+chosen while building, none yet reviewed.
+D-70 (Groups we host) is the owner's of 2027-01-02, in one message that named what
+they want to see and that it not go too far; its numbered details are defaults
+chosen while building.
+D-72 (which Bluesky app things open in) is the owner's of 2027-01-02, in one
+message that named Aturi's waypoints package, a list we curate and a setting for a
+default; which apps are on the list and how it works are defaults chosen while
+building, none yet reviewed.
+D-74 (a yes or no to do so many times a month) is the owner's of 2027-01-02, with
+three phone shots; what it looks like is a default chosen while building.
+D-77 (the emoji and colour follow the name) is the owner's of 2027-01-02, in one
+message that said what it should feel like; its numbered details are defaults
+chosen while building.
+D-78 (inviting friends) is the owner's of 2027-01-02: what is earned, that only a
+friend who uses the app counts, that it be easier to find, and that an invite
+may be to a challenge or a group with a card of its own. How each works is a
+default chosen while building, put to them before it was built.
+D-79 (which publications count) is the owner's of 2027-01-02, one publication or
+several; how it is picked and stored is a default chosen while building, none yet
+reviewed.
+D-80 (dragging trackers into your own order) is the owner's of 2027-01-02, and so is
+the word "displayed"; where an order is kept and how the drag feels are defaults
+chosen while building, none yet reviewed.
+D-81 (community challenges) is the owner's of 2027-01-02, in one message that said
+what it should be and left how open ("maybe there's like a community section or
+something"); its numbered details are defaults chosen while building. Asked the
+same day whether everyone should be able to reach one target together, the
+owner said "yes!" (§14).
+D-82 (coffee) is the owner's of 2027-01-02, in one sentence that named Arabica
+and Books as the model; its numbered details are defaults chosen while building.
+D-83 (an address checked as it is typed, and reserved names for admins) is the
+owner's of 2027-01-02, in two sentences with a phone shot; its numbered details
+are defaults chosen while building.
+D-84 (a group or a circle) began as the owner's note of 2027-01-02 and was decided
+the same day from a proposal; its numbered details are defaults.
 
 ---
 
@@ -285,7 +350,8 @@ server that hosts your account, and any app you sign in to, can still read it."
 
 **Decision (2026-10-19, decided).** Show a group's combined total without a
 target ("268 km together") for now. Add an optional shared-target field on
-challenges later if groups use it.
+challenges later if groups use it. (It was added on 2027-01-02, for every
+challenge, a group's too: D-81 §14.)
 
 ## D-10 · Hiding the check-in streak
 
@@ -1090,7 +1156,8 @@ questions, asked of the owner with the spec, its lexicons and group-host read
 **How the two relate.** Options: replace private groups with Atmosphere
 Groups; keep both; join only. **Decision: keep both** (owner, 2026-12-01). New
 group asks which kind; a group of its own and a private group on your account
-sit in their own sections on Groups and challenges.
+sit in their own sections on Groups and challenges. (Since D-84 the private one is
+called a circle on screen.)
 
 **Where new groups start.** Options: a host set in config; opensocial.fyi (the
 reference host, whose `fyi.opensocial.*` names differ from the spec's); no
@@ -1239,6 +1306,7 @@ owner: "you have to pick an emoji"). How that was built, and where it is
 looser than the words:
 
 - New tracker asks after the name; the step's button reads "Pick an emoji".
+  (Since D-77 it takes one from the name and never asks.)
 - A workout, Books and Films start with their own, replaceable.
 - First run, where nobody is asked field by field, writes one for each idea.
 - A tracker made before this is not asked and nothing is written for it: it
@@ -1582,7 +1650,9 @@ app's existing rules and is recorded here so they are not re-argued.
    P7.2's ink-on-white card is gone.
 2. **Which pages.** The five a visitor can open signed out (D-22): a
    profile, a tracker, a challenge, an entry and a group. Every other
-   address gets the app's own card and words.
+   address gets the app's own card and words. (Since 2027-01-02 also the
+   updates, D-68, the feedback board and each piece of feedback, and the
+   plain public pages: below.)
 3. **On the page's own address.** A link reader that asks for one of those
    pages is handed the app's shell with the page's tags; a person gets the
    app, as before. Nothing redirects, and no address changes.
@@ -1621,8 +1691,28 @@ credit you. Two defaults in it. A pasted invite shows the app's own card, not
 "Join @dame.is on Ethogram". And where a link opens is what it was: a tracker's
 own post still opens Home. Links already sent keep working (`api/share.js`).
 
-**Not done, and the owner's to ask for.** A Share button on a tracker's
-page; a post's card in its tracker's colour and emoji (its params don't
+**Feedback and the plain pages too (the owner, 2027-01-02: the feedback board
+"does not have an OG image yet. And its routes probably need it as well, like
+dynamic to reflect the content").** `/feedback` shows the top four of the
+board with their votes and statuses, and a piece of feedback what it says, who
+sent it, its status and its votes. The defaults in it: what is finished or
+hidden isn't on the board's card, as on the page's Active; the board's card
+names nobody; when something can't be read it says what the board is for and
+never that there is no feedback. `/privacy`, `/terms`, `/contact` and
+`/create-account` show their own heading and a line. The leaderboard keeps the
+app's card: it names people, and only someone signed in sees it.
+
+**Share behind the three dots (the owner, 2027-01-02: "you should be able to
+tap 3 dots on entries and trackers and stuff to share a link to that specific
+entry, log, or tracker").** Each menu that has one begins with Share: the
+page's own address, with who shared it in `?ref=`. The defaults in it: it is
+there only where the link has a card of its own, so never for what is off a
+profile or in a space; anyone's public tracker or log can be shared, not only
+yours; the address is by DID, which outlives a handle; a card of several logs
+asks which, since each has a page and the card has none; notes, replies and
+area pages have none, having no card of their own.
+
+**Not done, and the owner's to ask for.** A post's card in its tracker's colour and emoji (its params don't
 carry them); an area's page (someone else's opens their profile, so it gets
 the profile's card).
 
@@ -1657,7 +1747,7 @@ and that the suggestions should support it.
 Built the same day on the web (Phase 20), and in the iOS app on 2027-01-01 (iOS
 spec 00, C-314). New artists and New albums (§11) were added on the web on
 2027-01-01, at the owner's word, and are not in the iOS app (iOS spec 00,
-I-167).
+I-189).
 
 **Defaults, for the owner to change.**
 
@@ -1941,7 +2031,7 @@ table):
 6. **The refusal never says which word.** "That address can’t be used here. Try
    another."
 7. **Operators are exempt** where they sign the call themselves (`atgrp`), so names
-   of ours stay ours to take.
+   of ours stay ours to take. In our app, so are admins (D-83).
 8. **Nothing is taken back.** A group already here keeps its address and name.
 
 **What this doesn't settle.**
@@ -2162,9 +2252,9 @@ on someone else's tracker page is good, and seen together is good.").**
   Compare in Insights, which opened Seen together on that tracker, went
   with it.
 - A public challenge draws you and its seven leaders, and says how many more
-  are in the standings. Lines are drawn for a total and for days logged; a
-  group draws them for a total. An average, a limit, a range, a group's
-  streak and a project draw none.
+  are in the standings. Lines are drawn for a total and for a streak in days,
+  in a group too; one won on weeks or months has a grid (D-67). An average, a
+  limit, a range and a project draw none.
 - A weekday is named the fullest or the thinnest only once there are three
   weeks to go by, and only where the grid shades the two differently.
 
@@ -2877,3 +2967,1125 @@ is a setting, under Units in Settings.
 
 Web only: the iOS app prints 24-hour still (iOS spec 00, I-163). Spec §10.74
 has what it leaves open.
+
+---
+
+## D-65 · Friends opens on All when Following has nothing new
+
+Friends opened on Following each time, whatever was in it. With few people
+followed, or none of them logging, that is "Nothing here yet" and a screen of
+nothing, while All, a press away, had plenty.
+
+**The owner, 2027-01-02**, with a phone shot of that page: "also if the
+following tab is empty or nothing new maybe it defaults to showing All?"
+
+**Decision (asked for in those words):** when Following is empty or has
+nothing new, Friends opens on All.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Nothing new is three days** in which nobody you follow logged anything
+   Following would show. It goes by the log, not by what you have already seen:
+   the app doesn't keep what you have read.
+2. **Following nobody counts too**, and All is where there are people to find.
+3. **A line over the feed says so**: "Nothing new in Following, so this is
+   everyone.", or "You don’t follow anyone yet, so this is everyone."
+   Otherwise the switch would read All with no reason.
+4. **It is asked again at each visit, and never saved.** The view kept on the
+   device is the one you last pressed. Someone who pressed All or Discover
+   keeps it, as before.
+5. **A press on Following is kept to** until the app is closed: its older
+   check-ins stay a press away, and coming back from a profile doesn't undo
+   the press.
+6. **The page never moves by itself once it has settled.** It is decided as it
+   opens, or by Following's first read while the cards are still loading.
+7. **Only on an answer.** Offline, or where the read failed, Friends stays on
+   Following and says what happened: not knowing isn't nothing new.
+
+Web only: the iOS app opens on Following still (iOS spec 00, I-167). Spec
+§10.76 has what it leaves open.
+
+---
+
+## D-66 · Moderators act on reports in the app
+
+**Question.** Reports went into a private table that moderators read in the
+Supabase dashboard, and nothing could be done about one from the app. The
+owner asked whether a queue in the app, seen by the brand account and admins
+such as their own, with Hide on an item's three dots and a way to keep an
+account off feeds, makes sense and is feasible, or whether the pipeline
+should be set up another way.
+
+**Options weighed.** (a) In the app, on our own server and index: a list of
+moderators in the backend's settings, an endpoint that acts, the index
+refusing to serve what was hidden. (b) A labeller (Ozone): the network's own
+moderation service, whose labels other apps can read, with its own review
+tool. It needs a service of its own to run, an account for it, and every
+read surface taught to apply labels, and it publishes what was decided.
+(c) Staying in the dashboard, with SQL by hand.
+
+**Decided (2027-01-01).** (a), to the recommendation, with two answers of
+the owner's that went against it: **the person isn't told** in this first
+pass (no notification, nothing on their pages; a way for them to see it may
+come later), and **the controls are on the web and in the iOS app**, not the
+web alone. A labeller stays open for later: nothing here stands in its way.
+
+The details, defaults chosen while building (`docs/MODERATION.md` §4 has the
+whole of it):
+
+1. **Who.** The DIDs in the backend's `MODERATOR_DIDS`. The session says so,
+   to draw the controls; the server checks every call. A moderator can't be
+   acted on.
+2. **Three actions and a dismiss**, each undone the same way: hide one record
+   for everyone (a check-in, a reply or a note, a tracker, a challenge); keep
+   an account off feeds (All, Following, Discover, Starting soon, the
+   leaderboard; its profile and links still open); stop showing an account
+   (nothing of theirs shown to anyone else). One level per account.
+3. **Enforced in the index**, in the tables' own read rules, so every client
+   honours it, builds from before it too; kept off feeds in the feeds' views.
+   The list of who is hidden is private: a client can ask only whether what
+   it names is. What points at something taken down goes with it (the likes
+   and replies under a hidden check-in, everyone's place in a stopped
+   account's challenge), so other people's records stop showing too. A limit
+   never lowers a stop.
+4. **A page read from someone's host asks the index first**, and a failed
+   answer is never read as "not hidden". Link previews ask too, and **fail
+   closed**: while the index doesn't answer, a page previews as the app's own
+   card. The owner may prefer previews to keep drawing then; it is one line
+   (`og/read.js#standing`).
+5. **Where the controls are**: every More menu that carries Report, and a
+   Moderation page in Settings (reports grouped by subject, what is hidden,
+   a log), drawn only for a moderator.
+6. **Everyone else is told why** a taken-down page isn't available: "It was
+   hidden by a moderator."
+7. **Not told, but not hidden from them either.** Their own app looks the
+   same. From outside it they could find out, and so they could from the
+   replies and likes that stop showing under something hidden (§10.78).
+8. **Deleting your data** deletes what moderators kept about anything since
+   undone, but whatever still stands (a hide, a limit or a stop) is kept as
+   one mark with the DID, so deleting and coming back doesn't lift it. The
+   privacy policy says so. A moderator who deletes their data has their name
+   taken off what they did.
+9. **Acting closes the reports** about the thing; an undo from the toast
+   opens them again. Who reported is never shown to the person, and the log
+   keeps only counts by reason.
+10. **Not in it**: anything in a space or a group (the index holds none of
+    it), a note field, an appeal, labels other apps can read.
+11. **Feedback is hidden on its own board** (D-61 reached `main` while this
+    was built). A report about feedback comes through the same private
+    sheet, so it is in the queue, named "Feedback by …": it can be dismissed
+    and its account kept off feeds or stopped, but Hide for everyone isn't
+    offered and the server refuses one, since the record is userinput.app's
+    and the index never holds it. The sheet says so and opens the feedback,
+    where the board's moderators (the owner's list, not `MODERATOR_DIDS`)
+    have a Hide of their own.
+
+Built 2027-01-01: the SQL (`sql/038`), the backend, the web and the iOS app
+(P40.1 to P40.3). On since 2027-01-02 (P40.4, `docs/SETUP.md` §9b), with two
+moderators, the brand account and the owner's. The owner, asked whether the
+people with full access (D-55) should be the moderators: "two separate
+lists".
+
+## D-67 · Won by the longest streak, or by the weeks that count
+
+A challenge of yes or no could be won by "Every day", which said "The longest
+run of days wins." or by the most days. Someone who had just found the app
+asked for more (Kai Jellinghaus, on Bluesky, 2027-01-01): "Yes/No but longest
+streak/number of weeks wins - so you answer every day but the week(/month?) is
+what gets counted. Could also work nicely with existing trackers people may
+have."
+
+**The owner, 2027-01-02**, with that post: "can we do this and other
+engancements to challenges and groups?" The design, and which others, were left
+open.
+
+**Found while building it, and mended.** "Every day" didn't do what it said. A
+public board ranked by the days logged, and a "No" counted as one. A private
+group's board showed each person's run as it stood that day, so a broken run
+lost its figure and everyone fell to 0 the day after the challenge ended.
+
+**Built: what wins is the longest run, or how many count, of days, weeks or
+months.** Everyone logs as they do now. A week or a month counts once enough of
+its days are done.
+
+- **The record says so.** The challenge's goal is the streak it already could
+  hold (`cadence`: how long a period is, and how many days it takes), and a new
+  optional field, `winBy`, says `run` or `periods`. Without it a challenge is a
+  run, which is what every one made before this promised.
+- **One set of rules**, `utils/challengeStreaks.js`, for your own figure, a
+  group's board, the charts and the words; `sql/039` has the same rules for
+  the public board, and `check-challenge-board` runs the two against each
+  other.
+- **When it is over** the page says who won, and Do it again starts the same
+  one over.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A run never drops back.** It is the longest in the challenge's dates, not
+   the one going now, so a miss costs the lead and not what was done.
+2. **A "No" is not a day done**, and neither is a 0. A day logged twice is one
+   day.
+3. **Weeks run Monday to Sunday and months are the calendar's**, as everywhere
+   in the app. A week that the dates cut short counts only if enough of its
+   days are left.
+4. **Three days a week and ten a month** to start with, and the dates offered
+   are whole weeks or months.
+5. **Any tracker can count a yes or no won on days**: a day counts when
+   anything is logged in it. A project or a game can't. A tracker already set
+   up as a yes or no is still the one offered first.
+6. **A target has no single winner.** Whoever got there reads "Reached it";
+   any other challenge has whoever is 1st, shared when they are level, and
+   nobody where the best is nothing, or by a limit or a range.
+7. **Anyone who was in it, or made it, can do it again**, wherever they can
+   start a challenge (in a private group that is whoever made the group), for
+   the same people: everyone in the group, or the people a public one counted.
+   It is their own new record, and the description, emoji and setup go with it.
+8. **Nothing is announced.** No notification says a challenge ended.
+9. **Someone you blocked isn't on your board**, as before, so a challenge they
+   won reads as won by whoever is 1st without them, you included.
+10. **Not in the iOS app** (iOS spec 00, I-170).
+
+**Not built:** one target a whole group reaches together (D-9's later step),
+and days off that don't break a run. Spec §10.79 has what it leaves open.
+
+## D-68 · Updates: the news about the app, written in it
+
+Nothing told people what was new. A feature went out with a deploy, and the
+only places to say so were a Bluesky post and the newsletter, which goes only
+to those who asked for it.
+
+**Asked for (2027-01-02, the owner): "some sort of system … by which I'm able
+to send out announcements about new features and things added to the app …
+create those and post them from my account or the brand account from within
+the app itself … those things would appear maybe in everyone's notifications
+… a section within the app that is basically a page for all app-related
+updates and news, and we could use standard site for this".**
+
+**Built: a page called Updates, written in the app, kept as standard.site
+records in the brand account's repo, and a row in everyone's Notifications.**
+
+- **The records are standard.site's, unchanged** (`docs/UPDATES.md`). One
+  `site.standard.publication` and a `site.standard.document` for each update,
+  its text in Markdown. No lexicon of ours, no table, no server in between,
+  and any app that reads these documents can show them.
+- **They all live in one account, `ethogram.app`.** A publication belongs to
+  one repo, and readers find its documents there. So "from my account or the
+  brand account" is who signs it: an update signed by a person names them in
+  the record (`contributors`) and shows their face and name, and it is
+  published by the brand account either way.
+- **Whoever has that account signed in on their device can write.** From it,
+  or from another account on the same device without switching: the app uses
+  the brand account's own sign-in there. Nobody is listed anywhere.
+- **Notifications are worked out on each device.** The app reads the newest
+  few from the brand account's host and lists them among your notifications.
+  Nothing is sent to anyone, and the server isn't involved.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **It is called Updates**, at `/updates`, with a row in Settings, a link in
+   the landing's foot and a row in Search and commands. Not a fifth place.
+2. **The page and each update are public**, signed out too, with a link card
+   of their own.
+3. **"Ethogram posted an update"**, the title under it, the app's mark for a
+   face, counted in the unread dot. Only what came out after an account
+   finished first run: someone new doesn't arrive to a year of news.
+4. **No push and no email.** Both reach people who didn't open the app, so
+   each should be a choice of its own.
+5. **Not tied to who moderates or has full access** (D-66, D-55): having the
+   brand account on the device is the whole of it. Simple, but anyone given
+   that account can do everything else with it too.
+6. **From** starts as the account you are in.
+7. **Permission is asked when the updates are set up**, not at sign-in (D-33's
+   step-up): one account ever needs it.
+8. **Published at once.** What you are writing is kept on the device; no
+   drafts on the server, no scheduling.
+9. **An edit notifies nobody**, and says "Edited" beside the date. A deleted
+   one leaves everyone's notifications.
+10. **One picture**, with no description, since the lexicon has nowhere for
+    one: the form says to put it in words. The list shows no pictures.
+11. **Sharing to Bluesky is offered after publishing**, never done for you,
+    and the post isn't written back into the record.
+12. **Nothing to like or reply to.** Feedback (D-61) is the place for that.
+13. **Not in the iOS app** (iOS spec 00, I-171).
+
+---
+
+## D-69 · Trackers that count records naming you
+
+A tracker that counts itself reads one kind of record in your own account:
+the posts you write, the songs you play. New followers can't be counted that
+way. A follow is a record in the account of whoever followed you, and all it
+says about you is your address, in one place inside it.
+
+**The owner, 2027-01-02:** "in addition to being able to … make a tracker that
+is linked to a specific lexicon, we could probably also do this for backlinks
+using microcosm or constellation … one that I think a lot of people would want
+is the ability to track how many new followers that they get and have a goal for
+new followers on Blue Sky." The design was left open, and so was which
+"pre-built trackers" to add.
+
+**Built: a connection can say where in other people's records you are named**,
+and then it counts those.
+
+- **New followers and Mentions** are ideas, made in one press like any other.
+  New followers starts with a goal for the year, 100.
+- **Anything else that names you** can be counted too. From another app lists
+  Bluesky followers and Bluesky mentions under From other people, and See what
+  else names you asks which other records do: starter packs, badges, someone's
+  guestbook.
+- **The tracker never says who.** It stores the kind of record and the place
+  (`connection.linkPath`, new and optional), and counts whoever it belongs to,
+  so a copy of it, or a challenge made from it, counts its new owner's.
+- **Who is asked:** Constellation, Microcosm's public index of which records
+  link to which, which the feedback board already asks (D-61). Each day is an
+  ordinary entry marked automatic, so goals, pace, streaks, metrics, trends,
+  challenges, XP and the free limits are what they are for any tracker that
+  counts itself.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Someone who unfollows comes off the day they followed.** The count is of
+   people who follow you still, by the day they began, and the picker says so.
+   Days from before the tracker was connected stay as they were brought in.
+2. **The day is the one in the record's own key**, which holds the moment it
+   was made. So nothing is read out of anyone's account. Seen on real follows:
+   three of four dates agreed with their keys to within seconds, and the
+   fourth said January for a follow whose key and place in the index both say
+   December.
+3. **A record whose key holds no moment isn't counted**, nor one from before
+   2022 or from the future. Nor are your own: a post where you mention
+   yourself is nobody naming you.
+4. **Followers are people and mentions are posts.** For anything else you pick:
+   each record, or each new person.
+5. **Starts from today**, with Bring in past history offered as for any source.
+   Up to 4,000 records are read.
+6. **An index that suddenly knows of nobody isn't believed** over days already
+   counted: it has lost its place, and the days stay.
+7. **Never offered:** who blocked, muted or listed you. They are public too, and
+   nothing this app should put in front of someone as a figure to watch.
+8. **Asked only when it is needed**: as the app opens with such a tracker
+   connected, while one is being set up, and on that one press. The privacy
+   policy says so (its date moved on; nobody is asked to agree again).
+9. **Not suggested by itself.** First run has New followers under More ideas,
+   Online. From your other apps (D-45) still looks only at your own account.
+10. **Not in the iOS app** (iOS spec 00, I-172): one made on the web shows its
+    days there and is left alone.
+
+**What can't be counted this way.** Likes, reposts, quotes and replies you get.
+Their records name your post and not you, so they would have to be asked for
+one post at a time.
+
+**What this doesn't settle.**
+
+- **Your total of followers**, as a reading rather than a count of new ones. It
+  is one more question to Bluesky, of another kind: nobody asked for it yet.
+- **Other special trackers.** The owner asked for some "that we've created to
+  help people track specific things". These two are the first; likes on one
+  post, or visits to a site, would each be their own study.
+- **How long Microcosm runs.** It is a free service somebody runs for everybody.
+  If it stops, these trackers keep the days they have and count no more.
+
+**What was and wasn't checked.** The index's answers for a real account were
+read (2027-01-02): how it orders them, that a page can come back short with more
+to come, how many it holds against Bluesky's own count (the same, 1,284), and
+the four keys above. The app's own code ran over a fake index that answers in
+the same way, in the check scripts and the harness. It has not asked the real
+one from a signed-in account.
+
+## D-70 · Groups we host: how many people, never who
+
+**The owner, 2027-01-02:** "I think I need to have some sort of way to monitor
+atmosphere groups that are created and hosted on our host … somewhere within
+the admin side of the app for the brand account and any moderators or admins
+maybe … the groups that we have, how many people are in the groups, while
+still respecting their privacy, obviously. We don't want to go too far on
+that side of things."
+
+**What was already public, and what wasn't.** Any atproto host tells anyone
+which accounts it holds, so which groups are on ours, and their addresses, were
+never private. How many people are in one is: a group's member list is read by
+its members alone. We hold that list, as the host, so showing it would have
+been easy, and is what "too far" means here.
+
+**Options weighed.** (a) Our server reads each group's member list as the host,
+counts it, and shows the figure. It would have to hold a key that opens every
+group's private data. (b) A moderator joins every group. (c) The host counts
+for itself and hands over figures alone.
+
+**Built: (c).** A script on the droplet counts the people in each group every 15
+minutes with one query, and nothing but its answer leaves the machine. Settings
+has a row, Groups we host, for a moderator or an admin: the groups, how many
+people are in each, and how many people that is in all.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Who sees it.** Moderators (`MODERATOR_DIDS`, D-66) and admins (People with
+   full access, D-55), either list being enough. The server checks at every
+   call. Not members with full access who aren't admins.
+2. **What it says of a group:** its address, the day it came to our host, how many
+   people are in it, and whether it is running, switched off by its admins, taken
+   down by us or still being moved here.
+3. **Its name and picture only where the group lets anyone see them.** The app
+   asks the group for those as the person looking, so one that keeps its
+   profile to its members is listed by its address alone, to us as to anyone.
+4. **What it never says:** who is in a group, who started or runs it, who asked
+   to join, what is written or tracked there, or when it was last used. The
+   last is nobody's name, but it is about what people do there; say if a quiet
+   group should show as quiet.
+5. **A small group's figure is shown as it is.** "1 member" is its starter
+   alone, and says nothing that its address being there doesn't.
+6. **Everyone is counted once** in "People in them", so it is less than the
+   rows add up to.
+7. **It changes nothing.** No take down, no message to a group's admins.
+   Taking one down stays a command on the droplet (`group-host/README.md`,
+   "Running it").
+8. **Nothing is kept:** not on the device, and not by our server, which asks the
+   host each time. So there is no history, and no chart of growth.
+9. **The privacy policy says it**, under Groups we host, with `POLICY_DATE` moved
+   on. Nobody is asked to agree again (`TERMS_VERSION` stands).
+10. **Not in the iOS app** (iOS spec 00, I-173).
+
+Until the count is turned on, on the droplet and the backend
+(`group-host/README.md`, "Counting the groups"), the page lists the groups with no
+figures and says so. Spec §10.82 has what it leaves open.
+
+## D-71 · Admin: one page for the app's own side, and how much the app is used
+
+Moderation (D-66), Groups we host (D-70) and People with full access (D-55)
+each had a row of its own in Settings, among rows about the person's own
+account. How many people use the app could only be
+found by asking the database by hand.
+
+**Asked for (2027-01-02, the owner): "improve the admin side of the app …
+maybe it has different sections … a little dashboard of trackers that are
+basically like internal trackers that are basically showing and tracking usage
+of the app over time, so I can check it within the app … number of active users
+over a given period, whether it's like day, week, month … chart visualizations
+of those that are styled in the same way our trackers are … the number of
+unique logs or entries that are being made, top users, that sort of thing".**
+
+**Built: one Admin row in Settings, opening a page with a row for each part and,
+for an admin, Usage: a tile for each thing counted, drawn as the board draws a
+tracker, each opening a page drawn as a tracker's page is.**
+
+- **They look like trackers and aren't any.** No record is written in
+  anyone's repo and nothing is kept on the device: the server counts, and only
+  an admin is answered.
+- **Opening the app is counted apart from logging.** On 2 January 2027 more
+  than half of the people who opened the app that day had logged nothing in
+  public, so "who logged" alone would have said half of how many people use it.
+  The server keeps the first and the last day each account opened the app, and a
+  number for each day, week and month. That is all: which days someone opened it
+  can't be read back.
+- **Everything else is counted from the index**, which already has it, back to
+  27 December 2026, when its records began under these names.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Eight tiles**: Active people (who opened the app), People logging, Logs
+   (made by hand), Automatic logs (a connected app, Apple Health or a file;
+   never past history brought in), New people, New trackers, Interactions
+   (follows, likes, replies) and Challenges (made or joined).
+2. **Day, Week or Month**, one switch for every tile, Week to start. A tile says
+   this one and the one before ("112 last week"), with 7 days, 8 weeks or 6
+   months of bars. Its page goes back 4 weeks, 3 months or a year.
+3. **Weeks start on Monday, and days at midnight Eastern time** (the owner's word,
+   2027-01-02). `USAGE_TIME_ZONE` on the backend moves that to another zone.
+4. **Most logs**: who logged the most by hand in the period, five and then up to
+   twenty, each opening their profile. It never says who only opened the app.
+5. **Nothing from a private space is in it**: the server never sees any. The page
+   says so once.
+6. **A period from before something was counted isn't a zero.** Opens are counted
+   from the day `sql/040` was applied (1 January 2027, Eastern time), and a chart says "Not counted then" before
+   it.
+7. **For admins, not moderators** (D-55's list, not D-66's). A moderator who isn't
+   an admin sees Admin with Moderation and Groups we host alone.
+8. **Everyone here is counted**, the brand account and whoever runs the app too.
+9. **Web only** (iOS spec 00, I-174). The iOS app's opens are counted.
+
+## D-72 · Which Bluesky app things open in
+
+**The owner, 2027-01-02:** "Can we add the Aturi waypoints package and it's set
+up for offering the user the ability to, when you tap to share something to Blue
+Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a
+pre-built list of client options that we curate, as well as a setting that would
+allow someone to choose their default."
+
+**Before.** A profile's Open on Bluesky and the View of a post just made went to
+bsky.app, whichever app the person reads Bluesky in, and the composer posted
+from here or not at all.
+
+**Built.** A list of seven Bluesky apps, in an order we keep
+(`src/constants/bskyApps.js`): Bluesky, Anisota, Blacksky, Deer, Mu, Northsky
+and Witchsky. The addresses and the marks are Aturi's (`@aturi.to/waypoints`).
+Settings has a row, Bluesky app, which is Ask each time until an app is picked.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Which apps.** Each opens a profile and a post, and starts a post with your
+   words in it, by the package's own account of them. Left out: Impro drops the
+   words, Red Dwarf and Lea can't start a post. Bluesky is first and the
+   rest go by name.
+2. **With an app picked, no list shows.** Everything goes straight there, and the
+   control says so ("Open in Anisota"). Settings brings the list back (Ask each
+   time). With none picked the control says what it always did, and the list
+   opens.
+3. **The list can set the default too:** Always use the one I pick, off each time.
+4. **Posting stays here first.** Share to Bluesky and Post still open this app's
+   composer, which posts to your account at once with the card, the people
+   mentioned and what you wrote. Open in another app is beside Copy link there,
+   and takes the words and the link; that app draws its own card. A picked
+   default doesn't skip the composer, since a post made here is one press and one
+   made there is a trip.
+5. **Not in a tracker's first post as you log.** That sheet asks whether this app
+   may post by itself, and a trip elsewhere is no answer to it. Posts made as you
+   log are made here, always.
+6. **Copying.** Each app in the list has a button that copies its own link to the
+   profile or the post. Copy link everywhere else is this app's own
+   address, as before.
+7. **Signed out** the list opens each time, with nothing to remember.
+8. **Where the pick is kept.** With the account (`bskyApp`), so every device has
+   it: in the private space where the account can keep settings there (D-50), else
+   in the public preferences. An app later taken off the list reads as Ask each
+   time, and the record keeps what was picked.
+9. **`@aturi.to/waypoints-react` isn't used.** It brings its own sheet and another
+   icon set; the list is drawn from this app's own pieces.
+10. **The privacy policy says it:** an app you take a post to gets its words.
+    `POLICY_DATE` was already moving to the 4th; nobody is asked to agree again.
+11. **Web only** (iOS spec 00, I-175).
+
+Not checked: whether each of the seven sites is up and takes these addresses
+today. The container this was built in can't reach most of them. Spec §10.84 has
+what else it leaves open.
+
+## D-73 · Who may start a group on our own host
+
+**The owner, 2027-01-02**: "Could we investigate putting some sort of system in
+place whereby if you're a free user, you have to earn a certain number of
+experience points or something before you're able to create a group on our group
+host? But if you're a paid member, you can create groups. Like you can create up
+to 5 groups. And that would be like an additional incentive for paid members,
+but it would also help us cut down on potential group spam."
+
+Then, of what was proposed: "Yes, these numbers that you suggest are good for
+me, and I would go ahead and get these implemented. ... We just need to make
+sure that, yeah, someone can't easily generate groups arbitrarily on the host."
+
+**Decided:**
+
+- **Without support: one group at a time**, once they have logged on **seven
+  different days**.
+- **Supporting: up to five at a time**, with no wait.
+- **Joining a group stays free**, and so does a private group on your own
+  account.
+
+**Days, not experience points.** XP is worked out from records in people's own
+accounts, whose dates and figures are whatever their writer says: a script can
+write a year of logs in a minute and reach any level. What can't be made up is
+the day a log reached our index, by our clock. Seven of those take seven days.
+
+**Where it holds.** Our app is only one way to ask the host for a group: its
+console and any other app ask it too. So the host's gate (D-48) asks our server
+before any of the five ways a group can get onto it, and with no answer no group
+is started. group-host's own invite codes can't do this: a code lets someone
+start any number, for good.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A group counts while it is on the host**, whoever runs it now: handing one
+   over doesn't free the place, and deleting it does.
+2. **When support ends nothing is taken away.** All five go on; they can start
+   another once they have none. There are no 30 days' grace as D-43 has, since
+   there is nothing to lose.
+3. **Anisota's members and people with full access (D-55) count as
+   supporting.**
+4. **Logs in a private space don't count**, since the server never hears of
+   them. New group says so to someone who keeps trackers in one. Days are UTC
+   days, and history brought in from before counts for nothing.
+5. **New group shows how far along you are** ("4 of 7 days") in place of the
+   form, with Support the app under it, and a private group a press away.
+6. **An account a moderator stopped (D-66) can't start one**, and reads only
+   "You can’t start a group here."
+7. **If our server doesn't answer, nobody starts a group** until it does.
+8. **Five a day for one person stays** (D-48), over the rest.
+9. **The numbers are the backend's** (`GROUP_DAYS`, `FREE_GROUPS`,
+   `SUPPORTER_GROUPS`), so they can change with no release.
+10. **Groups there before this** count for nobody: only what is started from
+    now on is kept.
+
+**What it doesn't stop:** someone patient with several accounts. It makes that
+slow, and what is made that way can be taken down. `docs/GROUPS.md`, "Who may
+start a group", has how it works; spec §10.85 what it leaves open.
+
+## D-74 · So many times a month: the tile shows this month
+
+**The owner, 2027-01-02**, with three phone shots of "Leave home without phone",
+a yes or no with the goal 4 times a month: "the default visualization of the
+tracker, should be better like reflect the current state of it. So like when I
+have 0 … it needs to have some sort of visualization that feels more like that,
+connected to it."
+
+**Before.** Such a tracker said its streak of whole months everywhere: "0 months"
+on its page, "0 month streak" on its tile over the week's seven days, four of them
+outlined as missed, and "Days done 0 of 5" under it. So it read 0 through the
+whole first month however often it was done, and its picture was of a week the
+goal says nothing about.
+
+**Built.** For a yes or no with a goal of so many times a week, a month or a year,
+what is said first is this period's count, "0 of 4 this month", and its picture is
+a slot for each time the goal asks for, filled as they are done: four empty slots
+at 0, one filled at 1, all four once it is kept. The same count is on its page (with
+"4 to go, 14 days left."), its row in the list, Home, and the check-in's card.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **The streak is second**, beside the count, and only once there is a whole
+   period behind this one: "3-month streak". The first month kept is no streak yet,
+   so a 0 is never printed.
+2. **Once a period is said in words**: "Not yet this week", "Done this week", over
+   one slot.
+3. **Up to ten slots are one row, up to twenty two rows**, and more than that is a
+   bar ("2 of 25 this month").
+4. **More than the goal asks for** fills the slots and keeps the true count: "5 of 4
+   this month".
+5. **Days left count today** until it is done today.
+6. **The week's days are still a pick** (D-58: This week, in Edit on the board), and
+   Last week always shows its days.
+7. **The page drops "This week: Days done, Days missed"** for these goals. A day
+   not done is no miss when four a month is the goal.
+8. **Home's table of the week** says "0 of 4 in Oct" at the end of the row; its
+   column is too narrow for "this month".
+9. **Every day is as it was**: a daily goal keeps its streak and its week of days.
+10. **Only a yes or no.** A count or an amount kept so many weeks or months, a
+    journal, a form and a clock read as they did.
+11. **Your own screens only.** Your profile, as others see it, and link cards still
+    say how many days this week.
+12. **Web only** (iOS spec 00, I-177).
+
+---
+
+## D-76 · A plus in the middle of the tab bar
+
+**The owner, 2027-01-02:** "I wonder what it would look like if we updated
+the nav bar, like the mobile nav bar in the iOS app and on the web app, so
+that it actually has basically 5 buttons instead of the 4, and its 5th button
+is added in the middle and is basically an action button, like a plus symbol",
+to "quickly tap to create a new log, or like add data, or start a new tracker,
+or start a new challenge, or create a group, or invite friends."
+
+**Drawn first, then decided.** Three images: the web with the plus inside the
+bar or raised over its edge, the iPhone's system bar with a disc or an
+ordinary tab, and the sheet. The owner's answer: "Okay, let's go ahead and get
+this fully added to the app. I think it's a great move. I think on the web it
+should sit inside in the middle, and then on the iPhone I think it should be
+in the middle as well. And yeah, tapping a simple tracker could log it right
+away."
+
+**Decision.**
+
+1. **Home · Trackers · plus · Friends · You**, on a phone. The plus is an
+   action and not a place: it opens a sheet over the page you are on, and the
+   place you are in stays lit. It sits inside the bar in both apps.
+2. **The sheet is your trackers, then what can be started.** A tracker that
+   needs nothing typed is logged by the press itself.
+3. **Home's + Log and Trackers' + New leave a phone's headers.** Two buttons
+   for one thing, one of them a thumb away on every page.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A press does what the tracker's own button does in a row.** A count goes
+   up by its step and a yes or no is done: the sheet closes, and a toast says
+   what was logged and where the day stands, with Undo ("Added 1 to Water, 6
+   glasses today"). An amount, a rating, a journal, a choice or a form opens
+   the log sheet; a clock starts or stops; a book or a film opens its sheet; a
+   game its page.
+2. **A press never takes a log back.** A yes or no already done opens its
+   sheet, where a row's button would untick it: here nobody was looking at it.
+3. **The corner says what a press does at once** ("+1", a ring to tick, play),
+   or that it is done for today (a filled check). No mark means it opens
+   something.
+4. **The order is the check-ins', then the order the trackers were made**, as
+   Home lists them. What is done for today goes last. A count and a clock keep
+   their place, since they are pressed again, and nothing moves while the
+   sheet is up.
+5. **Seven trackers and More.** More opens the log sheet's own list: every
+   tracker, and another day, so a phone still reaches both.
+6. **New tracker, New challenge, New group, Invite friends.** New group only
+   where the account's host can hold one. Invite friends is D-78's sheet.
+7. **Undo takes back its own press** and nothing logged since, and a day with
+   nothing before it is left empty again.
+8. **With nothing to log by hand** the sheet is titled Start something and has
+   only those four.
+9. **No plus where there is no tab bar**: a tracker's page has its own Log
+   button there, and its History, its Settings, Groups and a challenge have no
+   bar of places. From 1000px and on iPad the sidebar stays as it was, with
+   New tracker in it, and Home keeps Log something.
+
+Spec §6 "The plus" and §10.88 have the rest, and what it leaves open.
+
+## D-77 · A new tracker's emoji and colour follow its name
+
+Since D-37 every new tracker needs an emoji, and New tracker stopped at Details
+until one was picked: a sheet of every emoji, a press, then another on "Use 🎸".
+The colour was a second choice, blue until someone changed it.
+
+**The owner, 2027-01-02:** "I'd like the picking emoji flow to be a lot simpler
+or smarter, as well as like the color. Like I think it would be neat if when
+someone is typing in a tracker name, it maybe like auto picks an emoji for them
+based on the keywords or something. And it picks a color that complements the
+emoji automatically. And maybe that stuff is like subtly animated so it doesn't
+feel super jarring. But then they can customize the emoji and the color if they
+wanted to."
+
+**Options for reading a name.** (a) The emoji set's own keywords, which the sheet
+searches. They are made for searching, so they guess badly: they gave 26 of the
+159 ideas the catalogue then held the emoji chosen for them by hand ("Water the plants"
+was a wave). (b) A model, on a server or on the device: slower than typing, and
+a name would leave the device. (c) Our own list of words.
+
+**Built: (c).** About 1,500 words and phrases in `constants/trackerWords.js`,
+read on the device. It gives 141 of those 159 the same emoji, and the rest a
+sensible other one.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A pick by hand always wins**, for the emoji and the colour each on its own,
+   and nothing changes it after.
+2. **The colour goes with the emoji.** Change the emoji by hand and the colour
+   follows, unless you picked the colour yourself.
+3. **One of the six named colours**, never a hex: 🎸 is Plum, ☕ Kraft, 💧 Slate.
+4. **An emoji is never asked for now.** Every tracker still gets one written
+   (D-37's rule stands); a name that says nothing takes its kind's.
+5. **One press in the sheet** uses an emoji and closes it.
+6. **It waits a third of a second** after the last key, so it doesn't flicker
+   through every word on the way.
+7. **Only while a tracker is being made.** Renaming one that exists changes
+   neither.
+8. **An idea from the catalogue keeps its own** until its name is changed to
+   something the list knows. A workout, Books and Films keep theirs whatever
+   they are called.
+9. **First run's typed ideas** go by the same list, and get a colour as well,
+   where every one of them was grey.
+10. **In the iOS app, only first run** (iOS spec 00, I-179).
+
+Spec §10.89 has what it leaves open.
+
+## D-78 · Inviting friends: what an invite is to, and what it earns
+
+**The owner, 2027-01-02:** "I think I'd like to figure out a way to make the
+invite, like referring and inviting friends loop more successful and front and
+center, and make it so that you can unlock paid supporter status by inviting a
+certain number of friends." Then, to what was proposed: "I'd say maybe we give
+people a maximum of 3 months for 3 friends, or a year if they can get to 10 …
+it only counts as a friend maybe if they, if the person uses the app, creates
+tracker, uses it … let's make it easier to find, and maybe have an option for
+when you invite someone, whether you want it to include a challenge or
+something, or just a general invite … the invite flow from a challenge could
+have a particular card … if it's a group invite, it's specific to that group,
+and so forth."
+
+**What was there.** One link, in Settings and behind a small button on Friends;
+a card that said nothing of who was asking; and a question after sign-in that
+came late and was easily missed. On the day this was decided the index held no
+referral at all.
+
+**Decided by the owner:** three months for three friends, a year at ten, and no
+more than that; a friend counts only by using the app; Invite is easier to
+find; an invite can be to the app, a challenge or a group, each with its card.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Who counts as a friend:** someone new to Ethogram, who said you invited
+   them within two weeks of joining, made a tracker, and logged by hand on three
+   different days, each log for its own day or one of the two before it. So two
+   people already here can't invite each other, and a week typed in at once is
+   one day.
+2. **Who can't be counted:** a friend who tracks only in a private space, whose
+   logs never reach our index, and one whose trackers only count themselves. The
+   page says the first.
+3. **The server counts and gives it**, when the person's app next asks whether
+   they are a supporter, so the months begin when they can use them. Nobody
+   claims anything. The numbers are the backend's (`backend/lib/invites.js`) and
+   the app says whatever it answers; where it answers nothing, nothing is
+   promised and an invite is only an invite.
+4. **Each step once.** Ten gives a year from that day, not a year on top of what
+   was left of three months. After ten there is nothing more to earn.
+5. **Someone who already supports the app** (paying, or given it) earns it all
+   the same, and it waits until that ends, so nobody's months run out beside a
+   plan they pay for.
+6. **It is support like any other:** the badge, no limit on trackers and boards,
+   and the 30 days after it ends (D-43). Nobody's badge says how they came by it.
+7. **Where Invite friends is:** the Invite button on Friends, a card there and on
+   You with a place for each friend, a link in the sidebar, behind a phone's plus (D-76), a challenge's Share
+   and its invite sheet, a group's page, after making a challenge, and, on a few
+   days of a check-in streak (3, 7, 14, 30, 60, 100, 200, 365), a row under the
+   summary. The Support sheet says "Or bring 3 friends for 3 months free". **Not
+   on Home**, as Support the app isn't (D-47).
+8. **One sheet for every invite:** Just the app, one of your challenges, or one
+   of your groups, with the card its link shows. Never anything in a private
+   space, which a link can't open, nor a challenge that counts only the people
+   its maker names, unless it is opened from that challenge, which says so.
+9. **Who is asking is said** on the card, on the page it opens, on the sign-in
+   and in first run, whose first question is whether they invited you. Following
+   them comes ticked, and can be unticked. Someone who skipped it is asked once
+   more, in their first two weeks.
+10. **A link names someone only where it may.** A card names an account only if it
+    uses Ethogram and no moderator took it down, and beside a challenge only if
+    it is in it. A group's card names nobody, since who is in a group isn't
+    public, and one the group hasn't listed shows the app's own card.
+11. **A count is kept when a friend leaves.** One who stops, or deletes their
+    data, still counts for you, and we keep nothing that says who they were. So
+    someone who deletes their data, comes back and is invited again could be
+    counted twice; accepted.
+12. **The privacy policy says it**, with `POLICY_DATE` moved on. Nobody is asked
+    to agree again (`TERMS_VERSION` stands).
+13. **Web first.** Not in the iOS app (iOS spec 00, I-180).
+
+`sql/042` turns earning on (applied 2027-01-02); without it the sheet, the cards
+and the links all work, and nothing about earning is said. `docs/SUPPORTERS.md`, "Earned by
+inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.90
+
+## D-79 · Which publications an articles tracker counts
+
+**The owner, 2027-01-02,** with a screenshot of Articles published's settings: "For
+a tracker like standard site publication or like publications or blogs or
+whatever, we need to be able to specify which publication entries count for. Like
+for instance, I have a couple of different publications and I want my tracker to
+only count blog posts that are for a specific publication. Or we could have it
+also optionally allow people to have it be across multiple publications."
+
+**Before.** A tracker counts every record of one collection, and all of a
+person's articles are in one, whichever publication they are in. A condition
+could pick one out (`site is at://…`) by whoever knew the field and had the
+address to hand, and never two, since every condition has to pass.
+
+**Built.** Which publications, in From another app: Every publication, or Only the
+ones I pick, a list of them with how many articles are in each. Any number can be
+ticked.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Every publication is where it starts,** for a new tracker and for every one
+   there is. One started later counts too, without coming back here.
+2. **Which sources have it.** standard.site's articles
+   (`site.standard.document`) and Leaflet's older ones (`pub.leaflet.document`).
+   Each article names its publication there. Offprint's and pckt's own records
+   point at a standard.site one, and GreenGale's name only the article's own
+   address, so those can't be told apart; their standard.site articles can.
+3. **What is on the list.** Your publications, and any other your articles name:
+   one in someone else's account that you write in, and articles with no
+   publication, by their web address. One with no articles yet is on it too. The
+   most written in is first.
+4. **One publication, one row,** though some of its articles name it by its record
+   and others by its web address.
+5. **Changing it on a tracker that has counted** counts the days since it was
+   connected again. The days brought in from before then change only with Bring in
+   past history, as for any change to what it counts.
+6. **It is a condition like any other, in the record:** `{ path: 'site', op: 'eq',
+   equals, orEquals }`. `orEquals` is new and optional on the number and challenge
+   lexicons: more values, any of which will do. Another app that reads the record
+   and doesn't know it sees the first publication only.
+7. **Yours stays yours.** Duplicate keeps the pick. Track this too, and a challenge
+   made from the tracker, count every publication of whoever it then belongs to,
+   since no article of theirs is in one of yours.
+8. **The condition form** edits a condition's first value and says what stands
+   beside it ("Or nl."). Typing several values for any other field was left out:
+   nobody asked, and the publications need a list, not a text box.
+9. **The iOS app counts by the pick** and says "Only in · 2 publications" in the
+   settings. Picking is on the web only (iOS spec 00, C-339 and I-182).
+10. **The privacy policy says** whose host is asked for the name of a publication in
+    someone else's account. `POLICY_DATE` was already moving to the 5th; nobody is
+    asked to agree again.
+
+Not checked: a real account. The shapes of the records are from standard.site's
+and Leaflet's lexicons and from records sampled off the network. Spec §10.91 has
+what it leaves open.
+
+## D-80 · Trackers are dragged into your own order on the board
+
+The board drew an area's trackers in the area's order, a check-in's in the order
+it asks, and the ones in neither by which was edited last. The first two could be
+changed a place at a time, on the area's page and in the check-in's setup; the
+last not at all.
+
+**The owner, 2027-01-02**, with a phone shot of the sheet Edit on the board opens
+(D-58), "How Books is drawn": "This should read “displayed” instead of drawn",
+and "I'd like to be able to drag trackers to reorder on there also."
+
+**Decision.** The words say displayed. With Edit on, holding a tile lifts it, and
+it is dragged to another place among the tiles of its group.
+
+**Where the order is kept.** Each kind of group had one place to keep it or none:
+
+- An area's is its members, and its private part where it has one (D-27).
+- A check-in's is the order it asks in.
+- **The trackers in no area, or in no check-in**, get an optional `position` on
+  each of the six tracker lexicons: a whole number, the lower the earlier. (a) One
+  list of them in the preferences was the other way, and would have named private
+  trackers in a public record (the leak rule). (b) This device alone would have
+  lost it on the next one.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A tile moves within its own group.** Dragging one from Body to Home would
+   change which area it is in, which the area's page and the tracker's settings
+   do. To ask for, if it is missed.
+2. **Grouped by check-in, a drag changes the order that check-in asks in.** The
+   line over the board says so.
+3. **The list follows the same order**, and has no dragging of its own.
+4. **A new tracker goes first** among those in no area, as it did. So does a
+   copy: `position` is left out of Duplicate, Track this too and a challenge.
+5. **A mouse lifts a tile as soon as it moves; a finger holds for a fifth of a
+   second**, so a swipe still scrolls and a press still opens the sheet.
+6. **The same without dragging**: the tile's sheet says "2 of 3 in Home", with
+   Move earlier and Move later.
+7. **Not while a search is on**, since it hides some of the tiles.
+8. **Moving one is not an edit**: `updatedAt` stays, so nothing else reorders.
+9. **Only the web** (iOS spec 00, I-181), and not on a custom board, whose Arrange
+   has arrows.
+
+Spec §10.92 has what it leaves open.
+
+## D-81 · Community challenges: ones the app hosts, for everyone
+
+**The owner, 2027-01-02:** "I kind of like to be able to have a special kind of
+challenge that is like a challenge that is app-wide that the entire community
+could participate in and join if they want. So we would be able to have specific
+challenges that we curate and host, and any of our users can join them and
+participate. So maybe there's like a community section or something."
+
+**What was there.** Any public challenge can be joined by anyone, and Groups and
+challenges listed the public ones about to start, whoever made them. Nothing said
+which were ours, nothing told people about one, and what a challenge is about was
+never shown on its page, though its record could hold it.
+
+**Decided by the owner:** the app hosts challenges of its own choosing; anyone on
+it can join; they have a place of their own.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **What makes one a community challenge is whose it is**: a public challenge,
+   open to anyone, in the repo of the app's own account (`@ethogram.app`, which
+   holds the updates too, D-68). Nothing in the record says it, so nobody else's
+   can claim to be one, and there is no list for us to keep.
+2. **Nothing new under it** but the shared target's one field and one function
+   (§14): no table, consumer or backend change. Joining, counting with a
+   tracker you have, the standings, notes, who won and doing it again are any
+   public challenge's (D-3, D-57, D-67).
+3. **Starting one is for whoever has the app's account signed in on the device**,
+   from it or from another account there, as for the updates. Nobody else sees
+   that there is such a button, and being a moderator or an admin has nothing to
+   do with it.
+4. **A page, Community challenges** (`/community`): On now and Coming up as
+   cards, Ended as rows. Anyone can open it, signed in or not, and a pasted link
+   to it has a card.
+5. **A Community section on Groups and challenges**, under your own challenges:
+   the newest two you aren't in, then See all. The ones you are in
+   are among your challenges.
+6. **On Friends** the featured card offers the newest one you aren't in, before a
+   stranger's public challenge, and on a phone it is the strip's first tile. A
+   challenge of yours that is about to start still comes first.
+7. **A line in everyone's Notifications** when one is made, for accounts that
+   were here by then, until the challenge is over. No push and no email.
+8. **What it's about** can be written as a challenge is made, up to 1,500
+   characters, and is shown on its page and on its card. Every challenge gets
+   this, not only ours.
+9. **The host isn't on the board** unless it says so: Take part starts off in the
+   app's account.
+10. **Everyone counts on their own, or toward one target together**, as the
+    challenge says. The second is §14, which the owner asked for when this
+    first stood here as the thing to add.
+11. **Blocking `@ethogram.app` hides them**, and the page says why.
+12. **The privacy policy says it**, with `POLICY_DATE` moved on. Nobody is asked
+    to agree again (`TERMS_VERSION` stands).
+13. **Web first.** The iOS app opens one as the public challenge it is, and has
+    no page or line for them (iOS spec 00, I-183).
+14. **A target everyone reaches together** ("Reach 10,000 km together"). Asked
+    "do you want a shared total, like 'run 10,000 km together'?", the owner said
+    "yes!" (2027-01-02); how is a default, each of these:
+    - **For every challenge, not only ours**: a fifth way to win one, Reach a
+      target together, for whatever adds up (an amount, a count, time, days of
+      a yes or no, entries, a form's rows or one of its columns), in a group's
+      challenge too. Not for a rating, an average, a streak or a project.
+    - **One new field on the challenge record, `sharedTarget`.** Its goal stays
+      the plain one of a challenge for the most of something, so an app that
+      doesn't know the field shows it as that, "Most km", and never as a target
+      each person has to reach alone.
+    - **The page opens on the total**: "340 of 1,000 km", a bar with a mark where
+      an even pace would be, and "On pace" or "Behind the pace". Your own part
+      is under it. The total never says who is ahead and nobody wins: once it is
+      over the page says "Reached together." or how far short it ended.
+    - **The list under it is who added what**, most first, with no "12 km behind
+      Mira". Cards (the community page, Friends, Home) say the total first and
+      your part after it.
+    - **It counts everyone who joined publicly**, someone you blocked too: it
+      names nobody, as the number of people in it doesn't. Whoever a moderator
+      stopped isn't in it.
+    - **Never ahead of the truth**: a total is cut, not rounded up, so 9,999.96
+      km never reads as 10,000. What you have just logged is in it at once.
+    - **Its sum is the index's** (`sql/043`, one function over the board sql/038
+      lets the app read), since a board shows only its first two hundred people.
+      A group's is worked out on the device from everyone in it. Where the
+      index can't say, the page says it is coming online and draws no figure.
+    - **The target can change only until someone joins**, like any other.
+
+`docs/COMMUNITY.md` is the how-to for whoever runs them, and spec §10.93 what it
+leaves open. There is no community challenge yet: the first one is the owner's to
+start.
+
+## D-82 · Coffee kept in Arabica
+
+**The owner, 2027-01-02:** "lets add nicer fuller support for tracking coffee via
+the same framework and lexicons as @arabica.social, similar to our richer
+integrations with" Bookhive "and such".
+
+**Before.** Coffee was a count of cups, or a form (Coffee log) kept here alone.
+Arabica ([arabica.social](https://arabica.social)) keeps a brew journal in your
+own repo, a record for each brew, bag of beans, roaster, brewer, grinder and
+recipe (`social.arabica.alpha.*`, six collections), and reads what any app writes
+there. Counting its brews could be set up by hand under From another app.
+
+**Built.** A third tracker that keeps its records in another app, by D-31's
+rules: **Coffee**, a kind in New tracker after Films. Its page has your brews,
+your beans and your gear, and Log a brew starts from the last one. What it writes
+is what Arabica writes, so a brew logged here is in your Arabica journal, and one
+logged there is here at the next load.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **It is a count by the day,** not by the year as Books and Films are: "1 brew
+   today, 8 this week", with the week's bars, Trends and the month. Nobody brews
+   twelve coffees a year.
+2. **No goal to begin with,** on the kind or on the idea: nobody is asked to drink
+   more of it. Any goal can be given, a limit too.
+3. **A new brew starts from the last:** its beans, brewer, grinder, recipe, dose
+   and grind. Its time, stars and notes never carry over, being how that one came
+   out. Another bag, or another brewer, goes on from the last brew made with it,
+   never over what was typed.
+4. **The form is the way of brewing's.** An espresso asks a yield where a pour-over
+   asks water, a moka pot no time. The bloom, the filter, the pours, the pressure
+   and the pre-infusion are under More details, which says what it holds while it
+   is folded.
+5. **Something new is named where it is used.** Add a bag, a brewer or a grinder
+   inside the brew, and it is made with it in one commit. A roaster is typed by
+   name; the same name as one you have is that one.
+6. **Whole grams for a dose and water,** because that is what Arabica keeps. An
+   espresso's yield takes a tenth. Temperatures are read and typed in your units;
+   Arabica keeps both, and one you didn't touch is never converted.
+7. **Permission is asked at the first save,** not at sign-in as Bookhive's and
+   Popfeed's is (D-33): six more lines on everyone's consent page, for the few who
+   keep a coffee tracker, is a poor trade. The sheet asks before anything is typed,
+   since the way there reloads the page.
+8. **What is in use can't be deleted.** A bag or a brewer that brews name stays,
+   and its sheet says how many; a bag can be marked finished, which folds it away.
+9. **Recipes are picked, not made here.** One made in Arabica fills the dose, the
+   water and the pours.
+10. **Someone else's brews aren't shown** on their tracker's page here, only the
+    days and the count, as Books' shelf isn't.
+11. **Public, always** (D-31.6): Coffee is never in a private space, and the page
+    that saves one says where it is saved.
+12. **A tracker already counting every brew in Arabica is a Coffee tracker now**,
+    with the whole page. One that counts only some of them (a condition of its
+    own) stays as it was.
+13. **Suggested** to an account that has brews in Arabica from the last ninety days
+    (D-45), starting with everything already there; and an idea, Coffee brews,
+    under Food and drink.
+14. **Web only** (iOS spec 00, I-184). The iOS app shows such a tracker as one that
+    fills itself in.
+
+Not checked: a real account. The records are built from Arabica's own lexicons and
+its source, read on 2027-01-02, and held to its fields and limits by
+`check-coffee`. Its collections are marked `alpha`, so they may yet change their
+names, and every record here would then need the new one. Spec §10.94 has what it
+leaves open.
+
+## D-83 · A check or a cross by a group's address, and reserved names for admins
+
+**The owner, 2027-01-02,** with a phone shot of New group: the name "Ethogram
+Community", the address `community`, and in small grey words over the button "That
+address can’t be used here. Try another." "1) i as an admin should be able to make a
+group that's name is reserved like this. 2) the name checker or confirmation should
+be more visual and have a check or x maybe if it's available?"
+
+**Before.** Nobody was told anything until they pressed Make: the field said "Its
+handle: community.ethogram.app" as if it could be had, and the refusal came back in
+the foot, far from the field it was about. D-48's rules held everyone in our app, its
+admins too; only the host's operators were past them, and only in the host's console.
+
+**Built.** The address is asked about as it is typed, and the field ends in a filled
+check or a ringed cross with the words under it. An admin (D-55) may start a group at
+an address, or by a name, that is kept for us.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Who an admin is: People with full access' admins** (D-55), asked of the
+   database at the moment a kept name comes up, never taken from the page. Not
+   moderators (D-66), and not members on that list.
+2. **What an admin may use**: whatever is refused for passing for us or for an
+   official page. Nothing offensive, no address in another alphabet, and not the four
+   that are somewhere of ours already (`www`, `api`, `groups`, `dashboard`), whose
+   group would have an address that leads somewhere else.
+3. **They are told it is reserved**: "support.ethogram.app is reserved. You can use
+   it as an admin." Anyone else hears what they did before, "That address can’t be
+   used here. Try another.", and never that it is kept, nor whether we have it.
+4. **The host has the last word.** Its gate goes by its own operators
+   (`GROUP_HOST_ADMINS`, on the droplet), so an admin who isn't one is refused there,
+   and told which two settings decide it. The two lists stay apart on purpose: one
+   is who looks after the app, the other who runs a server.
+5. **Starting only.** A group renamed later is held to the rules whoever asks, since
+   the gate can't see who is asking then. So one started as "Ethogram Support" can't
+   have its name or about saved again until its DID is in `OWN_GROUPS`
+   (`group-host/names.cjs`).
+6. **A check and a cross by shape, never by colour** (spec §1): a filled ink disc and
+   a ring. An arc while it is asked about, 0.4 seconds after the last key.
+7. **No answer is never a cross.** Offline, with an older server or a host that is
+   down, the field says only what the handle would be, and Make decides, as before.
+8. **A refusal is said at its own field**, the name's under the name. The foot keeps
+   what is about neither.
+9. **Only the address has the mark.** A name isn't unique, so there is nothing to be
+   available; one that can't be used is said when Make is pressed.
+10. **Web only** (iOS spec 00, I-187), but for 1, which is the server's and so holds
+    in the iOS app.
+
+`community.ethogram.app` itself isn't only kept, it is taken: the operator started it
+in the host's console on 2026-12-31. So the field says "is taken" there, to an admin
+too. Spec §10.97 has what it leaves open.
+
+## D-84 · A group or a circle
+
+**The owner, 2027-01-02,** with a phone shot of New group, where "A group of its own"
+stood over "A private group on your account": "I think it's confusing that both of
+these things are called groups."
+
+**Before.** Both kinds of D-34 were groups everywhere. New group told them apart by
+whose account they were on, which means nothing to someone who has never heard of a
+group host, and Friends, Home and a challenge's page mostly didn't tell them apart at
+all.
+
+**Options put to the owner.** Keep *group* for the Atmosphere ones, which every other
+app that supports them calls groups too, and give the private kind a word of its own,
+circle; or keep one word and explain better. **Decision: a group or a circle** ("Yes,
+make this change so that it's a group or a circle.").
+
+**What was agreed with it.** New group asks "What are you making?": "A group", "Has
+its own name, members and roles. Other apps that support Atmosphere Groups show it
+too.", or "A circle", "Just the people you add. Other group apps don’t show it." The
+Groups and challenges page keeps its name, with Groups and Circles in it. Nothing
+already made changes: a private group is a circle from that day.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Only words changed.** The collection (`app.ethogram.group`), the addresses
+   (`/friends/groups/…`), the stored records and the code keep the older names, as
+   areas did when folders became areas (D-27).
+2. **Each place says the one it is**, "Circle challenge", "Group · 3 people", and a
+   place for either says both: "A group or circle", "Groups and circles" in Search.
+3. **The way in says what can be made**: New group or circle, and New circle where no
+   group can be started.
+4. **Which a space is** is told by whose account it is on: one of the Atmosphere
+   Groups the app knows, else a circle (`utils/groupKind.js#spaceKind`). A group you
+   left and no longer hold anything of could read as a circle until its page is opened.
+5. **"Members"** is said of both.
+6. **In both apps** (iOS spec 00, C-336), the iOS one written on Linux.
+
+Spec §10.99 has the faults found on the way and what it leaves open.

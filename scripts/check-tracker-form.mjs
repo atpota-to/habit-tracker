@@ -52,7 +52,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const SUBSTRATE_WORDS = /\b(substrate|number|dataset|list|toggle|counter|scorecard|composer|inputMethod)\b/i
 
 group('kinds: plain words, each maps to one substrate and input', () => {
-  ok(F.KINDS.length === 12, 'twelve kinds plus From another app')
+  ok(F.KINDS.length === 13, 'thirteen kinds plus From another app')
   // A workout (D-28, P8.5) is the tenth, right after A form, whose words stop saying workouts.
   const formAt = F.KINDS.findIndex((k) => k.id === 'form')
   ok(F.KINDS[formAt + 1]?.id === 'workout', 'A workout follows A form')
@@ -74,9 +74,10 @@ group('kinds: plain words, each maps to one substrate and input', () => {
     workout: ['dataset', 'form'],
     project: ['project', null],
     game: ['game', 'scorecard'],
-    // Books and Films (D-31): amounts with their app's connection.
+    // Books, Films (D-31) and Coffee (D-82): amounts with their app's connection.
     books: ['number', 'value'],
     films: ['number', 'value'],
+    coffee: ['number', 'value'],
   }
   ok(same(Object.keys(want).sort(), F.KINDS.map((k) => k.id).sort()), 'every kind is checked')
   for (const [id, [sub, input]] of Object.entries(want)) {
@@ -242,8 +243,8 @@ group('ideas search', () => {
   // word of it that does, then a name that holds them, then its other words.
   // "li": three names start with it; Cycling, Replies and Job applications hold it.
   ok(typed('li') === 'Likes given, Links shared, Livestock check, Cycling, Replies, Job applications', `"li" (${typed('li')})`)
-  // "fo": two names start with it, two have a word that does, and Eggs' and Sweets' lines say "for".
-  ok(typed('fo') === 'Focus time, Focus hours, New follows, New foods tried, Eggs, Sweets', `"fo" (${typed('fo')})`)
+  // "fo": two names start with it, three have a word that does, and Eggs' line says "for".
+  ok(typed('fo') === 'Focus time, Focus hours, New follows, New followers, New foods tried, Eggs', `"fo" (${typed('fo')})`)
   // "ev": no name starts with it; "evening" is a word of one, and the rest hold the letters in their line ("every", "seven", "whatever").
   ok(typed('ev') === 'Phone-free evening, Books, Films, Floss, Sleep, Journal', `"ev" (${typed('ev')})`)
   // "pa": Pages read starts with it, "paper" and "party" are words, and Golf's "par" and the others' lines hold it.
@@ -313,6 +314,11 @@ group('settings: a stored tracker as a draft reads back the same', () => {
   const cd = F.draftFromTracker(count)
   const stepPatch = F.settingsPatch(cd, { ...cd, config: { ...cd.config, step: 2 } }, count)
   ok(same(stepPatch.entry, { max: 30, step: 2 }), `each tap keeps the guardrail beside it (${JSON.stringify(stepPatch)})`)
+  // Said as a sentence, so a goal is never typed there (spec §10.95).
+  const taps = (step, unit) => F.tapAddsWords({ ...cd, config: { ...cd.config, step, unit } })
+  ok(taps(undefined, 'glasses') === 'Each tap adds 1' && taps(1, '') === 'Each tap adds 1', `a tap of one (${taps(1, 'glasses')})`)
+  ok(taps(26, ' rides ') === 'Each tap adds 26 rides' && taps(5, '') === 'Each tap adds 5', `and of more (${taps(26, 'rides')})`)
+  ok([undefined, 0, -3, 1, 2.7, 26, '5'].every((step) => F.tapStep({ config: { step } }) === F.shapeOf({ ...cd, config: { ...cd.config, step } }).step), 'the step said is the step the record holds')
 
   const mood = { substrate: 'number', uri: 'at://x/y/m', value: { name: 'Mood', inputMethod: 'rating', scale: 0, rating: { min: 1, max: 5 } } }
   const md = F.draftFromTracker(mood)
@@ -466,7 +472,7 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok(F.folderChoices(folders, { inSpace: 'group', partSpace: PERSONAL }).length === 0, 'a new tracker headed for a group’s space gets none')
   ok(F.folderChoices(folders, { inSpace: true, partSpace: PERSONAL }).length === 0, 'a space of unknown kind gets none')
   ok(F.areaSpaceKind(null) === null && F.areaSpaceKind(PERSONAL) === 'personal' && F.areaSpaceKind(GROUP) === 'group' && F.areaSpaceKind(pulse) === 'personal', 'the kind of space a tracker is in')
-  ok(F.AREA_CHOICE_NOTES.group === 'A tracker in a group’s space can’t be in an area.', 'the group note, the store’s refusal words')
+  ok(F.AREA_CHOICE_NOTES.group === 'A tracker in a group or circle can’t be in an area.', 'the group note, the store’s refusal words')
   ok(F.AREA_CHOICE_NOTES.personal === 'Your private space isn’t available here, so this tracker can’t join an area.', 'the private space note')
   ok(Object.values(F.AREA_CHOICE_NOTES).every((w) => !/folder|—/i.test(w)), 'the notes say area, never folder, and no em dash')
   const whoSrc = readFileSync(new URL('../src/screens/tracker/settings/WhoFields.jsx', import.meta.url), 'utf8')

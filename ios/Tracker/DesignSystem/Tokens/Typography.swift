@@ -121,7 +121,7 @@ nonisolated enum TypeRole: Sendable, CaseIterable {
     case repeatAction
     /// A sheet's title when an icon leads it.
     case sheetTitleWithIcon
-    /// A flow's step ("Make a private group") on iPhone, and on iPad.
+    /// A flow's step ("Make a circle") on iPhone, and on iPad.
     case flowTitle, flowTitlePad
     /// An avatar's initials, by the circle's size. These never grow: the
     /// circle is fixed.

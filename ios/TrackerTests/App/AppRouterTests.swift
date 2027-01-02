@@ -253,6 +253,7 @@ import UIKit
             ("/settings/spaces", .you, [.spaces], { $0.openSpaces() }),
             ("/settings/invites", .you, [.invites], { $0.openInvites() }),
             ("/settings/blocked", .you, [.blockedAccounts], { $0.openBlockedAccounts() }),
+            ("/settings/moderation", .you, [.moderation], { $0.openModeration() }),
             ("/settings/delete-account", .you, [.deleteAccount], { $0.openDeleteAccount() }),
             ("/profile/did:plc:me/app.ethogram.number/3krun", .trackers, [.tracker(uri: Self.run, suffix: nil)], { $0.openTracker(Self.run) }),
             ("/profile/did:plc:me/app.ethogram.number/3krun/history", .trackers, [.tracker(uri: Self.run, suffix: .history)],
@@ -578,7 +579,7 @@ import UIKit
             .profile(actor: "mira.test", tab: nil), .profile(actor: "mira.test", tab: .checkIns), .profile(actor: "mira.test", tab: .badges),
             .profile(actor: "mira.test", tab: .followers), .profile(actor: "did:plc:me", tab: .following), .activity(uri: Self.entry),
             .challenge(uri: Self.challenge), .group(uri: Self.group), .groups, .area(uri: Self.area), .notifications, .achievements,
-            .leaderboard, .settings, .blockedAccounts, .spaces, .invites, .deleteAccount, .notFound(path: "/nope"),
+            .leaderboard, .settings, .blockedAccounts, .moderation, .spaces, .invites, .deleteAccount, .notFound(path: "/nope"),
         ]
         for route in routes {
             let router = router()
@@ -1160,11 +1161,21 @@ import UIKit
         #expect(router.overlays.open.isEmpty && router.overlays.held.isEmpty)
     }
 
+    /// While the app loads the plus is there, and has nothing to open yet.
+    @Test func thePlusWaitsForTheApp() {
+        for phase in [GatePhase.booting, .signedOut, .terms] {
+            let router = router(phase)
+            #expect(!router.openAddSheet() && router.overlays.open.isEmpty, "\(phase)")
+        }
+    }
+
     /// Each sheet's kind, and that nothing opens for nobody.
     @Test func eachSheet() {
         let router = router(), overlays = router.overlays
         router.openLogSheet(trackerUri: Self.run, date: "2026-10-17", rkey: "3kone", edit: true)
         #expect(overlays.presented?.kind == .log)
+        #expect(router.openAddSheet() && overlays.presented?.kind == .add)
+        #expect(router.openAddSheet() && overlays.open.count == 2, "the plus has one sheet, however often it is pressed")
         overlays.openReport(ReportTarget(type: "account", did: "did:plc:mira"))
         #expect(overlays.presented?.kind == .report)
         overlays.openImportSheet(Self.run)
@@ -1173,7 +1184,7 @@ import UIKit
         #expect(overlays.presented?.kind == .accounts)
         overlays.openLibrarySheet(Self.run)
         #expect(overlays.presented?.kind == .library)
-        #expect(overlays.open.count == 5)
+        #expect(overlays.open.count == 6)
         overlays.close(overlays.presented?.id ?? "")
         #expect(overlays.presented?.kind == .accounts)
         router.gate(.signedOut)

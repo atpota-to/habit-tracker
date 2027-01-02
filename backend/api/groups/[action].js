@@ -21,16 +21,28 @@
  *                                             host, through their PDS (service auth)
  *   GET  /groups/host                         the group host New group uses: its
  *                                             address and the domain handles go under
+ *   GET  /groups/room                         may this person start a group there, and
+ *                                             how far along they are (lib/group-room.js)
+ *   GET  /groups/address?handle=              could a new group there have this address:
+ *                                             { state: 'free' | 'taken' | 'refused', kept },
+ *                                             `kept` where only an admin of ours could
+ *   POST /groups/gate     { did, moving } or { did, group }
+ *                                             the same, asked by the gate in front of that
+ *                                             host (group-host/gate.cjs), and a group it
+ *                                             let through, to be counted. Its own secret
+ *                                             (GROUP_GATE_SECRET), no session.
  *   GET  /groups/blob?space=&repo=&cid=       an image in a group's space (its
  *                                             picture), as the bytes, read as the
  *                                             person (lib/space-blob.js)
  *
- * Everything but the callback carries the frontend session token (Bearer).
+ * Everything but the callback and the gate's call carries the frontend session
+ * token (Bearer).
  * Reads of a group's spaces (its profile, its members, the tracker space) go
  * through /spaces/read, as the person; writes as the group go through `act`.
  * docs/GROUPS.md has the flows.
  */
 
+const crypto = require('node:crypto');
 const config = require('../../lib/config');
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
@@ -47,7 +59,9 @@ const {
 const { readSpaceImage, sendImage } = require('../../lib/space-blob');
 const { didDocument, publicFetch } = require('../../lib/hosts');
 const { hostErrorCode } = require('../../lib/host-answer');
-const { checkCall } = require('../../lib/group-names');
+const { checkAddress, checkCall } = require('../../lib/group-names');
+const { isAdminNow } = require('../../lib/access');
+const { GROUP_ROOM_READ_FAILED, liveStore, roomFor, refusalWords } = require('../../lib/group-room');
 const { TtlCache } = require('../../lib/ttl-cache');
 
 const hostDidCache = new TtlCache({ ttlMs: 30 * 60 * 1000, max: 500 });
@@ -104,7 +118,14 @@ const RPC_METHODS = {
 };
 
 // Asked of this server's own group host (GROUP_HOST_URL), not a group's.
-const HOST_LEVEL = new Set(['org.atgrp.internal.createGroup', 'org.atgrp.internal.getActorInvites']);
+const CREATE = 'org.atgrp.internal.createGroup';
+const HOST_LEVEL = new Set([CREATE, 'org.atgrp.internal.getActorInvites']);
+
+// The host goes by lists of its own, whoever our admins are: its gate lets its
+// operators alone use the names kept for us, and the host has a few words nobody
+// may take. What an admin of ours is told where it refuses one.
+const NOT_OPERATOR =
+  'The group host keeps that one back. To use it, this account has to be in its GROUP_HOST_ADMINS, and the address not in its GROUP_HOST_RESERVED_ADDRESSES.';
 
 const MAX_UPLOAD_BYTES = 2000000; // org.atgrp.about#avatar maxSize
 
@@ -189,14 +210,68 @@ async function groupSession(personDid, groupDid) {
 }
 
 /**
+ * Whether someone is an admin of ours (D-55), who may use a name kept for us
+ * (D-83). Asked only about such a name. A read that failed is no answer.
+ */
+async function isOurAdmin(personDid) {
+  try {
+    return await isAdminNow(personDid);
+  } catch (e) {
+    throw httpError(503, e.message, GROUP_ROOM_READ_FAILED);
+  }
+}
+
+/**
  * The address and the name a call gives a group on this app's own host, held
  * to what may be under its domain (lib/group-names.js). The host's own gate
  * asks the same of every app (group-host/gate.cjs); asking here first answers
  * before anyone else is asked, and with a code that says which of the two it was.
+ *
+ * Answers null, or what was let by only because `starter` is an admin of ours. A
+ * group made already is named by the rules, whoever runs it: the gate can't see
+ * who is asking then.
  */
-function checkNames(method, input) {
+async function checkNames(method, input, { starter = null } = {}) {
   const why = checkCall(method, input);
-  if (why) throw httpError(400, why.message, why.field === 'name' ? 'NameNotAllowed' : 'InvalidHandle');
+  if (!why) return null;
+  const ours = !!starter && why.reason === 'official' && (await isOurAdmin(starter));
+  const left = ours ? checkCall(method, input, { ours }) : why;
+  if (left) throw httpError(400, left.message, left.field === 'name' ? 'NameNotAllowed' : 'InvalidHandle');
+  return why;
+}
+
+/**
+ * Whether a group on this app's own host has `handle`. The gate in front of the
+ * host never calls an address kept for us free, so who has one of those is
+ * asked another way.
+ */
+function addressTaken(handle, { kept }) {
+  const url = new URL(kept ? '/xrpc/com.atproto.identity.resolveHandle' : '/xrpc/org.atgrp.internal.checkAddress', config.groupHostUrl);
+  url.searchParams.set(kept ? 'handle' : 'address', handle);
+  const signal = AbortSignal.timeout(LOOK_MS);
+  return inTime(signal, 'checkAddress', async () => {
+    const said = await readXrpcResponse(await publicFetch(url, { signal }), 'checkAddress').catch((e) => {
+      if (kept && e.error === 'HandleNotFound') return { available: true };
+      throw e;
+    });
+    if (kept && DID_RE.test(said.did || '')) return true;
+    if (typeof said.available !== 'boolean') throw httpError(502, 'The group host did not say whether that address is free');
+    return !said.available;
+  });
+}
+
+/** Who started what on this app's own host, and what the rule is worked out from. */
+const starts = () => {
+  if (!config.groupHostUrl) throw httpError(503, 'This app has no group host', 'NoGroupHost');
+  return liveStore({ hostUrl: config.groupHostUrl });
+};
+
+/** Is it the gate that asks? */
+function isGate(req) {
+  const given = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1] || '';
+  // Hashed first, so that neither its length nor its bytes are told by the time it takes.
+  const [a, b] = [given, process.env.GROUP_GATE_SECRET].map((v) => crypto.createHash('sha256').update(String(v)).digest());
+  return crypto.timingSafeEqual(a, b);
 }
 
 /** Any space a call as the group names must be the group's own, or an invite into someone's inbox. */
@@ -295,7 +370,7 @@ const handlers = {
     checkActTarget(groupDid, b.method, b.params, b.input);
     const session = await groupSession(personDid, groupDid);
     // A group on another host is named by that host's rules.
-    if (config.groupHostUrl && session.serverMetadata?.issuer === new URL(config.groupHostUrl).origin) checkNames(b.method, b.input);
+    if (config.groupHostUrl && session.serverMetadata?.issuer === new URL(config.groupHostUrl).origin) await checkNames(b.method, b.input);
     const { data } = await callIn(session, b.method, { method: http, params: b.params || {}, body: b.input || {} });
     return data;
   },
@@ -328,9 +403,16 @@ const handlers = {
     const http = RPC_METHODS[b.method];
     if (!http) throw httpError(400, `Not a group method the app calls for you: ${b.method}`);
     let hostOrigin;
+    let letBy = null;
     if (HOST_LEVEL.has(b.method)) {
       if (!config.groupHostUrl) throw httpError(503, 'This app has no group host', 'NoGroupHost');
-      checkNames(b.method, b.input);
+      letBy = await checkNames(b.method, b.input, { starter: personDid });
+      if (b.method === CREATE) {
+        // The host's gate asks the same of every app; here it is answered first,
+        // and with a code of its own.
+        const room = await roomFor(personDid, { store: starts() });
+        if (!room.may) throw httpError(403, refusalWords(room), 'NoGroupRoom');
+      }
       hostOrigin = new URL(config.groupHostUrl).origin;
     } else {
       const g = await resolveGroup(b.group || b.input?.group || b.params?.group);
@@ -345,8 +427,47 @@ const handlers = {
       params: b.params || {},
       body: b.input || {},
       headers: { 'atproto-proxy': `${hostDid}#atgrp` },
+    }).catch((e) => {
+      if (letBy && (e.error === 'InvalidHandle' || e.message === letBy.message)) throw httpError(403, NOT_OPERATOR, 'NotOperator');
+      throw e;
     });
+    // Counted by the gate as well. The group is made by now, so a list that
+    // couldn't be written is said in the log and not to them.
+    if (b.method === CREATE && DID_RE.test(data?.did || '')) {
+      await starts().keep(personDid, data.did).catch((e) => console.error('❌ [Groups] a start was not counted:', e.message));
+    }
     return data;
+  },
+
+  async room(req) {
+    const personDid = await personOf(req);
+    return roomFor(personDid, { store: starts() });
+  },
+
+  async address(req) {
+    const personDid = await personOf(req);
+    if (!config.groupHostUrl) throw httpError(503, 'This app has no group host', 'NoGroupHost');
+    const handle = String(req.query.handle || '').toLowerCase();
+    if (!HANDLE_RE.test(handle)) throw httpError(400, 'Ask about a whole address', 'InvalidHandle');
+    const [label] = handle.split('.');
+    const why = checkAddress(label);
+    const kept = why?.reason === 'official' && !checkAddress(label, { ours: true }) && (await isOurAdmin(personDid));
+    if (why && !kept) return { state: 'refused' };
+    return { state: (await addressTaken(handle, { kept })) ? 'taken' : 'free', ...(kept ? { kept } : {}) };
+  },
+
+  async gate(req) {
+    if (!process.env.GROUP_GATE_SECRET) throw httpError(503, 'This server has no secret for a gate', 'not_configured');
+    if (!isGate(req)) throw httpError(401, 'Not the gate');
+    const { did, moving = null, group = null } = req.body || {};
+    for (const d of [did, moving ?? did, group ?? did]) if (typeof d !== 'string' || d.length > 256 || !DID_RE.test(d)) throw httpError(400, 'A DID is required');
+    const store = starts();
+    if (group) {
+      await store.keep(did, group);
+      return { kept: true };
+    }
+    const room = await roomFor(did, { store, moving });
+    return { may: room.may, ...(room.may ? {} : { reason: room.reason, message: refusalWords(room) }) };
   },
 
   // Register this deployment for the person's inbox, so a group's invite
@@ -415,7 +536,7 @@ module.exports = async (req, res) => {
 
   const handler = handlers[action];
   if (!handler) return res.status(404).json({ success: false, error: 'Not found' });
-  const wantsPost = ['logout', 'act', 'upload', 'rpc', 'notify'].includes(action);
+  const wantsPost = ['logout', 'act', 'upload', 'rpc', 'notify', 'gate'].includes(action);
   if ((req.method === 'POST') !== wantsPost) return res.status(405).json({ success: false, error: 'Method not allowed' });
 
   try {

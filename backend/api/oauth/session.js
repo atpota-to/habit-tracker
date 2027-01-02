@@ -13,6 +13,9 @@ const { notifyConfig: spaceNotifyConfig } = require('../../lib/space-notify');
 const { acceptedVersion } = require('../../lib/account-terms');
 const { emailHeld } = require('../../lib/account-email');
 const { getSupabaseClient } = require('../../lib/supabase');
+const { isModerator } = require('../../lib/moderators');
+const { isOurHost } = require('../../lib/group-census');
+const { noteSeen } = require('../../lib/usage');
 
 const PUBLIC_APPVIEW_URL = (process.env.PUBLIC_APPVIEW_URL || 'https://public.api.bsky.app').replace(/\/+$/, '');
 
@@ -136,6 +139,11 @@ module.exports = async (req, res) => {
     const unknown = () => ({ known: false });
     const readingTerms = db ? acceptedVersion(db, userDid).catch(unknown) : unknown();
     const readingEmail = db && config.emailEnabled ? emailHeld(userDid).catch(unknown) : unknown();
+    // That this account opened the app today (D-71, lib/usage.js): counted
+    // once a day, beside the rest. It takes its own failure, and it is waited
+    // for (a second and a half at most, while the sign-in is restored) because
+    // a function that has answered may be stopped where it stands.
+    const counting = db ? noteSeen(userDid).catch(() => {}) : null;
 
     // Try to restore the OAuth session with retry.
     // Concurrent requests cause refresh token rotation races — a retry after
@@ -171,7 +179,7 @@ module.exports = async (req, res) => {
       console.warn(`⚠️ [Session] No OAuth session available for ${userDid} - returning basic session info`);
     }
 
-    const [profile, accepted, kept] = await Promise.all([readingProfile, readingTerms, readingEmail]);
+    const [profile, accepted, kept] = await Promise.all([readingProfile, readingTerms, readingEmail, counting]);
 
     console.log(`✅ [Session] Session valid for: ${userDid}`);
 
@@ -184,7 +192,9 @@ module.exports = async (req, res) => {
       // backend can't serve. `spaces` false means no `space:` grant was ever
       // requested at login, so every space call would fail on scope alone.
       // `groups` is the same for Atmosphere Groups, and `groupHost` names where
-      // New group starts one (null: joining only). `groupGrant` says whether
+      // New group starts one (null: joining only). `hostsGroups`: that host is
+      // one we run, so a moderator or an admin has Groups we host in Settings
+      // (D-70; /api/admin/groups asks who is asking). `groupGrant` says whether
       // THIS sign-in holds the group scopes: one made before groups were on
       // doesn't, and needs signing out and in again. `groupNotify`: a group's
       // invite can reach this person's browsers as a push (lib/space-notify.js).
@@ -195,6 +205,7 @@ module.exports = async (req, res) => {
         spaces: config.spacesEnabled === true,
         groups: config.groupsEnabled === true,
         groupHost: config.groupHostUrl ? new URL(config.groupHostUrl).host : null,
+        hostsGroups: isOurHost({ groupHostUrl: config.groupHostUrl, frontendUrl: config.frontendUrl, key: config.groupCensusKey }),
         groupGrant: config.groupsEnabled === true && holds(grants?.scope, 'space:org.atgrp.meta', 'include:org.atgrp.authParticipate'),
         groupNotify: spaceNotifyConfig().enabled === true,
         accountDeletion: validation.canDelete === true,
@@ -205,6 +216,10 @@ module.exports = async (req, res) => {
         // address at the next sign-in.
         terms: accepted.known === true,
         email: config.emailEnabled === true && kept.known === true,
+        // `moderator`: this account is in MODERATOR_DIDS (lib/moderators.js),
+        // so the app draws the moderator's controls. It grants nothing:
+        // /moderation/review asks again on every call.
+        moderator: isModerator(validation.userDid),
       },
       // The newest terms version this account accepted (0: none), or null
       // when it couldn't be read.

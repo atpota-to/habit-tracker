@@ -18,11 +18,15 @@ import { useId, useState } from 'react'
 import { Button, Empty, Icons, Loading, Menu, SearchField, Select, Skeleton } from '../../ui'
 import { useFriendsDiscover } from '../../hooks/useFriendsDiscover.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
+import { orWords } from '../../utils/friendsFeed.js'
 import { DISCOVER_KINDS, discoverTile, tileNames } from '../../utils/friendsProfile.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import PublicTiles from '../profile/PublicTiles.jsx'
 import DiscoverSheet from './DiscoverSheet.jsx'
-import { reportItem } from '../moderation/items.jsx'
+import { moderatorItems, reportItem } from '../moderation/items.jsx'
+import { shareTrackerItem } from '../shared/shareItems.jsx'
+import { useModerator } from '../../hooks/useModerator.js'
+import { trackersShown } from '../../utils/moderator.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import s from './Friends.module.css'
 
@@ -39,7 +43,9 @@ export default function Discover({ mod, filters = DISCOVER_DEFAULTS, onFilters }
   const f = { ...DISCOVER_DEFAULTS, ...filters }
   const set = (patch) => onFilters?.({ ...f, ...patch })
   const d = useFriendsDiscover(true, f)
-  const viewerDid = useAuth().session?.did || null
+  const { session } = useAuth()
+  const viewerDid = session?.did || null
+  const staff = useModerator()
   const av = useFriendsAppView()
   const narrowed = !!f.search.trim() || f.kind !== 'all'
   // The tile whose sheet is open, by its tracker's uri.
@@ -98,12 +104,18 @@ export default function Discover({ mod, filters = DISCOVER_DEFAULTS, onFilters }
     )
   } else {
     // Several people's Run side by side: each button names whose it is.
-    const names = tileNames(d.items, { ownerOf: (row) => (row.handle ? `@${row.handle}` : '') })
-    const tiles = d.items.map((row, i) => {
+    // A moderator's own actions leave the list as they are done (D-66).
+    const rows = trackersShown(d.items, staff.index)
+    const names = tileNames(rows, { ownerOf: (row) => (row.handle ? `@${row.handle}` : '') })
+    const tiles = rows.map((row, i) => {
       const tile = discoverTile(row)
       const collection = splitAtUri(row.uri)?.collection || undefined
       const report = mod ? reportItem({ type: 'tracker', uri: row.uri, did: row.did, collection, handle: row.handle, label: tile.title }, viewerDid, 'Report this tracker') : null
-      const menu = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
+      // A moderator: hide the tracker for everyone, or keep its owner off feeds (D-66).
+      const staffItems = mod ? moderatorItems(staff, { type: 'tracker', uri: row.uri, did: row.did, handle: row.handle, label: tile.title }) : []
+      const share = mod ? shareTrackerItem({ uri: row.uri, value: row.record }, { session, who: row.handle ? `@${row.handle}` : '' }) : null
+      const menuItems = [share, report && { ...report, separated: !!share }, ...staffItems].filter(Boolean)
+      const menu = menuItems.length ? <Menu label={`More: ${orWords([share && 'share', report && 'report', staffItems.length && 'hide'].filter(Boolean))} ${names[i]}`} items={menuItems} /> : undefined
       return {
         row,
         tile,

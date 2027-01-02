@@ -11,7 +11,8 @@ src/
   main.jsx              boot: the global stylesheets, ?ref= capture, the
                         theme, the mobile autofocus guard (a text field that
                         mounts focused on a touch device is blurred unless a
-                        tap brought it: utils/mobileAutofocus.js) and the update
+                        tap brought it into the page; a sheet never opens on
+                        one there: utils/mobileAutofocus.js) and the update
                         check, then the data router; nothing visual
   app/                  the shell and app-wide behaviour
     routes.jsx          the one route table (createBrowserRouter)
@@ -24,7 +25,8 @@ src/
                         wrapper (Lazy), preloadScreen, preloadScreens (the
                         ones gate.js#screensAhead names, a few at a time,
                         once the first screen's code is here) and screenReady
-    Shell.jsx           the four places: TabBar (phone) or Sidebar (desktop),
+    Shell.jsx           the four places: TabBar (phone), the plus in its middle
+                        (D-76), or Sidebar (desktop),
                         the outlet; signed out, PublicLayout instead
     PublicLayout.jsx    a public page's frame signed out (P6.19): the skip link,
                         the tab's title, the outlet and PublicBar, drawn twice
@@ -41,6 +43,8 @@ src/
                         commands, Keyboard shortcuts, New area and New board
                         (D-49), each in an error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
+    bluesky.js          openOnBluesky: a profile, a post or a draft in the
+                        Bluesky app picked, else the list of them (D-72)
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
     BootScreen.jsx      the boot screen and a route's loading fallback: a
@@ -83,7 +87,8 @@ src/
                         copy (askWhoCanSee, a promise of the answer, D-35),
                         Search and commands and its Keyboard shortcuts
                         (openPalette, openShortcuts), New area and New board
-                        from anywhere (openNewArea, openNewBoard; D-49)
+                        from anywhere (openNewArea, openNewBoard; D-49), the
+                        sheet behind the plus (openAddSheet, D-76)
     keyboard.js         the shortcut layer: single keys (their on/off setting
                         is state/checkinDevice.js), a chord ('Mod+k') and a
                         sequence (a binding that is a map of next keys)
@@ -137,7 +142,35 @@ src/
     home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
-    library/ palette/ feedback/
+    library/ palette/ feedback/ news/ invite/ community/ add/
+    invite/             Invite friends (P52, D-78; rule 30): InviteSheet.jsx (an
+                        app overlay), InviteCard.jsx (Friends and You),
+                        InviteSlots.jsx (a place for each friend) and
+                        InvitedBy.jsx (who asked, to a visitor), over
+                        hooks/useInvites.js, useInviteTargets.js and
+                        useInviter.js and the pure utils/invites.js,
+                        inviteTargets.js and inviteLink.js
+    community/          Community challenges (P55, D-81): Community.jsx (the
+                        page), CommunitySection.jsx (on Groups and challenges)
+                        and CommunityCard.jsx, over hooks/useCommunity.js,
+                        state/communityStore.js, services/communityService.js
+                        and the pure utils/community.js and communityView.js.
+                        What makes a challenge one is the account it is in:
+                        ask utils/community.js#isCommunity, never the record
+    news/               Updates, the news about the app (P42, D-68; rule 27):
+                        News.jsx (the page, and setting it up), NewsItem.jsx
+                        (one), NewsEditor.jsx (writing and editing one),
+                        Markdown.jsx (its text, from utils/markdown.js's
+                        blocks) and parts.jsx (the byline, the picture, the
+                        Allow sheet and its gate), over hooks/useNews.js,
+                        state/newsStore.js and newsWriter.js,
+                        services/newsService.js and the pure utils/news.js
+                        and newsEdit.js
+    add/                the sheet behind the tab bar's plus (P50, D-76):
+                        AddSheet.jsx, an app overlay, over the pure
+                        utils/addSheet.js; a log made by the press itself,
+                        its toast and its Undo are hooks/logNow.js, which a
+                        count's own plus goes through too (P7.23)
     feedback/           the feedback board (P35, D-61; rule 25): Feedback.jsx
                         (the board), FeedbackItem.jsx (one piece of feedback
                         and its replies), FeedbackSheet.jsx (Send feedback, an
@@ -152,13 +185,19 @@ src/
     accounts/           the accounts on this device (P9.1): AccountsSheet.jsx,
                         AccountFace.jsx (an account's face and its row) and
                         useIdentityLookup.js, which auth/SignIn.jsx shares
-    library/            Books and Films (P10, D-31): LibraryParts.jsx (the
+    library/            Books, Films and Coffee (P10, D-31): LibraryParts.jsx (the
                         shelf, or the diary and watchlist, on the page),
                         LibrarySheet.jsx (the sheet, which hands a book to
                         BookSheet.jsx and a film to FilmSheet.jsx; the
                         search, the access line), LibrarySection.jsx (the
                         settings section), LibraryDraftFields.jsx (New
-                        tracker's fields) and Cover.jsx
+                        tracker's fields), Cover.jsx, LibraryList.jsx (a
+                        list's first rows and the rest, and the states of a
+                        read) and LibraryAccess.jsx (the access line and its
+                        button). Coffee (P56, D-82): CoffeeParts.jsx (the
+                        brews, beans and gear on the page), BrewSheet.jsx,
+                        BeanSheet.jsx and GearSheet.jsx, over
+                        CoffeeFields.jsx (what the three share)
     area/               an area's page (P8.4, D-27; a folder's permalink):
                         Area.jsx and AreaSheets.jsx (Add, Edit details,
                         Delete), over hooks/useArea.js
@@ -175,7 +214,9 @@ src/
     trackers/           the place's three views under one header
                         (TrackersTop.jsx, ViewSwitch.jsx): Trackers.jsx (the
                         list), Board.jsx, Insights.jsx (D-51);
-                        TileSheet.jsx (how one tile is drawn, D-58)
+                        TileSheet.jsx (how one tile is displayed, D-58,
+                        and its place); moveTile.js (a tile to another
+                        place in its group, D-80)
     challenge/          also HowItsGoing.jsx: a challenge's lines against
                         the pace, and a group's week together (D-51)
     shared/             pieces several areas draw: MissingRecord, LoadNotice,
@@ -184,6 +225,8 @@ src/
                         TilePicture (a board tile's one picture, wherever a
                         tile is drawn from a model, D-58),
                         OrderList (a list while its order is changed),
+                        SharedTotal (what everyone in a challenge has added
+                        up toward one target, on a card, D-81),
                         rowAction (a tracker's row button, built once for
                         Home and Trackers over utils/oneTap.js), LimitNote
                         (a free limit's sentence with Support the app),
@@ -227,7 +270,10 @@ src/
                         the import loads them); library.js (Books and
                         Films: every record they write in Bookhive and
                         Popfeed, the shelf, the diary and their words,
-                        P10, rule 16); palette.js (what Search and commands
+                        P10, rule 16); coffee.js (Arabica's records as the
+                        page reads them) and coffeeEdit.js (the sheets'
+                        drafts and every record they write, split out so
+                        only a sheet loads it; P56, rule 16); palette.js (what Search and commands
                         lists, how a search ranks it and its words) and
                         shortcuts.js (every key and its words: what the
                         bindings, the palette's hints and the Keyboard
@@ -239,6 +285,9 @@ src/
                         challengeLines.js (a challenge's people), the
                         models every chart with an axis draws (D-51, rule
                         22);
+                        challengeStreaks.js (a challenge won on days: runs
+                        and the weeks or months that count, which sql/039
+                        has too) and challengeAgain.js (Do it again; D-67);
                         challengeMake.js (the kinds New challenge sets up
                         with New tracker's own editors, apart from groups.js,
                         which Home loads; D-57);
@@ -278,8 +327,9 @@ src/
                         catalogService.js (Bookhive's search, Wikidata's
                         films) and libraryService.js (another app's
                         records read whole and written in order, P10);
-                        accountDeletionService.js (Delete account's run,
-                        and an account taken off this device, D-32)
+                        accountDeletionRunner.js (Delete account's run) and
+                        accountDeletionService.js (an account taken off this
+                        device, D-32; in the first file, never on demand)
   constants/            the kept vocabulary and presets (kinds.js, schemes.js,
                         spaces.js, ...) and app.js: the app's name, short
                         name, tagline and description (D-14)
@@ -339,6 +389,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    Never set a `--l-*` role inline and never read a hex's roles in a
    component. A tracker's mark is its emoji, drawn by
    `screens/shared/TrackerGlyph.jsx` (`utils/trackerGlyph.js#emojiFor`).
+   What a new one wears before its owner picks is `utils/trackerMark.js`'s to
+   say, from its name (D-77), and nobody else's.
    Outside `src/`, where no token can be read, a value is copied with its
    token named beside it: the manifest colour in `vite.config.js`,
    `og/board.js` (which `check-link-previews` holds to `tokens.css`) and
@@ -526,10 +578,15 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     for the door: it drops the bad fixes at either end (`despike`), reads the
     points in time order and cuts until the line is 500 m as the crow flies
     from every point of the first and last 10 points and 30 s.
-16. **Another app's records are built only in `utils/library.js` and
-    written only through `services/libraryService.js`** (D-31, P10).
-    Bookhive's and Popfeed's records are theirs: a sheet never writes a
-    field by hand. `library.js` builds each one from the record as read
+16. **Another app's records are built only in `utils/library.js` and, for
+    coffee, `utils/coffeeEdit.js`, and written only through
+    `services/libraryService.js`** (D-31, P10; D-82, P56).
+    Bookhive's, Popfeed's and Arabica's records are theirs: a sheet never
+    writes a field by hand. Coffee's planners (`planBrewSave`, `planBeanSave`,
+    `planGearSave`, `planRemove`) each return a list of writes, and a field
+    nobody changed goes back exactly as it was stored: Arabica keeps a
+    temperature in either unit and a dose in whole grams, so reading one and
+    writing it again is not always the same number. `library.js` builds each one from the record as read
     (a book's `bookRecord`; a film's log, review and list items inside the
     plan of its writes, `planFilmSave`, `planFilmDelete`,
     `planUnwatchlist`; a missing system list's `listRecord`), changing only
@@ -651,7 +708,10 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `check-tile-views` hold the two together) and `picture()`, which answers
     null where the tracker can't be drawn so: the default is drawn then, and
     the sheet doesn't offer it. The landing keeps `tileModel`, so its chunk
-    carries none of this.
+    carries none of this. A yes or no to do so many times a period has one
+    more model under both: `utils/timesGoal.js` says where the period stands
+    (D-74), and its tile, its page, its rows and the check-in's card all ask it,
+    so none of them counts for itself.
 25. **Feedback is userinput.app's records, built in one place and never
     queued** (D-61; rule 16 for a second app). An `app.userinput.*` record
     is built only by `utils/feedback.js` and written only through
@@ -675,6 +735,63 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     units viewer, so nothing is passed down; a memo that words a time names
     `useReader()`. What is stored, typed or exported stays `'HH:MM'` or ISO.
     `check-time-format` fails when another file under `src/` words one.
+27. **Updates are standard.site's records, in the app's own account** (D-68;
+    rule 16 for a third app). A `site.standard.*` record is built only by
+    `utils/newsEdit.js` and written only through `state/newsWriter.js` and
+    `services/newsService.js`, over the network, never the outbox, always in
+    `NEWS_OWNER_DID`'s repo with that account's own sign-in
+    (`oauthClient.agentFor(did)`, which is null where it isn't signed in on
+    this device, and is for nothing else). A screen offers a write only on
+    `useNewsWriter()`. The shell loads `utils/news.js` and
+    `state/newsStore.js`, for Notifications, and nothing else of it: how one
+    is written, its words and the Markdown reader come with the screens
+    (`check-news` holds the list of files that may import them). Its text is
+    somebody's typing: draw it only through `screens/news/Markdown.jsx`, which
+    makes elements from data and never HTML, and lets a link through only by
+    `markdown.js#safeHref`.
+28. **A connection may count other people's records** (D-69): one with a
+    `linkPath` counts the records that name its owner. Ask
+    `utils/linkSources.js#isLinked(connection)` before reading, wording or
+    comparing a source by its collection alone, and pass the whole connection
+    to `knownSource`, `sourceOf` and `trackerPage.js#sourceName`: New followers
+    and New follows name the same collection. Two connections read the same
+    records only when `sourceKey` agrees. Who they name is never stored. The
+    index is asked only through `services/linkIndex.js`, which throws on a
+    failure (rule 9), and only for what the person asked to count or to see:
+    nothing asks it at a launch with no such tracker. A new question to it goes
+    into the privacy policy first.
+29. **What opens on Bluesky opens through `app/bluesky.js#openOnBluesky`**
+    (D-72), never a `bsky.app` address written in a screen: it goes to the app
+    the account picked, or opens the list. A control that calls it reads
+    `hooks/useBskyApp.js` for its words, which also loads what makes the
+    address, since a browser opens a window only inside the press. The list is
+    `constants/bskyApps.js` alone, and `@aturi.to/waypoints` is imported only
+    by `utils/bskyLinks.js` and `screens/bluesky/marks.js`, both behind
+    `loadChunk`: together they are 60 kB nothing else needs.
+    `check-bsky-apps` holds all three.
+30. **What inviting earns is the server's to say, and an invite's address has one
+    maker** (D-78). No screen has a number of friends or months of its own: each
+    asks `hooks/useInvites.js`, which passes on the supporter status's `invites`
+    or null, and null says nothing about earning. The words are
+    `utils/invites.js`. An invite's address is made by
+    `utils/inviteLink.js#invitePath` alone, and every way to invite opens
+    `app/overlays.js#openInvite`, so no second sheet or share button makes one.
+    Who sent an invite is somebody's typing until their account is found: print
+    a name only from `useInviter` (a visitor) or `useReferralInvite` (signed in).
+31. **A condition may have more than one value** (D-79): `orEquals`, any of which
+    will do. Read a filter's values through `connection.js#valuesOf`, never
+    `equals` alone, and keep `orEquals` through any edit. Which publications a
+    tracker counts is such a condition, built and read only by
+    `utils/publications.js`; whatever makes a tracker or a challenge for somebody
+    else takes it out (`withoutPublications`), since no article of theirs is in
+    the first owner's publications. `check-connection` holds both.
+32. **A tile is moved where its group keeps its order** (D-80):
+    `screens/trackers/moveTile.js` writes an area's members, the order a
+    check-in asks in, or, for the trackers in neither, `position` on the
+    trackers themselves. Nothing else writes `position`, and it is read only
+    through `trackerOrder.js#byPosition`, so a list of trackers that should be
+    in their owner's order takes it from `boardGroups.js`. Whatever can be
+    dragged can be moved without dragging too.
 
 ## Theme
 
@@ -823,8 +940,10 @@ Sheets (phone) and dialogs (desktop) are real overlays rendered in a portal
 (`ui/Sheet`, `ui/Dialog`), not routes; a tracker's `…/log` permalink opens its
 page with the log sheet. App-wide ones are held in `app/overlays.js` and drawn
 by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
-(`openLogSheet`, `screens/log/LogSheet.jsx`), the report sheet (`openReport`,
-`screens/moderation/ReportSheet.jsx`), a workout's import sheet
+(`openLogSheet`, `screens/log/LogSheet.jsx`), the sheet behind the tab bar's
+plus (`openAddSheet`, `screens/add/AddSheet.jsx`, D-76), the report sheet (`openReport`,
+`screens/moderation/ReportSheet.jsx`), a moderator's confirm (`openModerate`,
+`screens/moderation/ModerateSheet.jsx`, D-66), a workout's import sheet
 (`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6), the
 Accounts sheet (`openAccounts`, `screens/accounts/AccountsSheet.jsx`, P9.1),
 who can see a health tracker about to be copied (`askWhoCanSee`,
@@ -836,7 +955,9 @@ Search and commands (`openPalette`, `screens/palette/Palette.jsx`), its
 Keyboard shortcuts (`openShortcuts`, `ShortcutsSheet.jsx`), New area and New
 board opened from anywhere (`openNewArea`, `openNewBoard`: the sheets
 Trackers and the board draw themselves, D-49), the feedback form
-(`openFeedbackForm({ uri })`, `screens/feedback/FeedbackSheet.jsx`, D-61)
+(`openFeedbackForm({ uri })`, `screens/feedback/FeedbackSheet.jsx`, D-61),
+the Bluesky apps (`openBskyApps(target)`, or with no target the setting,
+`screens/bluesky/AppSheet.jsx`, D-72)
 and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it

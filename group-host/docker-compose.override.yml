@@ -26,7 +26,9 @@ services:
       - gate
 
   # Reads the calls that give a group an address or a name, and refuses the ones names.cjs
-  # says to (README.md, "Names nobody may take"). Node runs it, from group-host's own image.
+  # says to (README.md, "Names nobody may take"). Before a new group it asks our app's server
+  # whether that person may have one ("Who may start a group"). Node runs it, from
+  # group-host's own image.
   gate:
     image: group-host:current
     restart: always
@@ -34,12 +36,18 @@ services:
     environment:
       GROUP_HOST: http://host:2600
       PORT: "2602"
+      ASK_URL: ${GROUP_GATE_ASK_URL:?set GROUP_GATE_ASK_URL and GROUP_GATE_SECRET in .env}
+      ASK_SECRET: ${GROUP_GATE_SECRET:-}
       NEW_GROUPS_PER_DAY: ${GROUP_HOST_NEW_PER_DAY:-5}
       OPERATORS: ${GROUP_HOST_ADMINS:-}
+      CENSUS_KEY: ${GROUP_HOST_CENSUS_KEY:-}
     volumes:
       # Read once, as it starts: after a change to either, docker compose restart gate.
       - ./gate.cjs:/gate/gate.cjs:ro
       - ./names.cjs:/gate/names.cjs:ro
+      # What census.sh counted, and never the host's own folder, which has every group's keys.
+      # The folder, not the file: each count is a new file moved over the last.
+      - /var/lib/group-host-census:/census:ro
     ports:
       - "127.0.0.1:2602:2602"
     depends_on:

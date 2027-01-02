@@ -2,6 +2,8 @@
 // the rules (group-host/names.cjs, and the backend's copy of it), the calls
 // they are asked of, the settings that name the same things, and the gate that
 // asks them on the droplet (group-host/gate.cjs) in front of a host in memory.
+// And who may start a group there (D-73), as the gate asks our app's server:
+// every way onto the host, who is asking, and no way past the count.
 //
 //   node scripts/check-group-names.mjs
 //
@@ -11,9 +13,11 @@
 //   node scripts/check-group-names.mjs run-club "Support Team"
 
 import { createRequire } from 'node:module'
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
+import { fileURLToPath } from 'node:url'
 import { addressProblem, suggestAddress } from '../src/utils/atgroups.js'
 
 const require = createRequire(import.meta.url)
@@ -132,6 +136,19 @@ await check('ours, and anything official', () => {
   )
 })
 
+await check('an admin of ours may use what is kept for us, and nothing else that is refused (D-83)', () => {
+  const ours = { ours: true }
+  all((t) => checkAddress(t, ours), words('community support ethogram ethogram-news my-ethogram official-birders account-verify paypal-help run-club'), null)
+  all((t) => checkName(t, ours), ['Ethogram Support', 'Support Team', 'Account Security', 'PayPal Support', 'Run Club'], null)
+  // Somewhere of ours already, and another alphabet's letters.
+  all((t) => checkAddress(t, ours), words('www api groups dashboard xn--pypal-4ve'), 'official')
+  all((t) => checkAddress(t, ours), words('ethogram-nazis fuck-support kill-yourself'), 'offensive')
+  all((t) => checkName(t, ours), ['Ethogram Nazis', 'n1gger support'], 'offensive')
+  all((t) => checkAddress(t, ours), words('a -ab ab_c'), 'shape')
+  const call = (handle, displayName, by) => checkCall(STARTS[0], { handle, displayName }, by)?.field ?? null
+  eq([call('community.groups.test', 'Ethogram Support'), call('community.groups.test', 'Ethogram Support', ours), call('community.groups.test', 'Nazis', ours)], ['address', null, 'name'])
+})
+
 await check('a company’s name alone, or on a desk of its own', () => {
   all(
     checkAddress,
@@ -212,7 +229,7 @@ const why = (method, input) => {
 }
 
 await check('starting a group: its address, then its name', () => {
-  for (const method of STARTS) {
+  for (const method of STARTS.slice(0, 2)) {
     eq(why(method, { handle: 'run-club.ethogram.app', displayName: 'Run Club' }), null, method)
     eq(why(method, { handle: 'PayPal.ethogram.app', displayName: 'Run Club' }), 'address official', method)
     eq(why(method, { handle: 'run-club.ethogram.app', displayName: 'Ethogram Support' }), 'name official', method)
@@ -294,26 +311,72 @@ const token = (iss) => `Bearer ${['{"alg":"ES256K"}', JSON.stringify({ iss })].m
 const listen = (server, port = 0) => new Promise((done) => server.listen(port, '127.0.0.1', () => done(server.address().port)))
 const closed = (server) => new Promise((done) => (server.closeAllConnections(), server.close(done)))
 
-/** A host that says what it was asked; `answer(call)` may answer instead. */
+/**
+ * A host that says what it was asked; `answer(call)` may answer instead. Like
+ * the real one it checks who calls before it reads what they sent, and makes
+ * nothing of a body that isn't JSON: `asked` counts those, and the questions
+ * about the console's cookie, apart. A token that ends in `.forged` isn't the
+ * account's it names.
+ */
 function fakeHost(answer = () => null) {
   const calls = []
+  const asked = []
   const server = http.createServer(async (req, res) => {
     const parts = []
     for await (const p of req) parts.push(p)
     const call = { method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(parts) }
+    const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json', 'x-host': 'yes' }).end(JSON.stringify(body))
+    const viewer = /session=(did:[^;]+)/.exec(req.headers.cookie ?? '')?.[1]
+    if (req.url === '/xrpc/org.atgrp.internal.getViewer') {
+      asked.push('viewer')
+      return json(200, { signUpAt: 'https://pds.test', ...(viewer && { actor: { did: viewer } }) })
+    }
+    const { authorization } = req.headers
+    if (req.method === 'POST' && STARTS.some((m) => req.url.endsWith(m)) && (authorization ? /\.forged$/.test(authorization) : !viewer)) {
+      return json(401, { error: authorization ? 'BadJwtSignature' : 'AuthMissing', message: 'no' })
+    }
+    if (String(call.body) === '?') {
+      asked.push('token')
+      return json(400, { error: 'InvalidRequest', message: 'not JSON' })
+    }
     calls.push(call)
     const { status = 200, headers = {}, body = '{"did":"did:plc:new"}' } = answer(call) ?? {}
     res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(body)
   })
-  return { server, calls }
+  return { server, calls, asked }
 }
 
-/** Runs `fn` with a gate in front of a host in memory. */
+const SECRET = 'the secret the two share'
+
+/**
+ * Our app's server as the gate asks it (the real one's rule and answers are
+ * backend/scripts/check-group-room.mjs's): `most` groups each, whoever it is.
+ */
+function fakeServer(most = 1) {
+  const s = { most, started: new Map(), asked: [], down: 0 }
+  s.server = http.createServer(async (req, res) => {
+    const parts = []
+    for await (const p of req) parts.push(p)
+    const said = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+    if (s.down > 0) return (s.down--, said(503, { success: false, code: 'GROUP_ROOM_READ_FAILED' }))
+    if (req.headers.authorization !== `Bearer ${SECRET}`) return said(401, { success: false })
+    const body = JSON.parse(Buffer.concat(parts))
+    s.asked.push(body)
+    const { did, moving, group } = body
+    if (group) return (s.started.set(group, did), said(200, { success: true, data: { kept: true } }))
+    const theirs = [...s.started].filter(([g, d]) => d === did && g !== moving).length
+    said(200, { success: true, data: theirs < s.most ? { may: true } : { may: false, reason: 'full', message: `${s.most} is the most you can have.` } })
+  })
+  return s
+}
+
+/** Runs `fn` with a gate in front of a host in memory, asking `server` who may start a group when there is one. */
 async function gated(options, fn) {
-  const { answer, ...rest } = options
+  const { answer, server = null, ...rest } = options
   const host = fakeHost(answer)
   const lines = []
-  const gate = createGate({ host: `http://127.0.0.1:${await listen(host.server)}`, log: (l) => lines.push(l), ...rest })
+  const ask = server && { url: `http://127.0.0.1:${await listen(server.server)}/groups/gate`, secret: SECRET, ms: 2000 }
+  const gate = createGate({ host: `http://127.0.0.1:${await listen(host.server)}`, ask, log: (l) => lines.push(l), ...rest })
   const at = `http://127.0.0.1:${await listen(gate)}`
   const post = (method, input, headers = {}) =>
     fetch(`${at}/xrpc/${method}`, {
@@ -322,9 +385,9 @@ async function gated(options, fn) {
       body: typeof input === 'string' || input instanceof Uint8Array ? input : JSON.stringify(input),
     })
   try {
-    await fn({ at, post, calls: host.calls, lines })
+    await fn({ at, post, calls: host.calls, asked: host.asked, lines })
   } finally {
-    await Promise.all([closed(gate), closed(host.server)])
+    await Promise.all([closed(gate), closed(host.server), server && closed(server.server)])
   }
 }
 const group = (name = 'run-club', displayName = 'Run Club') => ({ handle: `${name}.ethogram.app`, displayName })
@@ -373,7 +436,7 @@ await check('another way to write the same path is the same call', () =>
     // Asked with node:http, since fetch tidies a path before it sends it.
     const status = (path) =>
       new Promise((done, failed) =>
-        http.request({ hostname, port, path, method: 'POST' }, (res) => (res.resume(), done(res.statusCode))).on('error', failed).end(JSON.stringify(group('porn'))),
+        http.request({ hostname, port, path, method: 'POST', headers: { authorization: token(ME) } }, (res) => (res.resume(), done(res.statusCode))).on('error', failed).end(JSON.stringify(group('porn'))),
       )
     const ways = ['/xrpc/org.atgrp.internal.create%47roup?x=1', `//xrpc//${CREATE}`, `/XRPC/${CREATE.toUpperCase()}`, `/xrpc/${CREATE}/`, `/xrpc%2F${CREATE}`, `/xrpc/${CREATE}?a=/xrpc/x`]
     eq(await Promise.all(ways.map(status)), ways.map(() => 400))
@@ -422,18 +485,175 @@ await check('several asked for at once count as that many', () =>
     eq(all.map((r) => r.status).sort(), [200, 200, 200, 429, 429, 429, 429, 429])
   }))
 
-await check('with no token to go by, as from the console, it counts by where the call came from', () =>
-  gated({ perDay: 1 }, async ({ at }) => {
-    const start = async (from) => (await fetch(`${at}/xrpc/${CREATE}`, { method: 'POST', headers: { cookie: 'session=x', 'x-forwarded-for': from }, body: JSON.stringify(group()) })).status
-    eq([await start('203.0.113.9'), await start('1.1.1.1, 203.0.113.9'), await start('203.0.113.10')], [200, 429, 200])
-    eq([await start('2001:db8:1:2::1'), await start('2001:db8:1:2:ffff::9'), await start('2001:db8:1:3::1')], [200, 429, 200], 'an IPv6 network')
-  }))
-
-await check('an operator may take any address, as often as they like', () =>
-  gated({ perDay: 1, operators: [ME] }, async ({ post }) => {
+await check('an operator may take any address, as often as they like, and nobody asks or counts', () => {
+  const server = fakeServer(0)
+  return gated({ perDay: 1, operators: [ME], server }, async ({ at, post }) => {
     const all = [await post(CREATE, group('ethogram-news', 'Ethogram News')), await post(CREATE, group('ethogram-help')), await post(CREATE, group('ethogram-help'), { authorization: token('did:plc:mira') })]
     eq(all.map((r) => r.status), [200, 200, 400])
-  }))
+    eq((await fetch(`${at}/xrpc/${CREATE}`, { method: 'POST', headers: { cookie: `session=${ME}` }, body: JSON.stringify(group('ethogram-blog')) })).status, 200, 'in the console too')
+    eq(server.asked, [])
+  })
+})
+
+// ---- who may start a group ----
+
+const MIRA = 'did:plc:mira'
+const RECEIVE = 'org.atgrp.internal.migrateReceive'
+const IMPORT = 'org.atgrp.internal.importAccount'
+/** A host that makes a new group each time. */
+const making = () => {
+  let n = 0
+  return () => ({ body: JSON.stringify({ did: `did:plc:group${++n}` }) })
+}
+const answerOf = async (res) => [res.status, (await res.json()).error ?? null]
+/** The server is told after they have their answer. */
+const told = () => new Promise((done) => setTimeout(done, 100))
+
+await check('who may start a group is asked of our app’s server, and what was made is told to it', async () => {
+  const server = fakeServer(1)
+  await gated({ server, answer: making() }, async ({ post, calls, lines }) => {
+    eq(await answerOf(await post(CREATE, group())), [200, null])
+    const res = await post(CREATE, group('swim-club'))
+    eq([res.status, await res.json()], [400, { error: 'InvalidRequest', message: '1 is the most you can have.' }], 'in words the console shows')
+    eq(calls.length, 1, 'the host is never asked for it')
+    eq(server.asked, [{ did: ME }, { did: ME, group: 'did:plc:group1' }, { did: ME }])
+    eq(await answerOf(await post(CREATE, group('swim-club'), { authorization: token(MIRA) })), [200, null], 'someone else')
+    ok(!JSON.stringify(lines).includes('did:'), 'the log names nobody')
+    eq(lines.filter((l) => l.field === 'who').map((l) => l.reason), ['full'])
+  })
+})
+
+await check('every way onto the host is asked about, and a move begun again is the same group', async () => {
+  const server = fakeServer(1)
+  const jwt = (did) => token(did).slice('Bearer '.length)
+  const input = {
+    [CREATE]: group(),
+    'org.atgrp.internal.provisionGroup': group(),
+    [IMPORT]: { serviceJwt: jwt('did:plc:old'), address: 'old-club.ethogram.app' },
+    'org.atgrp.internal.startAccountMove': { address: 'old-club.ethogram.app' },
+    [RECEIVE]: { did: 'did:plc:away', snapshot: { handle: 'away-club.ethogram.app' } },
+  }
+  eq(Object.keys(input).toSorted(), STARTS.toSorted())
+  server.started.set('did:plc:first', ME)
+  await gated({ server, answer: () => ({ body: '{}' }) }, async ({ post, calls }) => {
+    for (const [method, body] of Object.entries(input)) eq(await answerOf(await post(method, body)), [400, 'InvalidRequest'], method)
+    eq(calls.length, 0)
+    // What a call says it moves counts only where the host checks it.
+    eq(await answerOf(await post(CREATE, { ...group(), did: 'did:plc:first', serviceJwt: jwt('did:plc:first') })), [400, 'InvalidRequest'], 'a new group that says it is the one they have')
+    server.started.clear()
+    eq(await answerOf(await post(RECEIVE, input[RECEIVE])), [200, null], 'brought here, whose answer doesn’t say which')
+    await told()
+    eq([...server.started], [['did:plc:away', ME]])
+    eq(await answerOf(await post(RECEIVE, input[RECEIVE])), [200, null], 'and again')
+    eq(await answerOf(await post(IMPORT, input[IMPORT])), [400, 'InvalidRequest'], 'but not another')
+    server.started.clear()
+    server.started.set('did:plc:old', ME)
+    eq(await answerOf(await post(IMPORT, input[IMPORT])), [200, null], 'an account’s move begun again')
+  })
+})
+
+await check('the host says who is asking: a token that isn’t theirs, or that says so oddly, gets nothing', async () => {
+  const server = fakeServer(5)
+  await gated({ server }, async ({ at, post, calls }) => {
+    const forged = await post(CREATE, group(), { authorization: token(ME).replace(/sig$/, 'forged') })
+    eq([await answerOf(forged), forged.headers.get('x-host')], [[401, 'BadJwtSignature'], 'yes'], 'the host’s own answer')
+    const raw = (claims) => `Bearer e30.${Buffer.from(claims).toString('base64url')}.sig`
+    for (const odd of [raw(`{"iss":"${MIRA}","iss":"${ME}"}`), raw(`{"iss":"${MIRA}","\\u0069ss":"${ME}"}`), raw('{}'), raw('{"iss":5}'), 'Basic eDp5', 'Bearer x']) {
+      eq((await post(CREATE, group(), { authorization: odd })).status, 401, odd)
+    }
+    eq((await fetch(`${at}/xrpc/${CREATE}`, { method: 'POST', body: JSON.stringify(group()) })).status, 401, 'nobody')
+    // A token the host would never see, over a cookie it would.
+    const { hostname, port } = new URL(at)
+    const headers = ['Host', 'gate', 'Connection', 'authorization', 'Authorization', token(MIRA), 'Cookie', `session=${ME}`]
+    const status = await new Promise((done, failed) => http.request({ hostname, port, path: `/xrpc/${CREATE}`, method: 'POST', headers }, (res) => (res.resume(), done(res.statusCode))).on('error', failed).end(JSON.stringify(group())))
+    eq([status, server.asked[0]], [200, { did: ME }], 'whoever the host goes by is who is counted')
+    eq(calls.length, 1)
+  })
+})
+
+await check('the console’s people are known by their cookie, as the host reads it', async () => {
+  const server = fakeServer(1)
+  await gated({ server, answer: making() }, async ({ at, asked }) => {
+    const start = async (who) => answerOf(await fetch(`${at}/xrpc/${CREATE}`, { method: 'POST', headers: { cookie: `a=b; session=${who}` }, body: JSON.stringify(group()) }))
+    eq([await start(ME), await start(ME), await start(MIRA)], [[200, null], [400, 'InvalidRequest'], [200, null]])
+    eq(asked, ['viewer', 'viewer', 'viewer'])
+  })
+})
+
+await check('with no answer about someone, no group is started', async () => {
+  const server = fakeServer(5)
+  await gated({ server }, async ({ at, post, calls, lines }) => {
+    eq(await (await fetch(`${at}/gate/asks`)).json(), { asks: true })
+    server.down = 1
+    eq(await answerOf(await post(CREATE, group())), [200, null], 'asked a second time')
+    await told()
+    server.down = 2
+    const res = await post(CREATE, group())
+    eq([res.status, await res.json()], [502, { error: 'UpstreamFailure', message: 'Couldn’t check whether you can start a group. Try again in a minute.' }])
+    eq(calls.length, 1)
+    ok(lines.some((l) => l.gate === 'unasked' && /503 GROUP_ROOM_READ_FAILED/.test(l.error)))
+    server.down = 2
+    eq((await fetch(`${at}/gate/asks`)).status, 502, 'and a check of the setup says so')
+  })
+  const wrong = fakeServer(5)
+  const gate = createGate({ host: 'http://127.0.0.1:9', ask: { url: `http://127.0.0.1:${await listen(wrong.server)}/`, secret: 'another' } })
+  eq((await fetch(`http://127.0.0.1:${await listen(gate)}/gate/asks`)).status, 502, 'another secret')
+  await Promise.all([closed(gate), closed(wrong.server)])
+})
+
+await check('a group that couldn’t be counted is, before the same person starts another', async () => {
+  const server = fakeServer(1)
+  const answer = making()
+  await gated({ server, answer: () => ((server.down = 2), answer()) }, async ({ post, calls }) => {
+    eq(await answerOf(await post(CREATE, group())), [200, null])
+    await told()
+    eq(server.started.size, 0, 'made, and the server was down')
+    eq(await answerOf(await post(CREATE, group('swim-club'))), [400, 'InvalidRequest'])
+    eq([server.started.size, calls.length], [1, 1])
+  })
+})
+
+await check('one at a time each, so several at once are no way past it', async () => {
+  const server = fakeServer(2)
+  await gated({ server, answer: making() }, async ({ post }) => {
+    const all = await Promise.all(Array.from({ length: 6 }, () => post(CREATE, group())))
+    eq(all.map((r) => r.status).sort(), [200, 200, 400, 400, 400, 400])
+  })
+})
+
+await check('hanging up before the answer doesn’t hide a group from the count', async () => {
+  const server = fakeServer(1)
+  const host = http.createServer(async (req, res) => {
+    const body = await new Promise((done) => { let b = ''; req.on('data', (d) => (b += d)).on('end', () => done(b)) })
+    if (body === '?') return res.writeHead(400).end('{}')
+    setTimeout(() => res.end('{"did":"did:plc:slow"}'), 300)
+  })
+  const gate = createGate({ host: `http://127.0.0.1:${await listen(host)}`, ask: { url: `http://127.0.0.1:${await listen(server.server)}/`, secret: SECRET } })
+  const at = `http://127.0.0.1:${await listen(gate)}`
+  const leaves = AbortSignal.timeout(120)
+  await fetch(`${at}/xrpc/${CREATE}`, { method: 'POST', headers: { authorization: token(ME) }, body: JSON.stringify(group()), signal: leaves }).catch(() => {})
+  ok(leaves.aborted, 'they left')
+  await new Promise((r) => setTimeout(r, 400))
+  eq([...server.started], [['did:plc:slow', ME]])
+  await Promise.all([closed(gate), closed(host), closed(server.server)])
+})
+
+await check('the gate won’t start without being told whom to ask, or told to ask nobody', async () => {
+  const run = (env) => spawnSync(process.execPath, [fileURLToPath(new URL('../group-host/gate.cjs', import.meta.url))], { env: { PATH: process.env.PATH, PORT: '0', ...env }, encoding: 'utf8', timeout: 1000 })
+  for (const env of [{}, { ASK_URL: 'https://x.test/groups/gate' }, { ASK_SECRET: 'x' }, { ASK_URL: '', ASK_SECRET: '' }]) {
+    const { status, stderr } = run(env)
+    ok(status === 1 && /ASK_URL/.test(stderr), `${JSON.stringify(env)}: ${status}`)
+  }
+  ok(/"asks":"x.test"/.test(run({ ASK_URL: 'https://x.test/groups/gate', ASK_SECRET: 'x' }).stdout), 'set')
+  ok(/"asks":null/.test(run({ ASK_URL: 'off' }).stdout), 'off')
+})
+
+await check('the two sides of the secret and the address are in the files that set them', () => {
+  const compose = read('group-host/docker-compose.override.yml')
+  ok(/ASK_URL: \$\{GROUP_GATE_ASK_URL:\?/.test(compose) && /ASK_SECRET: \$\{GROUP_GATE_SECRET/.test(compose), 'compose')
+  ok(/^GROUP_GATE_ASK_URL=https:\/\/api\.ethogram\.app\/groups\/gate$/m.test(read('group-host/env.example')) && /^GROUP_GATE_SECRET=$/m.test(read('group-host/env.example')), 'env.example')
+  ok(/^GROUP_GATE_SECRET=$/m.test(read('backend/env.example')), 'the backend’s')
+})
 
 await check('a call waits for the host through a restart, and says when it is gone', async () => {
   const port = await new Promise((done) => {
@@ -445,7 +665,7 @@ await check('a call waits for the host through a restart, and says when it is go
   const host = fakeHost()
   const gate = createGate({ host: `http://127.0.0.1:${port}`, patience: 1200 })
   const at = `http://127.0.0.1:${await listen(gate)}`
-  const start = () => fetch(`${at}/xrpc/${CREATE}`, { method: 'POST', body: JSON.stringify(group()) })
+  const start = () => fetch(`${at}/xrpc/${CREATE}`, { method: 'POST', headers: { authorization: token(ME) }, body: JSON.stringify(group()) })
   try {
     const waiting = start()
     setTimeout(() => listen(host.server, port), 400)

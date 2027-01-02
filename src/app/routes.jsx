@@ -14,12 +14,15 @@
 // /sign-in and /create-account (OAuth lands there; signed in they go to /),
 // and /privacy, /terms and /contact (the OAuth client metadata names the
 // first two, and the landing links all three).
+// An invite's address (/invite/…, D-78) is turned into the page it opens before
+// the router reads it (services/referralService.js#captureRefFromUrl); what is
+// left of one goes Home.
 // The /s share route (links made until 2027-01-01) is served by api/share.js before the app loads.
 import { Navigate } from 'react-router-dom'
 import AppRoot from './AppRoot.jsx'
 import Shell from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
-import RecordRoute from './RecordRoute.jsx'
+import RecordRoute, { ShortRecordRoute } from './RecordRoute.jsx'
 import { RootError, ScreenError } from './RouteError.jsx'
 import { Lazy, S } from './screens.jsx'
 
@@ -42,6 +45,7 @@ const REDIRECTS = [
   ['quick-log', '/'],
   ['quick-log/*', '/'],
   ['record', '/'],
+  ['invite/*', '/'],
 ]
 
 export const SHELL_ROUTES = [
@@ -54,8 +58,12 @@ export const SHELL_ROUTES = [
   { path: 'friends', element: page(S.Friends) },
   { path: 'friends/groups', element: page(S.Groups) },
   { path: 'friends/groups/members', element: page(S.GroupMembers) },
-  { path: 'challenge/:did/:rkey', element: page(S.Challenge) },
-  { path: 'activity/:did/:rkey', element: page(S.Activity) },
+  { path: 'friends/groups/requests', element: page(S.GroupRequests) },
+  // The challenges the app hosts (D-81), public signed out.
+  { path: 'community', element: page(S.Community) },
+  // The two short addresses: a handle in one resolves before the screen reads.
+  { path: 'challenge/:did/:rkey', element: <ShortRecordRoute kind="challenge" /> },
+  { path: 'activity/:did/:rkey', element: <ShortRecordRoute kind="activity" /> },
   { path: 'profile', element: page(S.You) },
   { path: 'profile/edit', element: page(S.EditProfile) },
   { path: 'profile/:actor', element: page(S.Profile) },
@@ -64,15 +72,24 @@ export const SHELL_ROUTES = [
   { path: 'space/:authority/:type/:skey/:did/:nsid/:rkey/*', element: <RecordRoute /> },
   { path: 'settings', element: page(S.Settings) },
   { path: 'settings/blocked', element: page(S.Blocked) },
+  { path: 'settings/admin', element: page(S.Admin) },
+  { path: 'settings/admin/usage/:measure', element: page(S.Usage) },
+  { path: 'settings/moderation', element: page(S.Moderation) },
   { path: 'settings/spaces', element: page(S.Spaces) },
   { path: 'settings/invites', element: page(S.Invites) },
   { path: 'settings/access', element: page(S.Access) },
+  { path: 'settings/groups', element: page(S.HostedGroups) },
   { path: 'settings/delete-account', element: page(S.DeleteAccount) },
   { path: 'notifications', element: page(S.Notifications) },
   { path: 'achievements', element: page(S.Achievements) },
   { path: 'leaderboard', element: page(S.Leaderboard) },
   { path: 'feedback', element: page(S.Feedback) },
   { path: 'feedback/:did/:rkey', element: page(S.FeedbackItem) },
+  // The news about the app (D-68), public signed out but for the two that write.
+  { path: 'updates', element: page(S.News) },
+  { path: 'updates/new', element: page(S.NewsEditor) },
+  { path: 'updates/:rkey', element: page(S.NewsItem) },
+  { path: 'updates/:rkey/edit', element: page(S.NewsEditor) },
   // The legal pages (constants/legal.js), public signed out too.
   { path: 'privacy', element: page(S.Privacy) },
   { path: 'terms', element: page(S.Terms) },

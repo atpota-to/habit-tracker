@@ -34,8 +34,10 @@ public struct ChallengeEntry: Sendable, Hashable, Identifiable {
     public var lifecycle: ChallengeLifecycle
     /// "13 days left", "Ended", or ''.
     public var when: String
-    /// "Group challenge" or "Challenge".
+    /// "Group challenge", "Circle challenge" or "Challenge".
     public var kind: String
+    /// Which shared space it is in; nil for none.
+    public var spaceKind: GroupKind?
     public var name: String
     /// How many are in: a discovered one's.
     public var people: Int?
@@ -44,7 +46,7 @@ public struct ChallengeEntry: Sendable, Hashable, Identifiable {
     public var id: String { uri }
 
     public init(uri: String, challenge: ChallengeRef, joined: Bool, participation: ParticipantRef? = nil, space: String? = nil,
-                lifecycle: ChallengeLifecycle, when: String, kind: String, name: String, people: Int? = nil,
+                lifecycle: ChallengeLifecycle, when: String, kind: String, spaceKind: GroupKind? = nil, name: String, people: Int? = nil,
                 including: String? = nil) {
         self.uri = uri
         self.challenge = challenge
@@ -54,6 +56,7 @@ public struct ChallengeEntry: Sendable, Hashable, Identifiable {
         self.lifecycle = lifecycle
         self.when = when
         self.kind = kind
+        self.spaceKind = spaceKind
         self.name = name
         self.people = people
         self.including = including
@@ -86,15 +89,15 @@ public enum FriendsGroups {
 
     /// The challenges to show: running ones ending soonest first, then upcoming
     /// ones starting soonest, then ones that ended in the last week. Each once,
-    /// by URI.
+    /// by URI. `kindOf`: which of the two a space is.
     public static func challengeEntries(challenges: [ChallengeRef], participations: [ParticipantRef], now: Date,
-                                        cal: JSCalendar) -> [ChallengeEntry] {
+                                        cal: JSCalendar, kindOf: (String) -> GroupKind? = { _ in .circle }) -> [ChallengeEntry] {
         let joinedBy = Dictionary(participations.lazy.compactMap { p in Analytics.truthyString(p.value["challenge"]).map { ($0, p) } },
                                   uniquingKeysWith: { $1 })
         var seen: Set<String> = []
         var out: [(entry: ChallengeEntry, key: Double)] = []
         for c in challenges where !c.uri.isEmpty && seen.insert(c.uri).inserted {
-            if let e = entry(c, participation: joinedBy[c.uri], now: now, cal: cal) { out.append((e, sortKey(e, cal))) }
+            if let e = entry(c, participation: joinedBy[c.uri], now: now, cal: cal, kindOf: kindOf) { out.append((e, sortKey(e, cal))) }
         }
         return out.stableSorted { a, b in
             if a.entry.lifecycle != b.entry.lifecycle { return order(a.entry.lifecycle) < order(b.entry.lifecycle) }
@@ -106,7 +109,8 @@ public enum FriendsGroups {
 
     /// One challenge as an entry; nil for one that ended over a week ago, or
     /// has ended with no day to say when.
-    private static func entry(_ c: ChallengeRef, participation: ParticipantRef?, now: Date, cal: JSCalendar) -> ChallengeEntry? {
+    private static func entry(_ c: ChallengeRef, participation: ParticipantRef?, now: Date, cal: JSCalendar,
+                              kindOf: (String) -> GroupKind?) -> ChallengeEntry? {
         let v = c.challenge
         let lifecycle = ChallengeLifecycle(Groups.phaseOf(v, now: now, cal: cal))
         if lifecycle == .ended {
@@ -115,9 +119,10 @@ public enum FriendsGroups {
                   Double(JSEpoch.ms(now)) - end <= Double(endedKeepDays) * 86_400_000 else { return nil }
         }
         let space = c.space.flatMap { $0.isEmpty ? nil : $0 } ?? SpaceURI.spaceOf(c.uri)
+        let spaceKind = space.map { kindOf($0) ?? .circle }
         return ChallengeEntry(uri: c.uri, challenge: c, joined: participation != nil, participation: participation, space: space,
                               lifecycle: lifecycle, when: Groups.whenWords(v, now: now, cal: cal),
-                              kind: space == nil ? "Challenge" : "Group challenge",
+                              kind: spaceKind?.challenge ?? "Challenge", spaceKind: spaceKind,
                               name: Analytics.truthyString(v.raw["name"]) ?? "Challenge")
     }
 
@@ -158,7 +163,7 @@ public enum FriendsGroups {
         for item in items where !item.uri.isEmpty {
             let c = RepoRecord(uri: item.uri, rkey: SpaceURI.rkeyOf(item.uri) ?? "", collection: TrackerCollection.challenge.nsid,
                                space: SpaceURI.spaceOf(item.uri), value: item.value)
-            if var e = entry(c, participation: nil, now: now, cal: cal), e.lifecycle == .upcoming {
+            if var e = entry(c, participation: nil, now: now, cal: cal, kindOf: { _ in .circle }), e.lifecycle == .upcoming {
                 e.people = max(0, item.joined)
                 return e
             }
@@ -190,7 +195,7 @@ public enum FriendsGroups {
     public static func featuredKicker(_ entry: ChallengeEntry?, locale: Locale, cal: JSCalendar) -> String {
         guard let entry else { return "" }
         let v = entry.challenge.challenge
-        let kind = entry.space != nil ? "Group challenge"
+        let kind = entry.space != nil ? entry.kind
             : Units.isString(v.raw["visibility"], "public") ? "Public challenge" : "Challenge"
         guard let iso = v.startDate, !iso.isEmpty, let start = JSDate.parse(JSText.utf16Prefix(iso, 10) + "T12:00:00", cal: cal) else {
             return kind

@@ -353,6 +353,10 @@ name and your own on You. Only a sheet takes the sheet title.
   on a touch screen follows a finger that swipes it away (below); a
   menu drops 4px as it opens and fades back as it closes (120ms); the undo
   strip's words for each new answer fade and rise 4px into place (220ms).
+  An emoji that changes while you look at it (New tracker's, as the name is
+  typed; D-77) crossfades: the new one grows in from a little small as the
+  old fades, 220ms, and its colour eases over the same time on the button,
+  the swatches and the preview. It never plays when a page is first drawn.
   The loading screen a new build held (the launch update gate, §10.5) gives
   way to the app in two beats: "Updating the app" fades as the line it took
   closes and what was under it moves up into place (300ms), then the loading
@@ -411,8 +415,13 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
   `--fill-on` shape (50px tall, at most 84px wide, 16px corners), label at
   800 (owner, 2026-12-29: D1 drew a 60×30 pill behind the icon alone, which
   read as half a button). The link's target is still its whole column.
+  In the middle, between Trackers and Friends, is **the plus** (D-76, not
+  drawn): an action and not a place, a 24px plus on a solid `--ink` shape
+  (56×44px, `--r-field`) inside the bar, with no word under it, never the
+  current one. It opens the sheet to log or start something (§6 "The plus").
 - **Top of a tab:** page title (34px) with up to two 44px round icon buttons on
-  the right (search, invite). Content starts below the status bar (58px top
+  the right (search, invite). Home's + Log and Trackers' + New, which D1 and
+  D4 draw there, are behind the plus (D-76). Content starts below the status bar (58px top
   padding in the artboards).
 - **Sub-page:** a "‹ Parent" back link (44px) at top left, title under it.
 - **Flow foot:** a bottom bar (12px 16px 30px padding, rule on top) with the
@@ -466,7 +475,8 @@ artboard.
 
 **Shell**
 - `TabBar` (phone) and `Sidebar` (desktop), driven by the same four
-  destinations. `aria-current="page"` on the active one's own page,
+  destinations; the TabBar also takes an `action` for its middle, the plus
+  (D-76). `aria-current="page"` on the active one's own page,
   `"true"` on its sub-pages. D1, DD1. The sidebar's Search (D-49, not
   drawn) is a button in the shape of the field it opens: `--fill`, 44px,
   the search icon, "Search" in `--dim`, the keys at its right.
@@ -549,6 +559,12 @@ artboard.
 **Fields**
 - `Field`: label above (13px, 700, `--dim`), 52px input, 16px radius. Focused
   or active: 2px ink inset ring. Outline: §10.1. D8, DD4.
+- **A value checked as it is typed** ends in a mark, 26px: an arc turning while it
+  is asked about, a filled ink disc with a check for a yes, a 2px ring with a cross
+  for a no. Shape says which, never colour. The words under it are bold ink, with no
+  icon of their own since the mark is one: "run-club.ethogram.app is available.",
+  "…is taken. Try another." A screen reader hears them as they come. No answer draws
+  nothing, and is never a cross (D-83, §10.97; New group's address).
 
 **Lists and data**
 - `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
@@ -574,15 +590,16 @@ artboard.
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement, and the
-  goal's progress for a total that runs longer than a week (D-58). D5, DD3.
+  goal's progress for a total that runs longer than a week (D-58), or a slot for
+  each time a yes or no is to be done this week, month or year (D-74). D5, DD3.
   Its owner may pick another picture for it ("Trackers, board" in §6).
   `badge` is a small ink disc over its top right corner (§10.65).
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
   artboards drew none), and its meta gives way before the name wraps. A name
   of two lines is set 17px apart, so it reads as one name (§10.60). A yes or
-  no's streak reads "5 day streak" (week or month by its goal), not DD3's
-  "days running".
+  no's streak reads "5 day streak", not DD3's "days running"; one to do so many
+  times a week or a month reads "1 of 4 this month" (§10.86).
   Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
@@ -663,7 +680,8 @@ artboard.
 - `Sheet` (phone) / `Dialog` (desktop, not drawn: §10.4): `role="dialog"`,
   `aria-modal`, labelled by its title, focus moves in on open and back on
   close (to `<main>` when its opener has gone), Esc closes, the page behind
-  is `inert`. D4b, D14. A `toolbar` sits between the title and the scrolling
+  is `inert`. On a touch device it opens with the keyboard down, whatever
+  field it has (§8, §10.96). D4b, D14. A `toolbar` sits between the title and the scrolling
   body and never scrolls (the emoji sheet's search and groups); a `note`
   stays put between the body and the actions (the log sheet's privacy
   sentence, which a long form used to push out of sight under the
@@ -708,24 +726,26 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is drawn (D-58, not drawn: §10.65) |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is displayed (D-58, not drawn: §10.65), or hold one and drag it to another place in its group (D-80: §10.92) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
+| The plus: log or start something | not drawn (§10.88) | sheet over the current route | From the middle of a phone's tab bar (D-76): your trackers as tiles, a simple one logged by the press itself, then New tracker, New challenge, New group or circle, Invite friends ("The plus" below) |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
-| First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14); ends by offering the first check-in |
+| First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14), and one before them for someone who was invited (D-78); ends by offering the first check-in |
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
-| A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, the first five members, delete |
-| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, the first five members with their roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
-| A group's members | not drawn | `/friends/groups/members?group=<space uri, handle or DID>` | Everyone in either kind of group, from See all on its page; Back is named by the group. A search by name, handle or role, the count ("168 members", "3 matches") and the same rows with the same three dots as on the group's page. Whoever can't see the list gets the group's page instead (§10.77) |
+| A circle | not drawn | `/friends/groups?group=<space uri>` | The people you add, on your account (D-84; the code's private group): its challenges and standings, the first five members, delete |
+| A group | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, the first five members with their roles, rules, the newest three people waiting to join (Let in, Turn down), Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a circle’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
+| A group's members | not drawn | `/friends/groups/members?group=<space uri, handle or DID>` | Everyone in a group or a circle, from See all on its page; Back is named by the group. A search by name, handle or role, the count ("168 members", "3 matches") and the same rows with the same three dots as on the group's page. Whoever can't see the list gets the group's page instead (§10.77) |
+| People waiting to join a group | not drawn | `/friends/groups/requests?group=<handle or DID>` | Everyone waiting to join an Atmosphere Group, from See all on its page, newest first, for whoever lets people in and is signed in as the group; anyone else gets the group's page. The members page's search (name or handle), the count ("24 people"), then each person with their whole message, Let in and Turn down; "Nobody is waiting to join" when there is no one (§10.77) |
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
-| New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first |
+| New group or circle | not drawn | `/friends/groups/new-group` (`?kind=own`: a group) | A flow on one page; with a group host set, it asks "What are you making?" first, a group or a circle (D-84, §10.99), and for a group says how far along you are in place of the form where you can't start one yet (§10.85), and whether its address can be had as you type it (§10.97) |
 | Someone's profile | D15 | `/profile/:actor`, `/profile/:actor/:tab` (keep) | Track this too; tabs `check-ins` and `badges` (none is Trackers), lists `followers` and `following`; your own DID or handle opens You, except its two lists |
 | You | D15, D16's level card | `/profile` (keep) | Your profile (D-63, §10.73): tabs `?tab=check-ins` and `?tab=badges` (none is Trackers), Settings and Notifications beside the picture |
 | Edit profile | not drawn | `/profile/edit` | |
@@ -733,10 +753,15 @@ the comment at the head of its file names any artboard it borrows from.
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
+| Admin | not drawn (§10.83) | `/settings/admin` | For a moderator or an admin alone (D-71): a row for each part each may open, and for an admin how much the app is used |
+| One measure of it | not drawn (§10.83) | `/settings/admin/usage/:measure` | For an admin alone: its figure and its chart, by day, week or month |
 | People with full access | not drawn (§10.62) | `/settings/access` | For an admin alone (D-55): who has everything a supporter has without paying, and adding, changing and removing them |
 | Blocked accounts | not drawn | `/settings/blocked` | |
+| Groups we host | not drawn (§10.82) | `/settings/groups` | For a moderator or an admin (D-70): the groups on our own group host and how many people are in each, never who |
+| Moderation | not drawn (§10.78) | `/settings/moderation` | For a moderator alone (D-66): reports, what is hidden, the log |
 | Private spaces | not drawn | `/settings/spaces` | |
-| Invite friends | not drawn | `/settings/invites` | |
+| Invite friends | not drawn (§10.90) | `/settings/invites` | What an invite is, what bringing friends earns and who they are (D-78) |
+| Invite friends, the sheet | not drawn (§10.90) | sheet over the current route | `screens/invite/InviteSheet.jsx`: what the invite is to, its card, share or post (D-78) |
 | Notifications | not drawn | `/notifications` | |
 | Achievements | not drawn | `/achievements` | |
 | Leaderboard | not drawn | `/leaderboard` | |
@@ -744,13 +769,19 @@ the comment at the head of its file names any artboard it borrows from.
 | Sign in | not drawn | `/sign-in` (keep) | Welcome back, the handle, Is this you? (below); returns to the address it was opened at; at `/sign-in`, to the page that sent it there (`/` with none) |
 | Create an account | not drawn | `/create-account` (keep) | |
 | Share to Bluesky | not drawn | sheet over the current route | The composer (`app/Composer.jsx`) |
+| Open in, Write it in, Bluesky app | not drawn (§10.84) | sheet over the current route | `screens/bluesky/AppSheet.jsx` (D-72): the Bluesky apps a profile, a post or a post still to be written can go to, and the setting that picks one |
 | Report | not drawn | sheet over the current route | `screens/moderation/ReportSheet.jsx` |
+| Keep off feeds, Stop showing | not drawn (§10.78) | sheet over the current route | `screens/moderation/ModerateSheet.jsx`: a moderator's confirm (D-66) |
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
 | Search and commands | not drawn (§10.53) | sheet over the current route | `screens/palette/Palette.jsx` (D-49): `⌘K` or `Ctrl K`, the sidebar's Search, `/` where the page has no search. Your trackers and logging each, areas, boards, check-ins, challenges, groups, the places, what can be made; people on Bluesky when asked |
 | Keyboard shortcuts | not drawn (§10.53) | sheet over the current route | `screens/palette/ShortcutsSheet.jsx`: every key, by where it works; `?`, Search and commands, Settings' Keyboard shortcuts |
 | Feedback | not drawn (§10.71) | `/feedback` | `screens/feedback/Feedback.jsx` (D-61): the public board of bugs and suggestions, from Settings' Feedback row and Search and commands. Signed out it is the sign-in |
 | A piece of feedback | not drawn (§10.71) | `/feedback/:did/:rkey` | `screens/feedback/FeedbackItem.jsx`: its status, its words, the vote, the replies |
 | Send feedback, Edit feedback | not drawn (§10.71) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands opens it from anywhere |
+| Community challenges | not drawn (§10.93) | `/community` | `screens/community/Community.jsx` (D-81): the challenges the app hosts for everyone, from Groups and challenges and Search and commands. Public signed out |
+| Updates | not drawn (§10.80) | `/updates` | `screens/news/News.jsx` (D-68): the news about the app, from Settings' Updates row, the landing's foot and Search and commands. Public signed out |
+| An update | not drawn (§10.80) | `/updates/:rkey` | `screens/news/NewsItem.jsx`: who it is from, its picture, its text. Public signed out |
+| Write an update, Edit update | not drawn (§10.80) | `/updates/new`, `/updates/:rkey/edit` | `screens/news/NewsEditor.jsx`: for whoever has the app's account signed in on the device; signed out the sign-in |
 | Not found | not drawn | any other address | |
 
 Signed out (`app/gate.js#signedOutView`), `/` is the landing and
@@ -851,16 +882,17 @@ Just you).
   that moved the row, "Demo moved to 2 of 12." is announced (a check-in's in
   its own words, "Evening moved up, 1 of 3."), the page scrolls to keep the
   row clear of its foot and of a running clock's strip, and the row slides to its place while the one it
-  passes fades in (220ms; neither under reduced motion). Four keep their
+  passes fades in (220ms; neither under reduced motion). The board's tiles are
+  dragged (D-80, §10.92), with the same two moves in a tile's sheet; nothing else
+  is. Four keep their
   arrows on the row: an area's Edit and a board's Arrange, whose rows are
   names; a tracker's metrics, whose fields open under the row; and the
   trackers in a check-in, each with its question under it.
 - **Trackers' group headings** are one heading in both views: the title,
   then its meta beside it ("20:30 · 4 to go"); a finished check-in reads
   "Done 07:12" in both (the list's fold adds its count, "Done 07:12 · 2").
-- **Trackers.** With no trackers the empty card offers Show me ideas on a
-  phone, which replays first run (the header's New makes one), and New
-  tracker beside it on desktop. With every tracker archived the list says so
+- **Trackers.** With no trackers the empty card offers New tracker, and
+  Show me ideas, which replays first run. With every tracker archived the list says so
   above the Archived group, opened, and the board keeps its Board select
   while boards exist (Group by, Show and New board go). Add a chart with
   nothing to chart offers only Cancel. An empty project page has no foot
@@ -883,17 +915,28 @@ Just you).
   swatches and the Any colour circle.
   - **Pick an emoji** (a sheet on a phone, a dialog on desktop): a search
     over every emoji ("Search every emoji"), nine groups (Smileys, People,
-    Nature, Food, Travel, Activity, Objects, Symbols, Flags), "Suggested
-    for Guitar" from the tracker's name above the open group, and the foot
-    Cancel and "Use 🎸". A press chooses, the foot (or Enter, or a double
-    click) uses it. A search with no answer says "No emoji for “zzzz”. Try
-    another word."; one with more than 300 says "The first 300 of 412. Add a
-    word to narrow it."
-  - **An emoji is asked for when a tracker is made**, after its name: the
-    step's button reads "Pick an emoji" and opens the sheet. A workout, Books
-    and Films start with theirs (a run's runner, a ride's cyclist, books,
-    the clapperboard), which a pick replaces. Saving a tracker's settings
-    never asks: one without an emoji keeps its stand-in.
+    Nature, Food, Travel, Activity, Objects, Symbols, Flags), and "Suggested
+    for Guitar" from the tracker's name above the open group. One press uses
+    an emoji and closes the sheet (D-77); there is no foot. A search with no
+    answer says "No emoji for “zzzz”. Try another word."; one with more than
+    300 says "The first 300 of 412. Add a word to narrow it."
+  - **In New tracker both follow the name** (D-77): type "Guitar" and the
+    button wears 🎸 and the colour turns Plum, in the preview too, a third of
+    a second after the last key. "Whose pick wins" below has the order. An
+    emoji is never asked for and never holds the step back, and the button
+    always wears one.
+  - **Whose pick wins**, for each of the two: what you picked by hand, which
+    nothing changes after; then a workout's, Books' or Films' own, whatever
+    the name, and an idea's own while it keeps the name it came with; then
+    what the name's words mean; then the kind's stand-in (a count's 🔢). A
+    colour nobody picked is the one that goes with the emoji worn, so another
+    emoji brings its own colour along. A tracker that exists never changes
+    by its name: in its settings both are changed by hand.
+  - **How a name is read** (`utils/trackerMark.js` over our own word list,
+    `constants/trackerWords.js`): the longest phrase ("Blood pressure",
+    "Walk the dog"), then the first word that says what it is ("Guitar
+    practice"), then the first light word ("Morning", "Practice"); plurals
+    and -ing and -ed forms too. A name it doesn't know picks nothing.
   - **Pick a colour**: the tracker as two of its screens draw it (a solid
     card, a list row), the colour field and its hue, Hex, "Or one of these"
     (the seven), and the foot Cancel and "Use this colour". Under Hex, when
@@ -901,8 +944,8 @@ Just you).
     so the words on it stay readable." (or lighter). A hex that isn't one:
     "Use six letters or digits: 0 to 9 and A to F." A colour of your own
     prints its hex beside the Colour label.
-  - First run writes an emoji into every tracker it makes: the idea's own, a
-    typed idea's from its words, else its kind's.
+  - First run writes an emoji and a colour into every tracker it makes: the
+    idea's own, a typed idea's from its words (D-77), else its kind's.
 - **The running clock.** One clock runs at a time: starting one stops and
   logs the one running, and says so (a check-in's clock card warns first:
   "Starting it stops Reading at 42m."). Its strip sits at the bottom on a
@@ -1162,6 +1205,20 @@ Just you).
     says that Off your profile is still public data.
   - **A tracker you have** isn't asked about: its settings show what it is, and
     renaming it to a health word changes nothing.
+- **What each tap adds** (P7.23; D8 drew it as a stepper beside Unit). A
+  count's Unit has the whole row, and under it is a sentence, "Each tap adds 1"
+  ("Each tap adds 5 pages"; beside a 1 the unit is left out), with an outline
+  **Change** at the end of its row. Change puts the Stepper in the sentence's
+  place, labelled "Each tap adds", with the unit beside its figure, and takes
+  focus there. It is the same in New tracker's details, its one page and How you
+  log it. Never draw it as a figure on its own in the details: it is read as the
+  goal, which the next step asks for (§10.95).
+- **A count's plus says what it did.** Pressed in a row (Trackers, an area,
+  Home), on a board's tile or at the foot of its page, a toast says "Added 1 to
+  Water" with Undo, 8 seconds, which takes back what that press added and keeps
+  whatever was logged since. The day's figure is beside the button, so the toast
+  leaves it out; the plus in the tab bar, whose page may not show it, says it
+  ("The plus", below).
 - **Units** (D-24, D-25, P8.1). No artboard draws these controls: they are
   built from Select, Field and Button, with the read row and lock line How
   you log it already uses.
@@ -2007,12 +2064,18 @@ Just you).
     axis counts ("km"). The day under the pointer, a drag or the keys is
     read out under the chart, highest first as the dots sit: "Today, 18
     Oct", each name and figure, and "Pace 58.1 by the end of today".
-    Drawn for a total and for days logged; an average, a limit, a range
-    and a project have no running total and draw none.
+    Drawn for a total and for a streak in days (D-67: each person's longest
+    so far, "Longest streak, in days"); an average, a limit, a range and a
+    project have no running total and draw none. One won on weeks or months
+    is a grid in place of the chart: a row a person, a square a week ("1",
+    "2") or a month ("Oct"), full where it counts, lighter for part of one,
+    an outline for one still to come, and "A full square is a week that
+    counts. This one runs to Sunday." Once it has ended the section reads
+    How it went.
   - **Whose lines.** Yours is worked out here from your tracker. A public
     challenge reads the others' days from the index, you and the seven
     leaders ("The lines are yours and the leaders’. 4 more people are in
-    the standings."); a private group's come from its members' repos, for
+    the standings."); a circle's come from its members' repos, for
     members only, and only totals. Where the others couldn't be read the
     chart draws yours and says "Couldn’t load everyone else’s lines." with
     Try again ("Everyone else’s lines need a connection." offline), or
@@ -2023,12 +2086,14 @@ Just you).
     pace", "Reached", and once it is over "8 km short". While it runs a
     total is held to where the pace stood when today began, the rule the
     head's own line uses, so the two never disagree.
-  - **Together**, on a private group's challenge, under the chart: what
+  - **Together**, on a circle's challenge, under the chart: what
     the totals come to ("**103 km** between you, since 20 Sept"), who
     logged on each day this week (a row a member; a day still to come is
     an outline) and one sentence ("Everyone logged on Monday.", "No day
-    this week has everyone on it yet."). The group's lock line, with the
-    not-encrypted sentence, is the standings' own.
+    this week has everyone on it yet."). Days don't add up to anything, so
+    one won on them has the week alone, under This week; once it is over
+    there is no week. The group's lock line, with the not-encrypted
+    sentence, is the standings' own.
 - **Books and films** (D-31, P10.1 to P10.3; not drawn). Two kinds that
   keep their records in another app: Books in Bookhive (`buzz.bookhive.book`),
   Films in Popfeed (its diary, `…feed.log` and `…feed.review`, and its
@@ -2137,8 +2202,48 @@ Just you).
     "Kept in · Bookhive", "Counts · Books you finish", and Count the books
     you’ve already finished while it hasn't been done. The kind, the app
     and what it counts never change.
+- **Coffee** (D-82, P56; not drawn, §10.94). A third kind that keeps its
+  records in another app, by everything above: brews, beans and gear in Arabica
+  (`social.arabica.alpha.*`). What differs:
+  - **New tracker.** "Coffee", "Kept in Arabica", after Films, its glyph the
+    cup. Details asks the name, the colour and "Count the brews you’ve already
+    logged", over "Brews, beans and gear you add are saved to Arabica, where
+    anyone can see them."
+  - **The page** is a count's that fills itself in: the head by the day ("Today",
+    "1", "brew", "8 brews this week."), Trends, the month and the weekdays. Its
+    foot is "Log a brew". **Your brews** takes the history's place (the rail from
+    1000px): newest first, each row the beans as its title, "V60 · 15 g to 250 g
+    · 3:30", "Today, 7:40 AM" and its stars, six and then "Show all 38".
+    **Beans**, with "Add a bag": the open bags, last brewed first, each "Onyx ·
+    Ethiopia · Light" and "Roasted 12 days ago · 8 brews", then a folded
+    "Finished bags". **Gear**, at the foot once there is some: the brewers, then
+    the grinders, most used first, "Pour-over · 31 brews". Empty: "No brews yet",
+    "Log one with its beans, and the next starts from it."
+  - **Logging a brew.** One sheet: Beans (a select of the open bags, and "Add a
+    bag…", which opens its name and roaster under it), Brewer (the same, with its
+    kind), Recipe where there are any, Coffee and Water (or Yield for an
+    espresso) with the ratio under them ("Ratio 1:16.7"), Brew time and Water
+    temperature, Grinder and Grind setting, More details (Bloom water and time,
+    Filter and the pours; or Pressure and Pre-infusion; its meta "50 g bloom · 3
+    pours" while it is folded), Your stars, Tasting notes, the day and the Time of
+    day. It opens on the last brew's setup. Bare digits in a time are seconds, and
+    from a minute up the hint says what they read as ("That’s 3:30"). The foot is
+    "Log it", or Delete and Save on one of yours.
+  - **A bag** (from Beans, or "Add a bag"): Name, Roaster, Roast, Roasted on,
+    Origin, Process, Variety, Your stars, Your notes and Link, over them "This bag
+    is finished" on one you have. **A brewer or a grinder**: Name, a brewer's Kind,
+    Notes. One that
+    brews use says so in place of Delete: "11 brews use it, so it can’t be
+    deleted. Mark the bag finished instead."
+  - **Access.** Every account is asked once (D-82.7), at the first save and before
+    the form: "Saving to Arabica needs your account’s say-so once. You’ll go to
+    your account’s own page, then come back here.", Not now and "Let Ethogram save
+    to Arabica".
+  - **Elsewhere.** A row, a tile and Home read as any count's ("1 brew", the
+    week's bars), never "automatic", with Log. In the sheet behind the plus it
+    keeps its place once one is logged, as a count does.
 - **Ideas** (D-60, P34; first run's chips are D0a, the rest not drawn). The
-  catalogue is `constants/onboardingPresets.js`: 159 ideas in 23 groups, each
+  catalogue is `constants/onboardingPresets.js`: 162 ideas in 23 groups, each
   a whole tracker (its kind, unit, question, emoji and goal).
   - **A goal for the year.** An idea whose goal is "so much a year" is made
     as a total to reach by 31 December, planned from today (§6 "Pace toward
@@ -2168,8 +2273,8 @@ Just you).
     themselves" for From another app): five rows, each the idea's emoji,
     name and goal, then the text button "Show 6 more". Pressing one fills
     the draft and goes on to Details, as a searched idea does. A workout,
-    Books and Films list none. The search's rows say the kind too ("A count
-    · 8 times a day").
+    Books, Films and Coffee list none. The search's rows say the kind too ("A
+    count · 8 times a day").
   - **New area.** A template's checklist opens with its first few ticked
     (the group's `starter`), and any you already have; the rest are there to
     tick.
@@ -2181,20 +2286,21 @@ Just you).
   - **What is offered** (`APP_SUGGESTIONS`, in this order): Songs played
     (teal.fm's plays, `fm.teal.feed.play` or the older
     `fm.teal.alpha.feed.play`, or Rocksky's scrobbles; one row for the
-    three), Books and Films (D-31's trackers), Episodes watched (Popfeed's
+    three), Books and Films (D-31's trackers), Coffee (D-82's, over Arabica's
+    brews), Episodes watched (Popfeed's
     logs of a TV episode), Links saved (Semble's cards that are a link),
     Articles published (`site.standard.document`), then New artists and New
     albums (D-45 §11, web only: the same plays as Songs played, counting
     the artists' names, `artists.artistName` in a teal.fm play and `artist`
     in a Rocksky scrobble, and the album's, `releaseName` and `album`). Each
     is a number tracker with a name, an emoji, a colour and a unit of its
-    own: the first six count records, the last two "How many new ones", a
+    own: the others count records, those two "How many new ones", a
     name on the first day it shows up. Their row's figure is the different
     names played in the window, "12 played in the last 7 days · teal.fm".
   - **By the dates inside the records**, a play's `playedTime`, a book's
     `finishedAt`, never by a collection being there or by when a record was
     written. The figure reads over the first window holding anything (plays
-    7 days then 30; episodes and links 30 then 90; articles 90 then a year;
+    7 days then 30; brews, episodes and links 30 then 90; articles 90 then a year;
     books and films a year), and one with nothing in its last window isn't
     offered. One a live tracker already counts isn't offered either: the
     same collections counted the same way, so Songs played and New artists
@@ -2236,7 +2342,57 @@ Just you).
     last row pressed filled them in); Books and Films turn the draft into
     that kind. Its past is the form's own choice, Bring in past history, off
     as for any source. Nothing is drawn when there is nothing to suggest.
-- **Friends.** Pull down on a phone to read the feed again. A check-in of
+- **Records that name you** (D-69, P43; not drawn). Where it counts from, in
+  From another app, is two groups, each under a small heading.
+  - **From other people**: Bluesky followers ("Each person who follows you"),
+    Bluesky mentions ("Each post that mentions you"), then the text button See
+    what else names you, which lists the other kinds of record that do, the
+    most first, each by its collection with how many there are. Under the
+    group: "Each time you open the app it asks Microcosm, a public index, which
+    records name you." and, once one is picked, what taking such a record back
+    does: "Someone who unfollows you comes off the day they followed."
+  - **From your own account**: the sources as before, and the other
+    collections in your account.
+  - **What it counts.** Followers have no choice to make: each is a person. The
+    others are each record, or each new person. None has conditions, a field or
+    a date to pick.
+  - Picking one names an untouched tracker ("New followers") and fills its unit
+    ("followers"). In its settings the source reads Bluesky followers, never
+    with As or Reads. A page, a check-in's setup and a challenge say "your
+    Bluesky followers", and "records that name you" for one we can't name.
+  - **The ideas** New followers (a goal for the year, 100) and Mentions are in
+    Online, and under From another app in New tracker.
+- **Which publications** (D-79, P53; not drawn, §10.91). For standard.site's and
+  Leaflet's articles, From another app has one more question between What it
+  counts and Conditions and dates: two choice cards, **Every publication** ("One
+  you start later counts too.") and **Only the ones I pick**.
+  - The second opens, in its own card, a list of checkboxes: each publication's
+    name, and under it how many articles are in it and its web address ("9
+    records · notes.example.com", "No records yet · …"). The most written in is
+    first. An article with no publication is under its web address. One nobody can
+    name reads "Unnamed publication" with its key.
+  - On a phone the list is on the page's white inside the grey card; from 1000px
+    it is the grey one in the white card.
+  - Two rows of skeleton while it is read, "Couldn’t read your publications." with
+    Try again, "Your publications can’t be listed while you’re offline.", or
+    "There are no publications in your account yet." Saving with none ticked says
+    "Pick a publication" under the list, and as what stops Next or Save.
+  - Going back to Every publication and then to the other brings the ticks back.
+  - With a pick, the conditions' empty line is "No conditions: every record in the
+    publications you picked counts.", and a preview that finds none says "None are
+    in the publications you picked."
+  - A connected tracker's settings have a row, **Only in**, with the names ("Field
+    notes, The allotment"), or how many until every name is known ("2
+    publications"). Every publication has no row.
+- **Friends.** It opens on the view you last pressed, and on All where that is
+  Following and nobody you follow has logged anything for three days, or you
+  follow nobody (D-65, §10.76). One line over the feed then says why:
+  "Nothing new in Following, so this is everyone." or "You don’t follow
+  anyone yet, so this is everyone." (on a page with no one else's check-ins it
+  isn't said). The button at the top right is Invite, in
+  words, and opens Invite friends (D-78, "Invites" below). The Invite card is
+  in the rail on desktop and under the groups strip on a phone.
+  Pull down on a phone to read the feed again. A check-in of
   your own that you delete, or take off your profile, from its card's More
   leaves the feed at once, whatever the index still answers, and its card
   closes up where that was its only entry (§3.5, §10.59); each says so in a
@@ -2266,6 +2422,16 @@ Just you).
   Tracking it once you have a copy. Your own has no About and nothing to copy:
   its foot is the way to your tracker ("Open Water"). On a check-in's own page
   the sheet leaves the replies to the page. Signed out it only reads.
+  **Sharing a link** (D-44, P19.7, §10.98; no artboard). A menu behind three
+  dots begins with Share wherever the tracker or the log has a page of its own
+  that shows a card: a friend's card and yours, a tracker's page, a history row,
+  a journal entry, today's sessions, and a tile on a profile or in Discover.
+  "Share this tracker", "Share this check-in", and Share alone in a row's menu
+  beside Edit and Delete; where the device has no share sheet it copies, and
+  reads "Copy link". A card of several logs reads "Share a link" and opens a
+  sheet of them to pick from. The sheet of what a friend logged has the same as
+  a round button before Track this too. What is off a profile or in a space has
+  no Share. Signed out there is none: the address is the link.
   DD5's "You follow them on Bluesky" (D-56, §10.63) lists the people you
   follow on Bluesky who are here and whom you don't follow here yet, out of
   your whole list: on desktop the rail card, three of them with what they
@@ -2278,7 +2444,8 @@ Just you).
   they join. A change there shows here too.") and ends with Follow all.
   Follow all is the setting of §10.38 as a button: pressed it reads
   Following all, and a toast says what it did. In a Following feed with
-  nobody in it, when none of them is here, one line says so ("None of the 42
+  nobody in it, and under the line that says All stands in for it, when none
+  of them is here, one line says so ("None of the 42
   accounts you follow on Bluesky are here yet.") beside Follow them as they
   join. All of it hides while there is nothing to say (the AppView dark or
   unable to say who is here, your lists unread, nobody left to follow).
@@ -2288,7 +2455,7 @@ Just you).
   handle and bio, Follow, Share, More) without the level, the streak or the
   counts, and in place of the tabs says it once: "Greta isn’t on Ethogram
   yet", "Follow them now, and their check-ins show in Following once they
-  start.", and Invite them, which shares your invite link. Signed out it
+  start.", and Invite them, which opens Invite friends. Signed out it
   says "What they track in public shows here once they start." and has no
   button. A host that didn't answer says nothing, and the page is as it is
   for anyone.
@@ -2297,8 +2464,13 @@ Just you).
   never moves the primary; Starting soon hides while the AppView has none.
   A challenge paints with its own colour, else its template's, else the
   tracker you count it with (`utils/groups.js#challengeColor`). Gaps name
-  ranks ("4.4 km to 2nd", "6.3 km ahead of 2nd", "Level with 1st"); a
-  streak challenge counts days ("You 5 days", "2 days to 1st."). Home's rail
+  ranks ("4.4 km to 2nd", "6.3 km ahead of 2nd", "Level with 1st"); one
+  won on days counts days, weeks or months ("3 weeks", "1 week to 1st",
+  §10.79). Once it has ended the board is Final standings and says who won
+  ("Won", "Won, tied", "Reached it" for a target), your own line says it too
+  ("You won."), a gap reads "4 days behind 1st", and Do it again is the
+  foot's main button for whoever was in it or made it and can start one
+  there. Home's rail
   card for a public board the AppView answered empty says "Standings come
   online soon." until a read this session proves the AppView live, then the
   challenge page's "Nobody else has logged anything for it yet." A
@@ -2308,10 +2480,11 @@ Just you).
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
   Start something together is three steps, and its kinds, what it is raced
-  on and Count it with are §10.64; New group is one page, and a
-  group left half made offers Finish it. A new group made from Start
+  on and Count it with are §10.64; New group or circle is one page, and a
+  circle left half made offers Finish it. A new circle made from Start
   something together says what is missing under its name, and Create goes on
-  with that group before it makes the challenge.
+  with that circle before it makes the challenge. The page lists Groups and
+  then Circles, a section each (D-84, §10.99).
 - **You** is your profile, as others see it (D-63, §10.73), drawn with
   D15's head, tabs, tiles and cards. There is no back row: a Settings button
   and the bell (Notifications, with its dot) sit at the right, level with the
@@ -2335,7 +2508,7 @@ Just you).
 - **Settings** is every settings row under headings: When you’re asked,
   Sharing, Appearance and keys, Your account, Support, About. Every row is
   one line: its title and its value, nothing under them (§10.49). The rows
-  beyond D16's are §10.15, Post to Bluesky as you log, Vibrate on a tap (on a
+  beyond D16's are §10.15, Post to Bluesky as you log, Bluesky app (D-72), Vibrate on a tap (on a
   touch device that can), Bluesky follows and blocks (§10.38), Agent access,
   Replay first run, that the app is in beta (§7) and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
@@ -2377,7 +2550,8 @@ Just you).
   check-in that day can earn less, and one that earned nothing has no line. No
   other log says what it earned.
 - **The composer.** The budget reads "275 left" ("167 left, mentions
-  included"); mentions are removable; then the link card, Copy link and
+  included"); mentions are removable; then the link card, Copy link with Open
+  in another app beside it (Which Bluesky app, below), and
   Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first
   auto-share opens it as a preview, and only posting it is consent: Not now,
   Esc, the scrim and the close button skip that one post. A later one that
@@ -2385,15 +2559,169 @@ Just you).
   refuses toasts "Couldn’t share Run to Bluesky." Every shared link
   is public, a permalink or your profile, never the Board, and a post about a
   tracker off your profile says it is public on Bluesky anyway.
+- **Which Bluesky app** (D-72, §10.84; not drawn; every word is
+  `utils/bskyApps.js`'s). What opens on Bluesky opens in the app picked in
+  Settings, or asks.
+  - **With none picked** ("Ask each time", until one is), a profile's More says
+    Open on Bluesky, the composer Open in another app, and each, with View on a
+    post just made, opens the list: a sheet titled Open in, with whose profile it
+    is ("@mira.test") or "The post you just made" under it, or Write it in ("Your
+    words go too, and you post it there."). A row is an app, its mark on a tile
+    and its name, a link that opens in a new tab and closes the sheet. At its
+    right, for a profile or a post, a button that copies that app's link ("Deer
+    link copied"), and the sheet stays. Under the rows, signed in, a checkbox:
+    Always use the one I pick, "You can change it in Settings."
+  - **With one picked** the same controls name it ("Open in Anisota") and go
+    there at once; no list shows.
+  - **The setting** is a row in Settings' Sharing, after Post to Bluesky as you
+    log: "Bluesky app · Ask each time". Its sheet is Ask each time and the apps
+    with their marks, and a choice applies at once.
+  - **From the composer** the words go along, then the people mentioned, then
+    the link unless the words have it; the composer closes, since they are over
+    there now. Offline, with nothing written, and in the preview of a tracker's
+    first post as you log, it isn't offered.
+  - **Signed out** the list always opens, with no checkbox.
 - **Report and block.** The report sheet's privacy sentence sits in its
   head, which never scrolls. A lapsed sign-in turns Send into Sign in and
   keeps the draft. Beside every Block: "You won't see each other's check-ins,
   likes or replies here. They aren't told, but blocks are public records, as
   on Bluesky." Block has Undo.
+- **Moderators** (D-66, §10.78; `docs/MODERATION.md` §4). For an account
+  the server lists as a moderator, and nobody else:
+  - **The menus.** Every More menu that carries Report gains the
+    moderator's items under it: on a check-in, a reply, a note, a tracker or
+    a challenge, "Hide for everyone" (on a card of several, one per entry:
+    "Hide Run 8.4 km for everyone"), then "Keep Mira Okafor off feeds"; on a
+    person, "Keep off feeds" and "Stop showing this account" (named on a
+    menu that isn't their page). What stands offers its undo in the same
+    place: "Show again", "Put back in feeds", "Show this account again". The
+    menu's name says so: "More: report, block or moderate Mira Okafor".
+  - **A hide happens at once**, with a toast, "Hidden for everyone." and
+    Undo, and the item leaves the list it was in. **The two account actions
+    ask first**, in a sheet: "Keep Mira Okafor off feeds?", "Their
+    check-ins, trackers and challenges leave All, Following, Discover,
+    Starting soon and the leaderboard. Their profile and links to it still
+    open. They aren’t told."; "Stop showing Mira Okafor?", "Nothing of theirs
+    is shown to anyone else here, and their pages say they aren’t available.
+    They can still use the app. They aren’t told." Each then toasts with Undo.
+    A press the server says was done already (another moderator, another
+    tab) toasts what stands with no Undo; a limit asked for where a stop
+    stands says "Mira Okafor is already not shown to anyone."
+  - **The Moderation page**, from a Moderation row on
+    Admin (D-71; its value "4 reports" or "No reports"). A
+    segmented control: **Reports** (with how many wait, the row's own
+    figure: "Reports 4"), **Hidden**, **Log**.
+    Reports lists the open ones grouped by what they are about, newest
+    first: "Check-in by Tomas Kral", a line of the record and the reasons
+    ("Run: Deal of the week · Spam"), "2 reports". A row opens a sheet: each
+    report's reason and day, who sent it and what they wrote, then Open it
+    (or Open their profile), the actions a menu would offer, and Dismiss. A
+    report about a record that can't be hidden (one in a space) offers the
+    account's two actions, Open their profile and Dismiss.
+    Hidden lists what stands, accounts then records, each with its undo.
+    Log lists every moderator's actions: "Hidden: tracker by Mira Okafor",
+    who did it and the day, "undone" when it was. One note under each view:
+    "Only moderators see this page. Nobody is told they were reported,
+    hidden or kept off feeds." Empty: "No open reports", "Nothing is hidden",
+    "Nothing yet". A failed read says "The reports didn’t load" with Try
+    again, never "No open reports" (rule 9).
+  - **A page that was taken down** says so to everyone else, in the page's
+    own place: "This tracker isn’t available", "It was hidden by a
+    moderator." (a check-in, a challenge the same; a profile: "This profile
+    isn’t available", "This account was hidden by a moderator.", under "An
+    account" with no name, face or handle). A moderator sees the same page
+    with the button that undoes it. A profile only kept off feeds is whole,
+    with one line for moderators, "Kept off feeds".
+  - **A challenge you joined that was taken down** keeps a row in Groups and
+    challenges, with nothing of the challenge in it: "A challenge that isn’t
+    shown", "It was hidden by a moderator. Open it to take it off your
+    list." Its page adds "Remove it from your list" ("It’s off your list."
+    with Undo). Home's card, the check-in summary and Friends' strip leave
+    it out.
+  - **The person isn't told**: no notification, and nothing on their own
+    pages, which read their own records from their own host.
+- **Admin** (D-71, §10.83; every word is `utils/usage.js`'s). One row in
+  Settings, after Updates, for a moderator or an admin and nobody else, its value
+  the reports waiting where they are a moderator. It opens a page in the 680px
+  column: first a row for each part this account may open (Moderation with its
+  reports, Groups we host, People with full access), then, for an admin:
+  - **Usage**, with Day | Week | Month beside the heading (a full row under it
+    on a phone; `?by=` on the address). A board of eight tiles, two across on a
+    phone and four on desktop, each a board tile as a tracker's is: its emoji and
+    name, this period's figure, the one before under it ("1,110 last week"), its
+    bars. The colours are the six labels, and no two alike touch. The whole tile
+    opens the measure's page.
+  - **Most logs this week**: five people, "9 trackers" under the name and "41
+    logs" at the end, each opening their profile; Show n more.
+  - Two quiet lines: everything there is so far ("In all, 412 people · 2,086
+    trackers · 31,240 logs"), and what isn't counted with whose midnight a day
+    starts at.
+  - **A measure's page** is a tracker's page: the head in its colour with what it
+    counts, this period's figure and the one before, then Trends, whose range is
+    Day, Week or Month. Three figures (the total since counting began or over the
+    range, the average of the periods that are over, the highest); people are
+    never added up, since the same person is in two days of one week. Back says
+    Admin.
+  - A period from before something was counted has no bar and says "Not counted
+    then", never 0. While it loads, blocks the tiles' size; a read that failed
+    says so with Try again; a server whose database is behind says what it needs;
+    anyone else is told the page is for the app's admins.
 - **Invites.** Share your link (Copy your link where there is no share
   sheet) and Post the invite on Bluesky. The count comes from the AppView,
   never a made-up figure; the ladder shows only rewards that exist (D-23).
   One privacy sentence: who joined through your link is public.
+- **Invites** (D-78, §10.90; not drawn).
+  - **Invite friends, the sheet**, is every invite, wherever it is asked for.
+    Under what bringing friends earns (the places on the way to the next step,
+    and the line beside them) it asks What to: **Just the app**, then your
+    challenges that haven't ended, then your Atmosphere Groups, four of them and
+    then the rest, a line each ("Challenge · 12 days left", "Group · Anyone can
+    join"). Under it the card that link shows, the picture itself, "The card
+    your link shows". The foot is Post on Bluesky and Share link (Copy link
+    where there is no share sheet; with one, Copy the link is under the
+    card). Opened from a challenge or a group, that one is picked. Nothing in a
+    private space is ever listed, and a challenge that counts only the people
+    its maker names is there only when it was opened from it, and says so.
+  - **What it earns**, only where the server offers it: "Bring 3 friends and
+    you’re a supporter for 3 months. Bring 10 and it’s a year.", then "2 more
+    and you’re a supporter for 3 months.", with a place for each friend on the
+    way: a ticked face for one who counts, a plain face for one who has joined
+    and doesn't yet, a dashed place for one still to come. To someone who is a
+    supporter another way it says the time is "kept for when your support
+    ends".
+  - **The Invite card**, on Friends and You: "Invite friends" and that line, the
+    places under it (on You, "Only you see this.", since the rest of the page is
+    what others see). One button, which opens the sheet. It goes once there is
+    nothing more to earn; the buttons stay.
+  - **Also**: the sidebar's Invite friends, a quiet 44px link over Support the
+    app, and on a phone the one behind the plus (D-76); a public challenge's Share and "Send a
+    link instead" in its Invite people; a group's page, Invite with a link,
+    where it lets anyone in or takes requests; the step after making a public
+    challenge; and "Bring a friend along", a row under a check-in's summary on
+    the days its streak reaches 3, 7, 14, 30, 60, 100, 200 or 365.
+  - **As it moves**, a toast: "A friend you invited counts now. 2 more and
+    you’re a supporter for 3 months.", and "You’ve brought 3 friends. You’re a
+    supporter for 3 months."
+  - **The page**, `/settings/invites`: Your link (Invite friends, Copy your
+    link), Free months as a supporter (what you have, "You’re a supporter until
+    2 April 2027, for bringing 3 friends.", the way to the next step, and who
+    counts, in one sentence), who joined (the count from the AppView, never a
+    made-up figure, and each of them by name: "Counts", "Not yet: 3 days of
+    logging", "Was already here"), then Badges and XP, which has only rewards
+    that exist (D-23). One privacy sentence: who joined through your link is
+    public. Settings' row says "1 of 3 friends" once one counts.
+  - **Being invited.** An invite opens what it is to: the landing, the challenge
+    or the group. Until you answer it, one line says who asked, with their face:
+    "Mira Okafor invited you to a challenge", on the landing, over the way in on
+    a public page and on the sign-in. Somebody is named only once their account
+    was found; until then, "You’re invited to Ethogram".
+  - **First run's first question**, before the ideas, for a new account that came
+    by one: "Did Mira Okafor invite you?", their face and handle, "They’ll get
+    the credit for bringing you here.", Also follow them (ticked), and that
+    the answer is public. No thanks goes on, and so does Yes, they did. It waits
+    five seconds at most to learn who it is from, and then can be passed. Someone
+    who skipped first run is asked once more, as a sheet, in their first two
+    weeks.
 - **Landing** (a board since P7.5, the owner's pick of five directions:
   more shown, less said). The page is one board of the sample week's real
   tiles, the headline its first cell: a tile on the check-in ink
@@ -2463,8 +2791,8 @@ Just you).
   · 2nd of 5"). **Groups**, tagged Beta ("A group keeps its name, members
   and roles in every app that supports Atmosphere Groups."): a group ("24
   members · Open to join", `GROUP_COPY`'s words) and two of its members
-  with their roles. The shorter items are Check-ins, Books and films,
-  Workouts and routes, and Agent access, a sentence or two each; reminders
+  with their roles. The shorter items are Check-ins, Books, films and
+  coffee, Workouts and routes, and Agent access, a sentence or two each; reminders
   are not among them while production has no scheduler to send one. Every
   sample is made up, each is a list named "Sample: …", and nothing in the
   section is a link or a control. On a phone the cards stack and a row's
@@ -2594,6 +2922,38 @@ Just you).
   There is no field to type an address in: it is the account's, from its
   host.
 
+- **The plus** (D-76, P50; not drawn; every word is `utils/addSheet.js`'s).
+  The button in the middle of a phone's tab bar is named "Log or start
+  something" and opens one sheet, over whatever page has the bar.
+  - **Log something** is the sheet's title, over your trackers as tiles, four
+    to a row: a 60px square in the tracker's tint (20px corners) with its
+    emoji at 28px, and its name under it in two lines at most. The whole
+    column is the target. Projects, archived trackers, ones another app fills
+    in and ones past the free limit aren't there.
+  - **A press does what the tracker's button does in a row**, and the tile's
+    corner says so where it happens at once, on a 24px mark: "+1" for a count
+    (its own step), a ring for a yes or no, play for a clock. Filled, in ink,
+    it says the thing is going or done: stop for the running clock, a check
+    for one logged today that a press only opens. No mark: it opens the log
+    sheet, a book's or a film's, or a game's page.
+  - **Logged by the press**: the sheet closes, and a toast says what was
+    logged with Undo, 8 seconds: "Stretch done", "Added 1 to Water, 6 glasses
+    today". Only the last one can be undone from a toast: a glass after a
+    glass takes the first toast's place.
+  - **The order** is your check-ins', then the order you made them; what is
+    done for today goes last, except a count or a clock. It holds while the
+    sheet is up. Seven tiles, then **More** (three dots on `--fill`, named
+    "More trackers, or another day"), which opens the log sheet on its list.
+  - **Start something** is a section under them: New tracker, New challenge,
+    New group or circle (New circle where no group can be started; only where
+    spaces work for the account) and Invite friends, two
+    to a row, 60px high on `--fill`, an odd one out across the whole row.
+    Invite friends opens the Invite sheet (D-78). With no tracker to log, it is the sheet's title and all it has.
+  - **Closing comes first**: what a press opens comes over the page, never
+    over this sheet.
+  - **While the app loads** the plus is there and quiet (`--fill-on`, its plus
+    in `--dim`), so nothing moves when it wakes.
+
 - **Free limits and Support the app** (D-43, D-47; not drawn; a limit's words
   are `utils/limits.js`'s, the card's and the sheet's
   `utils/supportPitch.js`'s, with the numbers and the prices the server
@@ -2664,7 +3024,8 @@ Just you).
     gives, which reads as something support buys. Then one sunken card in
     two parts. **Free**: the same slots and line as the card. **With
     support**: what support gives as ticked lines ("As many active trackers
-    and custom boards as you like", only where something is limited; "A
+    and custom boards as you like", only where something is limited; "Start up
+    to 5 groups, with no wait", only where this app starts groups, §10.85; "A
     supporter badge beside your name"), and under them a row across the
     card with your own picture, your name with the badge after it and your
     handle, as a feed card prints you (decoration: the line over it says it).
@@ -2685,18 +3046,22 @@ Just you).
     ("Support monthly", "Support yearly") and the line reads "Checkout shows
     the price before you pay, and you can stop any time." Patreon, where it
     is set up beside Stripe, is a text link under the card ("Or support on
-    Patreon"); alone, it is the button. For 30 days after support ends the
+    Patreon"); alone, it is the button. Where friends can earn it (D-78) a text
+    link under the card says "Or bring 3 friends for 3 months free", and opens
+    Invite friends. For 30 days after support ends the
     sheet gives the day the limits apply from, over the card. Offline the
     buttons are off and a line says why.
   - **Someone who doesn't pay** (D-55) has what a supporter has, and nothing
     thanks them for paying. The sheet says how they came by it ("Everything a
     supporter has comes with your Anisota membership. Thank you.", "You’ve been
-    given everything a supporter has.") and offers nothing to manage; Settings'
-    row reads "Anisota member" or "Full access" where it says "Supporter"; the
+    given everything a supporter has.", and for bringing friends "You’re a
+    supporter until 2 April 2027, for bringing 3 friends.") and offers nothing
+    to manage; Settings' row reads "Anisota member", "Full access" or, for
+    friends, "Supporter"; the
     sheet behind their own badge doesn't say they support the app. Anyone else
     who presses that badge reads what every supporter's says.
-  - **People with full access** (D-55; `/settings/access`), a row in Settings
-    under Support the app for an admin and nobody else, never on You. The list:
+  - **People with full access** (D-55; `/settings/access`), a row on Admin
+    (D-71) for an admin and nobody else. The list:
     a row a person, admins first and then by name, with "Admin" the only value a
     row carries, since the page says the rest. Under it Add people (the primary)
     and how many Anisota members have it too. A press on a person opens their
@@ -2707,6 +3072,24 @@ Just you).
     name, and they aren't told. A list that didn't load says so with Try again;
     someone who isn't an admin, or has just taken themselves off, is told so and
     shown none of it.
+- **Groups we host** (D-70, §10.82; `/settings/groups`), a row on Admin
+  (D-71) after Moderation, for a moderator or an admin and nobody else,
+  and only where the groups started in this app are on a host we run.
+  - **The figures**, drawn as Insights draws its three: Groups, People in them
+    ("Each counted once") and New in the last 30 days.
+  - **The list**, Newest or Largest: the group's own name where it lets anyone
+    read it, else its address; under it the address and "Here since 1 Jan"
+    (the day it came to this host, with the year once it is another);
+    "12 members" at the right. One that isn't running says so first
+    ("Switched off", "Taken down", "Moving here") and doesn't open; any
+    other opens the group's page, which shows what it shows a stranger.
+  - **Under it, always:** "This never says who is in a group or what they
+    share there.", then when it was counted: "Counted at 8:16 PM.", or, past an
+    hour, "Counted 5 hours ago. The host counts every 15 minutes, so something
+    there has stopped."
+  - **With no count**, the groups are still listed, with the one figure there is
+    and why there are no others. A list that didn't load says so with Try
+    again, and is never "No groups yet".
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -2802,6 +3185,17 @@ Just you).
     a form's row, a note as a quote), with a public route as a line.
   - **A group**: "Group", `@handle`, and one tile, "Sign in to see this
     group." Nothing else about a group is public.
+  - **The feedback board** (D-61): "Feedback" and what it is for in the
+    panel; one white tile with its top four, each the votes under an arrow
+    beside its title and "Suggestion · Planned · 1 reply". Nobody is named.
+    With nothing to show, or when it can't be read, "Found a bug, or want
+    something the app doesn’t do? Say so here.", never that there is none.
+  - **A piece of feedback**: who sent it and the day; the tile has its kind's
+    emoji, "Bug · Under review", its title, the start of its text, and "3
+    votes · 2 replies". Title "… · Feedback". One a moderator hid gets the
+    app's own card.
+  - **The privacy policy, the terms, Contact and Create an account**: the
+    tagline in the panel, and a white tile with the page's heading and a line.
   - **A post the app composes** (and a `/s` link from before 2027-01-01):
     the kind's label, the title and the handle in the panel; the figure and its line in a white tile.
   - **Everything else**, and everything that isn't public: the app's own
@@ -2829,8 +3223,8 @@ Just you).
     "History of Run" `H`, "Edit Run" `E`), **Suggested** ("Start the
     Evening check-in" with "6 to go" under it, the running clock's Stop,
     "Log something" `L`), **Make something** (New tracker `N`, New
-    check-in, Start something together, New group where groups can be
-    made, New area, New board) and **Go to** (the places with a key, less
+    check-in, Start something together, New group or circle where either
+    can be made, New area, New board) and **Go to** (the places with a key, less
     the one you are on).
   - **A search** answers in groups, the group with the best match first:
     Trackers, Log, Check-ins, Areas, Boards, Challenges, Groups, Make
@@ -2870,6 +3264,88 @@ Just you).
     While single-key shortcuts are off on this device it says so, with
     "Turn them on", and the keys that are off read as secondary text.
   - What it leaves open is §10.53.
+- **Community challenges** (D-81, P55; not drawn; every word is
+  `utils/communityView.js`'s `COMMUNITY_COPY`). The challenges the app itself
+  hosts, for everyone on it: public ones in the app's own account, which is the
+  one thing that makes them so. Each opens as any challenge does.
+  - **The page** (`/community`). In `ui/SubColumn`, going back to Groups and
+    challenges. One line under the title, "Run by Ethogram, open to everyone.",
+    then On now (the one to end first at the top) and Coming up as cards, and
+    Ended as rows, six then Show more. With nothing on it says "No community
+    challenges yet", or "Nothing on right now" over the ended ones, and where
+    the next one will show. A visitor reads it on `PublicLayout`.
+  - **A card**: its mark and, on the same line, "25 days left" or "Starts
+    Saturday 24 October"; its name, which opens it and whose press covers the
+    whole card; how it is won; what it's about; the people ("214 people in,
+    including Jonas", nothing at all while the index can't say); and Join, which
+    opens the sheet a challenge's own page does. Once you are in, your own
+    figure is there instead of the button.
+  - **On Groups and challenges**, a Community section under your challenges:
+    cards of the newest two you aren't in, side by side from 1000px, and See
+    all. With none left to join it is one row that leads to the page; with none
+    there has ever been it isn't there.
+  - **On Friends**, the featured card offers the newest one you aren't in
+    ("Community challenge · 25 days left"), after a challenge of yours about to
+    start and before anyone else's; on a phone it is the strip's first tile, its
+    day where a figure would be.
+  - **On a challenge's page** its line reads "Community challenge · 214 people",
+    and Back says "Community challenges" when it was opened there. What a
+    challenge is about, ours or anyone's, is shown under its head.
+  - **In Notifications**: the app's mark, "**Ethogram** started a community
+    challenge", its name; a press opens it. It goes once the challenge is over.
+  - **For whoever has the app's account signed in on the device**, "Start a
+    community challenge" under the page's line, which opens New challenge; from
+    another account it switches first and says so. In that account New
+    challenge's who step calls it "A community challenge", and Take part starts
+    off.
+  - **One everyone reaches together** (D-81 §14), ours or anyone's. Its rule
+    reads "Reach 1,000 km together". Its page opens on the total in place of
+    your figure: "Together", "340 of 1,000 km", a bar with a mark where an even
+    pace would be as today began, and "On pace." or "Behind the pace." with what
+    it takes a day; then your part ("You added 12.4 km"). The standings are who
+    added what, with no gap to the next and nobody the winner; over, it says
+    "Reached together." or "It ended 660 km short." A card on the community
+    page, on Friends and on Home has the same bar with the total in words ("340
+    km so far") and your part after it. While the index can't say, one line
+    says the total shows once it's online, and there is no bar. In New
+    challenge it is the fifth way to win, "Reach a target together", with the
+    target asked for under it.
+  - What it leaves open is §10.93.
+- **Updates** (D-68, P42; not drawn; every word is `utils/newsEdit.js`'s
+  `NEWS_COPY`). The news about the app: a page of what is new, written in the
+  app and kept as public records in the app's own account. Reached from the
+  Updates row in Settings, Search and commands, the landing's foot and a row
+  in Notifications. A page under You, in `ui/SubColumn`, that goes back to
+  where it was opened; signed out it is a public page.
+  - **The page** (`/updates`). One line under the title, "New features, changes
+    and news about Ethogram.", then the updates, newest first, each a link: the
+    day ("2 January 2027 · Edited"), its title, and its summary, else how it
+    begins. No pictures and no names. "Show older updates" reads further back. For someone who can write, "Write an update" is the primary button
+    over them.
+  - **One update** (`/updates/:rkey`). The title is the page's `h1`; under it
+    who it is from (the app's mark and name, or a person's face and name, which
+    opens their profile) and the day; the picture, if it has one; the text. Its
+    headings start at `h2` whatever the text says. A link to a page of the app
+    opens in the app; any other opens in a new tab. Share is at the right of the
+    back row, and More beside it, for someone who can write, has Edit update,
+    Share to Bluesky and Delete, which asks first.
+  - **Writing one** (`/updates/new`, `/updates/:rkey/edit`). One page with its
+    own foot: From (chips, only where there is more than one to pick), Title,
+    Summary, Text with Write | Preview, Picture, then what publishing does:
+    "Everyone on Ethogram gets it in their notifications. It’s a public record
+    in @ethogram.app’s account." The button says what is missing ("Add a title",
+    "Add the text"), then "Publish". A new one is kept on the device as it is
+    typed, with Discard draft (and Undo); an edit asks before it is left.
+  - **Who can write** sees the button and the menu; nobody else is told there
+    is one. At the address itself they read "You can’t write updates here".
+  - **Set up updates** stands where the list would be, for the app's own
+    account, until the publication is made. Any other account that may write is
+    told to switch to it.
+  - **Allow** is a sheet: in the app's account it goes to the account's server
+    and comes back; from another it offers the switch.
+  - **In Notifications**: the app's mark, "**Ethogram** posted an update", the
+    title, and a press opens it.
+  - What it leaves open is §10.80.
 - **Feedback** (D-61, P35; not drawn; every word is `utils/feedback.js`'s
   `FEEDBACK_COPY`). A public board where people send bugs, suggestions and
   questions, vote for them and reply, kept in userinput.app's records: each
@@ -2965,10 +3441,18 @@ Just you).
     not-encrypted sentence (wording: decision D-8). Where a space is chosen,
     made or written to, the sentence follows the words in view. Where a
     screen only shows something from a space and offers none (Friends'
-    groups strip, Home's challenge card, the list of private groups), the
+    groups strip, Home's challenge card, the list of circles), the
     note is one line with the lock, and a press on it opens the sentence
     under it (`PrivacyNote`'s `fold`, §10.56): five lines above Friends'
     first card said nothing the page could act on.
+- **A group or a circle** (D-84). A **group** is an Atmosphere Group: its own
+  name, members and roles, shown by other apps too. A **circle** is the people
+  someone added on their own account, which other group apps don't show. Never
+  call a circle a private group, a friends group or a group, and never say
+  "your own account" or "a group of its own" to tell them apart: the two words
+  do. Where a screen takes either, it says both ("A group or circle", "Groups,
+  circles and their standings are in a private space."), and where no group can
+  be started the way in says New circle. `utils/groupKind.js` has the words.
 - One privacy sentence per screen at most, where the decision is made or the
   data is shown ("Mood is off your profile. The rest is public.").
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
@@ -3157,7 +3641,14 @@ Just you).
   checkboxes' group. A row's note is part of its checkbox's description;
   one already in another tracker is a disabled checkbox. The privacy
   sentence describes Choose files, and a failed import is an alert.
-- Sheets and dialogs: §5.
+- Sheets and dialogs: §5. With a mouse a sheet may open on its field (New
+  board's name, a note's words). On a touch device focus goes to the sheet,
+  and the keyboard comes up when the field is tapped: as it opens, and as one
+  of its steps is drawn (New area's name, Add an account's handle, Back to a
+  book's search). Search and commands alone opens on its field: from 1000px it
+  is pinned to the top, clear of the keyboard, and under that only a key opens
+  it. A press on a sheet's own button that finds something missing still puts
+  focus on the field that is (`utils/mobileAutofocus.js#sheetFocus`).
 - A route change moves focus to the new screen's `<main>`, unless the screen
   put it on a field itself; the first page of a visit starts at the skip
   link. Back to a page (the back link, the browser's Back, Esc out of a
@@ -3201,10 +3692,12 @@ Just you).
   counts for it.", "Unblocked Mira Okafor.", with Undo).
 - **The emoji and colour sheets** (D-37). Pick an emoji: the search takes
   focus on desktop (on touch nothing does, so the keyboard doesn't cover the
-  grid); the groups are a radiogroup, and every emoji is a radio in one
-  radiogroup, so Tab reaches the chosen one and the arrows walk the grid by
-  its rows and columns. Each is named by the emoji itself. Enter in the
-  search takes its first answer, Enter again uses it. Pick a colour: the
+  grid); the groups are a radiogroup, and every emoji is a button in one
+  group (pressed, for the one the tracker wears), a single Tab stop from which
+  the arrows walk the grid by its rows and columns without choosing. Each is
+  named by the emoji itself. When New tracker changes the two by itself it
+  says so, politely: "Emoji 🎸, colour Plum". Enter in the
+  search uses its first answer. Pick a colour: the
   field's thumb is a slider (arrows a step, Shift ten, Home and End the
   palest and the fullest, Page Up and Page Down the lightest and the
   darkest; it says "Saturation 80%, brightness 76%"), the hue a native
@@ -3556,11 +4049,12 @@ accessibility, product and privacy, a first-time user) led to:
 14. **First run's three steps.** D0a and D0b draw two ("1 of 2"). First run
     has three: D0a's ideas, how friends see you (not drawn: Use Bluesky,
     Import and edit or Start fresh when there is a Bluesky profile; a
-    picture, Name and About you; your Bluesky follows and blocks, §10.38;
-    an invite still to answer), and D0b's when
+    picture, Name and About you; your Bluesky follows and blocks, §10.38),
+    and D0b's when
     and who,
-    so the count reads "1 of 3". A replay with a profile and no invite skips
-    the middle step. It opens when a whole online load finds no trackers, no
+    so the count reads "1 of 3". Someone who came by an invite is asked about it
+    first (D-78), "1 of 4"; before 2027-01-02 that was part of the middle step.
+    A replay with a profile and no invite skips the middle step. It opens when a whole online load finds no trackers, no
     folders (an area, or the name of a group you made) and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **Settings' rows beyond D16.** They were on You too until D-63 and are on
@@ -3608,9 +4102,9 @@ accessibility, product and privacy, a first-time user) led to:
     private space (the leak rule); boards inside a space are deferred.
 22. **Your data.** The download leaves out your replies, and its sheet says
     so.
-23. **Leaving a group** you don't own isn't offered for a private group on
+23. **Leaving a group** you don't own isn't offered for a circle, which is on
     someone's account: its member list is the owner's to change, and Spaces
-    has no leave call. A group of its own (an Atmosphere Group) has one, and
+    has no leave call. An Atmosphere Group has one, and
     its page offers Leave.
 24. **Signed-out public pages** (P6.19, §6). What they leave open:
     - Settled on 2027-01-01: a sign-in started from a public page that fails or
@@ -3797,7 +4291,7 @@ accessibility, product and privacy, a first-time user) led to:
       `.groupLink`); whether it needs a mark at rest is open for the owner.
     - **The group descriptors' XP.** Each descriptor folder (a group's name,
       in its space) still scores `XP.folder` on this device, now as its own
-      "Groups you named" line, though the levels view never counts a space
+      "Circles you named" line, though the levels view never counts a space
       record and space activity otherwise earns none. Open for the owner.
       The part's record key and the folder lexicon's added sentences are in
       `docs/SPACES.md` "Areas".
@@ -4150,8 +4644,16 @@ accessibility, product and privacy, a first-time user) led to:
       trackers.
     - **Every other link the app gives** is a page's own address too, with
       `?ref=` and nothing else (the owner, the same day; `docs/OG.md`, "The
-      links the app gives"). A pasted invite shows the app's own card.
-    - **No Share button on a tracker's page** (plan P19.3).
+      links the app gives"). A pasted invite has an address and a card of its
+      own since D-78 (§10.90).
+    - **Sharing a tracker or a log** is behind the three dots since P19.7 (§10.98).
+    - **Feedback's cards** (plan P19.6) are drawn over the harness's board
+      only: the real one has no feedback yet. What is finished is left off
+      the board's card, as off the page's Active, and a piece's card keeps
+      the kind's emoji for the three kinds the app offers, else a speech
+      bubble. All defaults.
+    - **The leaderboard keeps the app's card**: it names people, and only
+      someone signed in sees it.
     - **The index is nearly empty**, so most real cards will be the kind
       with no figure until it fills.
     - **iOS** gives the same links (iOS spec 06, 13).
@@ -4518,7 +5020,7 @@ accessibility, product and privacy, a first-time user) led to:
       the app prints it; only a change of exactly one drops it ("1 more").
     - **Nothing for a project**, whose steps aren't days, and no lines for
       an average, a limit or a range.
-    - **A private group's lines are totals only**, and a member whose host
+    - **A circle's lines are totals only**, and a member whose host
       didn't answer is named as missing rather than drawn.
     - **No export of a chart** as a picture, and Share to Bluesky is the
       boards' (D-4), reached through Keep on a board.
@@ -4719,7 +5221,8 @@ accessibility, product and privacy, a first-time user) led to:
       figure first, and "0 day streak" with none. It goes by the goal's
       cadence (`boardTiles.js#streakPeriod`): a weekly goal's tile said
       "days" over a count of weeks, and its row said "day" for a monthly
-      one. New tracker's preview and the app's own link card say it too. A
+      one (a yes or no's weekly or monthly goal says its count since,
+      §10.86). New tracker's preview and the app's own link card say it too. A
       challenge's figure keeps "2 days in a row".
     - **A name's two lines are 17px apart**, from 20 (15px type). The head's
       padding gives back what one line loses, so a tile whose name fits on
@@ -4855,11 +5358,13 @@ accessibility, product and privacy, a first-time user) led to:
       follows.
     - **Edit** ("Edit tiles" from 1000px) is a bare text button at the end
       of the board's tools. While it is on, the tools give way to "Press a
-      tile to change how it’s drawn." and Done; every tile wears a pencil on
-      its corner and is one button, "Films. Change how it’s drawn", and its
+      tile to change how it’s displayed. Hold and drag to move it." (§10.92) and
+      Done; every tile wears a pencil on
+      its corner and is one button, "Films. Change how it’s displayed", and its
       own action is put away, so a press never logs. Done or `Esc` ends it.
       Starting it goes back to This week and closes the inspector.
-    - **The sheet** ("How Films is drawn") is a radio group of tiles, two
+    - **The sheet** ("How Films is displayed"; the owner, 2027-01-02: not
+      "drawn") is a radio group of tiles, two
       across, each the tracker's own tile with its own figures: the one it
       starts with first, marked Default, then Progress, This week, Last 12
       weeks, This year and Just the figure, each only where the tracker can
@@ -4875,8 +5380,8 @@ accessibility, product and privacy, a first-time user) led to:
     - **Only on the board.** The list has no pictures, a custom board's
       charts are changed in their own sheet, and a tracker's settings show
       the pick in the preview without offering it.
-    - **Nothing for a tile's size or place.** Edit picks a picture; the
-      order is the area's or the check-in's.
+    - **Nothing for a tile's size.** Edit picks a picture, and a place
+      (§10.92).
     - **At 320px a half tile's twelve letters nearly touch.**
     - **Not in the iOS app** (iOS spec 00, I-159).
 66. **The consistency pass’s Low findings** (2027-01-01; the 22 Low findings
@@ -4947,9 +5452,9 @@ accessibility, product and privacy, a first-time user) led to:
       one).
     - **Every empty state has its icon.** Which button it offers is left as
       it was: Home's "Nothing to track yet" offers New tracker in ink, and
-      Trackers' "No trackers yet" a secondary Show me ideas, because
-      Trackers' header already holds the ink New (§2.1: one ink button a
-      screen).
+      Trackers' "No trackers yet" New tracker in ink and a secondary Show me
+      ideas (on a phone too since D-76 took New out of its header; §2.1: one
+      ink button a screen).
     - **Outlines.** Everything outlined that you press wears the Button's
       outline, 1.5px of `--line-field` (an IconButton's and a Select's were
       a 1px hairline). Why Home's actions are filled on a phone and outlined
@@ -5044,6 +5549,13 @@ accessibility, product and privacy, a first-time user) led to:
       come name no file, so there the error page's reload is all there is.
     - **One missing stylesheet holds every screen not yet loaded**, each
       costing a reload, since the page can't tell whose it is.
+    - **An older page under newer code** (the owner, 2027-01-02, a shot of You
+      with its tiles one a row and no space between them, two minutes after the
+      deploy that changed the grid's file) was the same look from another
+      cause, no file having failed: the page was the build before's, its code
+      the new one's. The code now puts its own stylesheet in before anything is
+      drawn (data-map §5.5). Made again in Chromium with the real worker; not
+      seen in Safari.
 70. **The ideas** (§6 "Ideas"; D-60, every detail a default the owner hasn't
     reviewed). D0a draws first run's chips on one line and More ideas as one
     fold holding every group; New tracker's first step is not drawn with
@@ -5220,6 +5732,36 @@ accessibility, product and privacy, a first-time user) led to:
       is placed at noon UTC, as before.
     - **In the iOS app's core too**, written on Linux: its screens haven't
       been built with it.
+
+76. **Friends opens on All, and Invite in words** (D-65, the owner, 2027-01-02,
+    with a phone shot of Friends: "this button in the top right corner of the
+    friend page doesn't make any sense", "also if the following tab is empty or
+    nothing new maybe it defaults to showing All?").
+    - **The button** was D11's round glyph of a person and a plus, which reads
+      as finding someone to follow. It opened a menu of Copy invite link and
+      Share invite link. It says **Invite** now, a labelled pill at both sizes,
+      and there is no menu: a press opens the share sheet, which has Copy in
+      it, or copies the link and says so. The share mark is on it only where a
+      sheet will open, as in Settings' Invite friends. Find people keeps the
+      magnifier beside it. Since the same day a press opens Invite friends
+      instead (D-78, §10.90), which has both.
+    - **All stands in for Following** where nobody you follow has logged
+      anything for three days, or you follow nobody. The switch reads All and
+      the line over the feed says why. A press on Following goes there and is
+      kept to until the app is closed.
+    - **Nothing moves under you.** From Home it is known before the page is
+      drawn (Home has just read the same feed); opened cold, the cards' loading
+      shapes stay until it is. Offline, or after a failed read, it stays on
+      Following and says what happened.
+    What it leaves open:
+    - **Nothing new is a guess at three days**, and goes by when things were
+      logged, not by what you have seen.
+    - **Opened cold, All is read after Following**, so that first feed takes
+      two reads, one after the other.
+    - **Where All has no one else either**, nothing is gained: it shows your own
+      check-ins, or says nothing is here.
+    - **The iOS app** opens on Following and keeps the menu (iOS spec 00,
+      I-167).
 77. **A group's members** (the owner, 2027-01-02, with a phone shot of a group
     of 168: "group members should only show a certain number and a way to dive
     in to the full roster, currently it shows so many the settings are way
@@ -5229,20 +5771,581 @@ accessibility, product and privacy, a first-time user) led to:
       was. The count is the line over the title's and isn't said again.
     - **Whoever runs the group is first**: admins, then a role that lets its
       holder do something, then a role that is only a name, then everyone
-      else, each by who joined first. A private group has its owner first and
+      else, each by who joined first. A circle has its owner first and
       the rest as its list has them.
     - **Members** is a page further in, in `SubColumn`, drawn in steps as any
       long list is: a search, the count, then everyone in the same order.
       Names that begin with the search come first. `@` asks the handle alone,
       and a handle is asked by its first part until a dot is typed, so "so"
-      isn't everyone at `.bsky.social`. A private group has no roles to search.
+      isn't everyone at `.bsky.social`. A circle has no roles to search.
     - **The three dots are the same in both places**, sheets and all, so a
       member is removed or given a role from wherever they were found.
     - **Going in and back asks no member's host again**: the page reads what
       the group's page holds, and Back to one read whole in the last two
       minutes keeps it. Try again always asks.
+    - **Waiting to join is the same** (the owner, later that day: "yes"). The
+      group's page shows the newest three, fewer than members since each has
+      two buttons under it, and **See all 24** opens everyone waiting, on the
+      members page's own plan. It says how many, as nothing else there does.
+      A message is cut at about 120 characters on the group's page (it may be
+      2,000 long), and See all is there for the rest of it even where
+      everyone is shown.
+    - **Several can be answered at once**, each row busy until its own answer
+      is in. An answered row goes and focus moves to the next person's Let in,
+      else the last one's, else the page.
     What it leaves open:
     - **Five, and the order**, are defaults.
-    - **Waiting to join isn't shortened**: a group that fifty people ask to
-      join still draws fifty rows over its members on a phone.
+    - **Three waiting, their order and where a message is cut** are defaults
+      too. Notifications' line about them opens the group's page, not the list.
     - **Not in the iOS app** (iOS spec 00, I-169), which lists everyone.
+
+78. **Moderators' controls** (D-66; the owner, 2027-01-01: build the queue in
+    the app on our own server, don't tell the person yet, controls on the
+    web and in the iOS app). No artboard draws any of it; §6 "Moderators"
+    has what was built, from the report sheet's and the settings pages'
+    parts (`ui/Menu`, `ui/ResponsiveSheet`, `ui/Segmented`, `ui/ListRow`,
+    `ui/Empty`).
+    What it leaves open:
+    - **The person isn't told, and that can be found out.** Signed out or
+      from another account they would see their own page say it isn't
+      available; while stopped, the follower count the index gives them
+      reads 0; and the likes and replies other people left under something
+      hidden stop showing for them too. Telling them, with a way to answer,
+      is a later pass.
+    - **It reaches other people's records.** What points at something taken
+      down isn't shown either: a reply under a hidden check-in, everyone's
+      place in a stopped account's challenge. And a like or a follow that
+      points there isn't counted toward its author's level as others see it
+      while the action stands (`docs/MODERATION.md`, Honest limits).
+    - **Kept off feeds can be worked out** from the index by someone who
+      reads it directly; no screen says it.
+    - **A visitor is told why**: "It was hidden by a moderator." Saying only
+      that a page isn't available, as a blocked one does, would say less;
+      the owner's to change.
+    - **A moderator's menu on a card of several check-ins is long** on a
+      phone: a Report and a Hide for each entry, then Block and the account's
+      two. The menu opens in the page and can be scrolled to, as every long
+      menu can; it has no height of its own to scroll within.
+    - **No note field.** The server takes a moderator's note with an action;
+      no screen writes one, so the log says who and when, not why.
+    - **No count on the You tab** and no push for a new report: the row in
+      Settings says how many wait once it has been read.
+    - **A report about feedback** (§10.71, which reached `main` while this
+      was built) is in the queue as "Feedback by …". Its sheet has the
+      account's two choices and Dismiss, no Hide for everyone (the record is
+      another app's, which the index never holds), one line under the
+      choices, "To hide it, use the feedback board’s own Hide.", and Open
+      it, which opens the feedback.
+    - **Kept off feeds doesn't reach a challenge's board** or the person's
+      profile, and an older build shows such an account's profile tabs empty
+      until it is replaced (`docs/MODERATION.md` §4).
+79. **Won by the longest streak, or by the weeks that count** (D-67, a
+    person's reply on Bluesky the owner passed on, 2027-01-01). Not drawn;
+    built from the challenge screens there are.
+    - **How does it work?** For a yes or no: Longest streak ("The longest run
+      without a miss wins."), Most weeks or months ("The most with enough
+      days done wins."), Most days. Every other kind but a project has the
+      first two after its own ways to win. Picking the first opens In a row:
+      Days, Weeks or Months; the second The most: Weeks or Months. Weeks and
+      months have a stepper, "A week counts with 3 days" (1 to 7; a month 10
+      to start, 1 to 28). "Every day" is gone from the list: Longest streak
+      in days is what it always said it was.
+    - **The dates** move to whole weeks or months with that pick, until
+      someone changes them: four weeks from the next Monday, three months
+      from the next 1st. Under them, "4 weeks can count. Weeks start on
+      Monday.". Dates that hold none block Next: "No week in these dates has
+      3 days."
+    - **The words.** "Longest streak", "Longest run of 3-day weeks", "Most
+      3-day weeks", "Most full weeks" (seven days), "Most 10-day months". The
+      Join sheet adds "A week counts with 3 days done."
+    - **Your figure.** "12 days in a row", "2 weeks", with one line under it
+      while it runs: "2 days in a row so far. Today is still to do.", "Still
+      going.", "2 of 3 days this week.", "This week counts.", "1 of 3 days
+      this week, with too few left for it to count."
+    - **Count it with** ends, for a yes or no won on days, with Another of
+      your trackers ("A day counts when anything is logged in it."), a card
+      that holds a Select of every other tracker of yours that may count
+      here: Run for "Move three days a week". Never picked for you.
+    - **Do it again** opens a sheet: the name, the dates (as long as before,
+      from today, or from the next whole week or month), Take part with the
+      tracker that counted it last time, who can join, and Start it, which
+      opens the new one. It is a new challenge of your own; the old one keeps
+      its standings.
+    What it leaves open:
+    - **No rest days.** One missed day ends a run of days. Runs of weeks are
+      the gentler choice, so a rule for a day off wasn't added.
+    - ~~No shared target for a group~~ ("Reach 500 km together", D-9's later
+      step): built since, for every challenge (D-81 §14; §10.93).
+    - **Nobody is told** that a challenge ended or who won: the result is
+      there when they look.
+    - **No real public board seen.** `sql/039` is applied (2027-01-02), and no
+      public challenge was indexed then. Over an index without it, a public
+      challenge won on days says everyone's standings come online soon
+      (or, where nobody's tracker is a yes or no, that nobody has logged).
+    - **Hosts keep a lexicon for up to a day**, so a strict one may refuse a
+      challenge that says how it is won (`winBy`) until then.
+    - **Web only** (iOS spec 00, I-170). Seen in the preview harness, never
+      with real accounts. Preview: `--social --variant streaks`
+      (`"challenge:Move three days a week"`, `"challenge:Three weeks of
+      stretching"`), and with `--spaces` Morning run crew's two.
+80. **Updates** (§6; D-68, the owner, 2027-01-02). No artboard: built from §6's
+    patterns for a page under You. Every numbered detail of D-68 is a default
+    the owner hasn't reviewed. What it leaves open:
+    - **Nothing has been published.** The records, the permission and the page
+      have only met a fake host. `docs/UPDATES.md`, "Not seen yet", has the
+      list.
+    - **Only people who open the app hear of one.** No push, no email.
+    - **Who can write goes by the device.** Whoever has the app's account signed
+      in can, and a sign-in of that account does more than this.
+    - **A device's clock and hour.** An update reaches a device that was just
+      open within the hour, not at once, unless Notifications or Updates is
+      opened, which ask by themselves.
+    - **Read state is per device**, as for every notification.
+    - **The Markdown is a part of it**: no tables, no HTML, no footnotes,
+      which show as they were typed, and a picture in the text is a link to it.
+    - **A picture can't be described**: the lexicon's cover has no place for
+      words, so the app draws it as decoration and asks for them in the text.
+    - **Another app's document** in the same publication shows here by its plain
+      words, and its own form is kept when it is edited only where this app
+      doesn't write the same field: the text becomes Markdown.
+    - **Not in the iOS app** (iOS spec 00, I-171).
+81. **Records that name you** (§6; D-69). No artboard draws them. What they
+    leave open:
+    - **The app's own code has not asked the real index from a signed-in
+      account.** What it answers was read for a real account by other means
+      (D-69, "What was and wasn't checked").
+    - **A day can go down.** Whoever unfollows comes off the day they followed,
+      so a goal reached on Monday can be one short on Tuesday. What a tracker
+      reached stays written down (D-46).
+    - **Somebody with very many followers.** At most 4,000 records are read at a
+      time, so past that the oldest days keep what they had, and Bring in past
+      history says it brought in the latest only, as for any source.
+    - **Who** isn't shown: the count is a figure, and nothing lists the people
+      behind a day.
+    - **A browser that blocks microcosm.blue** never counts. The form says it
+      couldn't be read; afterwards the days just stop.
+    - **Web only** (iOS spec 00, I-172). Preview: `--variant followers`
+      (`"detail:New followers"`), `/trackers/new/details?kind=auto`, and
+      `--links error` or `--links none`.
+82. **Groups we host** (D-70; the owner, 2027-01-02). Not drawn; built from
+    Moderation's page, Insights' figures and the rows Groups has. §6 "Groups we
+    host" says what is on it. What it leaves open:
+    - **The host counts since 2027-01-02, and nobody has opened the page signed
+      in** (plan P44.4), so its figures have been seen in the preview harness
+      alone.
+    - **It only looks.** Taking a group down is a command on the droplet. A
+      button here would need our server to act on the host as an operator,
+      which nothing does today.
+    - **No history**, since nothing is kept: New in the last 30 days comes from
+      the day each group arrived, and there is no such thing for people.
+    - **Groups elsewhere aren't in it**: those started at `canopy.site` before
+      2026-12-31, and any on another host. A group that moved to our host is,
+      from the day it came.
+    - **A name is read a row at a time** as the list is drawn, sixty rows at
+      first, each from the group itself. With many hundreds of groups the
+      names would arrive slowly as it is scrolled.
+    - **Not in Search and commands**, like Moderation (plan P40.5).
+    - **Web only** (iOS spec 00, I-173). Preview: `--hosted-groups list`, and
+      `crowd`, `stale`, `unset`, `nocount`, `none`, `denied`, `fail`.
+83. **Admin and Usage** (§6; D-71, the owner, 2027-01-02). No artboard: the
+    board's tiles and a tracker's page, over the app's own figures. Every numbered
+    detail of D-71 is a default the owner hasn't reviewed. What it leaves open:
+    - **Opens are counted from 1 January 2027**, when `sql/040` went in. Until there are two
+      periods, Active people says since when it has been counted in place of the
+      one before.
+    - **An iPhone that Apple Health wakes** may ask the server about its session
+      without anyone opening the app, and counts as an open that day.
+    - **What a person deletes leaves the count.** Logs, trackers and new people are
+      counted from what is there now, so a past week's figure can fall.
+    - **No breakdown yet**: by kind of tracker, by app (web or iPhone), how many
+      came back after their first week, who joined. Each is a tile or a list to
+      ask for (plan P45.5).
+    - **Not seen with real figures**: in the preview harness alone, and the SQL in
+      PGlite.
+    - **Not in the iOS app** (iOS spec 00, I-174), which keeps Moderation and Full
+      access as two rows of Settings.
+84. **Which Bluesky app** (§6; D-72, the owner, 2027-01-02). No artboard: the
+    list is `ui/`'s rows, and the setting works as Theme does. What it leaves
+    open:
+    - **None of the seven was opened for real.** Their addresses come from
+      Aturi's catalogue, and the container this was built in can reach few of
+      them. An app that has closed or moved is taken off in
+      `constants/bskyApps.js`, or mended by raising the package.
+    - **An installed app** opens instead of the browser only where the phone
+      hands it the address, as it does for any link.
+    - **A picked app whose addresses didn't load** (offline at the time, say)
+      opens the list instead, since a browser lets a press open a window only at
+      once.
+    - **A long post** isn't cut to what another app allows: it says so itself.
+    - **The list is only Bluesky's apps.** The catalogue also knows places for a
+      record of any kind (a repo browser, Aturi itself), which nothing offers.
+    - **Words that are about Bluesky itself** keep its name: Post to Bluesky, the
+      people search, Your Bluesky follows.
+    - **Web only** (iOS spec 00, I-175). Preview: `person:Mira --social --click
+      "More for" --click "Open on Bluesky"`; `/settings --click "Bluesky app"`;
+      `/settings/invites --click "Post the invite on Bluesky" --click "Open in
+      another app"`.
+85. **Who may start a group** (D-73, a default; `docs/GROUPS.md` "Who may start
+    a group"). New group, with A group picked, asks the server as it
+    opens, and where you can't start one the form gives way to why, under the
+    same two kinds:
+    - **On the way:** "You can start a group once you’ve logged on 7 different
+      days.", a bar in ink with "4 of 7 days" under it, "Logs in a private
+      space don’t count toward it." only for someone who keeps a tracker in
+      one, and "Supporters don’t wait, and can have 5 groups at a time."
+    - **At the most you can have:** "You’ve started a group, and one is the
+      most you can have at a time. Deleting it makes room." and "Supporters can
+      have 5."; for a supporter "You’ve started 5 groups, and 5 is the most you
+      can have at a time. Deleting one makes room."
+    - **Support the app** is the foot's button where it would help and can be
+      paid for; otherwise there is no foot. A circle is the other kind,
+      a press above.
+    - Until the answer is in, a skeleton. **No answer is never a no**: the form
+      shows, and pressing Make says what the server says ("Couldn’t check
+      whether you can start a group. Try again in a minute.").
+    - **The Support sheet** gains a point, "Start up to 5 groups, with no
+      wait", where this app starts groups and your account can have one.
+    What it leaves open:
+    - **Nothing says it before you get there.** Groups and challenges offers New
+      group to everyone, and nothing tells you when the seventh day is done.
+    - **Going from one kind to the other loses the keyboard's place**, as it did
+      before: the two are separate forms.
+    - **Web only** (iOS spec 00, I-176): the iOS app shows its form, and says
+      the server's words when a start is refused.
+    - The gate is on the real host since 2027-01-02; the page has been seen in
+      the preview harness, never with a real account. Preview:
+      `"/friends/groups/new-group?kind=own" --group-room 4`.
+86. **So many times a month** (D-74, the owner, 2027-01-02, with three phone
+    shots). No artboard: D5's and DD3's yes or no are kept every day. For a yes or
+    no with a goal of so many times a week, a month or a year
+    (`utils/timesGoal.js`, every rule and word):
+    - **The tile**: "0" "of 4 this month" over a slot for each time, soft until
+      it is done and the label's mark after, drawn with DayBoxes' `todo` and
+      `done`. One row to ten, two to twenty, a ProgressBar past that. Under the
+      figure, "3-month streak" once there is a whole period behind this one.
+      Once a period: "Done" or "Not yet" "this week", the word small enough to
+      keep its unit beside it on a phone's half tile.
+    - **The page's head**: "This month", "0" "of 4 times", the slots on the solid
+      (as faint as a bar's track there), and "4 to go, 14 days left." or "Done for
+      this month. 3-month streak." No week's Days done and missed.
+    - **Rows**: "0 of 4 this month" in the list, on Home and on the check-in's
+      card, where it is before the card's day; "0 of 4 in Oct" in Home's table of
+      the week, whose last column is 118px.
+    - **The slots are decoration** (`aria-hidden`): the words beside them say
+      both figures.
+    - What it leaves open: a count or an amount with a streak by the week or
+      month still says its streak, and a counter's ring reads a weekly amount as
+      today's; a journal, a form and a clock likewise. Your profile's tiles and
+      link cards still say the week's days to others. Whether a slot should say
+      which day filled it. Not in the iOS app (iOS spec 00, I-177). Preview:
+      `--variant times`, `"detail:Out without my phone"`, `"detail:Long walk"`.
+88. **A plus in the middle of the tab bar** (D-76; the owner, 2027-01-02, from
+    drawings of it: "on the web it should sit inside in the middle, and then
+    on the iPhone I think it should be in the middle as well. And yeah,
+    tapping a simple tracker could log it right away."). On a phone, in both
+    apps. No artboard: D1 draws four places and Home's + Log. §4.1 has the
+    button, §6 "The plus" the sheet. Built:
+    - **Ink, not a colour.** The bar's one filled shape is the place you are
+      in (`--fill-on`), so the plus is the page's strongest mark and says by
+      itself that it isn't a fifth place. It has no word: its name is said to
+      whoever can't see it ("Log or start something").
+    - **The places keep their size.** Five columns where there were four; the
+      place's shape is at most 84px wide and fits at 320px.
+    - **Home's + Log and Trackers' + New are gone from a phone's header**,
+      which leaves the bell there and the search here. What they opened is in
+      the sheet: More is the log sheet's own list, New tracker the flow. From
+      1000px both pages keep their button, since there is no bar. Trackers'
+      empty card, which left making one to that New on a phone, has New
+      tracker at every width.
+    - **A tile says what it will do before it is pressed.** A press that
+      writes at once is a surprise unless the tile looks it, so the three
+      kinds that do wear a mark, and what opens something wears none.
+    - **A press never unticks.** A row's round button takes a yes back; here
+      a yes already given opens its sheet, where the day can be changed.
+    - **Undo is exact.** It writes back what the day held before the press,
+      through the same calls a row uses, and only what this app wrote.
+    What it leaves open:
+    - **Nothing on the pages without a bar.** A tracker's page has its own
+      Log button in the bar's place; Groups, a challenge, History and
+      Settings have no plus.
+    - **No key and no desktop version**: `L` and `N`, the sidebar's New
+      tracker and Search and commands do the same there.
+    - **The order can't be picked.** It is the check-ins', then age, which may
+      put the tracker someone logs most behind More.
+    - **Private trackers are among the tiles** with nothing marking them, as
+      on Home.
+    - **iOS** (iOS spec 00, C-335) is written and its core tested, and its
+      screens have never been built or seen: how the disc sits in the
+      system's glass bar above all.
+    - Seen in the preview harness, never on a phone or with a real account.
+      Preview: `/ --size phone --click "Log or start something"`.
+89. **The emoji and colour follow the name** (D-77; the owner, 2027-01-02). Not
+    drawn. §6 "Emoji and colour" says what it does. What it leaves open:
+    - **English only.** The word list is ours, about 1,500 words and phrases
+      for what people track. A name in another language picks nothing and
+      wears its kind's stand-in until an emoji is picked by hand, as an
+      unknown English one does.
+    - **A wrong guess is still possible** where a word has two meanings
+      ("Spring", "Bass"). The list is one line an emoji in
+      `constants/trackerWords.js`: a fix is moving a word.
+    - **The colour is worked out from Google's emoji pictures**, then set by
+      hand for the common ones (`PICKED_COLOURS`), since a picture's main
+      colour isn't always what it stands for. Apple draws a few in other
+      colours. Only the six named colours are ever picked.
+    - **Two trackers can come out alike.** Nothing looks at the emoji and
+      colours your other trackers wear.
+    - **Trackers made before keep what they have.** One with no emoji wears
+      D-37's stand-in, and its settings don't offer to change it by its name.
+    - **The iOS app** has the word list in its core, where first run's typed
+      ideas use it. Its New tracker still asks for an emoji (iOS spec 00,
+      I-179).
+90. **Inviting friends** (§6 "Invites"; D-78, the owner, 2027-01-02). No
+    artboard: the sheet is built from New tracker's choice cards and the Support
+    sheet, the card from the Support card. Every numbered detail of D-78 is a
+    default. What it leaves open:
+    - **Nobody has earned anything yet.** `sql/042` is applied since 2027-01-02.
+      Where the server says nothing about earning (a failed read) neither does
+      any screen: the sheet, the cards, the links and the questions are all
+      there without it.
+    - **Seen over fakes alone.** The counting was run over the SQL itself, in
+      PGlite; nobody real has come by one of these links, and no card of one has
+      been pasted into a real app.
+    - **It asks once.** Someone who says No thanks can still say so later from
+      Settings' You were invited, while the device keeps the invite. On another
+      device the question is never asked, since only the one that opened the
+      link knows of it.
+    - **An app's own browser.** A link opened inside another app keeps its invite
+      there; someone who then signs in from their own browser isn't asked.
+    - **The index has to hear of the friend.** While it is behind, a friend
+      counts late, and a count never goes back. One who tracks only in a private
+      space is never counted, which the page says.
+    - **Three days is three days.** A friend who logs every day counts on the
+      third, and what they brought is given when the inviter next opens the app.
+    - **Coming back can count twice**: someone who deleted their data, returned
+      and was invited again is new to us, since we kept nothing that says who
+      they were.
+    - **A challenge's card is as fresh as its copy**: an hour, as any card
+      (`docs/OG.md`).
+    - **The Invite card is the same on Friends and You**, and both can be seen
+      in one visit. It can't be put away; it goes when everything is earned.
+    - **Not on Home**, where nothing asks for anything (D-47).
+    - **Web only** (iOS spec 00, I-180). Preview: `--invites 1/2`, `--referral
+      mira:challenge`.
+91. **Which publications** (§6; D-79, the owner, 2027-01-02). No artboard: choice
+    cards with a checkbox list in the second, as the workout's columns are listed.
+    What it leaves open:
+    - **No real account has used it.** The harness's has five publications, one of
+      them in someone else's account.
+    - **Only where the article names its publication**: standard.site's and
+      Leaflet's. Other blogging apps' own records can't be split (D-79).
+    - **The tracker's page doesn't say which.** Its head reads "articles" whichever
+      are counted, so two trackers over two publications are told apart by their
+      names.
+    - **Somebody with more than 4,000 articles** sees no figures beside the names,
+      since not every one was read, and one named only by older articles may be
+      missing from the list unless it is theirs.
+    - **A publication that moves** to another address keeps its record, so an
+      article that names the record still counts. One that names the old web
+      address stays under that.
+    - **At most 101 picked**, which is the lexicon's limit on one condition.
+    - **Picking is web only** (iOS spec 00, I-182). Preview: `--social --variant
+      publications "settings:Articles published/connection" --click "Change it"`,
+      and `/trackers/new/details?kind=auto --click "Articles published"`.
+92. **Trackers dragged into your own order** (D-80; the owner, 2027-01-02, with a
+    phone shot of §10.65's sheet). Not drawn. With Edit on, on Trackers' board:
+    - **Lifting.** A mouse lifts a tile once it has gone 6px with the button
+      down; a finger or a pen holds it for 200ms first. Before that a swipe
+      scrolls and a press opens the sheet. Held, the tile is over the others with
+      the dialog's shadow, 3% larger, and the phone ticks where it can.
+    - **Moving.** It follows the finger inside its own group's grid, and the
+      others slide to where they will be (`--dur-card`). Where it goes is the
+      place whose tile would be drawn nearest the held one, worked out as the
+      grid itself fills (`utils/tileDrag.js`), so wide and half tiles mix without
+      swapping back and forth. Within 72px of the bars the page scrolls by
+      itself, the faster the nearer.
+    - **Letting go** slides it into its place and writes the order at once,
+      offline too. `Esc`, or the system taking the finger, puts it back and
+      writes nothing. "Run moved to 2 of 7." is announced.
+    - **Without dragging** (WCAG 2.5.7): the tile's sheet ends with its place, "2
+      of 3 in Home", and two round buttons, Move earlier and Move later. Alone in
+      its group, it has neither.
+    - **The line over the board** is "Press a tile to change how it’s displayed.
+      Hold and drag to move it.", and by check-in "… to move it, and its check-in
+      asks in that order." While a search is on, nothing moves and the line has
+      its first sentence alone.
+    - Under reduced motion the held tile isn't enlarged and nothing slides.
+    What it leaves open:
+    - **Not from one group to another** (D-80.1).
+    - **A tracker in two areas** has a place in each, and moving one leaves the
+      other.
+    - **A custom board** keeps Arrange's arrows, and the list, an area's Edit and
+      a check-in's setup theirs.
+    - **Two devices at once**: of two orders made for one area, the later write
+      stands whole; for the trackers in none, each tracker's own.
+    - **Not in the iOS app** (iOS spec 00, I-181), which draws the trackers in no
+      area with the last edited first.
+    - Tried in Chromium with a mouse and with touch events, not on a real phone.
+      Preview: `/trackers/board --click Edit --drag "li:has-text('Run')=0,260"`.
+93. **Community challenges** (§6; D-81, the owner, 2027-01-02). No artboard:
+    the card is built from Friends' featured challenge, the page from Updates'.
+    Every numbered detail of D-81 is a default. What it leaves open:
+    - **There is none yet**, and it was built over fakes: a pretend host with six
+      challenges. The first real one is the owner's to start (plan P55.3).
+    - **The shared total has met no real challenge.** Its sum (`sql/043`) is held
+      to the app's own figures in a check, over made-up people. A link's card
+      says the rule ("Reach 10,000 km together") and who leads, not the total so
+      far; Ended rows, Friends' strip and the rows on Groups and challenges
+      show your own figure. Nobody is told that a target was reached.
+    - **The line in Notifications comes when one is made**, which may be days
+      before it starts. Nothing says that one begins today or is nearly over,
+      and nothing is pushed.
+    - **Only the app's own.** One that somebody else made can't be featured.
+    - **Not on Home before you join**, nor in first run, nor on the landing.
+    - **A very large board** shows its leaders and you, as any public one does.
+    - **Web only** (iOS spec 00, I-183). Preview: `--community [mode]`.
+94. **Coffee** (§6; D-82, the owner, 2027-01-02). No artboard: the page is a count's with Books' lists in it, the
+    sheets Books' and a form's. What it leaves open:
+    - **No real account has used it.** Nothing has been written to a real host,
+      and nobody has looked at a brew logged here inside Arabica.
+    - **The names say `alpha`.** If Arabica moves its records to other
+      collections, brews logged after that are in neither app's count until the
+      names here are changed too.
+    - **The permission is a second trip.** It reloads the page, which comes back
+      to the tracker with the sheet closed.
+    - **Its records are read whole** each time the page opens: six collections,
+      at most `MAX_PAGES` pages each. Someone with thousands of brews waits for
+      them, as on Books' shelf.
+    - **Recipes are only picked.** One can't be made, changed or saved from a
+      brew here (P56.5).
+    - **Arabica's likes, comments and its feed** aren't shown. A brew's own page
+      is a press away, "Open in Arabica".
+    - **A brew never answers a check-in.** Coffee counts itself, so no check-in
+      asks about it, as with Books.
+    - **Someone else's Coffee tracker** shows its days and not its brews.
+    - **Web only** (iOS spec 00, I-184). Preview: `--variant coffee
+      "detail:Coffee"`, and `--variant coffee-new` for its first day.
+95. **A goal typed as what each tap adds** (P7.23; a person's feedback, passed on
+    by the owner, 2027-01-02, with a phone shot). They wanted to do two things 26
+    times each, and both trackers came out with a "+26" button; they pressed one
+    to see, it added 26, and nothing offered to take it back. Two causes:
+    - **The details asked for one figure, and it wasn't the goal.** "Each tap
+      adds" was a stepper as large as a goal's, beside the unit, and the step
+      that does ask for the goal comes after it and is marked optional. It is a
+      sentence now, with Change (§6 "What each tap adds"). No idea in the
+      catalogue sets one, and most counts go up by 1.
+    - **A count's plus logged in silence.** A yes or no's button takes its press
+      back; a count's had no way to. It has the toast and Undo the tab bar's plus
+      had already (§6 "A count's plus says what it did").
+    What it leaves open:
+    - **Trackers made this way before** keep their step: a step of 26 may be
+      meant, so nothing is changed or asked. Their owner sets it back in How you
+      log it, and deletes the log from its row in History.
+    - **A toast for every press of a count.** Each takes the last one's place, and
+      only the last press can be undone. Said for every count rather than only for
+      steps over 1, since a press by mistake is as likely on either. A default.
+    - **"This year" in a goal's Counts** shows only once the goal is "in all",
+      which is where someone wanting 26 in a year has to find it.
+    - **Not in the iOS app** (iOS spec 00, I-185), whose details have the stepper
+      and whose count buttons log in silence.
+    - Seen in Chromium with the harness, not on a phone or with the person who
+      wrote. Preview: `/trackers/new --click "A count" --click Next`,
+      `/trackers --click "Add 1 to Water"`.
+96. **The keyboard over a sheet that just opened** (P7.24; the owner, 2027-01-02,
+    with a phone shot of New board: "The inputs shouldn't get automatically
+    focused on mobile because it causes the keyboard on mobile to come up and it
+    covers the sheet initially"). The rule was there and a few sheets were let off
+    it, on the thought that the tap which opened them was a tap to type: New board
+    and Rename, a check-in's note, a journal's words, New area's second step. A
+    sheet sits at the foot of the screen, which is where the keyboard goes, so the
+    shot shows its title and nothing else. None is let off now (§8). What it
+    leaves open:
+    - **One more tap to write a note.** It opens on the whole sheet, and the words
+      wait for a tap.
+    - **An iPad is a touch device too**, so a dialog there opens with the keyboard
+      down, and with a keyboard of its own attached its field isn't focused either
+      (Tab reaches it).
+    - **Found beside it**: Add an account opened saying "Type your handle" before
+      anything was typed, since the press that opened the step also sent its empty
+      form. Mended.
+    - **Not in the iOS app** (iOS spec 00, I-186), whose sheets the system moves
+      above the keyboard.
+    - Seen in Chromium as a touch phone, where no keyboard is drawn, and not on an
+      iPhone.
+97. **A check or a cross by a group's address** (D-83; the owner, 2027-01-02, with a
+    phone shot; §5 "Fields"). No artboard. New group's address is asked about 0.4
+    seconds after the last key, once it is three letters long, and the line under it
+    says what came back:
+    - "Its handle: run-club.ethogram.app", in the quiet hint's look, until something
+      is known, and where nobody answered.
+    - "run-club.ethogram.app is available." · "longrun.ethogram.app is taken. Try
+      another." · "That address can’t be used here. Try another."
+    - To an admin (D-55), of one kept for us: "support.ethogram.app is reserved. You
+      can use it as an admin."
+    - An address that can't be one, left for that long: "Lowercase letters, numbers
+      and hyphens only, not at either end."
+    A start refused over the name says so under Name, one over the address in the
+    address's own line, and focus goes there. The foot says what is about neither.
+    What it leaves open:
+    - **The name is checked only when Make is pressed.** Nothing about it is asked as
+      it is typed.
+    - **An admin the host doesn't count as an operator** sees a check and is then
+      refused: the app can't ask the host who its operators are. The words then say
+      where the two lists are. Never seen: whether the host's own list of words
+      (`GROUP_HOST_RESERVED_ADDRESSES`) holds its operators too.
+    - **An official name can't be saved again** later until the group's DID is in
+      `OWN_GROUPS` (D-83.5).
+    - **Web only** (iOS spec 00, I-187). Seen in the preview harness, never with a
+      real account. Preview: `"/friends/groups/new-group?kind=own" --groups --click
+      'sel:input[maxlength="64"]' --type "Run Club"`, and with `--access list` as an
+      admin.
+98. **Sharing one tracker or one log** (§6 "Sharing a link"; P19.7, D-44; the owner,
+    2027-01-02, with two phone shots of the menus). No artboard. Share comes first,
+    over a hairline where Report or Block follows. What it leaves open:
+    - **A card of several logs has no link of its own.** A check-in has no page of
+      its own, so the sheet asks which of its logs.
+    - **Your own tracker's page has three dots for Share alone**, after Edit, and
+      none where the tracker isn't public: nothing there says that making it public
+      would bring them.
+    - **A menu opens downward whatever is under it**, as before, so one near the foot
+      of a phone's screen can run under the tab bar until the page is scrolled. It
+      is a row longer now.
+    - **No Share** on You's own tiles, a project's steps, a book, a film or a coffee,
+      a reply or a note: each is a press from a page that has it, or has no page.
+    - **Web only** (iOS spec 00, I-188). Seen in the preview harness, where the
+      browser copies; never with a phone's own share sheet. Preview: `--social
+      /friends --click "More: report or block" --click "Copy a link"`, `detail:Run
+      --click "More: share"`.
+99. **A group or a circle** (D-84; the owner, 2027-01-02, with a phone shot of New
+    group: "I think it's confusing that both of these things are called groups.").
+    No artboard. Atmosphere Groups keep the word; what the app called a private
+    group is a circle, everywhere it is read (§7):
+    - **New group or circle** asks "What are you making?": **A group** ("Has its own
+      name, members and roles. Other apps that support Atmosphere Groups show it
+      too.") or **A circle** ("Just the people you add. Other group apps don’t show
+      it."). Where no group can be started it is New circle, and asks nothing.
+    - **Groups and challenges** keeps its name and address, with Groups and Circles
+      as its two sections.
+    - **A challenge in one** says which: "Group challenge" or "Circle challenge" on
+      Home and Friends' rows, "Group · 3 people" or "Circle · 3 people" over its
+      name on its page.
+    - **Who it's for** reads "A group or circle" ("Only its members can open it.")
+      for someone in an Atmosphere Group that takes part in tracking, else "A
+      circle" ("Only the people you add can open it.").
+    - **Found beside it, and mended:** Friends and Search listed the space an
+      Atmosphere Group keeps its trackers in as a private group named after a
+      challenge in it, and its page then said it wasn't one of your groups. They
+      list the group itself, and lead to its page. The Private spaces row counted
+      it too; it counts circles. Delete account told someone in an Atmosphere Group
+      that only its owners could take them off; it now says what of a group stays,
+      as the iOS app did.
+    What it leaves open:
+    - **The address of both is /friends/groups**, and the code, the records
+      (`app.ethogram.group`) and the older notes here say "group" or "private group"
+      for a circle. Nothing was moved: a link already sent still opens.
+    - **A circle is not a Bluesky or atproto word.** Another app that reads this
+      app's records would call it what it likes.
+    - **The iOS app has the same words** (iOS spec 00, C-336), its screens only
+      parsed.
+    Seen in the preview harness, both kinds, sizes and themes. Preview:
+    `/friends/groups/new-group --groups` and with `--spaces` alone,
+    `/friends/groups --groups`.

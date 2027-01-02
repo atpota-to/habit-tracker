@@ -1,5 +1,6 @@
 // A challenge's icon (D12, D13, DD1, D3; an emoji since D-37): the trophy
-// for a race, the counted tracker's own emoji for a streak
+// for a race, the counted tracker's own emoji for a streak, or for one
+// everyone reaches together (D-81 §14), which nobody wins
 // (utils/groups.js#challengeEmoji), drawn by the one TrackerGlyph so a
 // streak's mark is the tracker's everywhere. Pass `tracker`, the one you
 // count it with, wherever you have one; without it (you haven't joined, or

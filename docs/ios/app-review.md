@@ -288,8 +288,21 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
 - **Other people's content, 1.2.** Report, Block and Contact are in the app,
   Report on an Atmosphere Group's page too (00 C-298).
   Apple also asks for "a method for filtering objectionable material from
-  being posted", and the app has none: posts are records in people's own
-  accounts, and what we can filter is what our index shows.
+  being posted", and the app has none before a post: posts are records in
+  people's own accounts, and what we can filter is what our index shows.
+  **Since 1 January 2027 there is a way to act on a report** (web D-66,
+  `port/28-moderation.md`, `docs/MODERATION.md` §4): a moderator, an account
+  the server names, can hide one record for everyone, keep an account off
+  the feeds, or stop showing an account at all, from the same menus that
+  carry Report and from a Moderation page in Settings that lists the open
+  reports. It is enforced in the index, so both apps and a visitor's pages
+  honour it. Guideline 1.2 asks for exactly this (reports acted on, the
+  content removed, the person who posted it removed), so say it in the
+  review notes. It is on since 2027-01-02 (`docs/SETUP.md` §9b). What it
+  still isn't: a filter before posting, a promise of a time to act (Apple
+  suggests 24 hours; nothing in the app says one), or a notice to the
+  person. The iOS screens were written on Linux and have never been built or
+  seen: look at them on a Mac before naming them to App Review.
 
 ## The release build
 

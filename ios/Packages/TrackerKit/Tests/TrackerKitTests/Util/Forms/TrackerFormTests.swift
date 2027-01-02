@@ -612,7 +612,7 @@ import Testing
     @Test func theSpaceATrackerIsIn() {
         #expect(F.areaSpaceKind(nil) == nil && F.areaSpaceKind(StoreVectors.personal) == .personal)
         #expect(F.areaSpaceKind(StoreVectors.group) == .group)
-        #expect(F.areaChoiceNotes[.group] == "A tracker in a group’s space can’t be in an area.")
+        #expect(F.areaChoiceNotes[.group] == "A tracker in a group or circle can’t be in an area.")
         #expect(F.areaChoiceNotes[.personal] == "Your private space isn’t available here, so this tracker can’t join an area.")
         for note in F.areaChoiceNotes.values { #expect(!note.lowercased().contains("folder") && !note.contains("\u{2014}")) }
     }

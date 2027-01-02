@@ -65,6 +65,15 @@ import Testing
         #expect(AtGroups.errorWords(code: code, fallback: "Couldn’t.") == words)
     }
 
+    /// Who may start a group (D-73): the server's words, which say how far along they are.
+    @Test func noRoom() {
+        let words = "You can start a group here once you’ve logged on 7 different days in Ethogram. So far that’s 4."
+        #expect(AtGroups.errorWords(XRPCError(status: 403, code: "NoGroupRoom", message: words)) == words)
+        #expect(AtGroups.errorWords(XRPCError(status: 403, code: "NoGroupRoom", message: "")) == "You can’t start a group here.")
+        #expect(AtGroups.errorWords(XRPCError(status: 503, code: "GROUP_ROOM_READ_FAILED", message: "Supabase unavailable"))
+            == "Couldn’t check whether you can start a group. Try again in a minute.")
+    }
+
     @Test func noCode() {
         #expect(AtGroups.errorWords(code: nil) == "That didn’t work.")
         #expect(AtGroups.errorWords(URLError(.notConnectedToInternet)) == "That didn’t work.")
@@ -72,10 +81,10 @@ import Testing
     }
 
     @Test func kinds() {
-        #expect(AtGroupKind.own.title == "A group of its own")
-        #expect(AtGroupKind.own.subtitle == "Its own name, members and roles, which other apps that support Atmosphere Groups show too.")
-        #expect(AtGroupKind.private.title == "A private group on your account" && AtGroupKind.private.subtitle == "Just the people you add.")
-        #expect(AtGroupKind.legend == "What kind of group")
+        #expect(AtGroupKind.own.title == "A group")
+        #expect(AtGroupKind.own.subtitle == "Has its own name, members and roles. Other apps that support Atmosphere Groups show it too.")
+        #expect(AtGroupKind.private.title == "A circle" && AtGroupKind.private.subtitle == "Just the people you add. Other group apps don’t show it.")
+        #expect(AtGroupKind.legend == "What are you making?")
         #expect(AtGroupCopy.beta == "Atmosphere Groups is still in beta, and parts of it may change.")
     }
 }

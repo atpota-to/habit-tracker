@@ -133,9 +133,9 @@ export default function Palette({ open, onClose, initialQuery = '' }) {
             className={s.field}
             label={PALETTE_WORDS.title}
             placeholder={PALETTE_WORDS.placeholder}
-            // Opening the palette is the deliberate act (a chord, or a press
-            // on Search), so the field keeps the focus it opens with on a
-            // touch device too (utils/mobileAutofocus.js).
+            // The one sheet that opens on its field on a touch device too
+            // (utils/mobileAutofocus.js): it is pinned to the top from
+            // 1000px, clear of the keyboard, and under that a key opens it.
             data-tap-focus=""
             role="combobox"
             aria-autocomplete="list"

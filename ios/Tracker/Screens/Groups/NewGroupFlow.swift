@@ -1,10 +1,10 @@
-// New group (docs/ios/port/13-screens-social-you.md §6.7;
+// New group or circle (docs/ios/port/13-screens-social-you.md §6.7;
 // `src/screens/groups/NewGroup.jsx`; not drawn: Start something together's
 // language), on one page: which kind, where a group of its own can be started
-// (`NewAtGroupForm` has that one's fields), or else a private group's name, the
-// people in it, and who can read what it keeps. Making a private one is several
+// (`NewAtGroupForm` has that one's fields), or else a circle's name, the
+// people in it, and who can read what it keeps. Making a circle is several
 // writes over the network at once, so where they stop part way a page says what
-// is missing, and where an answer was lost it looks again before a second group
+// is missing, and where an answer was lost it looks again before a second one
 // can be made. One of its own is a single call to its host.
 
 import SwiftUI
@@ -35,7 +35,7 @@ private struct NewGroupPage: View {
 
     var body: some View {
         let page = model.page
-        FocusScreen(NewGroupState.title, exit: exit(page), title: NewGroupState.title) {
+        FocusScreen(NewGroupState.title(own: own.canOwn), exit: exit(page), title: NewGroupState.title(own: own.canOwn)) {
             switch page {
             case .form: form
             case .checking: NewGroupChecking(title: isOwn ? NewAtGroupState.heading : NewGroupState.heading, words: NewGroupState.checking)
@@ -93,9 +93,9 @@ private struct NewGroupPage: View {
 
     private func exit(_ page: NewGroupState.Page) -> FocusExit {
         switch page {
-        case .form, .checking: FocusExit(NewGroupState.cancel, accessibilityLabel: NewGroupState.cancelLabel) { leave() }
+        case .form, .checking: FocusExit(NewGroupState.cancel, accessibilityLabel: NewGroupState.cancelLabel(own: own.canOwn)) { leave() }
         case .half(let words), .unsure(let words), .noAnswer(let words), .off(let words):
-            FocusExit(words.exit, accessibilityLabel: words.exitLabel) { leave() }
+            FocusExit(words.exit, accessibilityLabel: words.exitLabel(own: own.canOwn)) { leave() }
         }
     }
 
@@ -142,7 +142,7 @@ private struct NewGroupForm: View {
     var body: some View {
         NewGroupColumns(hasBeside: kind == .private) {
             VStack(alignment: .leading, spacing: layout == .phone ? 14 : 18) {
-                NewGroupTitle(kind == .own ? NewAtGroupState.heading : NewGroupState.heading)
+                NewGroupTitle(own.hasKinds ? NewAtGroupState.heading : NewGroupState.heading)
                 if own.hasKinds { NewGroupKinds(model: own, kind: kind).disabled(model.state.busy || own.state.busy) }
                 switch kind {
                 case .own: NewAtGroupFields(model: own, focus: $ownField)

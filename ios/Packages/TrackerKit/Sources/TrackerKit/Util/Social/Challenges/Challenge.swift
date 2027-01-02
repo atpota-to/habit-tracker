@@ -314,10 +314,11 @@ public enum Challenge {
         return tpl.merging(workoutKeys(WorkoutSubject(jsObject: v))) { _, workout in workout }
     }
 
-    /// A column or total without its owner's pin.
-    private static func unpinned(_ x: JSONValue) -> JSONValue {
-        guard case .object(var o) = x, o["unitOverride"] != nil else { return x }
-        o["unitOverride"] = nil
+    /// A column or total without its owner's pin, and without how precise they
+    /// read it (D-54): each reads it in their own units (D-25).
+    static func unpinned(_ x: JSONValue) -> JSONValue {
+        guard case .object(var o) = x, o["unitOverride"] != nil || o["precision"] != nil else { return x }
+        for key in ["unitOverride", "precision"] { o[key] = nil }
         return .object(o)
     }
 

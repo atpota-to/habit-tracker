@@ -43,19 +43,27 @@ public enum ProfilePage {
         public var failed: Bool
         /// Try again is reading it.
         public var busy: Bool
+        /// A moderator stopped showing the account (web D-66): the same for
+        /// everyone but its owner.
+        public var down: Bool
 
         /// Your half is the store's, and the AppView's row of it while your own
         /// blocks haven't loaded.
-        public init(stored: Bool, own: OwnRecordsState, by: BlockSet.BlockedBy) {
+        ///
+        /// - Parameter taken: the index's word on what a moderator took
+        ///   down; the page waits for it as it does for the block read.
+        public init(stored: Bool, own: OwnRecordsState, by: BlockSet.BlockedBy, taken: TakenDown = .nothing) {
+            let by = by.with(taken)
             iBlocked = stored || (own != .known && by.iBlocked)
             theyBlocked = !iBlocked && by.blocked
-            open = by.known && !iBlocked && !theyBlocked
+            down = !iBlocked && !theyBlocked && by.known && taken.down
+            open = by.known && !iBlocked && !theyBlocked && !down
             held = !by.known && !by.failed
             failed = !by.known && by.failed
             busy = failed && by.busy
         }
 
-        public var hidden: Bool { iBlocked || theyBlocked }
+        public var hidden: Bool { iBlocked || theyBlocked || down }
     }
 
     /// A blocked pair's page. `unblock`: it is yours to undo.
@@ -75,6 +83,21 @@ public enum ProfilePage {
     /// The line under the name; nil while the read is out, never the DID then.
     public static func handleLine(did: String, handle: String, loading: Bool) -> String? {
         handle.isEmpty ? loading ? nil : did : "@\(handle)"
+    }
+
+    /// What the head of a page shows under the name.
+    public enum HandleLine: Sendable, Hashable {
+        case line(String)
+        /// The read is out: its place waits.
+        case waiting
+        /// An account a moderator stopped showing, to anyone but a moderator:
+        /// no handle, and never the DID (web D-66).
+        case none
+    }
+
+    public static func handleLine(did: String, handle: String, loading: Bool, nameless: Bool) -> HandleLine {
+        if nameless { return HandleLine.none }
+        return handleLine(did: did, handle: handle, loading: loading).map(HandleLine.line) ?? .waiting
     }
 
     /// Who a sentence names: their first name, else their handle, else nobody

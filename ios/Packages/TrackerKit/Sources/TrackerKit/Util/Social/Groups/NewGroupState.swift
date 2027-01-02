@@ -279,7 +279,7 @@ public struct NewGroupState: Sendable, Hashable {
             self.exit = exit
         }
 
-        public var exitLabel: String { exit == NewGroupState.cancel ? NewGroupState.cancelLabel : exit }
+        public func exitLabel(own: Bool) -> String { exit == NewGroupState.cancel ? NewGroupState.cancelLabel(own: own) : exit }
 
         /// All of it, read aloud where it comes up on a page that stays.
         public var heard: String { ["\(title).", line, status].filter { !$0.isEmpty }.joined(separator: " ") }
@@ -288,7 +288,7 @@ public struct NewGroupState: Sendable, Hashable {
     public func page(_ gate: SpaceGate, online: Bool, myDid: String?) -> Page {
         if let half {
             return .half(StatePage(
-                title: "The group is made, but not finished",
+                title: "The circle is made, but not finished",
                 line: SpacesView.halfMadeWords(failed: half.failed, pending: half.pending, owner: myDid, picked: picked),
                 status: !online ? "You’re offline. Finishing it needs a connection." : retried ? "It still didn’t finish. Try again in a moment." : "",
                 action: "Finish it", busyLabel: "Finishing"))
@@ -296,7 +296,7 @@ public struct NewGroupState: Sendable, Hashable {
         if outcome == .unsure {
             return .unsure(StatePage(
                 title: "Couldn’t tell whether it was made",
-                line: "The answer didn’t come back. Check again before trying once more, so you don’t end up with two groups.",
+                line: "The answer didn’t come back. Check again before trying once more, so you don’t end up with two circles.",
                 status: !online ? "You’re offline. Checking needs a connection." : checkedAgain ? "Still couldn’t tell. Try again in a moment." : "",
                 action: "Check again", busyLabel: "Checking", exit: Self.cancel))
         }
@@ -305,32 +305,33 @@ public struct NewGroupState: Sendable, Hashable {
         case .ready: return .form
         case .off:
             guard gate.reason == nil else {
-                return .off(StatePage(title: "Groups aren’t available here",
-                                      line: "A group is a private space, and private spaces don’t work on this account yet.",
+                return .off(StatePage(title: "Circles aren’t available here",
+                                      line: "A circle is a private space, and private spaces don’t work on this account yet.",
                                       action: "See why", needsConnection: false))
             }
             return .noAnswer(StatePage(
-                title: "Couldn’t check whether groups work here", line: [gate.line, gate.after].compactMap(\.self).joined(separator: " "),
+                title: "Couldn’t check whether circles work here", line: [gate.line, gate.after].compactMap(\.self).joined(separator: " "),
                 status: online && checkedAgain ? "Still no answer. Try again in a moment." : "", action: "Check again", busyLabel: "Checking"))
         }
     }
 
     // MARK: Words
 
-    public static let title = "New group"
-    public static let heading = "Make a private group"
+    /// `own`: a group can be started here too.
+    public static func title(own: Bool) -> String { GroupKind.newLabel(canOwn: own) }
+    public static let heading = "Make a circle"
     public static let checking = "Checking whether private spaces work on this account"
     public static let asIsLabel = "Open it as it is"
     public static let cancel = "Cancel"
-    public static let cancelLabel = "Cancel the new group"
-    public static let membersNote = "Members can open the group and everything in it."
+    public static func cancelLabel(own: Bool) -> String { own ? "Cancel the new group or circle" : "Cancel the new circle" }
+    public static let membersNote = "Members can open the circle and everything in it."
     public static let peopleHint = "You’re in it. You can add people later too."
     public static let busyLabel = "Creating"
     public static let previewEmpty = "Give it a name to see it here."
 
     private var trimmedName: String { JSText.trim(name) }
 
-    public var buttonLabel: String { trimmedName.isEmpty ? "Create the group" : "Create \(trimmedName)" }
+    public var buttonLabel: String { trimmedName.isEmpty ? "Create the circle" : "Create \(trimmedName)" }
     public var leaveTitle: String { NewChallengeState.leaveTitle(trimmedName) }
 
     /// The name field's error, once Create was pressed.

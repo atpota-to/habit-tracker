@@ -17,6 +17,8 @@
 //     it first; See all opens the rest (GroupMembers.jsx). Someone whose
 //     roles allow it changes roles and puts people out, as the group
 //     (members.jsx).
+//   - Waiting to join: whoever may let people in sees the newest few, each
+//     with Let in and Turn down; See all opens the rest (GroupRequests.jsx).
 //   - Run the group: what your roles let you do as the group (edit its
 //     details and picture, who can join, requests, invites, set up tracking).
 //     Acting as the group needs your own session for it: Sign in as the group
@@ -38,6 +40,7 @@ import {
   ChoiceGroup,
   Empty,
   Field,
+  IconButton,
   Icons,
   List,
   ListRow,
@@ -54,18 +57,15 @@ import {
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useNoTabBar } from '../../app/usePageFoot.js'
-import { GROUPS_PATH, groupMembersPath, profilePath, useBack } from '../../app/nav.js'
+import { GROUPS_PATH, groupMembersPath, groupRequestsPath, useBack } from '../../app/nav.js'
 import {
-  admit,
   confirmGroup,
   declineGroupInvite,
-  deny,
   invitePeople,
   joinGroup,
   leaveGroup,
   loadDeclared,
   loadPolicy,
-  loadRequests,
   loadSession,
   saveGroupProfile,
   setJoinPolicy,
@@ -75,6 +75,7 @@ import {
   useGroupStore,
   withdrawRequest,
 } from '../../state/groupStore.js'
+import { openInvite } from '../../app/overlays.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -82,7 +83,6 @@ import { GROUP_COPY, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, JOIN_MESSAGE_MAX, JO
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { useProfiles } from '../../hooks/useProfiles.js'
 import { useAtGroup, useGroupAvatar, useTrackerSpaceGroup } from '../../hooks/useAtGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import {
@@ -98,10 +98,13 @@ import {
   memberCountWords,
   membersRead,
 } from '../../utils/atgroups.js'
-import { MEMBERS_SHOWN, personName } from '../../utils/groupMembers.js'
+import { seeAllLabel } from '../../utils/format.js'
+import { MEMBERS_SHOWN, REQUESTS_SHOWN, fewRequests, personName } from '../../utils/groupMembers.js'
+import { groupTakesLinks, groupTarget } from '../../utils/inviteTargets.js'
 import { ChallengesBlock } from './GroupPage.jsx'
 import { DeleteGroupSheet, InvitesSentSheet, ListingSheet, RoleListSheet, RulesSheet, TrackingSheet, VisibilitySheet } from './GroupAdminSheets.jsx'
-import { MemberRows, MembersLoading, useAtMembers, useMemberRows } from './members.jsx'
+import { MemberRows, PeopleLoading, useAtMembers, useMemberRows } from './members.jsx'
+import { LOADING_REQUESTS, NOBODY_WAITING, RequestRows, useRequestRows, useRequests } from './requests.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import { reportItem } from '../moderation/items.jsx'
@@ -214,12 +217,12 @@ function MembersBlock({ groupRef, groupDid, name, entry, myDid, abilities, signe
         Couldn’t load the members.
       </ReadFailed>
     ) : (
-      <MembersLoading />
+      <PeopleLoading />
     )
   } else {
     body = (
       <>
-        {named ? <MemberRows rows={rows} menuFor={members.menuFor} label="Members" /> : <MembersLoading count={shown.length} />}
+        {named ? <MemberRows rows={rows} menuFor={members.menuFor} label="Members" /> : <PeopleLoading count={shown.length} />}
         {waiting.length > 0 && abilities.admit && (
           <p className={s.line}>
             {waiting.length === 1 ? 'One person it let in hasn’t confirmed yet.' : `${waiting.length} people it let in haven’t confirmed yet.`}
@@ -248,71 +251,36 @@ function MembersBlock({ groupRef, groupDid, name, entry, myDid, abilities, signe
 
 // ---- running the group ----
 
-function RequestsBlock({ groupDid, entry, offline }) {
-  const requests = entry?.requests
-  const people = useProfiles((requests || []).map((r) => r.member))
-  const [busy, setBusy] = useState(null)
-  useEffect(() => {
-    if (!requests && entry?.requestsState !== 'loading' && entry?.requestsState !== 'refused') loadRequests(groupDid)
-  }, [groupDid]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (entry?.requestsState === 'refused') return null
+function RequestsBlock({ groupRef, groupDid, entry, offline }) {
+  const { list, failed, refused, retry } = useRequests({ groupDid, entry })
+  // A few more than are shown, so that whoever moves up has a name already.
+  const near = useMemo(() => list && list.slice(0, REQUESTS_SHOWN * 2), [list])
+  const { rows, named } = useRequestRows(near)
+  const few = useMemo(() => fewRequests(rows, list?.length), [rows, list])
+  if (refused) return null
   let body
-  if (!requests) {
-    body =
-      entry?.requestsState === 'error' ? (
-        <ReadFailed onRetry={() => loadRequests(groupDid)} offline="Requests need a connection." className={s.line}>
-          Couldn’t load the requests.
-        </ReadFailed>
-      ) : (
-        <Loading label="Loading requests to join">
-          <SkeletonText lines={1} />
-        </Loading>
-      )
-  } else if (!requests.length) {
-    body = <p className={s.line}>Nobody is waiting to join.</p>
-  } else {
+  if (failed) {
     body = (
-      <ul className={g.challenges} role="list" aria-label="Waiting to join">
-        {requests.map((r, i) => {
-          const p = people[i] || { did: r.member }
-          const name = personName(p)
-          const act = async (fn, words) => {
-            if (offline) return pushToast(NEEDS_NET, 'info')
-            setBusy(r.member)
-            try {
-              if (await fn(groupDid, r.member)) pushToast(words(name))
-            } finally {
-              setBusy(null)
-            }
-          }
-          // The actions go under the request, so its message keeps the row's
-          // width (the rail on desktop is narrow).
-          return (
-            <li key={r.member} className={g.challenge}>
-              <ListRow
-                as="div"
-                title={name}
-                subtitle={r.message || (p.displayName && p.handle ? `@${p.handle}` : undefined)}
-                leading={<Avatar name={p.displayName || p.handle || '?'} src={p.avatar || undefined} size={36} />}
-                href={profilePath(r.member)}
-                linkAs={Link}
-              />
-              <div className={a.requestButtons}>
-                <Button size="sm" onClick={() => act(admit, (n) => `${n} is in.`)} busy={busy === r.member} busyLabel="Letting in" aria-label={`Let in ${name}`}>
-                  Let in
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => act(deny, (n) => `${n}’s request is turned down.`)} aria-label={`Turn down ${name}’s request`}>
-                  Turn down
-                </Button>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+      <ReadFailed onRetry={retry} offline="Requests need a connection." className={s.line}>
+        Couldn’t load the requests.
+      </ReadFailed>
     )
+  } else if (!list) {
+    body = (
+      <Loading label={LOADING_REQUESTS}>
+        <SkeletonText lines={1} />
+      </Loading>
+    )
+  } else if (!list.length) {
+    body = <p className={s.line}>{NOBODY_WAITING}.</p>
+  } else if (!named) {
+    body = <PeopleLoading label={LOADING_REQUESTS} count={few.rows.length} />
+  } else {
+    body = <RequestRows rows={few.rows} groupDid={groupDid} offline={offline} label="Waiting to join" />
   }
+  const action = list?.length && few.more ? { label: list.length > few.rows.length ? seeAllLabel(list.length) : 'See all', href: groupRequestsPath(groupRef), linkAs: Link } : undefined
   return (
-    <Section title="Waiting to join" className={s.section}>
+    <Section title="Waiting to join" action={action} className={s.section}>
       {body}
     </Section>
   )
@@ -739,7 +707,7 @@ export default function AtGroupPage({ groupRef }) {
 
   let challenges = null
   if (member && trackerSpace && tracker) {
-    challenges = <ChallengesBlock group={tracker} now={now} owner desk={desk} myDid={myDid} onRetry={retry} />
+    challenges = <ChallengesBlock group={tracker} kind="group" now={now} owner desk={desk} myDid={myDid} onRetry={retry} />
   } else if (member && entry?.roster) {
     const line = abilities.createSpace ? 'Set up tracking, and the group can start challenges together.' : 'Nothing to track here yet. Someone who runs the group sets up tracking first.'
     const inner = (
@@ -809,7 +777,7 @@ export default function AtGroupPage({ groupRef }) {
         onSignOut={async () => (await signOutOfGroup(did)) && pushToast('You’re signed out as the group.')}
       />
     ) : null
-  const requests = member && signedIn && abilities.admit ? <RequestsBlock groupDid={did} entry={entry} offline={offline} /> : null
+  const requests = member && signedIn && abilities.admit ? <RequestsBlock groupRef={groupRef} groupDid={did} entry={entry} offline={offline} /> : null
 
   const note = (
     <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.spaceNote}>
@@ -840,6 +808,10 @@ export default function AtGroupPage({ groupRef }) {
 
   const report = canReportGroup({ did, loading: loadingProfile, mine, entry, manages }) ? reportItem({ type: 'account', did, handle, name: entry?.profile?.about?.displayName || undefined }, myDid, 'Report the group') : null
 
+  // A member can send a link to a group people can get into from one (D-78).
+  // One by invite only is invited to from Run the group.
+  const invites = state === 'member' && !!did && groupTakesLinks(policy)
+
   return (
     <Screen name="groups" labelledBy={titleId} data-tabbar={tabbar}>
       <ScreenHeader
@@ -847,7 +819,14 @@ export default function AtGroupPage({ groupRef }) {
         kicker={kicker}
         title={loadingProfile ? 'A group' : name}
         titleId={titleId}
-        backActions={report ? <Menu label="More: report the group" items={[report]} /> : undefined}
+        backActions={
+          invites || report ? (
+            <>
+              {invites && <IconButton label="Invite friends to this group" icon={<Icons.invite size={20} />} aria-haspopup="dialog" onClick={() => openInvite(groupTarget({ did, handle, name, policy }))} />}
+              {report && <Menu label="More: report the group" items={[report]} />}
+            </>
+          ) : undefined
+        }
       />
       <ScreenBody className={s.body}>
         <PageColumns>

@@ -55,6 +55,7 @@ import {
   metricFor,
   goalAggregation,
   compatibleTrackers,
+  dayTrackers,
   rankDescriptor,
   challengeProgressFor,
   challengeStoppedWords,
@@ -443,6 +444,10 @@ group('challenge · compatibleTrackers (D-3)', () => {
   const streak = ch({ substrate: 'number', goal: { type: 'streak' }, template: { inputMethod: 'toggle', scale: 0 } })
   ok(same(ids(compatibleTrackers(streak, trackers)), ['stretch']), `a yes/no streak takes the unitless scale-0 public trackers ${show(ids(compatibleTrackers(streak, trackers)))}`)
   // water has a unit, mood is unlisted, secret is in a space.
+  const others = ids(dayTrackers(streak, trackers))
+  ok(['run', 'water', 'garden'].every((k) => others.includes(k)) && !['stretch', 'mood', 'secret'].some((k) => others.includes(k)), `any other public tracker can say which days were done (D-67) ${show(others)}`)
+  ok(dayTrackers(km, trackers).length === 0, 'never for a total')
+  ok(trackers.filter((t) => ['project', 'game'].includes(t.substrate)).every((t) => !others.includes(t.rkey)), 'nor a project or a game')
   const list = ch({ substrate: 'list', goal: { type: 'reach', targetValue: 30 }, template: { inputMethod: 'note' } })
   ok(same(ids(compatibleTrackers(list, trackers)), ['garden']), 'a list challenge')
   const listOwnGoal = { ...garden, value: { ...garden.value, goal: { type: 'reach', aggregation: 'mean', targetValue: 2 } } }
@@ -587,7 +592,7 @@ group('challenge · measured templates (D-24, D-25)', () => {
     const fi = readingFormat(km.value, st)
     ok(readingText(st, fi.fmt, fi) === '8.76 of 62.14 mi', `the reading in miles (${readingText(st, fi.fmt, fi)})`)
     const p = challengeInvitePayload({ challenge: { uri: km.uri, value: { ...km.value, name: '100 mile November' } }, session: { did: DID, handle: 'alex.test' } })
-    ok(p.message === 'I started a challenge on Ethogram: “100 mile November”. Come compete for the most mi.', `the invite is in the inviter's units, its name as written (${p.message})`)
+    ok(p.message === 'I’m in a challenge on Ethogram: “100 mile November”. Come compete for the most mi.', `the invite is in the inviter's units, its name as written (${p.message})`)
   } finally {
     U.setUnitsViewer({ system: null, did: null })
   }
@@ -993,19 +998,19 @@ group('shareText · compose payloads', () => {
   const value = { name: 'Autumn kilometres', description: 'Most km in October.', substrate: 'number', goal: { type: 'reach' }, template: { unit: 'km' } }
   const mentions = [{ did: MIRA, handle: 'mira.test', avatar: 'x' }, { did: 'did:plc:nohandle', handle: '' }, null]
   const p = challengeInvitePayload({ challenge: { uri: CH, value }, mentions, session })
-  ok(p.kind === 'challenge' && p.message === 'I started a challenge on Ethogram: “Autumn kilometres”. Come compete for the most km.', `the invite says challenge (${p.message})`)
+  ok(p.kind === 'challenge' && p.message === 'I’m in a challenge on Ethogram: “Autumn kilometres”. Come compete for the most km.', `the invite says challenge (${p.message})`)
   ok(same(p.mentions, [{ did: MIRA, handle: 'mira.test' }]), 'mentions without a handle are dropped')
   ok(p.embed.external.title === 'Autumn kilometres · Ethogram' && p.embed.external.description === 'Most km in October.' && p.embed.external.uri === p.link, 'the link card')
-  ok(p.link === `/challenge/${MIRA}/c1?ref=alex.test`, `the share link is the challenge's own page, with the referral code (${p.link})`)
+  ok(challengeInvitePayload({ challenge: { uri: CH, value }, session: { did: MIRA, handle: 'mira.test' } }).message.startsWith('I started a challenge on Ethogram'), 'whoever made it says so')
+  ok(p.link === `/invite/alex.test/challenge/${MIRA}/c1`, `the link is an invite's own address, to the challenge and by whom (D-78) (${p.link})`)
   ok(challengeSharePath({ uri: CH }) === `/challenge/${MIRA}/c1` && challengeSharePath({ value }) === '/friends/groups' && challengeSharePath({ uri: `${GROUP}/${MIRA}/${NS}.challenge/c2` }) === '/friends/groups', 'a challenge lands on its page, else Groups')
-  ok(challengeInvitePayload({ challenge: { uri: CH, value }, to: '/friends/groups' }).link === '/friends/groups', 'a caller may pass its own target')
-  ok(p.ogImageUrl === ogImageUrl({ kind: 'challenge', title: 'Autumn kilometres', subtitle: 'Most km in October.', handle: 'alex.test' }), 'the OG image')
+  ok(p.ogImageUrl === ogImageUrl({ path: p.link }), 'its picture is that address’s card')
   const bare = challengeInvitePayload({ challenge: { substrate: 'number', goal: { type: 'streak' } } })
   ok(bare.message.includes('“a challenge”') && bare.message.includes('the longest streak') && bare.embed.external.title === 'Challenge · Ethogram' && bare.embed.external.description === 'Join this challenge and track together in the Atmosphere.', 'a bare value, with no session')
   ok(!/league/i.test(JSON.stringify([p, bare])), 'no "league" anywhere')
   // Same link, card and image the legacy invite built; only the noun moved.
   const legacyMessage = challengeInviteText({ challengeName: value.name, unit: value.template.unit, goalType: value.goal.type })
-  ok(p.message === legacyMessage.replace('a league', 'a challenge'), 'the legacy message with challenge for league')
+  ok(p.message === legacyMessage.replace('I started a league', 'I’m in a challenge'), 'the legacy message with challenge for league, and true of who sends it')
   const legacyCard = challengeCardEmbed({ link: p.link, challengeName: value.name, description: value.description })
   ok(same(p.embed, legacyCard), 'the legacy card when there is a description')
   ok(challengeInviteText({}).includes('league'), 'the kept challengeInviteText is untouched')
@@ -1088,7 +1093,7 @@ const selections = [
     true,
     [
       'essentials:5', 'athlete:9', 'health:8', 'mind:5', 'reader:7', 'cinephile:4', 'musiclover:5', 'writer:6', 'artist:7', 'musician:5', 'student:7', 'engineer:6',
-      'money:5', 'home:6', 'parent:7', 'gardener:6', 'farmer:6', 'cook:7', 'taster:5', 'outdoors:5', 'pets:4', 'gamer:8', 'online:6', 'less:6',
+      'money:5', 'home:6', 'parent:7', 'gardener:6', 'farmer:6', 'cook:7', 'taster:6', 'outdoors:5', 'pets:4', 'gamer:8', 'online:8', 'less:6',
     ],
   ],
   [['nobody'], false, []],

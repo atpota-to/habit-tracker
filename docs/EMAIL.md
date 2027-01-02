@@ -34,7 +34,7 @@ status has what was checked on production and what was not.
 | The step that asks | `src/app/gate.js` (`terms`), `src/screens/terms/AcceptTerms.jsx` |
 | Settings' Email newsletter and Email notifications rows | `src/screens/settings/SettingsRows.jsx`, `src/hooks/useEmailChoices.js`, `src/services/emailService.js` |
 | The words | the terms step's in `src/utils/terms.js`, the two sheets' in `src/utils/youSettings.js` |
-| The policy's lines | `src/constants/legal.js` (`POLICY_DATE`, `TERMS_VERSION`) |
+| The policy's lines | `src/constants/legal.js`; `POLICY_DATE` and `TERMS_VERSION` in `src/constants/legalFacts.js` |
 | Checks | `backend/scripts/check-account-terms.mjs`, `check-account-sql.mjs` (034 run for real in PGlite), `scripts/check-oauth-scopes.mjs` (the scope, the endpoints, the sending), `scripts/check-terms.mjs`, `check-shell.mjs` (the gate) |
 | Preview | `--terms accepted\|due\|fail`, `--email kept\|news\|unconfirmed\|none\|fail` |
 
@@ -99,6 +99,13 @@ onboarding and news) only to `news_opt_in`; the daily notification digest only
 to `notify_opt_in`. Both choices start off, are changed only by the person
 (the terms step's tick, Settings, or the unsubscribe link), and are sent only
 to an address the host says is confirmed.
+
+The digest reads notifications with the server's key, which the index's read
+rules don't bind, so it asks the index's own probe about each notification's
+actor and records and leaves out what a moderator took down (D-66,
+`backend/lib/email-runs.js#moderatedFor`; `docs/MODERATION.md` §4). A probe
+that fails fails the run, which the next one makes up; an index from before
+`sql/038` has no probe, and nothing is left out.
 
 ### Someone who wants their address gone
 

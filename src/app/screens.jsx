@@ -7,7 +7,9 @@
 // may be opened next, a few at a time, once the first screen is here. A
 // screen whose code is here draws at once, with no loading frame, so a page
 // transition (app/viewTransitions.js) draws the screen itself; `screenReady`
-// says whether it is.
+// says whether it is. One sheet is among them, AddSheet, which
+// app/OverlayHost.jsx draws: the tab bar's plus is on every page that has the
+// bar, and its sheet should be up as it is pressed.
 import { Suspense, lazy } from 'react'
 import BootScreen from './BootScreen.jsx'
 import { loadChunk } from '../utils/chunkFiles.js'
@@ -29,17 +31,23 @@ const LOADERS = {
   Activity: () => import('../screens/friends/Activity.jsx'),
   Groups: () => import('../screens/groups/Groups.jsx'),
   GroupMembers: () => import('../screens/groups/GroupMembers.jsx'),
+  GroupRequests: () => import('../screens/groups/GroupRequests.jsx'),
   NewChallenge: () => import('../screens/groups/NewChallenge.jsx'),
   NewGroup: () => import('../screens/groups/NewGroup.jsx'),
   Challenge: () => import('../screens/challenge/Challenge.jsx'),
+  Community: () => import('../screens/community/Community.jsx'),
   Profile: () => import('../screens/profile/Profile.jsx'),
   You: () => import('../screens/you/You.jsx'),
   EditProfile: () => import('../screens/you/EditProfile.jsx'),
   Settings: () => import('../screens/settings/Settings.jsx'),
   Blocked: () => import('../screens/settings/Blocked.jsx'),
+  Admin: () => import('../screens/settings/Admin.jsx'),
+  Usage: () => import('../screens/settings/Usage.jsx'),
+  Moderation: () => import('../screens/settings/Moderation.jsx'),
   Spaces: () => import('../screens/settings/Spaces.jsx'),
   Invites: () => import('../screens/settings/Invites.jsx'),
   Access: () => import('../screens/settings/Access.jsx'),
+  HostedGroups: () => import('../screens/settings/HostedGroups.jsx'),
   DeleteAccount: () => import('../screens/settings/DeleteAccount.jsx'),
   DeletingAccount: () => import('../screens/settings/DeletingAccount.jsx'),
   Notifications: () => import('../screens/notifications/Notifications.jsx'),
@@ -47,6 +55,9 @@ const LOADERS = {
   Leaderboard: () => import('../screens/leaderboard/Leaderboard.jsx'),
   Feedback: () => import('../screens/feedback/Feedback.jsx'),
   FeedbackItem: () => import('../screens/feedback/FeedbackItem.jsx'),
+  News: () => import('../screens/news/News.jsx'),
+  NewsItem: () => import('../screens/news/NewsItem.jsx'),
+  NewsEditor: () => import('../screens/news/NewsEditor.jsx'),
   FirstRun: () => import('../screens/onboarding/FirstRun.jsx'),
   AcceptTerms: () => import('../screens/terms/AcceptTerms.jsx'),
   SignIn: () => import('../screens/auth/SignIn.jsx'),
@@ -56,6 +67,7 @@ const LOADERS = {
   Terms: () => import('../screens/legal/Terms.jsx'),
   Contact: () => import('../screens/legal/Contact.jsx'),
   NotFound: () => import('../screens/notfound/NotFound.jsx'),
+  AddSheet: () => import('../screens/add/AddSheet.jsx'),
 }
 
 // Each screen's module once it has loaded. Its lazy() then gets a thenable

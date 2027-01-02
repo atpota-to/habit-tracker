@@ -113,8 +113,6 @@ export function BoardNameSheet({ open, onClose, dashboard = null, onDone }) {
           error={tried && error ? error : undefined}
           autoComplete="off"
           enterKeyHint="done"
-          // The press on New board or Rename is the deliberate act (utils/mobileAutofocus.js).
-          data-tap-focus=""
         />
         {!dashboard && (
           <PrivacyNote kind={note.kind} notEncrypted={note.kind === 'space' ? SPACE_COPY.notEncrypted : undefined}>

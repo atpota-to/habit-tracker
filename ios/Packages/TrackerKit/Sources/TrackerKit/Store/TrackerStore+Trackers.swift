@@ -86,6 +86,10 @@ public extension TrackerStore {
     ///   original.
     /// - Someone else's routes setting is theirs (D-28): Track this too starts
     ///   with routes off. Duplicate keeps your own.
+    /// - So is how they have its tile drawn on their board (D-58), and which
+    ///   of their publications it counts (C-339).
+    /// - Where it was put on the board is the original's alone, your own too
+    ///   (web D-80): a copy is a new tracker.
     ///
     /// - Parameters:
     ///   - record: the original's own record.
@@ -99,7 +103,7 @@ public extension TrackerStore {
                      heart: TrackerVisibility? = nil, space: String? = nil) -> RepoRecord? {
         guard !noAccount else { return nil }
         var fields = record
-        for key in ["$type", "createdAt", "updatedAt", "archivedAt", "visibility", "health", "reached"] { fields[key] = nil }
+        for key in ["$type", "createdAt", "updatedAt", "archivedAt", "visibility", "health", "reached", "position"] { fields[key] = nil }
         let isForeign = source?.did.map { !$0.isEmpty && $0 != did } ?? false
         if let visibility {
             fields["visibility"] = .string(visibility.rawValue)
@@ -108,6 +112,7 @@ public extension TrackerStore {
         }
         if let steps = fields["milestones"]?.arrayValue { fields["milestones"] = .array(steps.map(Self.unfinished)) }
         if var connection = fields["connection"]?.objectValue {
+            if isForeign { connection = Publications.without(connection) }
             connection["connectedAt"] = .string(nowIso)
             connection["backfilledAt"] = nil
             fields["connection"] = .object(connection)
@@ -130,7 +135,7 @@ public extension TrackerStore {
             if let handle = source.handle, !handle.isEmpty { from["handle"] = .string(handle) }
             fields["source"] = .object(from)
         }
-        if isForeign { fields["routes"] = nil }
+        if isForeign { for key in ["routes", "tile"] { fields[key] = nil } }
         return createTracker(substrate, fields: HealthData.withHeartVisibility(fields, heart), space: space)
     }
 

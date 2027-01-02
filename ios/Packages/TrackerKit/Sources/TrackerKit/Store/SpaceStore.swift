@@ -138,7 +138,10 @@ import Observation
                 $0.personal = kept.personal
                 $0.groups = kept.groups
                 $0.labelsBySpace = kept.names.mapValues(Optional.some)
-                $0.status = kept.supported ? .ready : .unsupported
+                // A no is asked about again at each launch, so until then
+                // nothing is known: a page that said one would say it for as
+                // long as the answer takes.
+                $0.status = kept.supported ? .ready : .checking
                 $0.reason = nil
             }
         } else {
@@ -370,7 +373,7 @@ import Observation
             keep()
             return true
         } catch {
-            if isCurrent(account) { host?.toasts.push("Couldn’t name the group.", .error) }
+            if isCurrent(account) { host?.toasts.push("Couldn’t name the circle.", .error) }
             return false
         }
     }

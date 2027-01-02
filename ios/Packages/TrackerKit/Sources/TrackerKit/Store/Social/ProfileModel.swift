@@ -43,6 +43,8 @@ import Observation
     @ObservationIgnored private let customReads = LatestRead()
     @ObservationIgnored private let weekReads = LatestRead()
     @ObservationIgnored private let edge: BlocksModel
+    /// Whether a moderator stopped showing the account (web D-66).
+    @ObservationIgnored private let taken: TakenDownModel
     @ObservationIgnored private lazy var levels = UserLevelModel(cx) { [weak self] in
         guard let self, showsPage, blocks.open else { return nil }
         return did
@@ -87,6 +89,8 @@ import Observation
         // A hint with nothing in it doesn't stand for a profile.
         self.hint = hint.flatMap { $0.handle.isEmpty && $0.displayName.isEmpty && $0.avatar.isEmpty ? nil : $0 }
         edge = BlocksModel(cx) { [store = cx.store] in BlockSet.asks(viewer: store.did, owner: did) ? store.did : nil }
+        // Never asked about your own (`ModeratedReads.keys`).
+        taken = TakenDownModel(cx) { TakenDownModel.Asked(did: did) }
     }
 
     // MARK: Who it is
@@ -105,11 +109,13 @@ import Observation
 
     /// Their own profile record over their Bluesky one, field by field.
     public var profile: EffectiveProfile {
-        EffectiveProfile.resolve(isMe ? cx.store.profile.map { ProfileValue(raw: $0.value) } : custom, session: session)
+        if isNameless { return EffectiveProfile(hasCustom: false, handle: "", displayName: "", description: "") }
+        return EffectiveProfile.resolve(isMe ? cx.store.profile.map { ProfileValue(raw: $0.value) } : custom, session: session)
     }
 
     /// Their handle, without the `@`; "" while it isn't known.
     public var handle: String {
+        if isNameless { return "" }
         let read = answer.profile?.handle ?? ""
         if !read.isEmpty { return read }
         if let hinted = hint?.handle, !hinted.isEmpty { return hinted }
@@ -131,9 +137,26 @@ import Observation
 
     // MARK: Blocks
 
-    /// What a block between the two of you leaves of the page.
+    /// What a block between the two of you, or a moderator, leaves of the page.
     public var blocks: ProfilePage.Blocks {
-        ProfilePage.Blocks(stored: !isMe && cx.store.isBlocked(did), own: cx.store.ownGraph(.block, fresh: true), by: edge.blockedBy(did))
+        ProfilePage.Blocks(stored: !isMe && cx.store.isBlocked(did), own: cx.store.ownGraph(.block, fresh: true), by: edge.blockedBy(did),
+                           taken: isMe ? .nothing : taken.state)
+    }
+
+    /// An account a moderator stopped showing has no name, face or handle
+    /// here for anyone but a moderator, who has to know whose it is to undo it.
+    public var isNameless: Bool { blocks.down && cx.staff == nil }
+
+    /// What the page that stands in its place is of, once it is taken down.
+    public var takenTarget: ReportTarget {
+        let person = person
+        return ReportTarget(type: ReportType.account.rawValue, did: did, handle: person.handle, name: person.name)
+    }
+
+    /// What stands against the account, for a moderator alone, while its
+    /// page still opens: "Kept off feeds". Stopped, the page itself says it.
+    public var standingLine: String? {
+        cx.staffIndex.accounts[did]?.action == "limit" ? Moderator.standingWords("limit") : nil
     }
 
     /// Unblock counts at once, whichever half said it.
@@ -165,7 +188,8 @@ import Observation
     /// Until the first read of them lands, and while one runs again.
     public var isLoading: Bool { !isRead || held.isLoading }
     public var failed: Failed { answer.failed }
-    public var publicTrackers: [DiscoveryRow] { answer.trackers }
+    /// A moderator's own hides leave the list as they are done.
+    public var publicTrackers: [DiscoveryRow] { Moderator.trackersShown(answer.trackers, cx.staffIndex, feed: false) }
     public var feed: [FeedItem] { answer.feed }
     public var hasOlder: Bool { answer.more }
     public var isLoadingOlder: Bool { isRead && held.isLoadingOlder }
@@ -218,10 +242,13 @@ import Observation
     // MARK: Their check-ins
 
     private struct ClusterKey: Equatable { var feed: [FeedItem], viewer: String?, theirs: Int }
+    /// Their check-ins, less what a moderator's own actions took down.
+    private var shownFeed: [FeedItem] { Moderator.itemsShown(feed, cx.staffIndex, feed: false, viewerDid: cx.store.did) }
     @ObservationIgnored private let clusteredOnce = Memo<ClusterKey, [FeedCardModel]>()
 
     public var cards: [GatedCard] {
         let store = cx.store, cal = cx.clock.cal, viewer = store.did, occurrences = cx.caches.occurrences
+        let feed = shownFeed
         let clustered = clusteredOnce.value(for: ClusterKey(feed: feed, viewer: viewer, theirs: occurrences.version)) {
             let cards = FriendsFeed.clusterItems(feed.map(FriendsFeed.decorateAppItem),
                                                  occurrenceOf: { occurrences.occurrence(of: $0, viewerDid: viewer) }, leads: leads, cal: cal)
@@ -244,6 +271,7 @@ import Observation
     public func start() {
         guard !watch.isRunning, !did.isEmpty else { return }
         edge.start()
+        taken.start()
         levels.start()
         watch.follow({ [weak self] in self.map { Ask(viewer: $0.cx.store.did, tries: $0.tries) } }) { [weak self] ask in
             guard let self, let ask, !isRead || !held.hasLanded || held.answer.failed.any || held.isLoading else { return }
@@ -281,6 +309,7 @@ import Observation
     public func stop() {
         watch.stop()
         edge.stop()
+        taken.stop()
         levels.stop()
         for reads in [base, older, customReads, weekReads] { reads.drop() }
         held.isLoadingOlder = false
@@ -290,6 +319,7 @@ import Observation
     /// The page's Try again: whatever of it didn't answer, and all of theirs.
     public func retry() {
         if !edge.blockedBy(did).known { edge.retry() }
+        taken.retry()
         if levels.hasFailed { levels.retry() }
         readAgain()
     }

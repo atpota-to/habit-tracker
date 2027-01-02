@@ -186,6 +186,7 @@ private func through(_ sources: String...) -> SupportServerReading {
         for (source, words, row) in [
             ("anisota", "Everything a supporter has comes with your Anisota membership. Thank you.", "Anisota member"),
             ("grant", "You’ve been given everything a supporter has.", "Full access"),
+            ("invites", "You’re a supporter because you brought friends here. Thank you.", "Supporter"),
         ] {
             for store in [AppStoreReading.none, .unknown, sub(.expired)] {
                 let s = resolve(SupportInputs(server: through(source), store: store, offers: .loaded([monthly]), token: .ready(mine)))
@@ -204,6 +205,7 @@ private func through(_ sources: String...) -> SupportServerReading {
             #expect(SupportSheetModel.rowValue(SupportInputs(server: through(source), store: sub(), token: .ready(mine)), supporterInHead: false) == "Supporter")
         }
         #expect(resolve(SupportInputs(server: through("grant", "anisota"), store: .none)).description == SupportWords.thanks(.anisota))
+        #expect(resolve(SupportInputs(server: through("invites", "grant"), store: .none)).description == SupportWords.thanks(.grant))
     }
 
     /// An active answer that names no provider is still a supporter's.
@@ -463,7 +465,7 @@ private func through(_ sources: String...) -> SupportServerReading {
         let all = [
             SupportWords.pitch, SupportWords.thanks, SupportWords.didNotRenew, SupportWords.renewalTerms, SupportWords.offline,
             SupportWords.billingRetry, SupportWords.refunded, SupportWords.onTheWeb, SupportWords.onPatreon,
-            SupportWords.thanks(.anisota), SupportWords.thanks(.grant), SupportWords.alsoOnTheWeb, SupportWords.otherAppleAccount, SupportWords.linkedElsewhere, SupportWords.pending,
+            SupportWords.thanks(.anisota), SupportWords.thanks(.grant), SupportWords.thanks(.invites), SupportWords.alsoOnTheWeb, SupportWords.otherAppleAccount, SupportWords.linkedElsewhere, SupportWords.pending,
             SupportWords.cannotPay, SupportWords.unavailable, SupportWords.tokenFailed, SupportWords.thankYouToast,
             SupportWords.approvedToast, SupportWords.nothingToRestore, SupportWords.restoreFailed, SupportWords.networkFailed,
             SupportWords.notInStorefront, SupportWords.notAllowed, SupportWords.planUnavailable, SupportWords.unverified,

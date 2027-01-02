@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useSyncExternalStore } from 'react'
 import { onTheWay } from '../utils/briefMemory.js'
 import { resolveHandleToDid } from '../utils/didResolver.js'
-import { remoteReadFailure } from '../utils/trackerPage.js'
+import { remoteReadFailure } from '../utils/whyMissing.js'
 import { useOnline } from '../state/syncStore.js'
 
 // Resolve an `:actor` route param (a DID, or a handle with or without "@")

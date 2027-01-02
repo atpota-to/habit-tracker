@@ -7,7 +7,9 @@
 // waits for a screen, and what it says of somebody who couldn't be read. And
 // over a made-up host two people run a group on: one of them read a record,
 // the other changed it, and the first saves. And the members a group's page
-// shows, and a search over all of them (src/utils/groupMembers.js).
+// shows, the people waiting to join it, and a search over all of either
+// (src/utils/groupMembers.js). And who may start a group, as New group says it
+// (src/utils/groupRoom.js, D-73).
 //
 //   node scripts/check-atgroups.mjs
 
@@ -15,6 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as A from '../src/utils/atgroups.js'
 import * as M from '../src/utils/groupMembers.js'
+import { cleanRoom, roomView, supporterGroups } from '../src/utils/groupRoom.js'
 import { ATGRP } from '../src/constants/groups.js'
 
 let passed = 0
@@ -51,6 +54,31 @@ await check('a group’s spaces are at:space/<group>/org.atgrp.{meta,members}/se
   eq(A.inboxOf(ME), `at:space/${ME}/org.atgrp.inbox/self`)
   eq(A.metaSpaceOf('crew.groups.test'), null, 'a handle is no space authority')
   eq(A.groupDidOfSpace(`${MEMBERS}/${ME}/${ATGRP.confirmation}/self`), G)
+})
+
+const room = (over) => cleanRoom({ may: false, reason: 'days', days: 4, daysNeeded: 7, groups: 0, most: 1, supporter: false, supporterMost: 5, ...over })
+
+await check('who may start a group: the form, or what stands in the way and what would help', () => {
+  eq(roomView(room({ may: true })), null, 'they may: the form')
+  for (const nothing of [undefined, null, 'x', {}, { may: 'yes' }]) eq([cleanRoom(nothing), roomView(cleanRoom(nothing))], [null, null], 'no answer is never a no')
+  eq(roomView(room()), {
+    line: 'You can start a group once you’ve logged on 7 different days.',
+    notes: ['Supporters don’t wait, and can have 5 groups at a time.'],
+    progress: { value: 4, max: 7, words: '4 of 7 days' },
+    support: true,
+  })
+  eq(roomView(room(), { hasPrivate: true }).notes[0], 'Logs in a private space don’t count toward it.', 'only to who has one')
+  const unpaid = roomView(room({ supporterMost: null }))
+  eq([unpaid.notes, unpaid.support], [[], false], 'support that can’t be had isn’t offered')
+  eq(roomView(room({ days: 0, daysNeeded: 1 })).line, 'You can start a group once you’ve logged on a day.')
+  eq(roomView(room({ days: 0, daysNeeded: 1 })).progress.words, '0 of 1 day')
+  eq(roomView(room({ reason: 'full', groups: 1 })), { line: 'You’ve started a group, and one is the most you can have at a time. Deleting it makes room.', notes: ['Supporters can have 5.'], progress: null, support: true })
+  eq(roomView(room({ reason: 'full', groups: 5, most: 5, supporter: true })), { line: 'You’ve started 5 groups, and 5 is the most you can have at a time. Deleting one makes room.', notes: [], progress: null, support: false })
+  eq(roomView(room({ reason: 'full', groups: 3 })).line, 'You’ve started 3 groups, and one is the most you can have at a time. Deleting one makes room.', 'support that ended')
+  eq(roomView(room({ reason: 'full', most: 0 })).line, 'Starting a group here is for supporters.')
+  eq(roomView(room({ reason: 'stopped' })), { line: 'You can’t start a group here.', notes: [], progress: null, support: false })
+  eq(roomView(room({ reason: 'something new' })).line, 'You can’t start a group here.', 'a reason from a newer server')
+  eq([supporterGroups({ free: 1, supporters: 5 }), supporterGroups({ free: 5, supporters: 5 }), supporterGroups(null), supporterGroups({})], [5, null, null, null], 'the Support sheet’s figure')
 })
 
 await check('naming a group: a DID or a handle, @ and a pasted group link tidied', () => {
@@ -128,6 +156,42 @@ await check('naming a group: a DID or a handle, @ and a pasted group link tidied
     eq(find('alex'), 'x', 'your own name too')
     eq([M.membersLine(168, false), M.membersLine(1, false), M.membersLine(2, true), M.membersLine(1, true)], ['168 members', '1 member', '2 matches', '1 match'])
     eq(M.nobodyWords(' zed '), 'Nobody here matches “zed”')
+  })
+
+  await check('someone waiting to join: their message whole, else their handle; one not known yet is Someone, never a member', () => {
+    const row = (message, p) => {
+      const r = M.requestRow({ member: 'did:plc:a', ...(message === undefined ? {} : { message }) }, p)
+      return [r.did, r.name, r.sub]
+    }
+    const ana = { displayName: 'Ana', handle: 'ana.test' }
+    eq(row('Hello there', ana), ['did:plc:a', 'Ana', 'Hello there'])
+    eq(row(undefined, ana), ['did:plc:a', 'Ana', '@ana.test'])
+    eq(row('  \n ', ana), ['did:plc:a', 'Ana', '@ana.test'], 'blank is no message')
+    eq(row(undefined, { displayName: '', handle: 'ana.test' }), ['did:plc:a', '@ana.test', ''], 'never the handle twice')
+    eq(row(undefined, undefined), ['did:plc:a', 'Someone', ''])
+    const long = 'word '.repeat(300).trim()
+    eq(row(long, ana)[2], long, 'the page of everyone waiting has all of it')
+  })
+
+  await check('the few a group’s page shows: three, a long message cut, and more only where there is something to read', () => {
+    const waiting = (...messages) => messages.map((message, i) => M.requestRow({ member: `did:plc:${'abcdefgh'[i]}`, message }, { displayName: `P${i}`, handle: `p${i}.test` }))
+    const few = (rows, total) => {
+      const f = M.fewRequests(rows, total)
+      return [last(f.rows), f.more]
+    }
+    eq(few([]), ['', false])
+    eq(few(waiting('a', 'b', 'c')), ['abc', false], 'three are all of them')
+    eq(few(waiting('a', 'b', 'c', 'd')), ['abc', true])
+    eq(few(waiting('a', 'b', 'c'), 24), ['abc', true], 'only the nearest have rows yet')
+    const long = 'I run most Saturdays '.repeat(20).trim()
+    const cut = M.fewRequests(waiting(long))
+    eq(cut.more, true, 'one person, but more of their message')
+    ok(cut.rows[0].sub.endsWith('…') && cut.rows[0].sub.length <= M.MESSAGE_SHOWN && long.startsWith(cut.rows[0].sub.slice(0, -1)))
+    eq(few(waiting('Coming back slowly…')), ['a', false], 'an ellipsis of their own is not a cut')
+    eq(few(waiting('Two\n\nlines')), ['a', false], 'nor are their line breaks')
+    eq(last(M.findMembers(waiting('marathon', 'x'), 'p1')), 'b', 'the same search')
+    eq(M.findMembers(waiting('marathon', 'x'), 'marathon'), [], 'over who they are, not what they wrote')
+    eq([M.waitingLine(24, false), M.waitingLine(1, false), M.waitingLine(2, true), M.waitingLine(1, true)], ['24 people', '1 person', '2 matches', '1 match'])
   })
 }
 
@@ -299,6 +363,30 @@ await check('records: a confirmation, a membership that keeps `member`, an invit
   eq(A.trackerSpacePolicy(), { $type: 'org.atgrp.policy', grants: [{ role: 'member', read: true, write: true }] })
 })
 
+await check('the address field: a check, a cross, or nothing where nobody said (D-83)', () => {
+  const view = (label, answer, more) => {
+    const { status, words } = A.addressView(label, 'groups.test', answer, more)
+    return [status, words]
+  }
+  const free = { state: 'free', kept: false }
+  // Nothing to say yet: empty, too short to be one, or a hyphen on the way to the next word.
+  eq(view('', undefined), [null, 'Its handle: name.groups.test'])
+  eq([view('ru', undefined), view('ru', null)], [[null, 'Its handle: ru.groups.test'], [null, 'Its handle: ru.groups.test']])
+  eq(view('run-', undefined), [null, 'Its handle: run-.groups.test'])
+  eq(view('run-', null), ['no', 'Lowercase letters, numbers and hyphens only, not at either end.'], 'left like that')
+  eq(view('crew', undefined), ['checking', 'Its handle: crew.groups.test'])
+  eq(view('crew', undefined, { online: false }), [null, 'Its handle: crew.groups.test'], 'offline nobody is asked')
+  eq(view('crew', free), ['yes', 'crew.groups.test is available.'])
+  eq(view('support', { state: 'free', kept: true }), ['yes', 'support.groups.test is reserved. You can use it as an admin.'])
+  eq(view('crew', { state: 'taken', kept: false }), ['no', 'crew.groups.test is taken. Try another.'])
+  eq(view('support', { state: 'refused', kept: false }), ['no', 'That address can’t be used here. Try another.'])
+  eq(view('crew', null), [null, 'Its handle: crew.groups.test'], 'no answer is never a no')
+  eq(A.addressView('crew', '', free), { status: null, words: '' }, 'the host’s domain isn’t known yet')
+  // What the server answers, and what it refused a start with.
+  eq([A.cleanAddressAnswer({ state: 'free' }), A.cleanAddressAnswer({ state: 'free', kept: true }), A.cleanAddressAnswer({ state: 'x' }), A.cleanAddressAnswer(null)], [free, { state: 'free', kept: true }, null, null])
+  eq(['HandleTaken', 'InvalidHandle', 'NameNotAllowed', 'NotOperator', undefined].map((code) => A.addressAnswerOf(code)?.state ?? null), ['taken', 'refused', null, null, null])
+})
+
 await check('words: a group’s row, the join policy, the address New group asks for', () => {
   eq(A.groupRowLine({ roles: 'Admin', count: 12 }), 'Admin · 12 members')
   eq(A.groupRowLine({ roles: '', count: 1 }), '1 member')
@@ -311,7 +399,13 @@ await check('words: a group’s row, the join policy, the address New group asks
   eq(A.suggestAddress('Morning Run Crew! (Café)'), 'morning-run-crew-cafe')
   eq(A.groupErrorWords({ code: 'HandleTaken' }), 'That address is taken. Try another.')
   eq(A.groupErrorWords({ code: 'InvalidHandle' }), 'That address can’t be used here. Try another.')
+  // An admin of ours the group host doesn't know: the server says what to do there (D-83).
+  eq(A.groupErrorWords({ code: 'NotOperator', message: 'Add this account.' }), 'Add this account.')
   eq(A.groupErrorWords({ code: 'NameNotAllowed' }), 'That name can’t be used here. Try another.')
+  // Who may start one is the server's rule, so its words say where they stand (D-73).
+  eq(A.groupErrorWords({ code: 'NoGroupRoom', message: 'So far that’s 4.' }), 'So far that’s 4.')
+  eq(A.groupErrorWords({ code: 'NoGroupRoom' }, 'Couldn’t.'), 'You can’t start a group here.')
+  eq(A.groupErrorWords({ code: 'GROUP_ROOM_READ_FAILED', message: 'Supabase unavailable' }), 'Couldn’t check whether you can start a group. Try again in a minute.')
   eq(A.groupErrorWords({ code: 'RateLimitExceeded' }), 'That’s too many for now. Try again later.')
   eq(A.groupErrorWords({ code: 'Whatever' }, 'Couldn’t.'), 'Couldn’t.')
 })
@@ -1211,6 +1305,51 @@ else {
 
     const again = await launch(w)
     eq([w.read('members'), five_.map((g) => A.memberCount(again.of(g)))], [[], five_.map(() => 41)], 'the next launch says the last count, and asks nobody')
+  })
+
+  await check('whether you may start a group is asked when New group opens, and again when the server says no', async () => {
+    kept.clear()
+    const w = world({})
+    let may = true
+    let asked = 0
+    w.client.groupRoom = async () => {
+      asked++
+      if (may === null) throw Object.assign(new Error('no'), { status: 503 })
+      return { may, ...(may ? {} : { reason: 'full', days: 7, daysNeeded: 7, groups: 1, most: 1, supporter: false, supporterMost: 5 }) }
+    }
+    const d = await launch(w)
+    eq([asked, d.S.getGroupState().room], [0, undefined], 'not at a launch')
+    await d.S.loadRoom()
+    eq(d.S.getGroupState().room, { may: true })
+    may = false
+    w.client.groupRpc = async () => {
+      throw Object.assign(new Error('You’ve started a group here.'), { code: 'NoGroupRoom', status: 403 })
+    }
+    eq(await d.S.startGroup({ address: 'crew', domain: 'groups.test', name: 'Crew' }), { error: 'You’ve started a group here.', code: 'NoGroupRoom' })
+    await settle(w)
+    eq([asked, roomView(d.S.getGroupState().room).line.slice(0, 20)], [2, 'You’ve started a gro'], 'so the page says so in place of the form')
+    may = null
+    await d.S.loadRoom()
+    eq(d.S.getGroupState().room, null, 'no answer is not a no')
+  })
+
+  await check('an address is asked about whole, and an answer nobody gave is none', async () => {
+    kept.clear()
+    const w = world({})
+    const asked = []
+    let said = { state: 'free' }
+    w.client.groupAddress = async (handle) => {
+      asked.push(handle)
+      if (!said) throw Object.assign(new Error('no'), { status: 502 })
+      return said
+    }
+    const d = await launch(w)
+    eq(asked, [], 'not at a launch')
+    eq(await d.S.askAddress('crew.groups.test'), { state: 'free', kept: false })
+    said = { state: 'free', kept: true }
+    eq(await d.S.askAddress('support.groups.test'), { state: 'free', kept: true })
+    for (said of [null, {}, { state: 'maybe' }]) eq(await d.S.askAddress('crew.groups.test'), null)
+    eq(asked.slice(0, 2), ['crew.groups.test', 'support.groups.test'])
   })
 
   await check('a launch that opens on Groups, or on a group’s page, asks for nothing twice; opened later, or after a read that failed, it asks', async () => {
