@@ -1,6 +1,6 @@
 // Groups we host (/settings/groups; D-70): the groups on the group host we
 // run, and how many people are in each, for whoever looks after it. Its row is
-// drawn in Settings for a moderator or an admin alone, and the server answers
+// drawn on Admin (D-71) for a moderator or an admin alone, and the server answers
 // nobody else: an address typed by hand says so.
 //
 // It counts people and nothing more. Who is in a group, who runs it and what
@@ -75,7 +75,7 @@ function Groups({ view, now }) {
 }
 
 export default function HostedGroups() {
-  const back = useYouBack('settings')
+  const back = useYouBack('admin')
   const titleId = useId()
   const online = useOnline()
   const now = useMinute()

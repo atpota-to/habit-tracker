@@ -324,7 +324,7 @@ writes take turns inside its one process, and two would interleave commits to th
 
 ## Counting the groups
 
-Settings has a page in the app, **Groups we host** (`/settings/groups`, D-70), for moderators
+The app has a page, Settings → Admin → **Groups we host** (`/settings/groups`, D-70), for moderators
 (`MODERATOR_DIDS`) and admins (People with full access) alone: which groups are here and how
 many people are in each. It is for looking after the host, so it says that and no more.
 

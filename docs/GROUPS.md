@@ -362,7 +362,7 @@ and in again asks afresh.
 
 ## Looking after our own host
 
-Settings has Groups we host (`/settings/groups`, D-70) for a moderator or an
+Settings → Admin has Groups we host (`/settings/groups`, D-70) for a moderator or an
 admin: which groups are on the host we run and how many people are in each. It
 never says who: the host counts for itself and sends our server the figures
 alone (`group-host/README.md`, "Counting the groups"), and a group's name is read

@@ -317,7 +317,7 @@ this account again). A moderator's own action leaves their lists at once
 (`moderator.js#itemsShown`, `trackersShown`).
 
 **The Moderation page** (`/settings/moderation`, `screens/settings/Moderation.jsx`;
-a row in Settings' Your account, drawn only for a moderator, its value the
+a row on Admin (D-71), drawn only for a moderator, its value the
 count of open reports): **Reports**, the open ones grouped by what they are
 about (a record by its address, an account by its DID), newest first, each
 opening a sheet with every report's reason, sender and note, then Open, the
