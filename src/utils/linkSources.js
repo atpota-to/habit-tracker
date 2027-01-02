@@ -1,4 +1,4 @@
-// Records that name you (D-68): the other kind of source a tracker can count.
+// Records that name you (D-69): the other kind of source a tracker can count.
 //
 // A connected tracker counts records in the account's own repo (Bluesky posts,
 // teal.fm plays). A follow is the other way round: it is a record in the repo

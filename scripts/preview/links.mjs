@@ -1,4 +1,4 @@
-// The public index of links' fake (every run has it; D-68): who follows the
+// The public index of links' fake (every run has it; D-69): who follows the
 // sample account on Bluesky, which posts mention it, and what else names it,
 // asked at LINK_INDEX_URL as the app asks (services/linkIndex.js).
 //

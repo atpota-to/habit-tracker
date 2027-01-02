@@ -126,7 +126,7 @@ export function remoteReadFailure(e) {
  * Where a connected tracker's numbers come from, in plain words (spec §2.6:
  * never an NSID): "your Bluesky posts" or "your Bluesky followers" for one we
  * know (connection.js#knownSource, the names the connection form uses), else
- * "another app", or "records that name you" (D-68).
+ * "another app", or "records that name you" (D-69).
  */
 export function sourceName(connection) {
   const k = knownSource(connection)

@@ -2,7 +2,7 @@
 // settings rows): connect a number tracker to records in your own repo.
 //
 //   Where it counts from   From other people: the records that name you
-//                          (D-68: new followers, mentions, and on a press
+//                          (D-69: new followers, mentions, and on a press
 //                          whatever else a public index knows of). From your
 //                          own account: the collections in your repo, the
 //                          apps we know by name, searchable, and "Type a
@@ -127,7 +127,7 @@ function SourcePicker({ form, connection, onSource, tried }) {
   const [blurred, setBlurred] = useState(false)
   const baseId = useId()
   const errId = `${baseId}-err`
-  // Records that name you (D-68) are their own part of the same choice: what is
+  // Records that name you (D-69) are their own part of the same choice: what is
   // chosen there is never looked for among the account's collections.
   const linked = isLinked(connection)
   const chosen = sourceKey(connection)

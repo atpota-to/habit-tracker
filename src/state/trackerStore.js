@@ -1644,7 +1644,7 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
 }
 
 // The source `trackers` count, read for them. Records that name the account
-// (D-68) are read only as far back as the days wanted, where that is enough to
+// (D-69) are read only as far back as the days wanted, where that is enough to
 // tell them; and an index that knows of none at all isn't believed over days
 // already counted from it: it has lost its place, and following it would take
 // every one of them away.
@@ -2012,7 +2012,7 @@ export function fetchRepoCollections() {
   return connSvc.listRepoCollections(agent, did)
 }
 /**
- * What else names this account, for the same picker (D-68): asked of the public
+ * What else names this account, for the same picker (D-69): asked of the public
  * index only when it is called. null when it couldn't say.
  */
 export function fetchOtherLinks() {

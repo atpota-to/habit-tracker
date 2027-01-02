@@ -1,4 +1,4 @@
-// The public index of which records link to which (D-61, D-68): microcosm.blue's
+// The public index of which records link to which (D-61, D-69): microcosm.blue's
 // Constellation. A tracker that counts records naming its owner (New followers)
 // and the feedback board both ask it, through services/linkIndex.js alone; the
 // privacy policy says what each asks (constants/legal.js).

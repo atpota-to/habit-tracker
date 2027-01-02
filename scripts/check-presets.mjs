@@ -232,7 +232,7 @@ group('the catalogue: goals', () => {
   // Books and Films are D-31's trackers.
   eq([PRESETS['reader-books'].connection, PRESETS['film-count'].connection], [libraryConnection('books'), libraryConnection('films')], 'Books and Films are kept in Bookhive and Popfeed')
   ok(all.filter((p) => p.connection).every((p) => p.substrate === 'number' && p.inputMethod === 'value'), 'every idea that counts itself is a number')
-  // Songs played and New artists, the eight in Online (two of them records that name you, D-68), Books and Films.
+  // Songs played and New artists, the eight in Online (two of them records that name you, D-69), Books and Films.
   eq(all.filter((p) => p.connection).length, 12, 'twelve of them')
 })
 

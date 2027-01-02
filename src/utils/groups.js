@@ -1040,7 +1040,7 @@ function countsWords(v, tracker) {
 // A group is private and the tracker isn't: what it logs stays where it is.
 const staysWords = (tracker) => (tracker?.value?.visibility === 'public' ? 'It stays public, not only the group’s.' : 'It stays off your profile, not only the group’s.')
 
-/** Where a template's connection counts from, as a place of yours: "your Bookhive", "your Bluesky posts", "your own records", "records that name you" (D-68); '' without one. */
+/** Where a template's connection counts from, as a place of yours: "your Bookhive", "your Bluesky posts", "your own records", "records that name you" (D-69); '' without one. */
 export function countsFrom(connection) {
   if (!connection?.collection) return ''
   const lib = libraryById(libraryOfConnection(connection))

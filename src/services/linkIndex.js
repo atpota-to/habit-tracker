@@ -1,7 +1,7 @@
 // The public index of which records link to which (constants/links.js): who
 // follows an account, which posts mention it, which replies a discussion has.
 // The feedback board (D-61) and a tracker that counts records naming its owner
-// (D-68) ask it, and nothing else does.
+// (D-69) ask it, and nothing else does.
 //
 // It is a free service somebody runs for everybody: ask only for what a person
 // has asked to see or count, and no more of it than that takes.

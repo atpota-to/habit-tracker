@@ -6,7 +6,7 @@
 // or through the BFF proxy as the app's own are (ownRepo.js), and describeRepo
 // through the proxy.
 //
-// One that counts records naming the user (D-68) reads which ones there are from
+// One that counts records naming the user (D-69) reads which ones there are from
 // the public index of links instead (linkIndex.js), and never the records: an
 // address says whose it is and, in its key, when it was made.
 

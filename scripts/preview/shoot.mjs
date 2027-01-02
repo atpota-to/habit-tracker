@@ -446,7 +446,7 @@ Flags
                        VITE_FEEDBACK_OWNER_DID), closed, empty, ask (a sign-in that may not
                        write feedback yet), partial, error. Targets: /feedback,
                        feedback:clock (an id or a title). --all lights it (open) by itself.
-  --links <mode>       the public index of links (who follows the account, what mentions it; D-68),
+  --links <mode>       the public index of links (who follows the account, what mentions it; D-69),
                        faked in every run (links.mjs): error (it doesn't answer) | none (it knows
                        of nothing). --variant followers has a tracker that counts it
   --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers and

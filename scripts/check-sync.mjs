@@ -14,7 +14,7 @@
  *                 deep; one read for every tracker on a source, and none of a
  *                 long one in which nothing has changed, told by the repo's
  *                 tree, with everything that makes it be read again
- *                 Followers (D-68): records that name the account, counted
+ *                 Followers (D-69): records that name the account, counted
  *                 from the public index of links, apart from the account's
  *                 own follows; who unfollows comes off; an index that is down,
  *                 or has lost everything, takes nothing away; no more pages
@@ -1014,7 +1014,7 @@ check('…and not of one disconnected since, nor by a device whose note of it is
   d.close()
 })
 
-// ---- records that name the account (D-68) -----------------------------------------
+// ---- records that name the account (D-69) -----------------------------------------
 const FOLLOW = 'app.bsky.graph.follow'
 const naming = (over = {}) => ({ collection: FOLLOW, linkPath: '.subject', metric: 'distinct', field: 'did', connectedAt: '2026-10-10T08:00:00.000Z', ...over })
 const followers = (over, rest = {}) => ({ name: 'New followers', inputMethod: 'value', unit: 'followers', visibility: 'public', connection: naming(over), ...rest })

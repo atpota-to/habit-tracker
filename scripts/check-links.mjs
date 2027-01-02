@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Records that name you (D-68): a tracker that counts who follows you, or
+ * Records that name you (D-69): a tracker that counts who follows you, or
  * what mentions you, out of the public index of links. The pure model
  * (src/utils/linkSources.js, and what connection.js and connectionForm.js say
  * of such a source), the reading (services/linkIndex.js and

@@ -3,7 +3,7 @@
 //
 // A connected tracker is a number tracker that counts records from another
 // collection in your own repo (Bluesky posts, teal.fm plays), or the ones in
-// other people's that name you (Bluesky followers, D-68: a connection with a
+// other people's that name you (Bluesky followers, D-69: a connection with a
 // `linkPath`, utils/linkSources.js, which has no field, condition or date to
 // choose). The reads are `trackerStore.fetchRepoCollections` /
 // `fetchOtherLinks` / `fetchSampleFields` / `previewConnection`; the mapping is
@@ -69,7 +69,7 @@ export function authorityOf(nsid) {
 /**
  * A source in words: `{ collection, name, one, many, about, known, dateField }`.
  * An app we don't know is named by its NSID, "From statusphere.xyz". `from` is
- * a collection, or a connection: one that counts records naming you (D-68) is
+ * a collection, or a connection: one that counts records naming you (D-69) is
  * another source than that collection of your own, and is `linked`.
  */
 export function sourceOf(from) {
@@ -131,7 +131,7 @@ const matches = (x, query) => {
 export const placeWords = (linkPath) => String(linkPath || '').replace(/^\./, '')
 
 /**
- * The records of other people's that name you, as choices (D-68): the ones we
+ * The records of other people's that name you, as choices (D-69): the ones we
  * can name, then whatever else the index said of this account (`others`,
  * trackerStore.fetchOtherLinks, null or [] until it is asked), which is named
  * by its NSID and says how many there are.

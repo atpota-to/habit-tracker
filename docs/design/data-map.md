@@ -1134,7 +1134,7 @@ refused with a toast (§2.23).
 | `readOtherApps()` → `{ reads: { [collection]: { records, capped } } } \| null`: `describeRepo`, then the collections `appSuggestions.js#suggestionReads` names, each a few pages deep, in parallel. `null` when the repo's collections can't be read (never read as none); a collection whose read failed is left out. Asks `mayWrite` before and after. Call it through `hooks/useAppSuggestions.js` | NET |
 | `previewConnection(connection, scale)` → `{ records /* a count */, entries, capped } \| null` (null only with no agent or no collection); **throws** when the source read fails, so catch it | NET |
 | `fetchRepoCollections()` → NSID[] (`describeRepo`; `null` when the read failed, never throws) | NET |
-| `fetchOtherLinks()` → `[{ collection, linkPath, records, people }]` (what else names the account, D-68; `null` when the index couldn't say, never throws). Only on a press | NET |
+| `fetchOtherLinks()` → `[{ collection, linkPath, records, people }]` (what else names the account, D-69; `null` when the index couldn't say, never throws). Only on a press | NET |
 | `fetchSampleFields(collection)` → `{ sample, fields: [{ path, preview }], count }` (`{ sample: null, fields: [] }` with no `count` on failure) | NET |
 
 Build the config with `utils/connection.js#cleanConnection(draft)` (a blank
@@ -1167,7 +1167,7 @@ read were the ones the mark is of, and after a day. A host that doesn't
 answer, or a read through the backend, has no mark, and the source is read.
 Raise `COUNTED_AS` with any change to what the same records count as.
 
-**Records that name you** (D-68). A connection with a `linkPath` counts the
+**Records that name you** (D-69). A connection with a `linkPath` counts the
 records in anyone else's repo that name the tracker's owner at that place, from
 Constellation (`services/linkIndex.js`, 100 a page, at most 40 pages a place).
 An address is all that is read: `linkSources.js#linkRecord` takes the day from
@@ -2289,7 +2289,7 @@ what a record can say before anything reads it (`utils/foreign.js`).
 | `utils/reached.js` | `reachedOf(tracker)`, `canWriteReached(tracker, trackers)`, `reachedChanges(before, after, trackers, entriesByTracker, now)` → `[{ uri, reached }]` | what a tracker reached, written down as it happens on its own record (`reached`, D-46): a goal that builds over time, its checkpoints, a finished project. `before` and `after` are `completions.js#completionSnapshot`s; `check-reached` |
 | `utils/challenge.js` | `rankDescriptor`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft` (no caller), `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers` | §2.14 |
 | `utils/connection.js` | `hasConnection`, `getByPath`, `recordLocalDate`, `localDateOf`, `FILTER_OPS`, `matchesFilters`, `flattenPaths`, `deriveEntries`, `cleanConnection`, `summarizeEntries`, `summarizePreview`, `looksLikeNsid`, `previewWindowStart` | the form's rules are `utils/connectionForm.js` (P6.9): `KNOWN_SOURCES` (from `connection.js`, with `knownSource`, `usualDateField`, `countsRecords`, `unitFor`), `sourceOf`, `sourceChoices`, `typedError` and `hiddenWhy` (never this app's own or one-per-account records), `namePlaceholderFor`, `metricOptions`, `metricTitle`, `fieldChoices`, `dateChoices`, `editableConnection`, `chooseSource`, `chooseMetric`, the condition editors, `connectionBlocker`, `readyConnection`, `followUnit`, `withSource`, `withMetric`, `previewFacts`, `previewWords`, `last7Label`, and for a tracker's settings `connectOffer` (nothing logged yet, not a rating), `sourceLocked` (once it has counted), `definitionChanged`, `recountWords`, `checkinStopWords`, `summaryRows` (`scripts/check-connection.mjs`) |
-| `utils/linkSources.js` | `LINK_SOURCES`, `isLinked`, `sourceKey`, `sourceFromKey`, `knownLink`, `pathsOf`, `linkRecord`, `stopsAtADay`, `otherLinks`, `isHiddenLink` | records that name you (D-68, §2.13); its only import `tid.js`; `check-links` |
+| `utils/linkSources.js` | `LINK_SOURCES`, `isLinked`, `sourceKey`, `sourceFromKey`, `knownLink`, `pathsOf`, `linkRecord`, `stopsAtADay`, `otherLinks`, `isHiddenLink` | records that name you (D-69, §2.13); its only import `tid.js`; `check-links` |
 | `utils/spaceUri.js` | `buildSpaceUri`, `buildSpaceRecordUri`, `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri`, `shortSpaceLabel`, `sameRepo` | parse space URIs only with this |
 | `utils/tid.js` | `generateTid`, `generateRkey`, `deterministicEntryRkey` (async), `deterministicRkey` (async) | `crypto.subtle`: HTTPS or localhost only. Over a LAN IP on http, number logging breaks, and so do follow, like, block and joining a challenge (their rkeys come from `deterministicRkey`) |
 | `utils/guardrails.js` | `checkGuardrail(entry, finalScaled, scale, unit, tracker)`, `hasGuardrail` | the store enforces on the stored integers; the UI shows hints; with the tracker, a measured bound prints in the reader's units (§4.6) |

@@ -20,7 +20,7 @@ const PREVIEW_DELAY = 450
  *               is offered in every state.
  *   retryRepo() read the repo's collections again
  *   links       { status: 'idle' | 'loading' | 'ready' | 'error', list }: what
- *               else names you (D-68), asked of the public index only on
+ *               else names you (D-69), asked of the public index only on
  *   findLinks() (a stranger's server is told who you are, so opening the form
  *               never asks)
  *   sample      { collection, status: 'idle' | 'loading' | 'ready' | 'error',

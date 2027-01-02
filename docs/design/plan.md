@@ -178,11 +178,11 @@ challenge says who won and can be done again. Built on the web (P41.1 to
 P41.3), and `sql/039`, its public board, applied the same day (P41.4). Not in
 the iOS app (P41.5, iOS spec 00, I-170). What it leaves open is spec §10.79.
 
-**Phase 42** (2027-01-02) is D-68: a tracker can count the records in other
+**Phase 43** (2027-01-02) is D-69: a tracker can count the records in other
 people's accounts that name you, new Bluesky followers first, with a goal. Built
-on the web (P42.1, P42.2), its lexicon field published by the push to `main`. Not
-in the iOS app (P42.3, iOS spec 00, I-171), which leaves one alone. What it
-leaves open is spec §10.80.
+on the web (P43.1, P43.2), its lexicon field published by the push to `main`. Not
+in the iOS app (P43.3, iOS spec 00, I-172), which leaves one alone. What it
+leaves open is spec §10.81.
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -1927,26 +1927,26 @@ view made again; no table, no consumer or backend change.
 - [ ] **P41.6** To ask for: one target a group reaches together (D-9), a day
   off that doesn't break a run, a notification when a challenge ends.
 
-## Phase 42 · Trackers that count records naming you (D-68)
+## Phase 43 · Trackers that count records naming you (D-69)
 
 No artboard. One optional field on `#connection` (`linkPath`, the number and
 challenge lexicons); no table, no consumer or backend change.
 
-- [x] **P42.1** The count. `utils/linkSources.js` (new, pure: the links we can
+- [x] **P43.1** The count. `utils/linkSources.js` (new, pure: the links we can
   name, a record's day from its key, what is never offered),
   `services/linkIndex.js` (new: every question to Constellation, the feedback
   board's too), `connectionService.js#listLinkedRecords`, `readSource` and
   `sourceMark`, `trackerStore.js#readFor`; `tid.js#tidMillis`. `check-links`
   (new), and four cases in `check-sync`.
-- [x] **P42.2** The screens: From other people and See what else names you in From
+- [x] **P43.2** The screens: From other people and See what else names you in From
   another app (`ConnectionFields.jsx`, `connectionForm.js`), the two ideas, New
   followers and Mentions (`onboardingPresets.js`), the privacy policy. The
   harness's fake index in every run, `--links`, `--variant followers`.
-- [ ] **P42.3** iOS: counting them (iOS spec 00, I-171). Built so far: it never
+- [ ] **P43.3** iOS: counting them (iOS spec 00, I-172). Built so far: it never
   takes one for the owner's own records.
-- [ ] **P42.4** The owner's look at the defaults (D-68), with a real account: a
+- [ ] **P43.4** The owner's look at the defaults (D-69), with a real account: a
   new follower counted, one who leaves, Bring in past history.
-- [ ] **P42.5** To ask for: how many followers you have as a reading; more
+- [ ] **P43.5** To ask for: how many followers you have as a reading; more
   special trackers.
 
 ## Session log
@@ -1956,6 +1956,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | claude/zealous-einstein-t2cpk8 | P43.1, P43.2: trackers that count records naming you (D-69; web) | **The owner: "in addition to being able to … make a tracker that is linked to a specific lexicon, we could probably also do this for backlinks using microcosm or constellation … the ability to track how many new followers that they get and have a goal for new followers on Blue Sky".** **Built** (D-69, spec §10.81): a connection may say where in other people's records you are named (`linkPath`), and counts those from Constellation; New followers (a goal for the year, 100) and Mentions as ideas; From other people and See what else names you in From another app; the privacy policy, its date moved on. **Two things the index taught**: a follow's own date can be wrong (one of four real ones said January for December), so a day comes from the record's key; and a page can be short with more to come, so a read goes by the cursor. **Checked**: `check-links` (85, new), `check-sync` whole (193, four new cases), and every check script over what it touched; the catalogue's counts in five of them moved by the two ideas. Seen in the harness in both themes and sizes, axe and the Tab walk clean, and the whole flow with its writes. **Not done**: the app's code has not asked the real index (this container can't reach it; its answers for a real account were read another way), and nobody has used it signed in (P43.4). The iOS app leaves such a tracker alone (C-334, I-172), its core tested on Linux and its two screens only parsed. D-68, §10.80, Phase 42 and I-171 are PR #276's, open beside this one. |
 | 2027-01-02 | claude/lucid-ptolemy-bng4ke, after #271 | P41.5, its first step only: the iOS model keeps `winBy` | #271 put `winBy` on the challenge lexicon and nothing in Swift read it, so three of the iOS core's tests failed on `main` (`LexiconFixtureTests`' items 11 and 13, `LensRoundTripTests`' item 14). `ChallengeValue.winBy` is `ChallengeWinBy` now, read and kept as `tile` and `precision` are. No screen and no rule changed: the app still ranks these challenges by days logged (I-170). |
 | 2027-01-02 | #271, claude/lucid-ptolemy-bng4ke | P41.1 to P41.4: challenges won by the longest streak, or by the weeks that count (D-67; web) | **The owner, with a reply to the launch post on Bluesky ("Yes/No but longest streak/number of weeks wins - so you answer every day but the week(/month?) is what gets counted. Could also work nicely with existing trackers"): "can we do this and other engancements to challenges and groups?"** Built: Longest streak and Most weeks or months (a week counts with 3 days, say), counted with any tracker you have; the grid of who made which week; who won, once it is over; Do it again. **Two faults found in what was there**: "Every day" said the longest run wins while the public board ranked by days logged, a No among them; and a private group's streak board fell to 0 for everyone the day after it ended. Both are mended by the same rules. **Checked**: every check script (`check-groups`, `check-insights`, `check-social-models`, `check-sharing` and `check-challenge-board` with new cases, the last holding `sql/039` to the app's figures in PGlite), `check-controls`, the lexicon lint and the build; every screen read in the harness in both themes and sizes, axe and a Tab walk on the new ones, and what New challenge, Do it again and Join write. A second reader scored 401 made-up challenges three ways (the app, `sql/039`, the harness) with no difference, and found eight smaller faults. Six are mended, most with a check of their own: a far end date or a half-typed year froze the page (periods were listed to be counted), dates left behind by a way to win no longer picked, a winner where nobody had logged, and three more. Two are written down instead: an empty board before `sql/039` is in, and someone you blocked left out when a winner is named (D-67, detail 9). **Not checked**: a real account, a real index, a phone. **The owner then: "do the sql and get this live".** `sql/039` applied to production after `038` and before the merge (P41.4; `docs/SETUP.md` has what was checked). **With #227** (merged meanwhile): its `sql/038` closes the board to the app's key and reads it through a view, so `sql/039` puts that view back word for word and keeps the board closed; either may be applied first (`check-challenge-board`, both orders and with a challenge hidden). iOS: only the sample account's board changed (I-170). |
 | 2027-01-02 | #272, claude/sleepy-cannon-xqt8ql | P40.4: moderators' controls are on | **The owner: "two separate lists, go ahead and merge and run the sql and do all the other things to get this live".** #227 merged and deployed, `sql/038` applied as one migration, `MODERATOR_DIDS` set to the brand account and the owner's, the backend redeployed. The people with full access (D-55) stay a list of their own. **Checked** (`docs/SETUP.md` §9b): the project's functions, read rules and views are the repo's, by hash; the app's key reads what it read before and can't see or change the moderators' list; hide, limit, stop and undo each did what they say, in a transaction rolled back; profile previews still draw; no new kind of runtime error on either project. **Not done**: nobody has used it signed in (P40.6), and the iOS screens have never been built. **Found**: the project's `trackerapp_referrals` view leaves out someone who named themselves their own inviter, as `sql/035` does, and `sql/018`'s text doesn't: a re-run of `018` would lose that. |

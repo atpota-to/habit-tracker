@@ -363,7 +363,7 @@ const libraryIdea = (id, icon, perYear, blurb) => ({
 })
 
 // One that counts Bluesky's records: the account's own, or the ones in other
-// people's that name it (a `linkPath`, D-68).
+// people's that name it (a `linkPath`, D-69).
 const bluesky = (name, icon, unit, connection, blurb, extra = {}) => ({ substrate: 'number', inputMethod: 'value', name, icon, unit, connection, blurb, ...extra })
 
 const MENTIONS = LINK_SOURCES.find((s) => s.many === 'mentions')

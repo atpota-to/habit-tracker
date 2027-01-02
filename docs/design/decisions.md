@@ -77,7 +77,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-65 | Friends opens on All when Following has nothing new | Friends | asked for by the owner 2027-01-02; built on the web; what counts as nothing new and the other numbered details are defaults |
 | D-66 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 | D-67 | A challenge can be won by the longest streak, or by the most weeks or months; who won, and doing it again | Start something together, joining, a challenge, groups' boards, the challenge lexicon, `sql/039` | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
-| D-68 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-69 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -2996,7 +2996,7 @@ and days off that don't break a run. Spec §10.79 has what it leaves open.
 
 ---
 
-## D-68 · Trackers that count records naming you
+## D-69 · Trackers that count records naming you
 
 A tracker that counts itself reads one kind of record in your own account:
 the posts you write, the songs you play. New followers can't be counted that
@@ -3054,7 +3054,7 @@ and then it counts those.
    policy says so (its date moved on; nobody is asked to agree again).
 9. **Not suggested by itself.** First run has New followers under More ideas,
    Online. From your other apps (D-45) still looks only at your own account.
-10. **Not in the iOS app** (iOS spec 00, I-171): one made on the web shows its
+10. **Not in the iOS app** (iOS spec 00, I-172): one made on the web shows its
     days there and is left alone.
 
 **What can't be counted this way.** Likes, reposts, quotes and replies you get.

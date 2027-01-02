@@ -45,7 +45,7 @@ form and the Allow sheet each say so.
   they can't be reached the board says it didn't load. The privacy policy
   names them, since they see the address of whoever opens the board. Questions to
 Constellation go through `services/linkIndex.js`, which a tracker counting
-records that name you asks too (D-68).
+records that name you asks too (D-69).
 
 Nothing is kept on the device. A count you just moved is shown as moved for
 two minutes while the index catches up.

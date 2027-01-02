@@ -9,7 +9,7 @@
 // lexicons shows the same board.
 //
 // Plain values only, and nothing imported but the index's address (which
-// trackers ask too, D-68): the check scripts and the preview harness import
+// trackers ask too, D-69): the check scripts and the preview harness import
 // this file by a relative path.
 import { LINK_INDEX_URL } from './links.js'
 

@@ -2239,7 +2239,7 @@ Just you).
     last row pressed filled them in); Books and Films turn the draft into
     that kind. Its past is the form's own choice, Bring in past history, off
     as for any source. Nothing is drawn when there is nothing to suggest.
-- **Records that name you** (D-68, P42; not drawn). Where it counts from, in
+- **Records that name you** (D-69, P43; not drawn). Where it counts from, in
   From another app, is two groups, each under a small heading.
   - **From other people**: Bluesky followers ("Each person who follows you"),
     Bluesky mentions ("Each post that mentions you"), then the text button See
@@ -5465,11 +5465,11 @@ accessibility, product and privacy, a first-time user) led to:
       with real accounts. Preview: `--social --variant streaks`
       (`"challenge:Move three days a week"`, `"challenge:Three weeks of
       stretching"`), and with `--spaces` Morning run crew's two.
-80. **Records that name you** (§6; D-68). No artboard draws them. What they
+81. **Records that name you** (§6; D-69). No artboard draws them. What they
     leave open:
     - **The app's own code has not asked the real index from a signed-in
       account.** What it answers was read for a real account by other means
-      (D-68, "What was and wasn't checked").
+      (D-69, "What was and wasn't checked").
     - **A day can go down.** Whoever unfollows comes off the day they followed,
       so a goal reached on Monday can be one short on Tuesday. What a tracker
       reached stays written down (D-46).
@@ -5480,6 +5480,6 @@ accessibility, product and privacy, a first-time user) led to:
       behind a day.
     - **A browser that blocks microcosm.blue** never counts. The form says it
       couldn't be read; afterwards the days just stop.
-    - **Web only** (iOS spec 00, I-171). Preview: `--variant followers`
+    - **Web only** (iOS spec 00, I-172). Preview: `--variant followers`
       (`"detail:New followers"`), `/trackers/new/details?kind=auto`, and
       `--links error` or `--links none`.

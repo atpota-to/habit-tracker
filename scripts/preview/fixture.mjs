@@ -284,7 +284,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 survive the clearing: what a new account that already
 //                 uses those apps finds on its ideas step
 //   followers     New followers, a tracker that counts who follows the
-//                 account on Bluesky (D-68) from what the fake index of links
+//                 account on Bluesky (D-69) from what the fake index of links
 //                 says (links.mjs): connected 40 days ago, with the 30 days
 //                 before brought in, and a goal of 100 by the year's end,
 //                 counting from the day it was made
@@ -2051,7 +2051,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // ===================================================== followers only
-  // D-68: its entries are exactly what the count writes (auto, the per-day
+  // D-69: its entries are exactly what the count writes (auto, the per-day
   // rkey, noon createdAt, backfill before it was connected), so the sync
   // after load finds nothing to change.
   if (has('followers')) {

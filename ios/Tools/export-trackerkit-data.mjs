@@ -779,7 +779,7 @@ async function ideasCatalogue() {
   const chipLines = Object.fromEntries(I.IDEAS.map((i) => [i.id, both(() => F.ideaLine(i.preset, { now: built[0], kind: false }))]))
   const kinds = [...F.KINDS.map((k) => k.id), 'auto'].map((id) => ({
     id,
-    // The web's names new followers, which aren't counted here (I-171).
+    // The web's names new followers, which aren't counted here (I-172).
     sub: id === 'auto' ? 'Logs itself from Bluesky posts or teal.fm plays' : F.kindById(id).sub,
     title: F.kindIdeasTitle(id),
     ideas: F.ideasForKind(id, P.SEARCH_PRESETS).map((p) => p.id),
@@ -834,7 +834,7 @@ async function ideasCatalogue() {
 }
 
 // The ideas the app can make: not the ones that count records naming you
-// (D-68, a connection with a `linkPath`), which only the web counts (00, I-171).
+// (D-69, a connection with a `linkPath`), which only the web counts (00, I-172).
 const onWebOnly = (preset) => !!preset?.connection?.linkPath
 async function presetsHere() {
   const P = await mod('src/constants/onboardingPresets.js')

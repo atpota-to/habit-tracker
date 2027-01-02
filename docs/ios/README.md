@@ -226,7 +226,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 334 rulings (§7, C-1 to C-334). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-335, and a new question I-172.
+   free number, C-335, and a new question I-173.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4292,3 +4292,13 @@ What the research could not confirm without Xcode, and what the build found:
     (`FriendsFeedModelTests.oneOfYoursOverAPageThatDidntCome`) failed now and then, on `main` too by its reading: it pressed
     Show older while the model was asking for that page again by itself. It waits for that now.
   - The next free numbers: C-334 and I-170.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's trackers that count records naming you (web D-69).
+  - The app counts none of them, and must not take one for your own records: New followers and New follows name the same
+    collection (C-334; `Connections.isLinked`, `LinkedConnectionTests`). Its days show as the web counted them, its
+    settings say it catches up in a browser, and it can be disconnected there.
+  - The two ideas that make one are left out of the app's catalogue by the exporter (`presetsHere()`), and the harness's
+    `followers` variant out of its sample accounts. `Terms.policyDate` is January 4, 2027.
+  - The app target's part, parsed and not compiled: `Screens/Tracker/TrackerPageViewModel.swift` and
+    `Screens/TrackerSettings/ConnectionSection.swift`.
+  - The package: @@TESTS@@
+  - The next free numbers: C-335 and I-173 (I-171 is the web's groups we host, PR #276's).

@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-68, all
+- `docs/design/decisions.md`: product decisions D-1 to D-69, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's and D-68's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's and D-69's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -117,7 +117,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     records, P10; `feedbackService.js`, the feedback board's records,
     userinput.app's, P35; `linkIndex.js`, the public index of which records link
     to which, for that board and for a tracker that counts records naming you,
-    D-68), `utils/` (pure models,
+    D-69), `utils/` (pure models,
     most asserted by a check script; `keptPictures.js`, the page's side of the worker's
     picture cache; `chunkFiles.js`, a lazy chunk's file asked for again when it
     didn't come; `bskyPictures.js`,
@@ -334,7 +334,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   pick writes, what is read back and in which year, what leaving it puts
   back), `check-timeprojgame` (time, projects, games),
   `check-journalboard` (journals, boards), `check-links` (a tracker that counts
-  records naming you, D-68, `utils/linkSources.js` and the reads over a fake index:
+  records naming you, D-69, `utils/linkSources.js` and the reads over a fake index:
   a record's day from its key, what is left out and never offered, a short page, a
   read that stops, its words in the form, on a page and in a challenge),
   `check-connection` (also the proof that a source hasn't
@@ -600,7 +600,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
   your other apps; `/trackers/new/details?kind=auto`), `followers` (New followers, counted from
-  the fake index every run has, D-68; `"detail:New followers"`), `streaks` (with
+  the fake index every run has, D-69; `"detail:New followers"`), `streaks` (with
   `--social`: Move three days a week, under way, and Three weeks of
   stretching, ended; Sam's Ten days a month to join; with `--spaces`, Morning
   run crew's two; D-67), …; `first-run` with
@@ -631,7 +631,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (faces and covers as flat colours; an address the real servers wouldn't
   answer fails the run),
   `--links error|none` (the public index of links failing, or knowing of nothing,
-  D-68; every run has the fake),
+  D-69; every run has the fake),
   `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]`
   (the feedback board over fake hosts, D-61; `/feedback`, `feedback:clock`),
   `--report`, `--moderator` (the account is a moderator, D-66: the menus'
@@ -1313,8 +1313,8 @@ web and the iOS app, on since 2027-01-02: "Moderation", below.
 Phase 41 is challenges won by the longest streak or by the weeks that count,
 who won, and doing one again (P41.1 to P41.4, D-67), on the web only: "Won on
 days", below.
-Phase 42 is trackers that count records naming you, new Bluesky followers first
-(P42.1, P42.2, D-68), on the web only: "Records that name you", below.
+Phase 43 is trackers that count records naming you, new Bluesky followers first
+(P43.1, P43.2, D-69), on the web only: "Records that name you", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1584,8 +1584,8 @@ default). The consumer indexes `auto`/`backfill` into `trackerapp_entry_records`
 (`sql/015`), and the feed queries and your own items in Friends' All exclude
 `backfill=true` (`utils/feedItem.js`).
 
-**Records that name you** (P42, D-68; web only, iOS spec 00's I-171; no artboard,
-spec §6, §10.80). A connection may carry a **`linkPath`** (on `#connection`, the
+**Records that name you** (P43, D-69; web only, iOS spec 00's I-172; no artboard,
+spec §6, §10.81). A connection may carry a **`linkPath`** (on `#connection`, the
 number and challenge lexicons): it then counts the records in *anyone else's* repo
 that name the tracker's owner at that place, asked of Constellation
 (`services/linkIndex.js`, the one file that asks it; `constants/links.js`). New

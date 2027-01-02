@@ -2,7 +2,7 @@
 // collection in the user's own repo (e.g. app.bsky.feed.post → posts per day,
 // fm.teal.feed.play → scrobbles / unique artists), or from the records in
 // other people's repos that name the user (a connection with a `linkPath`:
-// app.bsky.graph.follow at .subject → new followers, D-68, utils/linkSources.js).
+// app.bsky.graph.follow at .subject → new followers, D-69, utils/linkSources.js).
 //
 // These are PURE, network-free helpers. connectionService.js does the reads;
 // here we only map raw record values onto synthetic entries shaped exactly like
@@ -60,7 +60,7 @@ const UNNAMED_UNITS = { 'site.standard.document': { articles: 'article' } }
 /**
  * A source we can name: its entry in KNOWN_SOURCES, or null. `source` is a
  * collection's name, or a connection, which may count records that name its
- * owner instead (D-68): then the entry in LINK_SOURCES. Pass the connection
+ * owner instead (D-69): then the entry in LINK_SOURCES. Pass the connection
  * wherever there is one: a follower is not an account you follow.
  */
 export function knownSource(source) {
@@ -334,7 +334,7 @@ export function deriveEntries(records, connection, scale = 0, opts = {}) {
 
 // Normalize an editor draft into a storable connection (drop blanks). Returns
 // null when there's no collection (i.e. nothing to connect). One that counts
-// records naming its owner (D-68) is known only by its records' addresses, so
+// records naming its owner (D-69) is known only by its records' addresses, so
 // it has no condition, no date of its own and nothing to add up; and a place we
 // can't read makes it nothing, never a count of the owner's own records.
 export function cleanConnection(draft) {
