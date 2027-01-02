@@ -719,8 +719,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
-| A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, members, delete |
-| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, members and roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
+| A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, the first five members, delete |
+| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, the first five members with their roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
+| A group's members | not drawn | `/friends/groups/members?group=<space uri, handle or DID>` | Everyone in either kind of group, from See all on its page; Back is named by the group. A search by name, handle or role, the count ("168 members", "3 matches") and the same rows with the same three dots as on the group's page. Whoever can't see the list gets the group's page instead (§10.77) |
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
@@ -5210,3 +5211,29 @@ accessibility, product and privacy, a first-time user) led to:
       is placed at noon UTC, as before.
     - **In the iOS app's core too**, written on Linux: its screens haven't
       been built with it.
+77. **A group's members** (the owner, 2027-01-02, with a phone shot of a group
+    of 168: "group members should only show a certain number and a way to dive
+    in to the full roster, currently it shows so many the settings are way
+    down"). No artboard.
+    - **A group's page shows five**, in both kinds of group, and Members ends
+      in **See all** when there are more; a group of five or fewer is as it
+      was. The count is the line over the title's and isn't said again.
+    - **Whoever runs the group is first**: admins, then a role that lets its
+      holder do something, then a role that is only a name, then everyone
+      else, each by who joined first. A private group has its owner first and
+      the rest as its list has them.
+    - **Members** is a page further in, in `SubColumn`, drawn in steps as any
+      long list is: a search, the count, then everyone in the same order.
+      Names that begin with the search come first. `@` asks the handle alone,
+      and a handle is asked by its first part until a dot is typed, so "so"
+      isn't everyone at `.bsky.social`. A private group has no roles to search.
+    - **The three dots are the same in both places**, sheets and all, so a
+      member is removed or given a role from wherever they were found.
+    - **Going in and back asks no member's host again**: the page reads what
+      the group's page holds, and Back to one read whole in the last two
+      minutes keeps it. Try again always asks.
+    What it leaves open:
+    - **Five, and the order**, are defaults.
+    - **Waiting to join isn't shortened**: a group that fifty people ask to
+      join still draws fifty rows over its members on a phone.
+    - **Not in the iOS app** (iOS spec 00, I-169), which lists everyone.

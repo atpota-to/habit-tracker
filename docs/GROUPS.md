@@ -378,14 +378,17 @@ and in again asks afresh.
   `state/groupStore.js`, `hooks/useAtGroups.js`; the screens
   `screens/groups/AtGroupPage.jsx`, `AtGroupsSection.jsx` and
   `NewAtGroupForm.jsx`, and `GroupAdminSheets.jsx` (roles, rules, who can
-  see and find it, who takes part, invites waiting, delete), with New group
+  see and find it, who takes part, invites waiting, delete), with
+  `GroupMembers.jsx` (everyone in a group of either kind, searched; a group's
+  page shows five: `utils/groupMembers.js`, `members.jsx`) and New group
   (`NewGroup.jsx`) asking which kind and Start something together offering a
   group's tracker space. Notifications draws the group rows
   (`screens/notifications/Notifications.jsx`).
 - The harness: `--groups` (a fake group host with two groups and an invite, two
   more that only declared themselves, and Tuesday Track Club, which asks people
   in and is opened by its handle, `track.groups.test`:
-  `scripts/preview/groups.mjs`), `--group-session`, and the shortcuts
+  `scripts/preview/groups.mjs`), `--group-session`, `--group-members <n>` (a
+  long list of people in Long Run), and the shortcuts
   `group:longrun` and `group:walkers`.
   With `--social` too, the fake AppView indexes the declarations, so Find a
   group shows Lido Early Swimmers (Members Only Rowing keeps its profile to

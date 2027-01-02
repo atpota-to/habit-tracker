@@ -2,7 +2,9 @@
 //
 //   useAtGroups()            the store, plus `rows`: your groups for the list
 //   useAtGroup(ref)          one group by handle or DID: resolves, reads its
-//                            profile, roster and members as the page opens,
+//                            profile, roster and members as the page opens
+//                            (what isn't held alone for the page of its
+//                            members, and going back to the group from there),
 //                            and this person's group session where they
 //                            manage it
 //   useGroupAvatar(did, a)   its picture, read with your space credential
@@ -11,6 +13,7 @@
 //                            group's row (useGroups), so the page draws its
 //                            challenges with the same blocks
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigationType } from 'react-router-dom'
 import { getGroupState, loadFound, loadGroup, loadSession, resolveGroupRef, useGroupStore } from '../state/groupStore.js'
 import { blockedDids, spaceOf, useTrackers } from '../state/trackerStore.js'
 import { FOUND_SHOWN, abilitiesOf, findGroupRows, groupRowLine, managesAnything, memberCount, memberOf, rolesWords, trackerSpaceOf } from '../utils/atgroups.js'
@@ -57,13 +60,22 @@ export function useFindGroups() {
   return { state: st.discover.state, rows }
 }
 
+// When each group was last read whole for its page. Reading one asks every
+// member's server whether they confirmed, so Back to its page, from someone's
+// profile or from all its members, asks nobody again within two minutes,
+// unless a server hadn't answered.
+const readAt = new Map()
+const READ_KEEPS = 2 * 60 * 1000
+
 /**
  * One group, by handle or DID. `status`: 'resolving' | 'notfound' | 'ready'.
  * `abilities` reads this person's roles; `session` is their group session
- * (null until read), read only when their roles manage something.
+ * (null until read), read only when their roles manage something. `held`: the
+ * page of its members, one further in, which reads only what isn't here yet.
  */
-export function useAtGroup(ref) {
+export function useAtGroup(ref, { held = false } = {}) {
   const st = useGroupStore()
+  const wentBack = useNavigationType() === 'POP'
   const { session } = useAuth()
   const me = session?.did || null
   const [did, setDid] = useState(() => (/^did:/.test(String(ref || '')) ? ref : st.handles[String(ref || '').toLowerCase().replace(/^@/, '')] || null))
@@ -87,8 +99,11 @@ export function useAtGroup(ref) {
 
   useEffect(() => {
     if (!did) return
-    loadGroup(did, { force: true })
-  }, [did, nonce])
+    const justRead = Date.now() - (readAt.get(did) || 0) < READ_KEEPS && !getGroupState().groups[did]?.partial
+    const keeps = nonce === 0 && (held || (wentBack && justRead))
+    if (!keeps) readAt.set(did, Date.now())
+    loadGroup(did, { force: !keeps })
+  }, [did, nonce]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const entry = did ? st.groups[did] || null : null
   const abilities = useMemo(() => abilitiesOf(entry?.roster, me, did), [entry?.roster, me, did])

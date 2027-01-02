@@ -12,9 +12,11 @@
 //     its challenges and their standings, with the friends group's blocks; any
 //     member can start one. No tracker space yet: someone whose roles make
 //     spaces sets it up.
-//   - Members: who is in it and their roles (the group's memberships, each
-//     beside the member's own confirmation). Someone whose roles allow it
-//     changes roles and puts people out, as the group.
+//   - Members: a few of who is in it and their roles (the group's
+//     memberships, each beside the member's own confirmation), whoever runs
+//     it first; See all opens the rest (GroupMembers.jsx). Someone whose
+//     roles allow it changes roles and puts people out, as the group
+//     (members.jsx).
 //   - Run the group: what your roles let you do as the group (edit its
 //     details and picture, who can join, requests, invites, set up tracking).
 //     Acting as the group needs your own session for it: Sign in as the group
@@ -26,14 +28,12 @@
 //
 // Everything here is NET (the store toasts its failures); offline the
 // buttons stay in reach (aria-disabled) and say why, as GroupPage's do.
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Avatar,
   Button,
   Card,
-  Checkbox,
-  CheckboxList,
   ChoiceCard,
   ChoiceGroup,
   Empty,
@@ -54,7 +54,7 @@ import {
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useNoTabBar } from '../../app/usePageFoot.js'
-import { GROUPS_PATH, profilePath, useBack } from '../../app/nav.js'
+import { GROUPS_PATH, groupMembersPath, profilePath, useBack } from '../../app/nav.js'
 import {
   admit,
   confirmGroup,
@@ -67,10 +67,8 @@ import {
   loadPolicy,
   loadRequests,
   loadSession,
-  removeFromGroup,
   saveGroupProfile,
   setJoinPolicy,
-  setRoles,
   setUpTracking,
   signInAsGroup,
   signOutOfGroup,
@@ -80,7 +78,7 @@ import {
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { GROUP_COPY, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, JOIN_MESSAGE_MAX, JOIN_POLICIES, MEMBER_ROLE } from '../../constants/groups.js'
+import { GROUP_COPY, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, JOIN_MESSAGE_MAX, JOIN_POLICIES } from '../../constants/groups.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -89,8 +87,6 @@ import { useAtGroup, useGroupAvatar, useTrackerSpaceGroup } from '../../hooks/us
 import { isTouchDevice } from '../../utils/device.js'
 import {
   aboutPatch,
-  canChangeRoles,
-  canRemove,
   canReportGroup,
   countsAsMember,
   metaSpaceOf,
@@ -101,11 +97,11 @@ import {
   memberCount,
   memberCountWords,
   membersRead,
-  roleName,
-  rolesWords,
 } from '../../utils/atgroups.js'
+import { MEMBERS_SHOWN, personName } from '../../utils/groupMembers.js'
 import { ChallengesBlock } from './GroupPage.jsx'
 import { DeleteGroupSheet, InvitesSentSheet, ListingSheet, RoleListSheet, RulesSheet, TrackingSheet, VisibilitySheet } from './GroupAdminSheets.jsx'
+import { MemberRows, MembersLoading, useAtMembers, useMemberRows } from './members.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import { reportItem } from '../moderation/items.jsx'
@@ -113,7 +109,6 @@ import s from './Groups.module.css'
 import g from './GroupPage.module.css'
 import a from './AtGroupPage.module.css'
 
-const personName = (p) => p?.displayName || (p?.handle ? `@${p.handle}` : 'A member')
 const NEEDS_NET = 'This needs a connection.'
 const SETUP_KEY = (did) => `tracker-group-setup:${did}`
 
@@ -206,59 +201,25 @@ function JoinSheet({ open, onClose, name, onSend, busy }) {
 
 // ---- members ----
 
-function MembersBlock({ entry, myDid, abilities, signedIn, offline, onRoles, onRemove, desk }) {
-  const roster = entry?.roster
-  const confirmed = (roster?.members || []).filter((m) => m.confirmed)
-  const waiting = (roster?.members || []).filter((m) => m.confirmed === false)
-  const people = useProfiles(confirmed.map((m) => m.did))
+function MembersBlock({ groupRef, groupDid, name, entry, myDid, abilities, signedIn, offline, desk }) {
+  const members = useAtMembers({ groupDid, name, roster: entry?.roster, abilities, signedIn, offline })
+  const shown = useMemo(() => members.list.slice(0, MEMBERS_SHOWN), [members.list])
+  const { rows, named } = useMemberRows(shown, myDid)
+  const read = membersRead(entry)
+  const waiting = (entry?.roster?.members || []).filter((m) => m.confirmed === false)
   let body
-  if (!membersRead(entry)) {
-    body =
-      ['error', 'closed'].includes(entry?.membersState) ? (
-        <ReadFailed onRetry={entry.retry} offline="The members need a connection." className={s.line}>
-          Couldn’t load the members.
-        </ReadFailed>
-      ) : (
-        <Loading label="Loading the members">
-          <SkeletonText lines={2} />
-        </Loading>
-      )
+  if (!read) {
+    body = ['error', 'closed'].includes(entry?.membersState) ? (
+      <ReadFailed onRetry={entry.retry} offline="The members need a connection." className={s.line}>
+        Couldn’t load the members.
+      </ReadFailed>
+    ) : (
+      <MembersLoading />
+    )
   } else {
     body = (
       <>
-        <List label="Members">
-          {confirmed.map((m, i) => {
-            const p = people[i] || { did: m.did }
-            const you = m.did === myDid
-            const name = you ? 'You' : personName(p)
-            const roles = rolesWords(roster, m)
-            const mayRoles = signedIn && abilities.assignRoles && !you
-            const mayRemove = signedIn && !you && canRemove(abilities, m)
-            return (
-              <ListRow
-                key={m.did}
-                title={name}
-                subtitle={roles || (!you && p.displayName && p.handle ? `@${p.handle}` : undefined)}
-                leading={you ? <Avatar initials="You" tone="ink" size={36} /> : <Avatar name={p.displayName || p.handle || '?'} src={p.avatar || undefined} size={36} />}
-                href={you ? undefined : profilePath(m.did)}
-                linkAs={Link}
-                trailing={
-                  mayRoles || mayRemove ? (
-                    <Menu
-                      label={`More for ${name}`}
-                      items={[
-                        ...(mayRoles ? [{ label: 'Change roles', icon: <Icons.edit size={18} />, onSelect: offlineGuard(offline, () => onRoles({ member: m, name })) }] : []),
-                        ...(mayRemove
-                          ? [{ label: 'Remove from group', icon: <Icons.close size={18} />, onSelect: offlineGuard(offline, () => onRemove({ did: m.did, name })), separated: mayRoles }]
-                          : []),
-                      ]}
-                    />
-                  ) : undefined
-                }
-              />
-            )
-          })}
-        </List>
+        {named ? <MemberRows rows={rows} menuFor={members.menuFor} label="Members" /> : <MembersLoading count={shown.length} />}
         {waiting.length > 0 && abilities.admit && (
           <p className={s.line}>
             {waiting.length === 1 ? 'One person it let in hasn’t confirmed yet.' : `${waiting.length} people it let in haven’t confirmed yet.`}
@@ -268,83 +229,20 @@ function MembersBlock({ entry, myDid, abilities, signedIn, offline, onRoles, onR
       </>
     )
   }
-  return desk ? (
-    <Card title="Members" pad="list">
-      {body}
-    </Card>
-  ) : (
-    <Section title="Members" className={s.section}>
-      {body}
-    </Section>
-  )
-}
-
-function RolesSheet({ target, onClose, roster, abilities, groupDid }) {
-  const [picked, setPicked] = useState(() => new Set(target?.member?.roles || []))
-  const [busy, setBusy] = useState(false)
-  useEffect(() => setPicked(new Set(target?.member?.roles || [])), [target])
-  // They left, or were put out, with this open: there is nobody to give roles to.
-  const gone = !!target && !(roster?.members || []).some((m) => m.did === target.member.did)
-  useEffect(() => {
-    if (gone) onClose()
-  }, [gone]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!target || gone) return null
-  const roles = (roster?.roles || []).filter((r) => r.id !== MEMBER_ROLE)
-  const from = target.member.roles
-  const to = [MEMBER_ROLE, ...roles.filter((r) => picked.has(r.id)).map((r) => r.id)]
-  const allowed = canChangeRoles(abilities.assignable, from, to)
-  const may = (id) => abilities.assignable === '*' || (abilities.assignable || []).includes(id)
-  const save = async () => {
-    if (busy) return
-    setBusy(true)
-    try {
-      if (await setRoles(groupDid, target.member.did, to, from)) {
-        pushToast(`${target.name}’s roles are saved.`)
-        onClose()
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
+  const action = read && members.list.length > shown.length ? { label: 'See all', href: groupMembersPath(groupRef), linkAs: Link } : undefined
   return (
-    <ResponsiveSheet
-      open
-      onClose={onClose}
-      title={`${target.name}’s roles`}
-      description="Everyone in the group has the member role too."
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button full onClick={save} busy={busy} busyLabel="Saving" disabled={!allowed}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <div className={s.sheetBody}>
-        <CheckboxList legend="Roles" hideLegend>
-          {roles.map((r) => (
-            <Checkbox
-              key={r.id}
-              row
-              label={roleName(r)}
-              description={r.description || undefined}
-              checked={picked.has(r.id)}
-              disabled={!may(r.id)}
-              onChange={(e) => {
-                const next = new Set(picked)
-                if (e.target.checked) next.add(r.id)
-                else next.delete(r.id)
-                setPicked(next)
-              }}
-            />
-          ))}
-        </CheckboxList>
-        {roles.some((r) => !may(r.id)) && <p className={a.small}>Your roles let you give or take only some of these.</p>}
-      </div>
-    </ResponsiveSheet>
+    <>
+      {desk ? (
+        <Card title="Members" action={action} pad="list">
+          {body}
+        </Card>
+      ) : (
+        <Section title="Members" action={action} className={s.section}>
+          {body}
+        </Section>
+      )}
+      {members.sheets}
+    </>
   )
 }
 
@@ -691,7 +589,7 @@ export default function AtGroupPage({ groupRef }) {
   const { did, status, entry, member, abilities, manages, trackerSpace, asked, invite, mine, retry } = useAtGroup(groupRef)
   const avatarUrl = useGroupAvatar(did, entry?.profile?.about?.avatar)
   const tracker = useTrackerSpaceGroup(member ? trackerSpace : null, now)
-  const [sheet, setSheet] = useState(null) // 'join' | 'edit' | 'policy' | 'invite' | { roles } | { remove } | 'leave'
+  const [sheet, setSheet] = useState(null) // 'join' | 'edit' | 'policy' | 'invite' | 'leave' …
   const [busy, setBusy] = useState(null)
 
   // Back from the group's host after Sign in as the group.
@@ -809,19 +707,6 @@ export default function AtGroupPage({ groupRef }) {
       setBusy(null)
     }
   }
-  const confirmRemove = async () => {
-    const t = sheet?.remove
-    if (!t) return
-    setBusy('remove')
-    try {
-      if (await removeFromGroup(did, t.did)) {
-        pushToast(`${t.name} is out of ${name}.`)
-        setSheet(null)
-      }
-    } finally {
-      setBusy(null)
-    }
-  }
   const confirmLeave = async () => {
     setBusy('leave')
     try {
@@ -895,13 +780,14 @@ export default function AtGroupPage({ groupRef }) {
 
   const members = member ? (
     <MembersBlock
+      groupRef={groupRef}
+      groupDid={did}
+      name={name}
       entry={{ ...entry, retry }}
       myDid={myDid}
       abilities={abilities}
       signedIn={signedIn}
       offline={offline}
-      onRoles={(t) => setSheet({ roles: t })}
-      onRemove={(t) => setSheet({ remove: t })}
       desk={desk}
     />
   ) : null
@@ -1020,23 +906,18 @@ export default function AtGroupPage({ groupRef }) {
       {member && abilities.deleteGroup && (
         <DeleteGroupSheet open={sheet === 'delete'} onClose={() => setSheet(null)} groupDid={did} name={name} onDeleted={() => navigate(GROUPS_PATH, { replace: true })} />
       )}
-      {sheet?.roles && <RolesSheet target={sheet.roles} onClose={() => setSheet(null)} roster={entry?.roster} abilities={abilities} groupDid={did} />}
       <ResponsiveSheet
-        open={!!sheet?.remove || sheet === 'leave'}
+        open={sheet === 'leave'}
         onClose={() => setSheet(null)}
-        title={sheet === 'leave' ? `Leave ${name}?` : `Remove ${sheet?.remove?.name || 'them'} from ${name}?`}
-        description={
-          sheet === 'leave'
-            ? 'You stop seeing what’s in the group. What you logged in it stays in your own repo there. To come back, you ask again.'
-            : 'They can’t open the group any more. What their apps have already synced can’t be recalled.'
-        }
+        title={`Leave ${name}?`}
+        description="You stop seeing what’s in the group. What you logged in it stays in your own repo there. To come back, you ask again."
         footer={
           <>
             <Button variant="secondary" onClick={() => setSheet(null)}>
-              {sheet === 'leave' ? 'Stay' : 'Keep them'}
+              Stay
             </Button>
-            <Button full onClick={sheet === 'leave' ? confirmLeave : confirmRemove} busy={busy === 'leave' || busy === 'remove'} busyLabel={sheet === 'leave' ? 'Leaving' : 'Removing'}>
-              {sheet === 'leave' ? 'Leave' : 'Remove'}
+            <Button full onClick={confirmLeave} busy={busy === 'leave'} busyLabel="Leaving">
+              Leave
             </Button>
           </>
         }

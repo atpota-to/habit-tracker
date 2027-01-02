@@ -1298,7 +1298,8 @@ running clock and toasts hold still; a screen whose code isn't loaded yet
 changes at once; nothing under reduced motion); first run's and Start
 something together's steps use its `stepTransition`. Routes
 (`app/routes.jsx`): `/`; `/check-ins`, `/check-ins/:id`; `/trackers`,
-`/trackers/board`, `/trackers/insights`; `/friends`, `/friends/groups`; `/challenge/:did/:rkey`;
+`/trackers/board`, `/trackers/insights`; `/friends`, `/friends/groups`
+(`/members?group=`, everyone in one); `/challenge/:did/:rkey`;
 `/activity/:did/:rkey`; `/profile` (You), `/profile/edit`, `/profile/:actor[/:tab]`;
 the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]]`
 and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
@@ -3176,7 +3177,7 @@ not, Just you, Groups); New group at `/friends/groups/new-group`
 (`screens/groups/NewGroup.jsx`, made over the network, not queued; it asks which
 kind where Atmosphere Groups can be started); a private group's page
 at `/friends/groups?group=<space uri>` (`GroupPage.jsx`: its challenges' standings through
-`hooks/useGroups.js#useGroupBoard`, members, delete); a member's tracker in a space
+`hooks/useGroups.js#useGroupBoard`, its first members, delete); a member's tracker in a space
 through `RemoteTracker`; a space tracker's Sharing section prints the hard stop in
 place of the controls. `scripts/preview/shoot.mjs --spaces` serves both gates and a
 two-space fixture. Deferred (`docs/SPACES.md`): XP from space activity (would break the SQL⇄JS parity contract),
@@ -3252,7 +3253,12 @@ launch's read that is out or just in rather than ask again
 (`AtGroupsSection.jsx`); a group's page at `?group=<handle or DID>`
 (`AtGroupPage.jsx`, `hooks/useAtGroups.js`) has Join, Ask to join, Confirm and
 Leave, its challenges, members and rules, and Run the group
-(`GroupAdminSheets.jsx`); New group's form is `NewAtGroupForm.jsx`. An invite,
+(`GroupAdminSheets.jsx`); New group's form is `NewAtGroupForm.jsx`. A group's page of
+either kind shows five members, whoever runs it first, and See all opens everyone with a
+search (`GroupMembers.jsx` at `/friends/groups/members?group=`, `members.jsx`'s rows, menu
+and sheets, `utils/groupMembers.js`; spec §10.77; web only, iOS spec 00's I-169). Opening a
+group reads every member's host, so a page further in passes `useAtGroup(ref, { held: true
+})`. An invite,
 being let in and people waiting are rows in Notifications
 (`atgroups.js#groupNotifications`), read by the app, since nothing in a space
 reaches the AppView. An invite can also come as a push
@@ -3265,7 +3271,7 @@ the host's tools; a group's `!takedown` labels are honoured on read. Checks:
 `check-atgroups`, `check-group-names`, and `check-groups` in the backend's `npm
 run check`. Preview:
 `--groups` (a fake host; brings `--spaces`), `--group-session` (signed in as the
-group), `group:longrun`, `group:walkers`.
+group), `--group-members <n>` (a long list of people), `group:longrun`, `group:walkers`.
 
 **Agent access.** Settings → Agent access (`screens/settings/AgentSheet.jsx`,
 `utils/agentInstructions.js`) copies the instructions an AI agent needs, or
