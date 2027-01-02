@@ -90,7 +90,7 @@ import { buildModeration, parseMarks } from './moderation.mjs'
 import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
 import { FEEDBACK_OWNER_MODES, buildFeedbackFixture, feedbackGrants, feedbackPath, makeFeedbackNet, parseFeedback, FEEDBACK_MODES } from './feedback.mjs'
 import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
-import { GROUP_PEOPLE, LONGRUN, WALKERS, addCrowd, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
+import { GROUP_PEOPLE, LONGRUN, WALKERS, addCrowd, addGroupDeclarations, addGroupFixture, makeGroupHost, requestCrowd } from './groups.mjs'
 import {
   BSKY_BIO,
   REPORT_MODES,
@@ -389,6 +389,8 @@ Flags
   --group-session      with --groups: start signed in as Saturday Long Run
   --group-members <n>  with --groups: made-up people until Saturday Long Run, and the
                        private Morning run crew, have n members each
+  --group-requests <n>  with --groups: n people waiting to join Saturday Long Run (0 to 400;
+                       starts signed in as it, as --group-session does)
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
@@ -575,6 +577,7 @@ function parseArgs(argv) {
     groups: false,
     groupSession: false,
     groupMembers: 0,
+    groupRequests: null,
     social: false,
     appview: null,
     pds: null,
@@ -702,6 +705,13 @@ function parseArgs(argv) {
     } else if (a === '--group-members') {
       o.groupMembers = Number(val())
       if (!Number.isInteger(o.groupMembers) || o.groupMembers < 3 || o.groupMembers > 1000) throw new Error('--group-members takes a whole number from 3 to 1000')
+      o.groups = true
+      o.spaces = true
+    }
+    else if (a === '--group-requests') {
+      o.groupRequests = Number(val())
+      if (!Number.isInteger(o.groupRequests) || o.groupRequests < 0 || o.groupRequests > 400) throw new Error('--group-requests takes a whole number from 0 to 400')
+      o.groupSession = true
       o.groups = true
       o.spaces = true
     }
@@ -2135,9 +2145,10 @@ async function main() {
     // --groups: two Atmosphere Groups on a fake group host, their spaces in the same store.
     if (spaceFixture && scenario.groups) addGroupFixture(spaceFixture, now)
     const crowd = spaceFixture && scenario.groups && opts.groupMembers ? addCrowd(spaceFixture, opts.groupMembers, now) : []
+    const waiting = scenario.groups && opts.groupRequests !== null ? { count: opts.groupRequests, crowd: requestCrowd(opts.groupRequests, now) } : null
     // The signed-in account is in its own group, so it has to resolve too.
     const spaceProfiles = scenario.spaces
-      ? [{ did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }, ...SPACE_MEMBERS, ...(scenario.groups ? GROUP_PEOPLE : []), ...crowd]
+      ? [{ did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }, ...SPACE_MEMBERS, ...(scenario.groups ? GROUP_PEOPLE : []), ...crowd, ...(waiting?.crowd || []).map((w) => w.person)]
       : null
     const repo = makeRepo(fixture)
     const spaces = makeSpaceRepo(spaceFixture)
@@ -2147,7 +2158,7 @@ async function main() {
     const feedbackMode = scenario.loggedOut ? null : opts.feedback || (opts.all ? 'open' : null)
     const fb = feedbackMode ? buildFeedbackFixture(fixture, now, feedbackMode) : null
     if (fb && !String(scenario.variant || '').split(',').includes('first-run')) for (const o of fb.own) repo.put(o.collection, o.rkey, o.value)
-    const groupHost = spaces && scenario.groups ? makeGroupHost({ spaces, me: PREVIEW_DID, signedIn: opts.groupSession, now }) : null
+    const groupHost = spaces && scenario.groups ? makeGroupHost({ spaces, me: PREVIEW_DID, signedIn: opts.groupSession, now, waiting }) : null
     // --bsky-profile: the account's own Bluesky profile record (first run's Use Bluesky).
     if (opts.bskyProfile) repo.put('app.bsky.actor.profile', 'self', bskyProfileRecord(fixture))
     // --social: the people, their repos and the AppView over them, built from

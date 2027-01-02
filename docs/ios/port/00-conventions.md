@@ -1006,8 +1006,10 @@ nothing.
 carried (I-169). On the web a group's page, of either kind, shows its first
 five members and `See all`, which opens a page of its own, `Members`, with a
 search by name, handle or role; whoever runs the group is first there and on
-the group's page. 13 describes the app's pages, which list everyone. No record,
-rule or word the two share changed.
+the group's page. Waiting to join is the same since later that day (web plan
+P7.20): the newest three, a message cut at about 120 characters, and
+`See all 24` to a `Waiting to join` page. 13 describes the app's pages, which
+list everyone. No record, rule or word the two share changed.
 
 **You is your profile (2027-01-01; web D-63, web plan P37.1, web spec
 §10.73).** Not carried (I-166). The web's You is no longer D16: it is
@@ -5854,7 +5856,8 @@ group's members" at the end.
   two pages (`AtGroupParts.swift`, `GroupPageView.swift`) list everyone, so
   they have the same fault. Options: (a) left so; (b) the port: five rows, See
   all, and a `Members` screen with the system's search field over the same
-  rows, its rules from the web's `utils/groupMembers.js`. **Default: (a)**,
+  rows, its rules from the web's `utils/groupMembers.js`; and Waiting to join
+  the same way, three rows and a screen of everyone. **Default: (a)**,
   until it can be built and seen on a Mac; (b) is what the owner asked of the
   web. Touches 13. I-167 and I-168 were left to the web's branches open that
   day.
@@ -5895,6 +5898,10 @@ new. No Swift changed, and no spec: 13 §2 describes what the app does.
 were run with Node 22 and wrote nothing. The next free numbers are 325 for a
 ruling and 170 for an owner question (164, 165 and 168 are the open branches'
 to take).
+
+**People waiting to join a group (2027-01-02; web plan P7.20).** The front
+matter's paragraph on a group's members and I-169 say it with them; not
+carried. No Swift changed, and the three exporters wrote nothing.
 
 **A group's members (2027-01-02; web plan P7.19).** The front matter says what
 the web changed and that none of it is carried. §8: I-169 new. No Swift

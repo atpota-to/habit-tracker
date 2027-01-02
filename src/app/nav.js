@@ -169,6 +169,10 @@ export function groupPagePath(uri) {
 export function groupMembersPath(group) {
   return group ? `${GROUPS_PATH}/members?group=${encodeURIComponent(group)}` : GROUPS_PATH
 }
+/** Everyone waiting to join an Atmosphere Group, for whoever may let them in. */
+export function groupRequestsPath(group) {
+  return group ? `${GROUPS_PATH}/requests?group=${encodeURIComponent(group)}` : GROUPS_PATH
+}
 /** A challenge: `/challenge/:did/:rkey`, or its space permalink. */
 export function challengePath(uri) {
   const p = splitAtUri(uri)

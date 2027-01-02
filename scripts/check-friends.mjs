@@ -57,6 +57,7 @@ import * as R from '../src/utils/route.js'
 import { emojiFor } from '../src/utils/trackerGlyph.js'
 import { itemReading } from '../src/utils/readings.js'
 import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
+import { seeAllLabel } from '../src/utils/format.js'
 
 // The times below are written as the artboards write them (20:30); how each reads
 // by default, 8:30 PM, is check-time-format's (D-64).
@@ -1062,7 +1063,7 @@ check('Friends and Bluesky (D-56): the words', () => {
   eq(B.namesLine([priya], 4), 'Priya Nair and 3 more')
   eq(B.namesLine([{ handle: 'quiet.bsky.social' }, priya]), '@quiet.bsky.social and Priya Nair', 'a handle where there is no name')
   eq([B.namesLine([]), B.namesLine([{}], 3)], ['', ''], 'nothing until a name is known')
-  eq([B.seeAllLabel(7), B.moreLine(23), B.moreLine(0)], ['See all 7', 'And 23 more.', ''])
+  eq([seeAllLabel(7), B.moreLine(23), B.moreLine(0)], ['See all 7', 'And 23 more.', ''])
   eq([B.noneHereLine(1), B.noneHereLine(42)], ['The account you follow on Bluesky isn’t here yet.', 'None of the 42 accounts you follow on Bluesky are here yet.'])
   // The switch as a button: four states, each read out beginning with what is seen.
   const states = [B.followAllWords(), B.followAllWords({ on: true }), B.followAllWords({ none: true }), B.followAllWords({ on: true, none: true })]
