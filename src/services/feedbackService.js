@@ -11,7 +11,7 @@
 //   what you sent and voted for   your own host (ownRepo.js), which knows
 //                                 what you did a second ago
 //   everyone else's               a public index of which records link to
-//                                 which (FEEDBACK_INDEX_URL: the discussions
+//                                 which (linkIndex.js: the discussions
 //                                 naming the board, the replies and votes
 //                                 naming a discussion), then each record
 //                                 from a public cache (FEEDBACK_RECORDS_URL)
@@ -26,14 +26,14 @@
 // utils/feedback.js; this file only sends them.
 //
 // Other people's records are held to what a record can say (utils/foreign.js).
-import { FEEDBACK_INDEX_URL, FEEDBACK_OWNER_DID, FEEDBACK_PAGE, FEEDBACK_RECORDS_URL, FEEDBACK_SPACE_RKEY, USERINPUT } from '../constants/feedback.js'
+import { FEEDBACK_OWNER_DID, FEEDBACK_PAGE, FEEDBACK_RECORDS_URL, FEEDBACK_SPACE_RKEY, USERINPUT } from '../constants/feedback.js'
 import { fromTheirHost, getRecordFromPds, listRecordsFromPds } from '../utils/didResolver.js'
 import { foreign } from '../utils/foreign.js'
 import { isRecordNotFound } from '../utils/recordNotFound.js'
 import { moderatorsOf, uriParts } from '../utils/feedback.js'
+import { getJson, linksAt, linksTo, withQuery } from './linkIndex.js'
 import { ownReads } from './ownRepo.js'
 
-const ANSWER_TIMEOUT_MS = 12 * 1000
 /** How many requests to the index or the cache are out at once. */
 const AT_ONCE = 8
 /** The most pages of one collection read from one repo (100 records a page). */
@@ -41,25 +41,6 @@ const MAX_PAGES = 10
 const PAGE = 100
 /** The most pages of a thread's replies (100 a page). */
 const THREAD_PAGES = 3
-
-async function getJson(url) {
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), ANSWER_TIMEOUT_MS) : null
-  try {
-    const res = await fetch(url, { headers: { accept: 'application/json' }, ...(ctrl ? { signal: ctrl.signal } : {}) })
-    const body = await res.json().catch(() => null)
-    if (!res.ok) {
-      const err = new Error(body?.message || `HTTP ${res.status}`)
-      err.status = res.status
-      if (body?.error) err.code = body.error
-      throw err
-    }
-    if (!body || typeof body !== 'object') throw new Error('No answer')
-    return body
-  } finally {
-    if (timer) clearTimeout(timer)
-  }
-}
 
 // `fn` over `items`, at most `AT_ONCE` at a time, in order.
 async function pool(items, fn) {
@@ -74,8 +55,6 @@ async function pool(items, fn) {
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, run))
   return out
 }
-
-const withQuery = (base, path, params) => `${base}${path}?${new URLSearchParams(params)}`
 
 // ---- the owner's and the moderators' repos -----------------------------------
 
@@ -181,17 +160,6 @@ async function cachedRecord({ did, collection, rkey }) {
   }
 }
 
-// The records that link to `target`, one page: `{ rows: [{ did, collection, rkey }], cursor, total }`.
-async function linksTo(target, collection, path, { cursor, limit }) {
-  const page = await getJson(
-    withQuery(FEEDBACK_INDEX_URL, '/links', { target, collection, path, limit: String(limit), ...(cursor ? { cursor } : {}) }),
-  )
-  const rows = (Array.isArray(page?.linking_records) ? page.linking_records : [])
-    .map((r) => ({ did: String(r?.did || ''), collection: String(r?.collection || ''), rkey: String(r?.rkey || '') }))
-    .filter((r) => r.did.startsWith('did:') && r.collection === collection && /^[A-Za-z0-9._:~-]{1,512}$/.test(r.rkey))
-  return { rows, cursor: page?.cursor || null, total: Number(page?.total) || 0 }
-}
-
 // Each row's record. One the cache has no record for is gone (deleted since
 // the index heard of it); one it couldn't answer for is `missed`.
 async function hydrate(rows) {
@@ -228,8 +196,7 @@ export async function readCounts(uris) {
   let missed = 0
   await pool([...new Set(uris)], async (uri) => {
     try {
-      const all = await getJson(withQuery(FEEDBACK_INDEX_URL, '/links/all', { target: uri }))
-      const links = all?.links || {}
+      const links = await linksAt(uri)
       counts[uri] = {
         votes: Number(links[USERINPUT.upvote]?.['.subject.uri']?.distinct_dids) || 0,
         replies: Number(links[USERINPUT.reply]?.['.subject.uri']?.records) || 0,

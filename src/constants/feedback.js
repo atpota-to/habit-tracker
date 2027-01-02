@@ -8,8 +8,10 @@
 // server of ours keeps any of it, and another app that reads the same
 // lexicons shows the same board.
 //
-// No imports and plain values only: the check scripts and the preview
-// harness import this file by a relative path.
+// Plain values only, and nothing imported but the index's address (which
+// trackers ask too, D-69): the check scripts and the preview harness import
+// this file by a relative path.
+import { LINK_INDEX_URL } from './links.js'
 
 // A build's own settings (Vite's; absent in Node, where the checks run).
 const env = (typeof import.meta !== 'undefined' && import.meta.env) || {}
@@ -55,7 +57,7 @@ export const FEEDBACK_WRITES = Object.freeze({
 // replies and votes of a discussion. And a cache that answers for a record
 // in anyone's repo. Named here and in services/feedbackService.js only; the
 // privacy policy names both (constants/legal.js).
-export const FEEDBACK_INDEX_URL = 'https://constellation.microcosm.blue'
+export const FEEDBACK_INDEX_URL = LINK_INDEX_URL
 export const FEEDBACK_RECORDS_URL = 'https://slingshot.microcosm.blue'
 
 // The board as its owner's first visit writes it. The kinds are the space's

@@ -286,12 +286,23 @@ public enum ConnectionForm {
     /// `sourceOf(collection)`: a collection in words. An app we don't know is
     /// named by its NSID, "From statusphere.xyz", its records "records".
     public static func sourceOf(_ collection: String?) -> KnownSource {
-        if let known = Connections.knownSource(collection) { return known }
+        Connections.knownSource(collection) ?? unnamed(collection)
+    }
+
+    private static func unnamed(_ collection: String?) -> KnownSource {
         let c = JSText.trim(collection ?? "")
         let domain = authorityOf(c)
         return KnownSource(collection: c, name: c, one: "record", many: "records",
                            about: domain.isEmpty ? "" : "From \(domain)",
                            dateField: Connections.usualDateField(c), known: false)
+    }
+
+    /// The same for a whole connection, which may count records that name its
+    /// owner (`Connections.isLinked`).
+    public static func sourceOf(connection: JSONObject?) -> KnownSource {
+        if let known = Connections.knownSource(of: connection) { return known }
+        let collection = Connections.text(connection?["collection"])
+        return Connections.isLinked(connection) ? unnamed(collection) : sourceOf(collection)
     }
 
     /// `recordsWords(n, source)`: "1 post", "1,200 posts"; "records" with no
@@ -860,13 +871,13 @@ public enum ConnectionForm {
     public static func summaryRows(_ connection: (any ConnectionReading)?, pastFrom: String = "", cal: JSCalendar,
                                    locale: Locale) -> [SummaryRow] {
         guard let c = connection?.raw, !collection(connection).isEmpty else { return [] }
-        let s = sourceOf(collection(connection))
+        let s = sourceOf(connection: c), isLinked = Connections.isLinked(c)
         let days = dates(cal, locale)
-        var rows = [SummaryRow(id: "source", title: "Counts", value: s.name),
-                    SummaryRow(id: "metric", title: "As", value: metricTitle(connection))]
+        var rows = [SummaryRow(id: "source", title: "Counts", value: s.name)]
+        if !isLinked { rows.append(SummaryRow(id: "metric", title: "As", value: metricTitle(connection))) }
         // The path it reads, which for a play's old `artistName` is not the stored one.
         let field = Connections.fieldPath(collection(connection), JSText.trim(Connections.text(c["field"])))
-        if needsField(ConnectionMetric(rawValue: metricText(connection))), !field.isEmpty {
+        if !isLinked, needsField(ConnectionMetric(rawValue: metricText(connection))), !field.isEmpty {
             rows.append(SummaryRow(id: "field", title: "Reads", value: field))
         }
         let conditions = conditions(connection).map { conditionWords(raw: $0) }.filter { !$0.isEmpty }

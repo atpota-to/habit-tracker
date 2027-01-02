@@ -242,9 +242,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 334 rulings (§7, C-1 to C-333 and C-335). §4 says where
+   concurrency rules (§6) and 335 rulings (§7, C-1 to C-335). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-174 (C-334 and I-172 are an open pull request's, #278).
+   free number, C-336, and a new question I-174.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4318,7 +4318,18 @@ What the research could not confirm without Xcode, and what the build found:
   - The owner asked for a way to announce new features from inside the app. On the web it is a page at `/updates`, kept as
     standard.site's records in the app's own account, and a row in everyone's Notifications. Not carried (I-171, new); 00's
     front matter says what the specs quote that changed. No Swift changed and nothing was compiled.
-  - The next free numbers: C-334 and I-174.
+  - The next free numbers: C-334 and I-172.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's trackers that count records naming you (web D-69).
+  - The app counts none of them, and must not take one for your own records: New followers and New follows name the same
+    collection (C-334; `Connections.isLinked`, `LinkedConnectionTests`). Its days show as the web counted them, its
+    settings say it catches up in a browser, and it can be disconnected there.
+  - The two ideas that make one are left out of the app's catalogue by the exporter (`presetsHere()`), and the harness's
+    `followers` variant out of its sample accounts. `Terms.policyDate` is January 4, 2027.
+  - The app target's part, parsed and not compiled: `Screens/Tracker/TrackerPageViewModel.swift` and
+    `Screens/TrackerSettings/ConnectionSection.swift`.
+  - The package: 6,487 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The exporters
+    wrote the presets, their fields, the marks and the terms.
+  - The next free numbers: C-335 and I-174.
 - 2027-01-02 (Linux cloud session, no Xcode), the plus in the tab bar (web D-71, its P45.1 and P45.2; C-335, 11 §2.20).
   - **What it is**: a disc between Trackers and Friends that opens one sheet, your trackers as tiles and then New tracker,
     New challenge, New group and Invite friends. A count goes up by its step and a yes or no is done by the press itself, with
@@ -4336,4 +4347,4 @@ What the research could not confirm without Xcode, and what the build found:
     tab's symbol at its own size, and nobody has seen it there.
   - The package: 6,493 tests in 539 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing more on a second run (148 files).
-  - The next free numbers: C-336 and I-174. C-334 and I-172 are an open pull request's (#278).
+  - The next free numbers: C-336 and I-174.
