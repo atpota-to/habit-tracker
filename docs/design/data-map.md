@@ -1367,6 +1367,14 @@ Profile: `utils/firstRunProfile.js` (`probeBskyProfile`, `profileWrite`) with
 `recordReferral(did, via)`. Capture: `services/referralService.js#captureRefFromUrl()`
 in `main.jsx` before the router. Ladder: §3.6.
 
+**Who invited you** (D-78) is asked through `hooks/useReferralInvite.js` in three
+places: first run's first step (`onboarding/InvitedStep.jsx`), once more by
+`app/effects/InviterPrompt.jsx` for an account up to 14 days old
+(`utils/inviteTargets.js#shouldAskInviter`; `app/overlays.js#openReferral`), and
+Settings' You were invited. Only an address nobody has (a 400 from the lookup)
+discards an invite; a lookup that failed keeps it for the next load. A visitor's
+name for it is `hooks/useInviter.js`, drawn by `invite/InvitedBy.jsx`.
+
 ### 2.19 Sharing to Bluesky
 
 | Call | Does |
@@ -1798,10 +1806,13 @@ through `hooks/useReferralStats.js`, so a failed read is hedged rather than
 printed as 0), `loadReferralStats(did)` (=
 `referralPerks(loadReferralCount)`), `loadReferralLeaderboard({ limit = 25 })`
 → `[{ did, handle, referrals }]` (no caller yet). Boot: `captureRefFromUrl()`
-(stores `tracker-pending-ref` and strips `?ref=`). Store-only:
-`getPendingRef()`, `clearPendingRef()`. Links: a page's own
-address, `utils/appLink.js#buildAppLink({ ref: handle || did, path })`, not the
-unused `buildInviteLink`; a profile's Share carries no code
+(stores `tracker-pending-ref`, and strips `?ref=` or goes on from an invite's
+own address to what it is to). `getPendingRef()`, `getPendingInvite()` → `{ ref,
+to } \| null`, `getPendingVia()`, `pendingAsked()`, `markPendingAsked()`;
+store-only: `clearPendingRef()`. Links: a page's own
+address, `utils/appLink.js#buildAppLink({ ref: handle || did, path })`, and an
+invite's, `buildInviteLink({ handle, did, to })` over
+`utils/inviteLink.js#invitePath({ ref, to })` (D-78); a profile's Share carries no code
 (`friends/share.js#profileLink`). The ladder and
 the invites page's model: `utils/referrals.js` (`invitesModel`; D-23: only
 rewards that exist).
@@ -1975,7 +1986,12 @@ one may have on the app's own host without and with support (D-73), null where
 there is no host. `supporter` is the union of
 every provider (`sql/027`, `sql/037`, `docs/SUPPORTERS.md`): `source` the newest that
 counts (`stripe`, `apple` or `patreon`; `anisota` or `grant`, D-55, only where none
-of those does), `sources` all that count now. The answer's `admin` (true only from
+of those does; `invites`, D-78, likewise), `sources` all that count now. The
+answer's `invites` (`{ steps, days, joined, counted, given, until, waiting, granted,
+friends }`, null where the server has nothing to say) is read through
+`utils/invites.js#cleanInvites`, kept with the rest of the reading
+(`state/limitsStore.js`) and given to screens by `hooks/useInvites.js#useInvites()`
+→ `{ invites, kept }`, which asks the server nothing. The answer's `admin` (true only from
 a read that said so, never kept on the device) says whether Settings draws People
 with full access.
 Show Stripe when `stripeEnabled && stripeConfigured !== false`. What the
@@ -3576,7 +3592,7 @@ viewer makes too, with no viewer DID.
 | Log today, yesterday or a picked day, by substrate | §2.2 "Past day" column; `app/overlays.js#openLogSheet(trackerUri?, { date? })` opens `screens/log/LogSheet.jsx`, whose body is picked by substrate (`LogBodies.jsx`, `JournalBody.jsx`; `trackerPageLog.js#logKindOf`): number a day editor, time a session, list the composer, dataset the form, game a finished match | OFF |
 | Day already logged: "saving rewrites it" | `editDay` vs `logNumber({ date })`; date ≤ today | OFF |
 | Pick a tracker first (the sheet's picker, with its own "didn't load" card) | `trackerPageLog.js#loggableTrackers`: not archived, not connected, not projects (`refusalFor` says why for the rest, `pickerItselfWords` when they are all there is) | |
-| From the tab bar's plus, on a phone (P50, D-76): a count goes up by its step, a yes or no is done, each with Undo; anything else opens its own sheet, clock or page; More is the log sheet's picker | `openAddSheet()` → `screens/add/AddSheet.jsx`: `useTrackers`, `useCheckinConfig`, `useClock`, `useSpaces`; `screens/add/logNow.js`: `stepCounter`, `tapToggle`, and for Undo `stepCounter` by the step back, `editDay`, or `clearDay(…, { own: true })` where the day held nothing | OFF |
+| From the tab bar's plus, on a phone (P50, D-76): a count goes up by its step, a yes or no is done, each with Undo; anything else opens its own sheet, clock or page; More is the log sheet's picker; Invite friends is `openInvite()` (D-78) | `openAddSheet()` → `screens/add/AddSheet.jsx`: `useTrackers`, `useCheckinConfig`, `useClock`, `useSpaces`; `screens/add/logNow.js`: `stepCounter`, `tapToggle`, and for Undo `stepCounter` by the step back, `editDay`, or `clearDay(…, { own: true })` where the day held nothing | OFF |
 | Time session entry: day, start, end (past midnight = start day), category, note | `addTimeEntry`, `editTimeEntry`; `utils/timeEntry.js` (`parseMin` accepts `7:30`, `730`, `7h30`; `sessionTimes`, `canSaveSession`); edit with untouched times saves category and note only | OFF |
 | List composer: title, body, a word or None, up to 4 photos with alt text | `hooks/useImageDrafts.js`, `uploadEntryImages` (NET) then `addListEntry` or `editListEntry`; `utils/journal.js#composerBlocker` says why it can't save | NET for photos |
 | Dataset form: one control per field type, note, photos, repeat from a row | `addRow`, `editRow`; `dataset.js#draftToFields`, `ratingOptions`, `missingRequired`; native select past 12 choices (`SELECT_AT`) | OFF |
@@ -3793,7 +3809,7 @@ before.
 | A card that leaves closes up and one that arrives among the cards shown, or comes back, opens; never the first draw, an older page or a card re-keyed over the same entries | `ui/Presence` and `usePresence` (`ready: feed.settled`, a card's parts its entries' URIs) over `utils/listPresence.js#presentRows`, `settleRow`; `screens/friends/useOlder.js` skips a row still closing | |
 | Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` beside the first; the page asks for the thread's likes and replies beside it too (`hooks/useHeadStart.js`, `beginEngagement`), drawn only under the card | PDS, AV |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is Ethogram?"). The tab: "<h1> · Ethogram" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
-| Invite: your invite link in the share sheet, else copied | `friends/share.js#shareInvite` (`inviteLink`, `shareLink`), a not-here profile's Invite them too | |
+| Invite: the Invite sheet (D-78) | `app/overlays.js#openInvite`; the link is `friends/share.js#inviteLink`, shared by `shareLink`, a not-here profile's Invite them too | |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
 | "You follow them on Bluesky" (DD5, D-56): the rail card, a phone's row, their sheet, Follow all, and the line in a Following feed with nobody in it, or over the All that stands in for it; nobody left to offer while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` (`BlueskyCard`, `BlueskyRow`, `BlueskyNone`), `friends/followAll.js` → `setBskyGraph` | PDS, AV, OFF |
 | Groups and challenges strip, and the featured challenge ("214 people in, including Jonas") | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`); `friends/GroupsStrip.jsx` on `useChallengeBoard` | OFF, AV |

@@ -921,9 +921,16 @@ await group('overlays · the import sheet (P8.6)', async () => {
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
   ok(
-    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'add', 'compose', 'feedback', 'import', 'library', 'log', 'moderate', 'newArea', 'newBoard', 'palette', 'report', 'support', 'who']),
-    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, the plus’s sheet, a moderator’s confirm, Search and commands and what it makes, and the feedback form (D-61) too',
+    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'add', 'compose', 'feedback', 'import', 'invite', 'library', 'log', 'moderate', 'newArea', 'newBoard', 'palette', 'referral', 'report', 'support', 'who']),
+    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, the plus’s sheet, a moderator’s confirm, Search and commands and what it makes, the feedback form (D-61), Invite friends and who invited you (D-78) too',
   )
+  // An invite is to something a link can open, or to the app.
+  const inv = overlays.openInvite({ kind: 'challenge', id: null })
+  ok(overlays.getOverlays().open.find((x) => x.id === inv)?.payload.to === null, 'Invite friends never opens on something in a space')
+  overlays.closeOverlay(inv)
+  const by = overlays.openReferral({ did: 'did:plc:mira', ref: 'mira.test' })
+  ok(overlays.openReferral({ did: 'did:plc:mira', ref: 'mira.test' }) === by, 'who invited you is asked by one sheet')
+  overlays.closeOverlay(by)
   // The feedback form (D-61): an overlay, so an app update waits for a draft.
   const fbk = overlays.openFeedbackForm()
   ok(overlays.findOverlay('feedback', (p) => p.uri === null) === fbk, 'Send feedback opens as an overlay, with nothing to edit')

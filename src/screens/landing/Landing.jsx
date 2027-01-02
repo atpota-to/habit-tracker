@@ -64,6 +64,7 @@ import DataLevels from './DataLevels.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import Features from './Features.jsx'
 import IosSoon from './IosSoon.jsx'
+import InvitedBy from '../invite/InvitedBy.jsx'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { NEWS_PATH } from '../../constants/news.js'
 import s from './Landing.module.css'
@@ -232,6 +233,7 @@ export default function Landing() {
             <div className={s.board}>
               <div className={s.hero} data-surface="dark">
                 <div className={s.heroHead}>
+                  <InvitedBy />
                   <h1 id={titleId} className={s.title}>
                     Track anything in your life, alone or with friends.
                   </h1>

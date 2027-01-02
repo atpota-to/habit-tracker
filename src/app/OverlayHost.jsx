@@ -10,7 +10,7 @@
 // Signed out (a public page, P6.19) the kinds that need an account (the
 // composer posts, the log sheet and the plus's log, a report is sent as you, an import
 // writes workouts, Accounts switches, the library sheet keeps a book or a
-// film, support is yours, a copy is made in your repo, Search and commands
+// film, support is yours, an invite is, a copy is made in your repo, Search and commands
 // lists your account, an area or a board is made in it:
 // overlays.js#OVERLAY_NEEDS_ACCOUNT) never open: one asked for is closed at once, before it draws, so a stray control
 // can't put a sheet over a page that writes nothing.
@@ -33,6 +33,8 @@ const ImportSheet = lazy(() => loadChunk(() => import('../screens/tracker/workou
 const AccountsSheet = lazy(() => loadChunk(() => import('../screens/accounts/AccountsSheet.jsx')))
 const LibrarySheet = lazy(() => loadChunk(() => import('../screens/library/LibrarySheet.jsx')))
 const SupportSheet = lazy(() => loadChunk(() => import('../screens/settings/SupportSheet.jsx')))
+const InviteSheet = lazy(() => loadChunk(() => import('../screens/invite/InviteSheet.jsx')))
+const ReferralSheet = lazy(() => loadChunk(() => import('../screens/settings/ReferralSheet.jsx')))
 const SupporterSheet = lazy(() => loadChunk(() => import('../screens/you/SupporterSheet.jsx')))
 const AppSheet = lazy(() => loadChunk(() => import('../screens/bluesky/AppSheet.jsx')))
 const WhoCanSeeSheet = lazy(() => loadChunk(() => import('../screens/shared/WhoCanSeeSheet.jsx')))
@@ -107,6 +109,16 @@ const KINDS = {
   support: ({ open, onClose }) => (
     <Suspense fallback={null}>
       <SupportSheet open={open} onClose={onClose} />
+    </Suspense>
+  ),
+  invite: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <InviteSheet open={open} to={payload?.to ?? null} onClose={onClose} />
+    </Suspense>
+  ),
+  referral: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <ReferralSheet open={open} referrer={payload?.referrer ?? null} onClose={() => onClose()} />
     </Suspense>
   ),
   supporter: ({ open, payload, onClose }) => (

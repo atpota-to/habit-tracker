@@ -10,7 +10,6 @@
 // confirmed by a toast with Undo (logNow.js).
 import { useEffect, useState } from 'react'
 import { Icons, ResponsiveSheet, labelAttr } from '../../ui'
-import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { useSpaces } from '../../state/spaceStore.js'
@@ -18,9 +17,8 @@ import { trackerByUri, useCheckinConfig, useClock, useTrackers } from '../../sta
 import { ADD_WORDS, addTiles, logsAtOnce, opensSheet, shownTiles, startItems } from '../../utils/addSheet.js'
 import { loggableTrackers } from '../../utils/trackerPageLog.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
-import { openLibrarySheet, openLogSheet } from '../../app/overlays.js'
+import { openInvite, openLibrarySheet, openLogSheet } from '../../app/overlays.js'
 import { openCreate, openNewChallenge, openNewGroup, openTracker } from '../../app/nav.js'
-import { shareInvite } from '../friends/share.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { logNow } from './logNow.js'
 import s from './AddSheet.module.css'
@@ -70,7 +68,6 @@ function Tile({ tile, tracker, onPress }) {
 }
 
 export default function AddSheet({ open, onClose }) {
-  const { session } = useAuth()
   const { trackers, entriesByTracker } = useTrackers()
   const { running } = useClock()
   const config = useCheckinConfig()
@@ -87,7 +84,7 @@ export default function AddSheet({ open, onClose }) {
 
   const byUri = new Map(trackers.map((t) => [t.uri, t]))
   const more = loggableTrackers(trackers).length > 0
-  const go = { tracker: openCreate, challenge: openNewChallenge, group: openNewGroup, invite: () => shareInvite(session) }
+  const go = { tracker: openCreate, challenge: openNewChallenge, group: openNewGroup, invite: () => openInvite() }
   const then = (fn) => () => {
     onClose()
     fn()
@@ -98,7 +95,7 @@ export default function AddSheet({ open, onClose }) {
         const Icon = Icons[icon]
         return (
           <li key={id}>
-            <button type="button" className={s.start} onClick={then(go[id])}>
+            <button type="button" className={s.start} aria-haspopup={id === 'invite' ? 'dialog' : undefined} onClick={then(go[id])}>
               <Icon size={20} />
               {label}
             </button>

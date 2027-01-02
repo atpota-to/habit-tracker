@@ -40,7 +40,7 @@ ALTER TABLE trackerapp.trackerapp_supporter_entitlements
   DROP CONSTRAINT IF EXISTS trackerapp_supporter_entitlements_provider_check;
 ALTER TABLE trackerapp.trackerapp_supporter_entitlements
   ADD CONSTRAINT trackerapp_supporter_entitlements_provider_check
-  CHECK (provider IN ('stripe', 'apple', 'patreon', 'grant'));
+  CHECK (provider IN ('stripe', 'apple', 'patreon', 'grant', 'invites')); -- 'invites' is 042's, named here so that running this again over its rows isn't refused
 -- A row typed by hand names an account by its DID, and one of the two roles.
 ALTER TABLE trackerapp.trackerapp_supporter_entitlements
   DROP CONSTRAINT IF EXISTS trackerapp_supporter_entitlements_grant_check;

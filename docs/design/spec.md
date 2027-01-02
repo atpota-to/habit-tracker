@@ -727,7 +727,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
 | The plus: log or start something | not drawn (§10.88) | sheet over the current route | From the middle of a phone's tab bar (D-76): your trackers as tiles, a simple one logged by the press itself, then New tracker, New challenge, New group, Invite friends ("The plus" below) |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
-| First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14); ends by offering the first check-in |
+| First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14), and one before them for someone who was invited (D-78); ends by offering the first check-in |
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
@@ -753,7 +753,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Groups we host | not drawn (§10.82) | `/settings/groups` | For a moderator or an admin (D-70): the groups on our own group host and how many people are in each, never who |
 | Moderation | not drawn (§10.78) | `/settings/moderation` | For a moderator alone (D-66): reports, what is hidden, the log |
 | Private spaces | not drawn | `/settings/spaces` | |
-| Invite friends | not drawn | `/settings/invites` | |
+| Invite friends | not drawn (§10.90) | `/settings/invites` | What an invite is, what bringing friends earns and who they are (D-78) |
+| Invite friends, the sheet | not drawn (§10.90) | sheet over the current route | `screens/invite/InviteSheet.jsx`: what the invite is to, its card, share or post (D-78) |
 | Notifications | not drawn | `/notifications` | |
 | Achievements | not drawn | `/achievements` | |
 | Leaderboard | not drawn | `/leaderboard` | |
@@ -2294,8 +2295,8 @@ Just you).
   "Nothing new in Following, so this is everyone." or "You don’t follow
   anyone yet, so this is everyone." (on a page with no one else's check-ins it
   isn't said). The button at the top right is Invite, in
-  words: one press opens the device's share sheet with your invite link, or
-  copies the link where there is none (§10.76).
+  words, and opens Invite friends (D-78, "Invites" below). The Invite card is
+  in the rail on desktop and under the groups strip on a phone.
   Pull down on a phone to read the feed again. A check-in of
   your own that you delete, or take off your profile, from its card's More
   leaves the feed at once, whatever the index still answers, and its card
@@ -2349,7 +2350,7 @@ Just you).
   handle and bio, Follow, Share, More) without the level, the streak or the
   counts, and in place of the tabs says it once: "Greta isn’t on Ethogram
   yet", "Follow them now, and their check-ins show in Following once they
-  start.", and Invite them, which shares your invite link. Signed out it
+  start.", and Invite them, which opens Invite friends. Signed out it
   says "What they track in public shows here once they start." and has no
   button. A host that didn't answer says nothing, and the page is as it is
   for anyone.
@@ -2563,6 +2564,58 @@ Just you).
   sheet) and Post the invite on Bluesky. The count comes from the AppView,
   never a made-up figure; the ladder shows only rewards that exist (D-23).
   One privacy sentence: who joined through your link is public.
+- **Invites** (D-78, §10.90; not drawn).
+  - **Invite friends, the sheet**, is every invite, wherever it is asked for.
+    Under what bringing friends earns (the places on the way to the next step,
+    and the line beside them) it asks What to: **Just the app**, then your
+    challenges that haven't ended, then your Atmosphere Groups, four of them and
+    then the rest, a line each ("Challenge · 12 days left", "Group · Anyone can
+    join"). Under it the card that link shows, the picture itself, "The card
+    your link shows". The foot is Post on Bluesky and Share link (Copy link
+    where there is no share sheet; with one, Copy the link is under the
+    card). Opened from a challenge or a group, that one is picked. Nothing in a
+    private space is ever listed, and a challenge that counts only the people
+    its maker names is there only when it was opened from it, and says so.
+  - **What it earns**, only where the server offers it: "Bring 3 friends and
+    you’re a supporter for 3 months. Bring 10 and it’s a year.", then "2 more
+    and you’re a supporter for 3 months.", with a place for each friend on the
+    way: a ticked face for one who counts, a plain face for one who has joined
+    and doesn't yet, a dashed place for one still to come. To someone who is a
+    supporter another way it says the time is "kept for when your support
+    ends".
+  - **The Invite card**, on Friends and You: "Invite friends" and that line, the
+    places under it (on You, "Only you see this.", since the rest of the page is
+    what others see). One button, which opens the sheet. It goes once there is
+    nothing more to earn; the buttons stay.
+  - **Also**: the sidebar's Invite friends, a quiet 44px link over Support the
+    app, and on a phone the one behind the plus (D-76); a public challenge's Share and "Send a
+    link instead" in its Invite people; a group's page, Invite with a link,
+    where it lets anyone in or takes requests; the step after making a public
+    challenge; and "Bring a friend along", a row under a check-in's summary on
+    the days its streak reaches 3, 7, 14, 30, 60, 100, 200 or 365.
+  - **As it moves**, a toast: "A friend you invited counts now. 2 more and
+    you’re a supporter for 3 months.", and "You’ve brought 3 friends. You’re a
+    supporter for 3 months."
+  - **The page**, `/settings/invites`: Your link (Invite friends, Copy your
+    link), Free months as a supporter (what you have, "You’re a supporter until
+    2 April 2027, for bringing 3 friends.", the way to the next step, and who
+    counts, in one sentence), who joined (the count from the AppView, never a
+    made-up figure, and each of them by name: "Counts", "Not yet: 3 days of
+    logging", "Was already here"), then Badges and XP, which has only rewards
+    that exist (D-23). One privacy sentence: who joined through your link is
+    public. Settings' row says "1 of 3 friends" once one counts.
+  - **Being invited.** An invite opens what it is to: the landing, the challenge
+    or the group. Until you answer it, one line says who asked, with their face:
+    "Mira Okafor invited you to a challenge", on the landing, over the way in on
+    a public page and on the sign-in. Somebody is named only once their account
+    was found; until then, "You’re invited to Ethogram".
+  - **First run's first question**, before the ideas, for a new account that came
+    by one: "Did Mira Okafor invite you?", their face and handle, "They’ll get
+    the credit for bringing you here.", Also follow them (ticked), and that
+    the answer is public. No thanks goes on, and so does Yes, they did. It waits
+    five seconds at most to learn who it is from, and then can be passed. Someone
+    who skipped first run is asked once more, as a sheet, in their first two
+    weeks.
 - **Landing** (a board since P7.5, the owner's pick of five directions:
   more shown, less said). The page is one board of the sample week's real
   tiles, the headline its first cell: a tile on the check-in ink
@@ -2788,8 +2841,7 @@ Just you).
   - **Start something** is a section under them: New tracker, New challenge,
     New group (only where spaces work for the account) and Invite friends, two
     to a row, 60px high on `--fill`, an odd one out across the whole row.
-    Invite friends opens the share sheet, or copies your link where there is
-    none. With no tracker to log, it is the sheet's title and all it has.
+    Invite friends opens the Invite sheet (D-78). With no tracker to log, it is the sheet's title and all it has.
   - **Closing comes first**: what a press opens comes over the page, never
     over this sheet.
   - **While the app loads** the plus is there and quiet (`--fill-on`, its plus
@@ -2887,14 +2939,18 @@ Just you).
     ("Support monthly", "Support yearly") and the line reads "Checkout shows
     the price before you pay, and you can stop any time." Patreon, where it
     is set up beside Stripe, is a text link under the card ("Or support on
-    Patreon"); alone, it is the button. For 30 days after support ends the
+    Patreon"); alone, it is the button. Where friends can earn it (D-78) a text
+    link under the card says "Or bring 3 friends for 3 months free", and opens
+    Invite friends. For 30 days after support ends the
     sheet gives the day the limits apply from, over the card. Offline the
     buttons are off and a line says why.
   - **Someone who doesn't pay** (D-55) has what a supporter has, and nothing
     thanks them for paying. The sheet says how they came by it ("Everything a
     supporter has comes with your Anisota membership. Thank you.", "You’ve been
-    given everything a supporter has.") and offers nothing to manage; Settings'
-    row reads "Anisota member" or "Full access" where it says "Supporter"; the
+    given everything a supporter has.", and for bringing friends "You’re a
+    supporter until 2 April 2027, for bringing 3 friends.") and offers nothing
+    to manage; Settings' row reads "Anisota member", "Full access" or, for
+    friends, "Supporter"; the
     sheet behind their own badge doesn't say they support the app. Anyone else
     who presses that badge reads what every supporter's says.
   - **People with full access** (D-55; `/settings/access`), a row on Admin
@@ -3824,11 +3880,12 @@ accessibility, product and privacy, a first-time user) led to:
 14. **First run's three steps.** D0a and D0b draw two ("1 of 2"). First run
     has three: D0a's ideas, how friends see you (not drawn: Use Bluesky,
     Import and edit or Start fresh when there is a Bluesky profile; a
-    picture, Name and About you; your Bluesky follows and blocks, §10.38;
-    an invite still to answer), and D0b's when
+    picture, Name and About you; your Bluesky follows and blocks, §10.38),
+    and D0b's when
     and who,
-    so the count reads "1 of 3". A replay with a profile and no invite skips
-    the middle step. It opens when a whole online load finds no trackers, no
+    so the count reads "1 of 3". Someone who came by an invite is asked about it
+    first (D-78), "1 of 4"; before 2027-01-02 that was part of the middle step.
+    A replay with a profile and no invite skips the middle step. It opens when a whole online load finds no trackers, no
     folders (an area, or the name of a group you made) and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **Settings' rows beyond D16.** They were on You too until D-63 and are on
@@ -4418,7 +4475,8 @@ accessibility, product and privacy, a first-time user) led to:
       trackers.
     - **Every other link the app gives** is a page's own address too, with
       `?ref=` and nothing else (the owner, the same day; `docs/OG.md`, "The
-      links the app gives"). A pasted invite shows the app's own card.
+      links the app gives"). A pasted invite has an address and a card of its
+      own since D-78 (§10.90).
     - **No Share button on a tracker's page** (plan P19.3).
     - **Feedback's cards** (plan P19.6) are drawn over the harness's board
       only: the real one has no feedback yet. What is finished is left off
@@ -5506,7 +5564,8 @@ accessibility, product and privacy, a first-time user) led to:
       and there is no menu: a press opens the share sheet, which has Copy in
       it, or copies the link and says so. The share mark is on it only where a
       sheet will open, as in Settings' Invite friends. Find people keeps the
-      magnifier beside it.
+      magnifier beside it. Since the same day a press opens Invite friends
+      instead (D-78, §10.90), which has both.
     - **All stands in for Following** where nobody you follow has logged
       anything for three days, or you follow nobody. The switch reads All and
       the line over the feed says why. A press on Following goes there and is
@@ -5863,3 +5922,35 @@ accessibility, product and privacy, a first-time user) led to:
     - **The iOS app** has the word list in its core, where first run's typed
       ideas use it. Its New tracker still asks for an emoji (iOS spec 00,
       I-179).
+90. **Inviting friends** (§6 "Invites"; D-78, the owner, 2027-01-02). No
+    artboard: the sheet is built from New tracker's choice cards and the Support
+    sheet, the card from the Support card. Every numbered detail of D-78 is a
+    default. What it leaves open:
+    - **Nobody has earned anything yet.** `sql/042` is applied since 2027-01-02.
+      Where the server says nothing about earning (a failed read) neither does
+      any screen: the sheet, the cards, the links and the questions are all
+      there without it.
+    - **Seen over fakes alone.** The counting was run over the SQL itself, in
+      PGlite; nobody real has come by one of these links, and no card of one has
+      been pasted into a real app.
+    - **It asks once.** Someone who says No thanks can still say so later from
+      Settings' You were invited, while the device keeps the invite. On another
+      device the question is never asked, since only the one that opened the
+      link knows of it.
+    - **An app's own browser.** A link opened inside another app keeps its invite
+      there; someone who then signs in from their own browser isn't asked.
+    - **The index has to hear of the friend.** While it is behind, a friend
+      counts late, and a count never goes back. One who tracks only in a private
+      space is never counted, which the page says.
+    - **Three days is three days.** A friend who logs every day counts on the
+      third, and what they brought is given when the inviter next opens the app.
+    - **Coming back can count twice**: someone who deleted their data, returned
+      and was invited again is new to us, since we kept nothing that says who
+      they were.
+    - **A challenge's card is as fresh as its copy**: an hour, as any card
+      (`docs/OG.md`).
+    - **The Invite card is the same on Friends and You**, and both can be seen
+      in one visit. It can't be put away; it goes when everything is earned.
+    - **Not on Home**, where nothing asks for anything (D-47).
+    - **Web only** (iOS spec 00, I-180). Preview: `--invites 1/2`, `--referral
+      mira:challenge`.

@@ -46,7 +46,7 @@ import { effectiveProfile } from '../utils/profile.js'
 import { DESTINATIONS, Sidebar, TabBar } from '../ui'
 import { focusSearch, useShortcuts } from './keyboard.js'
 import { NEW_TRACKER_PATH, YOU_PATH, goBindings, openCreate, placeOf } from './nav.js'
-import { openAddSheet, openLogSheet, openPalette, openShortcuts, openSupport } from './overlays.js'
+import { openAddSheet, openInvite, openLogSheet, openPalette, openShortcuts, openSupport } from './overlays.js'
 import { PALETTE_BUTTON, isApplePlatform, paletteKeys } from '../utils/shortcuts.js'
 import RunningClock from './RunningClock.jsx'
 import SyncStatus from './SyncStatus.jsx'
@@ -156,6 +156,7 @@ function AppShell({ booting, tabs, children }) {
           search={booting ? undefined : { label: PALETTE_BUTTON, onClick: () => openPalette(), kbd: paletteKeys(apple), keys: apple ? 'Meta+K' : 'Control+K' }}
           newTracker={{ label: 'New tracker', href: NEW_TRACKER_PATH, kbd: keyboardShortcuts ? 'N' : null }}
           checkin={checkin}
+          invite={booting ? undefined : { label: 'Invite friends', onClick: () => openInvite(), dialog: true }}
           support={!booting && offerSupport ? { label: 'Support the app', onClick: () => openSupport(), dialog: true } : undefined}
           account={account || undefined}
           sync={<SyncStatus layout="sidebar" />}

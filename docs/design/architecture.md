@@ -141,7 +141,14 @@ src/
     home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
-    library/ palette/ feedback/ news/ add/
+    library/ palette/ feedback/ news/ invite/ add/
+    invite/             Invite friends (P52, D-78; rule 30): InviteSheet.jsx (an
+                        app overlay), InviteCard.jsx (Friends and You),
+                        InviteSlots.jsx (a place for each friend) and
+                        InvitedBy.jsx (who asked, to a visitor), over
+                        hooks/useInvites.js, useInviteTargets.js and
+                        useInviter.js and the pure utils/invites.js,
+                        inviteTargets.js and inviteLink.js
     news/               Updates, the news about the app (P42, D-68; rule 27):
                         News.jsx (the page, and setting it up), NewsItem.jsx
                         (one), NewsEditor.jsx (writing and editing one),
@@ -734,6 +741,15 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     by `utils/bskyLinks.js` and `screens/bluesky/marks.js`, both behind
     `loadChunk`: together they are 60 kB nothing else needs.
     `check-bsky-apps` holds all three.
+30. **What inviting earns is the server's to say, and an invite's address has one
+    maker** (D-78). No screen has a number of friends or months of its own: each
+    asks `hooks/useInvites.js`, which passes on the supporter status's `invites`
+    or null, and null says nothing about earning. The words are
+    `utils/invites.js`. An invite's address is made by
+    `utils/inviteLink.js#invitePath` alone, and every way to invite opens
+    `app/overlays.js#openInvite`, so no second sheet or share button makes one.
+    Who sent an invite is somebody's typing until their account is found: print
+    a name only from `useInviter` (a visitor) or `useReferralInvite` (signed in).
 
 ## Theme
 
