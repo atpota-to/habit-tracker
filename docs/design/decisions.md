@@ -74,6 +74,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-62 | A press on what a friend logged opens it as a sheet | Friends, profiles, a check-in's page | **decided** 2027-01-01 (the owner's ask); built on the web; the numbered details are defaults |
 | D-63 | You is your profile, with Settings a press away | You, Settings, someone's profile | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-64 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-65 | Friends opens on All when Following has nothing new | Friends | asked for by the owner 2027-01-02; built on the web; what counts as nothing new and the other numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -128,6 +129,8 @@ they named what the sheet might hold, and its numbered details are defaults,
 none yet reviewed.
 D-63 (You is your profile) is the owner's of the same day, in one sentence; its
 numbered details are defaults chosen while building.
+D-65 (Friends opens on All) is the owner's of 2027-01-02, put as a question; its
+numbered details are defaults, the three days first.
 
 ---
 
@@ -2804,3 +2807,40 @@ is a setting, under Units in Settings.
 
 Web only: the iOS app prints 24-hour still (iOS spec 00, I-163). Spec §10.74
 has what it leaves open.
+
+---
+
+## D-65 · Friends opens on All when Following has nothing new
+
+Friends opened on Following each time, whatever was in it. With few people
+followed, or none of them logging, that is "Nothing here yet" and a screen of
+nothing, while All, a press away, had plenty.
+
+**The owner, 2027-01-02**, with a phone shot of that page: "also if the
+following tab is empty or nothing new maybe it defaults to showing All?"
+
+**Decision (asked for in those words):** when Following is empty or has
+nothing new, Friends opens on All.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Nothing new is three days** in which nobody you follow logged anything
+   Following would show. It goes by the log, not by what you have already seen:
+   the app doesn't keep what you have read.
+2. **Following nobody counts too**, and All is where there are people to find.
+3. **A line over the feed says so**: "Nothing new in Following, so this is
+   everyone.", or "You don’t follow anyone yet, so this is everyone."
+   Otherwise the switch would read All with no reason.
+4. **It is asked again at each visit, and never saved.** The view kept on the
+   device is the one you last pressed. Someone who pressed All or Discover
+   keeps it, as before.
+5. **A press on Following is kept to** until the app is closed: its older
+   check-ins stay a press away, and coming back from a profile doesn't undo
+   the press.
+6. **The page never moves by itself once it has settled.** It is decided as it
+   opens, or by Following's first read while the cards are still loading.
+7. **Only on an answer.** Offline, or where the read failed, Friends stays on
+   Following and says what happened: not knowing isn't nothing new.
+
+Web only: the iOS app opens on Following still (iOS spec 00, I-167). Spec
+§10.76 has what it leaves open.

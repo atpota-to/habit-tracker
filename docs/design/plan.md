@@ -269,6 +269,12 @@ others see it (your trackers, your check-ins, your badges), and the settings
 list that filled it is on `/settings` alone, a press away. Web only (P37.1; iOS
 spec 00, I-166). What it leaves open is spec §10.73.
 
+**Phase 39** (2027-01-02) is D-65, the owner's ask: Friends opens on All when
+nobody you follow has logged anything for three days, or you follow nobody,
+with a line that says so; and the button at its top right says Invite and opens
+the share sheet. Web only (P39.1; iOS spec 00, I-167). The three days are a
+default the owner hasn't reviewed (P39.3). What it leaves open is spec §10.76.
+
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -1806,6 +1812,22 @@ preferences and private settings lexicons; nothing server side.
 - [ ] **P38.2** iOS: the same words and the row, or the system's own 12 or 24
   hours (iOS spec 00, I-163).
 
+## Phase 39 · Friends opens on All (D-65)
+
+No artboard: D11 opens on Following and draws the invite as a round glyph.
+Nothing is stored that wasn't, and nothing server side changed.
+
+- [x] **P39.1** The web. `hooks/useFriendsScope.js` (the view, kept on the
+  device; when All stands in, judged once a visit) over
+  `utils/friendsFeed.js#quietFollowing`, `newestTime`, `standInWords`;
+  `useFriendsFeed.js` gives `newest` and `others`; `Friends.jsx` draws the line
+  and the Invite button, one press over `share.js#shareInvite`, in place of the
+  menu. `check-friends`; the harness's `--appview quiet`
+  (`check-preview-social`).
+- [ ] **P39.2** The iOS app (iOS spec 00, I-167): the owner's to say.
+- [ ] **P39.3** The owner's look at the defaults (D-65), three days first, on
+  a phone with the real index.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1813,6 +1835,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #269, claude/charming-mayer-dkw6s3 | P39.1: Friends opens on All when Following has nothing new, and Invite in words (D-65; web) | **The owner, with a phone shot of Friends, its top right menu open over an empty Following: "this button in the top right corner of the friend page doesn't make any sense", "also if the following tab is empty or nothing new maybe it defaults to showing All?".** **The button** was a person and a plus that opened Copy invite link and Share invite link; it is a pill that says Invite now, and a press opens the share sheet, or copies the link where there is none (`share.js#shareInvite`, which a profile that isn't here uses too). **All** stands in where nobody you follow has logged anything for three days, or you follow nobody, and a line over the feed says why; it is never saved, a press on Following is kept to until the app is closed, and a failed, offline or dark read never counts as nothing new (rule 9). From Home it is known before the page is drawn, from the page of Following Home read; opened cold, the loading shapes stay until Following's first read says. **Harness**: `--appview quiet` (the people you follow logged nothing in five days). **Checked**: `check-friends` 102, `check-preview-social` 106, `check-build` 296, `check-shell`, `check-social-models`, `check-home`, `check-sharing`, `check-referrals`, `check-page-reads`, `check-bsky-graph`, `check-account-deletion`, `check-group-names`, `check-names`, the token, selector and field-size checks; shot quiet and with nobody followed in both themes and sizes, at 320px, from Home, with Following pressed and come back to, offline, and with the AppView failing and empty; `--axe` and the Tab walk clean. The three iOS exporters wrote nothing. **Not checked**: a real phone's share sheet (a stand-in for it was called with the right link), the real index. **Not in the iOS app** (I-167). |
 | 2027-01-02 | claude/gracious-lovelace-r83wt5 | P7.19: a group's members (web) | **The owner, with a phone shot of a group of 168: "group members should only show a certain number and a way to dive in to the full roster, currenrlt it shows so many the settings are way down".** **Built** (spec §10.77): five on the group's page, whoever runs it first, and See all to a Members page with a search; one page and one set of rows and sheets for both kinds of group, so the remove and role sheets moved out of the two group pages into `members.jsx`. `palette.js`'s word matching is `utils/searchText.js` now, read by both. **Found on the way**: opening a group reads every member's own host, so a page further in would have asked 168 of them three times over; it asks once (counted in the harness: as many reads with the trip as without). **Checked**: `check-atgroups` (59, the order, the rows, the search), `check-shell`, `check-visits`, `check-link-previews`, `check-groups`, `check-palette`, `check-spaces`, `check-names`, `check-page-reads`, `check-preview-social`, the design checks, a build; the harness with its new `--group-members 168` in both themes and sizes and at 320px, with `--axe` and `--focus-walk`: a search, no match, a role's sheet, someone removed, offline, a private group of 40 and of three, and an address whose group isn't yours. **Not seen**: a real group or host, a phone. **Numbers**: §10.76, I-167, I-168 and Phase 39 are left to the branches open that day (#227, #258, #269). iOS: nothing changed. |
 | 2027-01-01 | #268, claude/vibrant-hawking-29hqxv | P19.5: every link the app gives is a page's own address | **The owner, after P19.4: "yes lets update all links then merge".** Invites are `ethogram.app/?ref=<handle>`; a challenge is `/challenge/<did>/<rkey>`, the address the app shows for it (its link named the record's permalink before); a chart is its tracker's page; a board and a check-in's summary are your profile. Each keeps `?ref=`, so a sign-up is still credited, and carries nothing else: a title, a figure or a route no longer rides in a link. **A post on Bluesky looks the same**, since it carries its own title and picture (`/api/og?kind=…`, unchanged). **Different when pasted**: an invite shows the app's own card, not "Join @… on Ethogram". `og.js#shareUrl` and the iOS app's `AppLinks.shareURL` are gone; `api/share.js` stays for the links already out there, and the iOS app still reads one. **Checked**: `check-link-previews` (a new check: each of these links carries `ref` alone, doesn't go through `/s`, and opens a page with the card its page has), `check-sharing`, `check-social-models`, `check-sync`, `check-names`, `check-shell`, `check-you`, `check-friends`, `check-groups`, `check-insights`, `check-goal-pace`, `check-referrals`, `check-page-reads`, `check-preview-social` and a build. iOS: the core built and its suite run on Linux; every sharing test passes, and the 40 issues it has are the four `TypedNumberTests` ones Linux always has and 36 about lexicon keys `main` has without Swift beside them (I-155, I-158, I-159, I-163); the app itself only parsed. **Not checked**: the links deployed, or one pasted into a real service. |
 | 2027-01-01 | claude/vibrant-hawking-29hqxv | P19.4: Share on a profile gives its own address | **The owner, with the link Share gave them (`/s?kind=profile&title=…&to=…&ref=…`): "the url is ridiculous and also og image isn't showing any of the trackers i have … should be ethogram.app/profile/dame.is".** One cause: Share still made a `/s` link, whose card is drawn from the link's words alone, though a profile's own address has had a card with its trackers since P19.1. `friends/share.js#profileLink` is that address now, on You, on anyone's profile and signed out, and `ShareActions.profileLink` in the iOS app (parsed only). **It carries no referral code**, as the owner wrote it, so only the invite link credits a sign-up. Old `/s` links still work. **Checked**: a new group in `check-link-previews` (31), `check-shell`, `check-sharing`, `check-referrals`, `check-you`, `check-friends`, `check-names`, `check-page-reads`, the build; Share pressed on You and on a friend's page in the harness; and on the live site, as a link reader, the owner's real address answers with its own tags and a card with four trackers and their face. **Not changed** in this part: invites, challenges, boards and posts (P19.5, the row above). |

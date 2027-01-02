@@ -369,7 +369,7 @@ accessibility tree).
                      private-fields and --variant areas (below); `early`: a sign-in that may
                      not keep check-ins, settings, clocks or boards there yet (D-50)
 --social             light the AppView up with the social fixture (below)
---appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
+--appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty | quiet
 --pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):
                      error (every read 502) | hold (no answer before the shot); :<who> narrows
                      it to one repo (a key, name, handle or DID; alex for the account's own),
@@ -1675,7 +1675,7 @@ node scripts/preview/shoot.mjs / --variant evening:2 --now 2026-10-18T20:40 --cl
 node scripts/preview/shoot.mjs --offline /trackers --goto checkin:evening --tag checkin   # opening it offline queues its occurrence: "1 change to sync"
 ```
 
-## `--appview <hold|error|empty>` and `--fail-writes <5xx|4xx>[:<collection>]` (P6.18)
+## `--appview <hold|error|empty|quiet>` and `--fail-writes <5xx|4xx>[:<collection>]` (P6.18)
 
 The loading, error and syncing states, which a well-behaved fake never
 reaches:
@@ -1688,6 +1688,9 @@ reaches:
   notifications", Try again; a screen that keeps what it shows keeps it).
 - `--appview empty`: every read answers `[]` (counts 0), a freshly deployed
   AppView with nothing indexed ("Nothing here yet").
+- `--appview quiet`: as ever, but whoever the account follows has logged
+  nothing in the last five days, so Friends opens on All and says why (D-65);
+  `--click Following` shows their older check-ins.
 - `--fail-writes 5xx`: every PDS write through the fake BFF (`createRecord`,
   `putRecord`, `deleteRecord`, `applyWrites`, the space writes) answers 503
   `{ success: false, … }`, which the outbox treats as transient: the change
@@ -1705,6 +1708,7 @@ reaches:
 node scripts/preview/shoot.mjs --appview hold /friends /notifications
 node scripts/preview/shoot.mjs --appview error /notifications /friends --size both
 node scripts/preview/shoot.mjs --appview empty /friends
+node scripts/preview/shoot.mjs --appview quiet /friends --size both --theme both   # All stands in for a quiet Following (D-65)
 node scripts/preview/shoot.mjs --social --fail-writes 5xx /friends --click Like --wait 1500   # "1 change to sync"
 node scripts/preview/shoot.mjs --social --fail-writes 4xx:app.ethogram.like /friends --click Like --wait 1500
 ```
@@ -2006,7 +2010,7 @@ states the artboards draw; comma-separate to combine.
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line is the same either way) |
 | `metrics` | metrics on three trackers (P8.2, D-26), each a `#metric` in the record after its `goal`: **Run** "This month" (the amount, total, this month: 47.6 km) and "Longest day" (the amount, most, all time, at least 10 km: `targetValue` 100 at Run's scale 1; 10.0 km, met); **Strength** "This week’s volume" (its volume total, this week: 6,625 kg) and "Heaviest" (the weight column, most, all time: 107.5 kg); **Reading** "Fiction this week" (time in the Fiction category, this week: 2h 37m). Plus **Ride**, a dataset (`slate`, 🚴, in no check-in, folder, board or challenge) written in base units: a Distance column measuring distance (metres at scale 3) and a Moving time duration column in whole minutes, 2 to 4 rides a week on different days over the five weeks to today (16 rows, 12 to 48 km at 18 to 27 km/h, none after `now`), with four metrics: "This week’s distance" (at least 60 km, `targetValue` 60000000: 57.50 km, the bar nearly full), "Longest ride" (44.30 km), "Speed" (a ratio, distance over moving time, all time, at least 25 km/h: 6944444, m/s × 10^6; 22.5 km/h) and "Pace" (moving time over distance, this month, at most 2:30 /km: 150000, s/m × 10^6; 2:35 /km, an at-most draws no bar). Four makes Ride's list row fold "and 1 more". Reach it with `--variant metrics detail:Ride` and `settings:Ride/metrics` (named `tracker-ride-metrics`, `tracker-ride-edit-metrics-metrics`). With `measured` too the metric targets convert as the goal does (Longest day 100 → 10000000; a column's target by that column's factor, a total's by the unit's size alone, a count never; Ride is already in base) and with `--units imperial` read in miles, mph and /mi; with `legacy-extra` the running clock on Reading counts toward Fiction this week. With `--social` Mira's Run carries two (see `--social`), with `--spaces` Alex's and Rowan's Crew km one each (see `--spaces`). XP 2890 (Ride adds 20) | P8.2 |
 | `bluesky` | the account counts its Bluesky follows and blocks here (`preferences.bskyGraph`, D-36). Needs `--social` to have any: Priya and Ben, whom it follows on Bluesky, are in Following; it blocks Tomas on Bluesky; and one of each isn't here (the follow is of Greta, `person:Greta`). With `first-run` it is not on yet, and the profile step offers it. `--appview empty` is a server that can't count them, which is offered nowhere | P13.2 |
-| `no-follows` | the account follows nobody here (no `app.ethogram.follow`), and with `--social` nobody on Bluesky but Greta, who isn't here. Friends' Following feed has nobody in it, says "The account you follow on Bluesky isn’t here yet." and offers Follow them as they join; with `bluesky` too the setting is already on | P29.1: Friends with nobody followed (D-56) |
+| `no-follows` | the account follows nobody here (no `app.ethogram.follow`), and with `--social` nobody on Bluesky but Greta, who isn't here. Friends opens on All and says why (D-65); its Following feed (`--click Following`) has nobody in it. Both say "The account you follow on Bluesky isn’t here yet." and offers Follow them as they join; with `bluesky` too the setting is already on | P29.1: Friends with nobody followed (D-56) |
 | `areas` | Body, an area (P8.4, D-27), also holds **Resting pulse**, the personal space's tracker, after Weight. The public folder can't name it (the leak rule), so Body's whole order is its **private part**, an `app.ethogram.folderPart` with Body's rkey in the personal space (`fixture.mjs#areaParts`; see `--spaces`). No public record changes. With `--spaces` the part is served and the snapshot holds it (`folderParts`, the owner's cold paint); with `--spaces off` only the snapshot holds it (read on an earlier session) and no space is served, so the area page shows Body's public members and says its private trackers aren't available here; with neither the variant changes nothing. A no-op where there is no Body (`first-run`, `no-trackers`). Reach it with `--spaces --variant areas area:Body` (`folder-body-areas-with-spaces`). Combines with the rest (`areas,private-fields`) | P8.4 |
 | `private-fields` | brings `metrics` (P8.3, D-26), and needs `--spaces` (or `--spaces off`). **Ride** gains **Heart rate** (number, bpm, `visibility: 'private'`: its values never in a public entry, each row's private part a `…entryPart` in the personal space with the entry's rkey; see `--spaces`) and **Calories** (number, kcal, `'unlisted'`: in the entries, off the broadcast surfaces), and two metrics after its four: "Average heart rate" (Heart rate, the mean, this week: reads a private column) and "Calories this week" (Calories, total, this week: reads an off-your-profile one). Nothing is logged on Ride today, and it joins the **evening** check-in last (seven to ask; `evening:6` leaves its workout card to do, `evening:done` answers it at 21:14: 18.40 km, 47 min, Heart rate 136 in its part, Calories 410). **Strength** gains **RPE** (number, `'unlisted'`) with a value on every row (Squat 8, Bench 7, Row 7, Deadlift 9, Press 8, Chin-up 8). **Easy rides** (`challenge:"Easy rides"`), a public challenge of Alex's that Ride joined, reads Heart rate (`goal`: reach, `basis` field `hr`, the mean at most 140; its template Ride's columns without their visibility), so Ride has stopped counting there. The snapshot holds the parts (`entryParts`) and Ride's rows joined with them in the store's shape; `--spaces off` holds none. With `--social` Mira has **Swim** (see `--social`) | P8.3 |
 | `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
@@ -2053,7 +2057,7 @@ node scripts/preview/shoot.mjs --social --variant bluesky /settings --click "Blu
 node scripts/preview/shoot.mjs --social --variant connected /friends --size both --theme both   # D-56: four you follow on Bluesky are here; See all 4, Follow all
 node scripts/preview/shoot.mjs --social --variant connected /friends --size phone --click "You follow them on Bluesky" --tag sheet
 node scripts/preview/shoot.mjs --social --variant connected /friends --size desktop --click "Follow all" --writes --tag on   # one write: preferences
-node scripts/preview/shoot.mjs --social --variant no-follows /friends --size both --theme both   # nobody followed, and nobody you follow on Bluesky here
+node scripts/preview/shoot.mjs --social --variant no-follows /friends --size both --theme both   # nobody followed, and nobody you follow on Bluesky here: All, and its line (add --click Following for the empty feed)
 node scripts/preview/shoot.mjs --social person:Greta --size both --theme both   # a profile that isn't here yet (add --logged-out for a visitor's)
 node scripts/preview/shoot.mjs --variant first-run,other-apps / --size both --theme both   # From your other apps, above the ideas
 node scripts/preview/shoot.mjs --variant first-run,other-apps / --click "Songs played" --click Books --click Next --click Next --click Done --writes   # the trackers and their past days

@@ -2228,7 +2228,15 @@ Just you).
     last row pressed filled them in); Books and Films turn the draft into
     that kind. Its past is the form's own choice, Bring in past history, off
     as for any source. Nothing is drawn when there is nothing to suggest.
-- **Friends.** Pull down on a phone to read the feed again. A check-in of
+- **Friends.** It opens on the view you last pressed, and on All where that is
+  Following and nobody you follow has logged anything for three days, or you
+  follow nobody (D-65, §10.76). One line over the feed then says why:
+  "Nothing new in Following, so this is everyone." or "You don’t follow
+  anyone yet, so this is everyone." (on a page with no one else's check-ins it
+  isn't said). The button at the top right is Invite, in
+  words: one press opens the device's share sheet with your invite link, or
+  copies the link where there is none (§10.76).
+  Pull down on a phone to read the feed again. A check-in of
   your own that you delete, or take off your profile, from its card's More
   leaves the feed at once, whatever the index still answers, and its card
   closes up where that was its only entry (§3.5, §10.59); each says so in a
@@ -2270,7 +2278,8 @@ Just you).
   they join. A change there shows here too.") and ends with Follow all.
   Follow all is the setting of §10.38 as a button: pressed it reads
   Following all, and a toast says what it did. In a Following feed with
-  nobody in it, when none of them is here, one line says so ("None of the 42
+  nobody in it, and under the line that says All stands in for it, when none
+  of them is here, one line says so ("None of the 42
   accounts you follow on Bluesky are here yet.") beside Follow them as they
   join. All of it hides while there is nothing to say (the AppView dark or
   unable to say who is here, your lists unread, nobody left to follow).
@@ -5211,6 +5220,34 @@ accessibility, product and privacy, a first-time user) led to:
       is placed at noon UTC, as before.
     - **In the iOS app's core too**, written on Linux: its screens haven't
       been built with it.
+76. **Friends opens on All, and Invite in words** (D-65, the owner, 2027-01-02,
+    with a phone shot of Friends: "this button in the top right corner of the
+    friend page doesn't make any sense", "also if the following tab is empty or
+    nothing new maybe it defaults to showing All?").
+    - **The button** was D11's round glyph of a person and a plus, which reads
+      as finding someone to follow. It opened a menu of Copy invite link and
+      Share invite link. It says **Invite** now, a labelled pill at both sizes,
+      and there is no menu: a press opens the share sheet, which has Copy in
+      it, or copies the link and says so. The share mark is on it only where a
+      sheet will open, as in Settings' Invite friends. Find people keeps the
+      magnifier beside it.
+    - **All stands in for Following** where nobody you follow has logged
+      anything for three days, or you follow nobody. The switch reads All and
+      the line over the feed says why. A press on Following goes there and is
+      kept to until the app is closed.
+    - **Nothing moves under you.** From Home it is known before the page is
+      drawn (Home has just read the same feed); opened cold, the cards' loading
+      shapes stay until it is. Offline, or after a failed read, it stays on
+      Following and says what happened.
+    What it leaves open:
+    - **Nothing new is a guess at three days**, and goes by when things were
+      logged, not by what you have seen.
+    - **Opened cold, All is read after Following**, so that first feed takes
+      two reads, one after the other.
+    - **Where All has no one else either**, nothing is gained: it shows your own
+      check-ins, or says nothing is here.
+    - **The iOS app** opens on Following and keeps the menu (iOS spec 00,
+      I-167).
 77. **A group's members** (the owner, 2027-01-02, with a phone shot of a group
     of 168: "group members should only show a certain number and a way to dive
     in to the full roster, currently it shows so many the settings are way
