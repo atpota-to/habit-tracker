@@ -72,6 +72,7 @@ export const TRACKER_GLYPHS = [
   'form',
   'project',
   'film',
+  'cup',
   'plug',
 ]
 
@@ -103,6 +104,7 @@ export const GLYPH_EMOJI = Object.freeze({
   form: '📋',
   project: '🛠️',
   film: '🎬',
+  cup: '☕',
   plug: '🔌',
 })
 

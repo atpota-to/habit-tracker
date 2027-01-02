@@ -14,7 +14,7 @@
 // check-ins ("2 of 3 today", "One is waiting"), several check-ins, none at all
 // (D-15: today's trackers and a quiet "Set up a check-in"), no trackers yet,
 // every tracker archived, trackers and none to log day by day (spec §10.57:
-// projects, Books and Films, ones that count themselves; they are listed,
+// projects, Books, Films and Coffee, ones that count themselves; they are listed,
 // over a card that says what would wait here), an offline first launch,
 // loading and a failed first load. The running clock is the shell's.
 //
@@ -126,7 +126,7 @@ function FirstDay() {
 }
 
 // Trackers, and none Home asks about (utils/homeModel.js#nothingByHand: each
-// counts itself, is Books or Films, or is a project): they are listed above
+// counts itself, is Books, Films or Coffee, or is a project): they are listed above
 // this card, each with its own button, and the card says what would wait
 // here and how to make it. No "Set up a check-in" beside it: a check-in has
 // none of them to ask.

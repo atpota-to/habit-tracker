@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FEEDBACK_WRITES, USERINPUT } from '../src/constants/feedback.js'
 import { NEWS_WRITES, STANDARD } from '../src/constants/news.js'
+import { LIBRARIES } from '../src/utils/library.js'
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -118,6 +119,13 @@ await group('declared scope: base, integrations, registered', () => {
     ok(declared.includes(`repo:${n}`), `${n} declared`)
     ok(!S.baseScopeTokens().includes(`repo:${n}`) && !S.baseScopeTokens({ plain: true }).includes(`repo:${n}`), `${n} not asked for at sign-in`)
     ok(S.connectRefusal(n) === null, `${n} may be asked for by a step-up`)
+  }
+  // Coffee (D-82): Arabica's six, asked for at the first save.
+  ok(same([...S.INTEGRATIONS.arabica.collections].sort(), [...LIBRARIES.coffee.collections].sort()), 'the coffee collections are the app\'s own list (src/utils/library.js)')
+  ok(LIBRARIES.coffee.collections.length <= REGISTRY.MAX_PER_REQUEST, 'they fit one step-up')
+  for (const n of LIBRARIES.coffee.collections) {
+    ok(declared.includes(`repo:${n}`) && S.connectRefusal(n) === null, `${n} declared, and a step-up may ask for it`)
+    ok(!S.baseScopeTokens().includes(`repo:${n}`) && !S.baseScopeTokens({ plain: true }).includes(`repo:${n}`), `${n} not asked for at sign-in`)
   }
   const roles = [FEEDBACK_WRITES.everyone, [...FEEDBACK_WRITES.everyone, ...FEEDBACK_WRITES.moderator], [...FEEDBACK_WRITES.everyone, ...FEEDBACK_WRITES.moderator, ...FEEDBACK_WRITES.owner]]
   ok(roles.every((list) => list.length <= REGISTRY.MAX_PER_REQUEST && list.every((n) => feedback.includes(n))), 'each role\'s writes fit one step-up')

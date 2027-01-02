@@ -1626,16 +1626,16 @@ Haptics: `tapToggle`, `stepCounter`, `toggleMilestone`, `likeSubject` call
 `utils/haptics.js#haptic()`, enabled by `setHapticsEnabled(preferences.haptics !== false)`
 from the preferences sync effect (§5.3).
 
-### 2.24 Books and films (`state/libraryStore.js`; D-31, P10)
+### 2.24 Books, films and coffee (`state/libraryStore.js`; D-31, P10; D-82, P56)
 
-A Books or Films tracker is a connected number tracker (§2.13) whose
+A Books, Films or Coffee tracker is a connected number tracker (§2.13) whose
 connection is fixed (`utils/library.js#libraryConnection`, read back by
-`libraryOf`); its records are Bookhive's and Popfeed's, read and written
+`libraryOf`); its records are Bookhive's, Popfeed's and Arabica's, read and written
 here over the network, never the outbox or the snapshot (rule 16).
 
 | Call | Mode |
 |---|---|
-| `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'` or `'films'`; `load` reads them when the page or sheet opens, and again when the connection comes back | NET |
+| `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'`, `'films'` or `'coffee'`; `load` reads them when the page or sheet opens, and again when the connection comes back | NET |
 | `useBooksUnderWay(tracker, { load })` → `{ count, share, percent }` or null (P10.4): `utils/library.js#booksUnderWay` over your own shelf once `useLibrary('books')` has read it, for a Books tracker only; `load: false` reads nothing | NET |
 | `loadLibrary(id, { force })`: every collection the library names, read whole (`libraryService.listAll`, at most `MAX_PAGES` pages each), one read in flight per account and library, shared but by `force`, whose read always starts its own, and only the newest read for the account signed in keeps what it read; then the count of every Books (or Films) tracker that isn't archived or in a space, from those records (`trackerStore#syncLibraryCount`) | NET |
 | `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`, or in one commit where all are creates; a failed write takes back the creates before it), then what landed laid over the records held (`utils/library.js#withWritten`), from the host's own answers (each record as sent, under the cid it gave), and the days that changes counted; `loadLibrary` force runs behind it and replaces that. Waited for as well where the plan failed (an edit that landed shows at once all the same), an answer carries no cid or no records were held; after a switch of account nothing is applied or read | NET |
@@ -1649,7 +1649,8 @@ overlay held busy while it saves) and `hooks/useCatalogSearch.js` (350 ms
 debounce, aborted when the words change; it runs on under the form, so Back
 has its results). Screens: `screens/library/`
 (rule 16); the overlay `library` (`app/overlays.js#openLibrarySheet(trackerUri,
-{ uri, film })`); the page's `LibraryParts` in `TrackerBody.jsx`; the
+{ uri, film, add })`: `add: 'bean'` is Coffee's Add a bag, and a coffee `uri`
+opens the brew's, the bag's or the gear's sheet by its collection); the page's `LibraryParts` in `TrackerBody.jsx`; the
 foot's and a row's Add or Log (`trackerPage.js#mainAction`'s `library`,
 `oneTap.js`'s `library`); settings' `LibrarySection` in From another app's
 place.
@@ -2805,6 +2806,25 @@ page's and rows' words (`libraryHero`, `libraryRowWords`, `libraryTile`,
 | Trackers, Home, the board | `boardTiles.js#rowReading`, `tileModel` (`libraryRowWords`, `libraryTile`), `homeModel.js#rowReading`, `trackerSubtitle` (never "automatic"), `oneTap.js` (`library`), `useOneTap.js`, `TrackerListRow.jsx`; settings' preview through the same (`trackerForm.js#previewModel` for a draft) |
 | The log sheet, a challenge | `trackerPageLog.js#refusalFor` and `pickerItselfWords` (added on its page); `Challenge.jsx`’s foot opens the library’s sheet |
 | Settings | `TrackerSettings.jsx` (`LibrarySection` for From another app; no Check-ins), `settings/InputFields.jsx` (no lock note), `DetailsFields.jsx` (no prompt) |
+
+**Coffee** (D-82, P56) is the third, over Arabica's six collections
+(`library.js#ARABICA`): its tracker counts every `social.arabica.alpha.brew` on
+its `createdAt`. Whatever reads Books and Films by the year asks
+`library.js#yearlyLibraryOf` ('books', 'films' or null); Coffee's head, row and
+tile are an ordinary count's. What a brew, a bag and the gear are is two pure
+modules (`check-coffee`), which the app's first file never holds:
+
+| Module | What it has |
+|---|---|
+| `utils/coffee.js` | the page's: `coffeeBook(records)` (each kind by its address, the brews newest first, `uses` and `lastWith` for a bag, a brewer and a grinder), `brewRows`, `beanRows` (`{ open, finished }`), `gearRows`, `BREWER_KINDS`, `kindOfBrewer` (a brewer's type as Arabica reads it), and the words (`brewedWords`, `roastedWords`, `brewTimeWords`) |
+| `utils/coffeeEdit.js` | the sheets': the drafts (`newBrewForm`, `brewForm`, `beanForm`, `gearForm`), picking (`pickBean`, `pickBrewer`, `pickRecipe`, never over what was typed), which fields a way of brewing has (`brewLayout`, `brewFields`), what stops a save (`brewProblem`, `beanProblem`, `gearProblem`), and the writes, each a list of ops for `saveLibrary` (`planBrewSave`, `planBeanSave`, `planGearSave`, `planRemove`) |
+
+Arabica's figures: coffee and water in whole grams, an espresso's yield and a
+recipe's two amounts in tenths, pressure in tenths of a bar, a temperature in
+tenths of a degree with anything over 100 read as Fahrenheit, stars 1 to 10, a
+time in whole seconds. The sheets are `BrewSheet.jsx`, `BeanSheet.jsx` and
+`GearSheet.jsx` over `CoffeeFields.jsx#useCoffeeSheet`, which asks for the
+account's permission before it draws an empty form.
 
 ---
 

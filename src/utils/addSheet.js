@@ -21,6 +21,7 @@ import { substrateOf } from '../constants/kinds.js'
 import { dayKey } from './dates.js'
 import { formatNum } from './format.js'
 import { inCheckinOrder } from './homeModel.js'
+import { yearlyLibraryOf } from './library.js'
 import { oneTapFor, sheetWord } from './oneTap.js'
 import { fromStored } from './scale.js'
 import { numberSavedWords } from './trackerPageLog.js'
@@ -46,7 +47,7 @@ export const ADD_WORDS = Object.freeze({
  * archived one, one past the free limit.
  *
  *   press   'step' | 'done' (both log at once), 'start' | 'stop' (its clock),
- *           'sheet' (the log sheet), 'library' (a book or a film), 'open'
+ *           'sheet' (the log sheet), 'library' (a book, a film or a brew), 'open'
  *   mark    what the tile's corner says a press does at once: { text: '+1' },
  *           { icon: 'ring' | 'play' | 'stop' }, { icon: 'check' } for one
  *           logged today that a press only opens, or null
@@ -71,12 +72,14 @@ function tileFor(tracker, entries, running, key) {
       return tap.done
         ? { ...tile, press: 'sheet', mark: { icon: 'check' }, label: `${name}, done today`, settled: true }
         : { ...tile, press: 'done', mark: { icon: 'ring' }, label: `Mark ${name} done` }
+    case 'library':
+      // Coffee is a count: you log another (D-82).
+      if (!yearlyLibraryOf(tracker)) return tile
+      break
     case 'sheet':
       tile.label = sheetWord(tracker).ariaLabel
-    // falls through
-    default:
-      return logged ? { ...tile, mark: { icon: 'check' }, label: `${tile.label}, logged today`, settled: true } : tile
   }
+  return logged ? { ...tile, mark: { icon: 'check' }, label: `${tile.label}, logged today`, settled: true } : tile
 }
 
 /**

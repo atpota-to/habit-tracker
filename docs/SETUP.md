@@ -789,7 +789,8 @@ generated key pair.
 Sign-in asks only for what the app writes (`backend/lib/scopes.js`, D-33): its
 own `app.ethogram.*` records, image uploads, Bluesky posts, and Bookhive's and
 Popfeed's records for Books and Films, plus reading the account's email address
-(`account:email`, read only). A tracker that needs to write any other
+(`account:email`, read only). A Coffee tracker asks for Arabica's six at its first
+save (D-82), and a tracker that needs to write any other
 app's records asks for that one collection later, and the person signs in once
 more to allow it (`POST /oauth/step-up`).
 

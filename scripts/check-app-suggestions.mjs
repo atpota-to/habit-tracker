@@ -59,6 +59,7 @@ const TEAL_OLD = 'fm.teal.alpha.feed.play'
 const ROCKSKY = 'app.rocksky.scrobble'
 const BOOKS = 'buzz.bookhive.book'
 const POPFEED = 'social.popfeed.feed.log'
+const ARABICA = 'social.arabica.alpha.brew'
 const SEMBLE = 'network.cosmik.card'
 const DOCS = 'site.standard.document'
 
@@ -67,6 +68,7 @@ const plays = (n, { first = 0, gap = 0.02 } = {}) => Array.from({ length: n }, (
 const scrobbles = (n, { first = 0, gap = 0.02 } = {}) => Array.from({ length: n }, (_, i) => ({ $type: ROCKSKY, title: `t${i}`, artist: 'A', createdAt: ago(first + i * gap) }))
 const book = (status, finished, written = finished) => ({ $type: BOOKS, title: 'B', status: `buzz.bookhive.defs#${status}`, ...(finished == null ? {} : { finishedAt: ago(finished) }), createdAt: ago(written ?? 0) })
 const logged = (type, on) => ({ $type: POPFEED, creativeWorkType: type, experiencedOn: on, title: 'x' })
+const brew = (days) => ({ $type: ARABICA, beanRef: 'at://did:plc:me/social.arabica.alpha.bean/b', createdAt: ago(days) })
 const card = (type, days) => ({ $type: SEMBLE, type, createdAt: ago(days) })
 const read = (records, capped = false) => ({ records, capped })
 const from = (reads) => A.suggestionsFrom(reads, { now })
@@ -76,13 +78,14 @@ const FULL = {
   [TEAL]: read(plays(300), true),
   [BOOKS]: read([book('finished', 20), book('reading', null, 3), book('finished', 500)]),
   [POPFEED]: read([logged('tv_episode', '2026-12-30'), logged('tv_episode', '2026-12-12'), logged('movie', '2026-11-02')]),
+  [ARABICA]: read([brew(1), brew(2), brew(90)]),
   [SEMBLE]: read([card('URL', 2), card('NOTE', 1)]),
   [DOCS]: read([{ $type: DOCS, title: 'Post', publishedAt: ago(40) }]),
 }
 
 group('the catalogue', () => {
   const keys = A.APP_SUGGESTIONS.map((e) => e.key)
-  eq(keys, ['music', 'books', 'films', 'episodes', 'links', 'articles'], 'what can be suggested, in the order rows show')
+  eq(keys, ['music', 'books', 'films', 'coffee', 'episodes', 'links', 'articles'], 'what can be suggested, in the order rows show')
   ok(new Set(keys).size === keys.length, 'each key once')
   for (const e of A.APP_SUGGESTIONS) {
     ok(e.label && e.unit && emojiOf(e.icon), `${e.key}: a name, a unit and an emoji`)
@@ -119,14 +122,14 @@ group('which collections are read', () => {
     { collection: TEAL_OLD, pages: 3 },
     { collection: POPFEED, pages: 2 },
   ], 'only what the repo holds, and Popfeed’s diary once though Films and Episodes both read it')
-  const all = A.suggestionReads([TEAL, TEAL_OLD, ROCKSKY, BOOKS, POPFEED, SEMBLE, DOCS])
-  ok(all.length === 7 && all.every((r) => r.pages >= 1 && r.pages <= 3), 'at most three pages of any')
-  ok(all.reduce((n, r) => n + r.pages, 0) <= 16, 'sixteen requests at the very most')
+  const all = A.suggestionReads([TEAL, TEAL_OLD, ROCKSKY, BOOKS, POPFEED, ARABICA, SEMBLE, DOCS])
+  ok(all.length === 8 && all.every((r) => r.pages >= 1 && r.pages <= 3), 'at most three pages of any')
+  ok(all.reduce((n, r) => n + r.pages, 0) <= 18, 'eighteen requests at the very most')
 })
 
 group('a suggestion and its tracker', () => {
   const list = from(FULL)
-  eq(list.map((s) => s.id), ['app:music', 'app:books', 'app:films', 'app:episodes', 'app:links', 'app:articles'], 'in the catalogue’s order')
+  eq(list.map((s) => s.id), ['app:music', 'app:books', 'app:films', 'app:coffee', 'app:episodes', 'app:links', 'app:articles'], 'in the catalogue’s order')
   for (const s of list) {
     ok(A.isSuggestion(s) && s.asked === false && s.slot === 'evening' && s.note === 'counts itself', `${s.key}: an idea that counts itself, in no check-in`)
     ok(s.preset.substrate === 'number' && s.preset.inputMethod === 'value' && s.preset.name === s.label && s.preset.connection.metric === 'count', `${s.key}: an amount counting records`)
@@ -136,6 +139,7 @@ group('a suggestion and its tracker', () => {
     '300+ in the last 7 days · teal.fm',
     '1 finished in the last year · Bookhive',
     '1 watched in the last year · Popfeed',
+    '2 in the last 30 days · Arabica',
     '2 in the last 30 days · Popfeed',
     '1 in the last 30 days · Semble',
     '1 in the last 90 days · standard.site',
@@ -197,9 +201,9 @@ group('teal.fm twice and Rocksky, one suggestion', () => {
   eq(days.map((d) => [d.value.date, d.value.value]), [['2026-12-29', 1], ['2026-12-30', 1], ['2026-12-31', 1]], 'plays in the current format count, each on its day')
 })
 
-group('Books and Films are the library trackers', () => {
+group('Books, Films and Coffee are the library trackers', () => {
   const items = F.seedItemsFor(from(FULL), {}, { now })
-  eq(items.map((it) => L.libraryOf({ substrate: it.substrate, value: it.fields })), [null, 'books', 'films', null, null, null], 'a Books or Films suggestion makes a Books or Films tracker')
+  eq(items.map((it) => L.libraryOf({ substrate: it.substrate, value: it.fields })), [null, 'books', 'films', 'coffee', null, null, null], 'a Books, Films or Coffee suggestion makes that tracker')
   for (const id of L.LIBRARY_IDS) {
     const s = one(FULL, id)
     eq(s.preset.connection, L.libraryConnection(id), `${id}: the library’s own connection`)
@@ -231,9 +235,9 @@ group('three rows, then Show n more', () => {
   const list = from(FULL)
   eq(A.SUGGESTIONS_SHOWN, 3, 'three')
   const first = A.shownSuggestions(list)
-  eq([first.shown.map((s) => s.key), first.hidden], [['music', 'books', 'films'], 3], 'the first three')
+  eq([first.shown.map((s) => s.key), first.hidden], [['music', 'books', 'films'], 4], 'the first three')
   const picked = A.shownSuggestions(list, { picked: ['app:links'] })
-  eq([picked.shown.map((s) => s.key), picked.hidden], [['music', 'books', 'films', 'links'], 2], 'a pick is never folded away')
+  eq([picked.shown.map((s) => s.key), picked.hidden], [['music', 'books', 'films', 'links'], 3], 'a pick is never folded away')
   eq(A.shownSuggestions(list, { all: true }), { shown: list, hidden: 0 }, 'all of them once asked')
   eq(A.shownSuggestions(list.slice(0, 3)).hidden, 0, 'three need no more')
   eq(A.shownSuggestions(null), { shown: [], hidden: 0 }, 'none')
@@ -252,6 +256,7 @@ group('the words', () => {
   eq(A.pastLine([by.books]), 'Books starts with everything already there.', 'Books alone')
   eq(A.pastLine([by.books, by.films]), 'Books and Films start with everything already there.', 'Books and Films')
   eq(A.pastLine([by.music, by.books, by.links]), 'Books starts with everything already there, Songs played and Links saved with your last 30 days.', 'both kinds')
+  eq(A.pastLine([by.books, by.films, by.coffee]), 'Books, Films and Coffee start with everything already there.', 'the three kept in their app')
   eq(A.pastLine([by.music, by.books, by.films, by.episodes, by.links]), 'Books and Films start with everything already there, Songs played, Episodes watched and Links saved with your last 30 days.', 'all of them')
   ok([A.SUGGESTIONS_TITLE, A.SUGGESTIONS_NOTE, A.moreSuggestionsWords(3), A.pastLine(list)].every((w) => !EM_DASH.test(w)), 'no em dash')
   ok(A.sameLabel({ label: ' songs  Played ' }, by.music) && !A.sameLabel({ label: 'Songs' }, by.music), 'the same name, whatever its spacing and case')
@@ -259,13 +264,13 @@ group('the words', () => {
 
 group('how far back each starts', () => {
   const list = from(FULL)
-  eq(list.map((s) => A.pastFor(s, now)), ['2026-12-01', 'all', 'all', '2026-12-01', '2026-12-01', '2026-12-01'], 'Books and Films everything, the rest the day thirty days back')
+  eq(list.map((s) => A.pastFor(s, now)), ['2026-12-01', 'all', 'all', 'all', '2026-12-01', '2026-12-01', '2026-12-01'], 'Books, Films and Coffee everything, the rest the day thirty days back')
   eq(A.pastFor(I.IDEAS[0], now), null, 'an ordinary idea has no past to bring in')
   const items = F.seedItemsFor([...list, I.IDEAS[0]], { 'app:music': 'unlisted' }, { now })
-  eq(items.map((it) => it.past ?? null), ['2026-12-01', 'all', 'all', '2026-12-01', '2026-12-01', '2026-12-01', null], 'first run’s writes carry it')
-  ok(items.slice(0, 6).every((it) => it.fields.connection?.connectedAt && it.fields.connection.metric === 'count' && !it.fields.connection.backfilledAt), 'each connected from now, its past not yet marked brought in')
+  eq(items.map((it) => it.past ?? null), ['2026-12-01', 'all', 'all', 'all', '2026-12-01', '2026-12-01', '2026-12-01', null], 'first run’s writes carry it')
+  ok(items.slice(0, 7).every((it) => it.fields.connection?.connectedAt && it.fields.connection.metric === 'count' && !it.fields.connection.backfilledAt), 'each connected from now, its past not yet marked brought in')
   eq([items[0].fields.name, items[0].fields.icon, items[0].fields.unit, items[0].fields.color, items[0].fields.visibility], ['Songs played', '🎵', 'plays', 'plum', 'unlisted'], 'the tracker’s name, emoji, unit, colour and who sees it')
-  eq(items[3].fields.connection.filters, [{ path: 'creativeWorkType', op: 'eq', equals: 'tv_episode' }], 'its conditions kept')
+  eq(items[4].fields.connection.filters, [{ path: 'creativeWorkType', op: 'eq', equals: 'tv_episode' }], 'its conditions kept')
   ok(items.every((it) => emojiOf(it.fields.icon)), 'every one with an emoji (D-37)')
   // It joins no check-in: there is nothing to ask.
   const times = { evening: { on: true }, morning: { on: true } }

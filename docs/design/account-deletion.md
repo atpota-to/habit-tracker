@@ -155,8 +155,9 @@ Private spaces are §6, and this device's copies §8.
 
 ### 3.3 What stays
 
-§13.1 has the list as it is said. Two of them by their names: books in
-Bookhive (`buzz.bookhive.book`) and films in Popfeed (`social.popfeed.feed.*`)
+§13.1 has the list as it is said. Three of them by their names: books in
+Bookhive (`buzz.bookhive.book`), films in Popfeed (`social.popfeed.feed.*`) and
+coffee in Arabica (`social.arabica.alpha.*`, D-82)
 are the person's own records in other apps, and stay as they do when such a
 tracker is deleted (D-31).
 
@@ -1443,6 +1444,8 @@ rounded up; over 31,500, "about 2 days" (÷ 31,500).
 
 - "Posts you shared to Bluesky"
 - "Books in Bookhive and films in Popfeed" (with a tracker of either)
+- Web: "Brews, beans and gear in Arabica" (with a Coffee tracker, D-82; not in
+  the iOS app, 00 I-184)
 - Web: "Feedback you sent, and your votes and replies there" (D-61: the
   feedback board's records are userinput.app's, `app.userinput.*`, in the
   account; each piece is deleted from its own page. The iOS app has no

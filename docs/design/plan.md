@@ -225,6 +225,12 @@ lexicon field published by the push to `main`. The iOS app counts by the pick
 I-182). **The owner's to look at** with their own publications (P53.4). What it
 leaves open is spec §10.91.
 
+**Phase 56** (2027-01-02) is D-82: Coffee, a third tracker that keeps its records in
+another app, beside Books and Films. Brews, beans and gear in Arabica, on the web
+(P56.1 to P56.3). Nothing has been written to a real account yet, which is **the
+owner's to try first** (P56.4). Not in the iOS app (P56.6, iOS spec 00, I-184). What
+it leaves open is spec §10.94.
+
 **Phase 47** (2027-01-02) is D-73: who may start a group on our own host. One,
 after logging on seven different days; five at a time for supporters, with no
 wait. Built on the server, in the host's gate and on the web (P47.1 to P47.3).
@@ -2338,6 +2344,29 @@ lexicon (`sharedTarget`) and one function in the database (`sql/043`).
   (`challengeService.loadChallengeTotal`, `hooks/useSharedTotal.js`) or a group's
   board, and the bar with it (`screens/shared/SharedTotal.jsx`).
 
+## Phase 56 · Coffee, kept in Arabica (D-82)
+
+No artboard (spec §6 "Coffee", §10.94). No lexicon of ours, SQL, consumer or
+storage change; the backend declares six more collections (`scopes.js`'
+`INTEGRATIONS.arabica`), so it is deployed with the web app.
+
+- [x] **P56.1** The records: Arabica's six collections as a library
+  (`utils/library.js`), what the page reads (`utils/coffee.js`, new, pure) and
+  every write (`utils/coffeeEdit.js`, new, pure). `check-coffee`, new, which holds
+  each write to Arabica's fields and limits.
+- [x] **P56.2** The screens: the page's brews, beans and gear (`CoffeeParts.jsx`),
+  Log a brew (`BrewSheet.jsx`), a bag and the gear (`BeanSheet.jsx`,
+  `GearSheet.jsx`), New tracker's thirteenth kind, the cup, the idea Coffee brews,
+  the suggestion (D-45), and every place that said "Books and Films".
+- [x] **P56.3** The permission asked at the first save, Delete account's line, the
+  privacy policy and the terms; the harness's `--variant coffee` and `coffee-new`.
+- [ ] **P56.4** The owner's: with a real account, allow it, log a brew with a new bag,
+  look at it in Arabica, change it there and see it here, then delete it here.
+- [ ] **P56.5** To ask for: making and saving a recipe ("save this brew as a
+  recipe"); photos once Arabica keeps them; a metric over brews (average stars,
+  grams of coffee a week); someone else's brews on their tracker's page.
+- [ ] **P56.6** iOS (iOS spec 00, I-184).
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -2345,6 +2374,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #292, claude/gracious-keller-bp1nn4 | P56.1 to P56.3: Coffee, kept in Arabica (D-82; web) | **The owner: "lets add nicer fuller support for tracking coffee via the same framework and lexicons as @arabica.social, similar to our richer integrations with" Bookhive "and such".** Built: a Coffee kind in New tracker, its page (your brews, your beans, your gear, under an ordinary count's head, trends and month), Log a brew, which starts from the last one, a bag's and the gear's sheets, an idea and a suggestion. **Worth knowing**: it is a third library by D-31's rules, so nothing of ours is stored beyond the day counts; permission is asked at the first save and not at sign-in; whatever reads Books and Films by the year now asks `yearlyLibraryOf`. **Found while building**: a planner that returned an object instead of a list made every save say "Logged." and write nothing, which only the harness's `--writes` showed, so `check-coffee` holds every plan to being a list that isn't empty. **Checked**: every check script, the backend's, real builds, the screens in both sizes and themes, axe on the page with no violation, and the iOS exporters, which leave Coffee out. **Not checked**: a real account, a real host, or a brew of ours opened in Arabica (P56.4). D-81, Phase 55 and §10.93 are an open pull request's. #289 (D-80) came in from main before the merge, and everything was run again over both. |
 | 2027-01-02 | #293, claude/modest-goldberg-rcvcv9 | P7.23: a goal typed as what each tap adds (web) | **A person's feedback, passed on by the owner with a phone shot**: "this would have a tap adding 26, but 26 was the goal that I wanted to set", then "it did actually add 26. Is there a way to delete?" **Found**: New tracker's details had one large figure, "Each tap adds", beside the unit, and the step that asks for the goal comes after it and says Optional; and a count's plus logged in silence, with History's row menu the only way back. **Built**: a sentence, "Each tap adds 1", with Change, in New tracker, its one page and How you log it; and a toast with Undo from a count's plus in a row, on a tile, on its page and on Home, through the code the tab bar's plus had (`logNow.js`, moved to `hooks/`). **Worth knowing**: a field that opens with focus on a phone needs `data-tap-focus` on its wrapper, or `utils/mobileAutofocus.js` takes the focus away and what is typed is lost. **Checked**: `check-add-sheet`, `check-tracker-form` and the others over what it touched, `check-build` (`/app.js` no larger), axe over the details, How you log it and the toast, and shots in both themes and sizes, the whole way from a new tracker to 26 this year. **Not checked**: a phone, a real account, or the person who wrote. Trackers made with a goal as their step keep it. iOS unchanged (I-185). |
 | 2027-01-02 | claude/intelligent-gauss-axoolu | P7.22: an older page under newer code (web) | **The owner, with a phone shot of You: "somehow my profile displayed my trackers as one per row and no spacing between them".** The shot is from two minutes after #289, which changed the grid's file, was merged. **Found**: `/app.js` holds the grid and the page's own stylesheet its rule, whose class name changes with the file; the page was the build before's and its code the new one's. Made again with that day's two builds, and with the real worker in Chromium: 24 of 375 pages opened round its take-over were so, with no change of worker heard by any of them, so nothing reloaded them. **Built**: the entry carries its stylesheet's name and puts that one in before the first drawing (`vite.config.js#ownStyles`, `utils/chunkFiles.js#pageStyles`); data-map §5.5, spec §10.69. An edit to the page's stylesheet alone now changes the entry too, so it is three files and not two. `check-build` reads the loader's own words and no longer `chunkFiles.js`'s copy of them, which it met first once the names fell otherwise. **Checked**: `check-shell`, `check-build`, `check-names`; `serve-built.mjs --page` (new) before and after; the whole app through the worker's take-over, where each page that came out mixed was drawn with the new styles. Not seen in Safari or on a phone. |
 | 2027-01-02 | #289, claude/wonderful-knuth-7mzqwv | P54.1, P54.2: trackers dragged into your own order on the board, and "displayed" (D-80; web) | **The owner, with a phone shot of the sheet "How Books is drawn"**: "This should read “displayed” instead of drawn", and "I'd like to be able to drag trackers to reorder on there also". With Edit on, a tile is held and dragged to another place in its group, and its sheet has Move earlier and Move later; the sheet, its tiles' names and the line over the board say displayed. **Worth knowing**: a move is written where that group keeps its order, so by check-in it changes the order that check-in asks in, and the line says so; the trackers in no area or check-in had no order of their own (the last edited came first) and get a `position` on their record, one lexicon field published by the push to `main`; a tile isn't dragged from one area to another (D-80.1). **Found on the way**: a tile held against the right edge of a 320px screen made the page 2px wider, so a held tile keeps inside its grid. **Checked**: `check-tile-order` (new), `check-tracker-models` with a move in each kind of group, every check over what it touched, and the places it works out against Chromium's own grid (728 of 728); dragged in Chromium with a mouse and with touch events through the harness's new `--drag`: both themes, phone, desktop and 320px, offline, over the Esc key, a swipe, two in a row, an area with a private part, and against a production build; axe and the focus walk clean. **Not seen**: a real phone, Safari, a screen reader, a real account. Not in the iOS app (I-181), whose model keeps the field |

@@ -71,7 +71,7 @@ import { goalPartsHold } from '../../utils/project.js'
 import { columnPrivacyNote } from '../../utils/trackerPageLog.js'
 import { hasConnection } from '../../utils/connection.js'
 import { sourceOf } from '../../utils/connectionForm.js'
-import { libraryApp, libraryOf } from '../../utils/library.js'
+import { libraryApp, libraryOf, yearlyLibraryOf } from '../../utils/library.js'
 import LibraryParts from '../library/LibraryParts.jsx'
 import History from './History.jsx'
 import TimeParts, { TimeTop } from './time/TimeParts.jsx'
@@ -329,6 +329,9 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   const substrate = substrateOf(tracker)
   const workout = isWorkout(tracker)
   const library = !!libraryOf(tracker)
+  // Books and Films (D-31) read the year, with no days to chart; Coffee (D-82) is a count like any other, and more.
+  const yearly = !!yearlyLibraryOf(tracker)
+  const coffee = library && !yearly && !compact && editable
   const props = { tracker, entries, now, headingLevel, compact }
   // The running clock counts toward a time tracker's metrics, in its category.
   const liveSeconds = useLiveSeconds(tracker.uri)
@@ -356,8 +359,8 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
     [tracker, entries, now, liveSeconds, liveCategory, partsHold, reader],
   )
   const yields = metricYields(tracker, tiles)
-  // The trends (D-51): the page's, never the inspector's. Books and Films read another app's records.
-  const trends = useTrends(tracker, entries, { now, hold: partsHold, off: compact || library || substrate === 'project' })
+  // The trends (D-51): the page's, never the inspector's.
+  const trends = useTrends(tracker, entries, { now, hold: partsHold, off: compact || yearly || substrate === 'project' })
   return (
     <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')} data-sections={compact ? 'quiet' : undefined}>
       {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveSeconds} />}
@@ -368,13 +371,16 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
       {workout && !compact && <RouteHead tracker={tracker} entries={entries} now={now} />}
       <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
       {substrate !== 'project' && <GoalPlan {...props} partsState={partsState} editable={editable} />}
-      {/* Books and Films (D-31): the shelf or the diary is the page, read from the other app's records. */}
-      {library && history && !compact && editable && <LibraryParts tracker={tracker} headingLevel={headingLevel} />}
+      {/* Kept in another app (D-31, D-82): the shelf, the diary or the brews are the page, read from that app's records.
+          The desktop page has the brews in its rail, and the beans here. */}
+      {library && history && !compact && editable && <LibraryParts tracker={tracker} headingLevel={headingLevel} part="all" />}
+      {coffee && !history && <LibraryParts tracker={tracker} headingLevel={headingLevel} part="shelf" />}
       {!compact && <TrendsSection trends={trends} tracker={tracker} headingLevel={headingLevel} editable={editable} />}
-      {substrate !== 'project' && !library && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} basis={trends.basis} />}
+      {substrate !== 'project' && !yearly && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} basis={trends.basis} />}
       {!compact && <WeekdaysSection trends={trends} tracker={tracker} headingLevel={headingLevel} />}
       <AboutRows tracker={tracker} editable={editable} />
-      {substrate === 'number' && !compact && !library && <NumberWeek {...props} without={yields.weekRows} />}
+      {substrate === 'number' && !compact && !yearly && <NumberWeek {...props} without={yields.weekRows} />}
+      {coffee && <LibraryParts tracker={tracker} headingLevel={headingLevel} part="gear" />}
       {substrate === 'time' && <TimeParts {...props} />}
       {substrate === 'dataset' && !compact && (workout ? <WorkoutParts {...props} tiles={tiles} ctx={ctx} /> : <DatasetParts {...props} tiles={tiles} />)}
       {substrate === 'game' && <GameParts {...props} />}
@@ -388,7 +394,7 @@ export function TrackerHistorySection({ tracker }) {
   const store = useTrackers()
   const now = useMinute()
   if (substrateOf(tracker) === 'project') return null
-  // Books and Films (D-31): the shelf or the diary takes the history's place.
+  // Kept in another app (D-31, D-82): the shelf, the diary or the brews take the history's place.
   if (libraryOf(tracker)) return <LibraryParts tracker={tracker} />
   return <History tracker={tracker} entries={store.entriesByTracker[tracker.uri] || []} now={now} />
 }

@@ -91,6 +91,7 @@ const darts = T('game', 'Darts', { inputMethod: 'scorecard' })
 const shed = T('project', 'Shed', { milestones: [] })
 const songs = T('number', 'Songs', { inputMethod: 'value', connection: { collection: 'fm.teal.feed.play', metric: 'count' } })
 const books = T('number', 'Books', { inputMethod: 'value', connection: libraryConnection('books') })
+const coffee = T('number', 'Coffee', { inputMethod: 'value', connection: libraryConnection('coffee') })
 const old = T('number', 'Old', { inputMethod: 'toggle', archivedAt: '2026-01-01T00:00:00.000Z' })
 const past = T('number', 'Past', { inputMethod: 'toggle' }, { overLimit: 10 })
 
@@ -117,6 +118,9 @@ await group('tiles · what a press does', () => {
   eq(as(reading, [], { trackerUri: reading.uri, startedAt: NOW_ISO }), ['stop', 'stop', 'Stop the clock on Reading'], 'and the one running stops')
   eq(as(darts), ['open', null, 'Open Darts'], 'a game opens its page')
   eq(as(books), ['library', null, 'Add a book to Books'], 'Books adds a book')
+  eq(as(coffee), ['library', null, 'Log a brew in Coffee'], 'Coffee logs a brew (D-82)')
+  const counted = [E(coffee, TODAY, 1)]
+  eq([tileOf(books, counted).settled, tileOf(coffee, counted).settled, tileOf(coffee, counted).mark], [true, false, null], 'a book added today goes last; a coffee keeps its place, as a count does')
   for (const t of [shed, songs, old, past]) ok(tileOf(t) === undefined, `${t.value.name} has no tile`)
   const overClock = { ...reading, overLimit: 10 }
   eq(as(overClock, [], { trackerUri: reading.uri, startedAt: NOW_ISO })?.[0], 'stop', 'a clock running past the free limit can still be stopped')
@@ -124,7 +128,7 @@ await group('tiles · what a press does', () => {
 })
 
 await group('tiles · the same as the tracker’s own button, whatever it is', () => {
-  for (const variant of ['artboard', 'workouts', 'library', 'journal', 'measured', 'connected', 'tiles', 'colours']) {
+  for (const variant of ['artboard', 'workouts', 'library', 'coffee', 'journal', 'measured', 'connected', 'tiles', 'colours']) {
     const { trackers, entriesByTracker, checkins: config, runningTimer: running = null } = buildFixture(PREVIEW_DID, NOW, { variant }).snapshot
     const tiles = A.addTiles({ trackers, entriesByTracker, config, running, now: NOW })
     ok(tiles.length > 4, `${variant}: has tiles`)

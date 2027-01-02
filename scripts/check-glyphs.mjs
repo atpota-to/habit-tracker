@@ -137,6 +137,7 @@ const EXPECT = {
   Books: 'book',
   Sketchbook: 'notes',
   Films: 'film',
+  Coffee: 'cup',
   // Alex, the times variant (D-74)
   'Out without my phone': 'run',
   'Call Mum': 'yesNo',
@@ -403,6 +404,8 @@ const PRESET_GLYPHS = {
   form: 'health-pressure health-symptoms tv-log music-albums music-gigs writer-submissions work-applications money-subscriptions cook-bakes coffee-log wine-journal taste-restaurants out-places games-backlog',
   // A film's emoji or name (🎬, 🍿, 🎟️, "films") is the film glyph (D-31), whatever it is.
   film: 'film-log film-count film-cinema tv-time idea:films',
+  // Coffee kept in Arabica (D-82); coffees counted or written down by hand are a count and a form.
+  cup: 'coffee-brews',
   plug: 'music-scrobbles music-artists online-posts online-followers online-mentions online-photos online-links online-replies online-likes online-follows idea:bluesky',
   count: 'music-podcasts farmer-eggs cook-veg coffee-cups pets-feed less-alcohol less-smoking less-takeaway less-sweets idea:coffee',
   weight: 'health-weight idea:weight',

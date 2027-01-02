@@ -5,12 +5,12 @@
 //   startVisibility(idea, def)        'public' | 'unlisted' an idea starts on, or
 //                                     null: a health one is picked (D-35)
 //   spaceOffered(idea)                may it be kept in a private space? (never
-//                                     Books or Films, D-31)
+//                                     Books, Films or Coffee, D-31)
 //   visibilityFor(idea, choice, def, { spaces })
 //                                     who sees it: what was chosen ('public',
 //                                     'unlisted' or 'space'), else its start
 //   whoChoices(idea, { spaces })      the menu's values, in order
-//   libraryLockLine(ideas, { spaces }) why Books or Films has no private space
+//   libraryLockLine(ideas, { spaces }) why Books, Films or Coffee has no private space
 //   stillToPick(ideas, visOf, have)   the picks nobody has said who can see
 //   planCheckins(ideas, times, opts)  which check-in asks which idea (D-11: the
 //                                     Morning and Evening `times` check-ins),
@@ -93,8 +93,8 @@ export function startVisibility(idea, accountDefault) {
 }
 
 /**
- * May an idea be kept in a private space? Anything but Books and Films
- * (D-31): their records are Bookhive's and Popfeed's, public there whatever
+ * May an idea be kept in a private space? Anything but Books, Films and
+ * Coffee (D-31, D-82): their records are another app's, public there whatever
  * the tracker says, and a space tracker could never name them.
  */
 export function spaceOffered(idea) {
@@ -135,7 +135,7 @@ export function whoChoices(idea, { spaces = false } = {}) {
  * reason, spec 7): "Books can’t go in a private space: it’s kept in
  * Bookhive, where anyone can see it." Only where spaces work here (`spaces`):
  * elsewhere no menu has the word, and there is nothing to explain. '' with
- * no Books or Films among `ideas`.
+ * none kept in another app among `ideas`.
  */
 export function libraryLockLine(ideas, { spaces = false } = {}) {
   if (!spaces) return ''

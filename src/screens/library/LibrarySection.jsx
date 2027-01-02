@@ -1,5 +1,5 @@
-// Books and Films in a tracker's settings (D-31, P10), in From another
-// app's place: where its books or films are kept and what it counts, with
+// Books, Films and Coffee in a tracker's settings (D-31, D-82), in From
+// another app's place: where its records are kept and what it counts, with
 // Count the books you've already finished until that has been done. The
 // connection is fixed, so there is nothing to change or disconnect.
 import { useState } from 'react'
@@ -9,12 +9,9 @@ import { LIBRARY_WORDS, libraryById, libraryOf } from '../../utils/library.js'
 import { SECTION_TITLES, SectionWrap } from '../tracker/settings/Sections.jsx'
 import f from '../tracker/settings/Form.module.css'
 
-/** What a library's count reads, for its settings: "Books you finish". */
-const COUNTS = { books: 'Books you finish', films: 'Films you watch' }
-
 /**
- * A tracker's settings, in From another app's place: where its books or
- * films are kept and what it counts, and the past brought in once.
+ * A tracker's settings, in From another app's place: where its books, films
+ * or brews are kept and what it counts, and the past brought in once.
  */
 export default function LibrarySection({ tracker, online = true, bare = false, headingLevel = 2 }) {
   const id = libraryOf(tracker)
@@ -41,7 +38,7 @@ export default function LibrarySection({ tracker, online = true, bare = false, h
           </li>
           <li className={f.readRow}>
             <span className={f.readTitle}>Counts</span>
-            <span className={f.readValue}>{COUNTS[id]}</span>
+            <span className={f.readValue}>{w.counts}</span>
           </li>
         </ul>
         {!brought && (

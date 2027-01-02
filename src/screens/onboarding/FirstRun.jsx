@@ -303,7 +303,7 @@ export default function FirstRun() {
   const have = useCallback((i) => !!alreadyTracking(i, store.trackers), [store.trackers])
   const defaultVis = useDefaultVisibility()
   // A private space is a choice only where spaces work on this account (and
-  // never for Books or Films): utils/firstRun.js#whoChoices.
+  // never for Books, Films or Coffee): utils/firstRun.js#whoChoices.
   const spaces = !!useSpaces().supported
   const choicesOf = (i) => whoChoices(i, { spaces })
   const visibilityOf = (i) => visibilityFor(i, vis[i.id], defaultVis, { spaces })

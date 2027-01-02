@@ -244,7 +244,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 337 rulings (§7, C-1 to C-339, 336 and 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-336, and a new question I-183.
+   free number, C-336, and a new question I-186.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4443,4 +4443,8 @@ What the research could not confirm without Xcode, and what the build found:
 - 2027-01-02 (Linux cloud session, no Xcode), the web's community challenges (web plan P55, web D-81, web spec §10.93).
   - Not carried (I-183, new): a community challenge is an ordinary public one, which the app already opens, joins and ranks.
   - `Terms.policyDate` is January 6, 2027, and the exporter wrote `terms.json`. @@SWIFT@@
-  - The next free numbers: C-336 (338 and 339 are taken) and I-184.
+  - The next free numbers: C-336 (338 and 339 are taken) and I-186.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's Coffee, kept in Arabica (web plan P56, web D-82, web spec §10.94).
+  - Not carried (I-184, new). The exporters leave it out (`ios/Tools/export-trackerkit-data.mjs`, `preview-fixtures.mjs`), and were
+    run: one more name in `tracker-marks.json`, whose mark comes from a word the list had. No Swift changed or was compiled.
+  - The next free numbers: C-336 (338 and 339 are taken) and I-186.

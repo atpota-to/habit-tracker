@@ -30,7 +30,7 @@
 
 import { substrateOf } from '../constants/kinds.js'
 import { dayKey, parseDayKey } from './dates.js'
-import { libraryOf } from './library.js'
+import { yearlyLibraryOf } from './library.js'
 import { privatePartsHold } from './fieldPrivacy.js'
 import { heatmapColumns } from './dashboard.js'
 import { dayTotals, dayValue, trendBasis, trendFigure, trendReadsPrivate } from './trend.js'
@@ -79,7 +79,7 @@ function startLabel(tracker, model) {
   if (model.kind === 'ring') return 'Today'
   if (VIEW_OF_KIND[model.kind]) return LABELS[VIEW_OF_KIND[model.kind]]
   // A reading: its month, drawn once there are two of them.
-  if (substrate === 'number' && !libraryOf(tracker)) return 'This month'
+  if (substrate === 'number' && !yearlyLibraryOf(tracker)) return 'This month'
   return LABELS.figure
 }
 
@@ -124,7 +124,7 @@ const under = (model, kind, chart) => ({ ...EMPTY_TILE, ...headline(model), kind
 function weekPicture(tracker, entries, model, basis, { now, ctx, liveSeconds }) {
   const substrate = substrateOf(tracker)
   if (isReading(basis)) return null
-  if ((substrate === 'number' && !libraryOf(tracker)) || substrate === 'time') {
+  if ((substrate === 'number' && !yearlyLibraryOf(tracker)) || substrate === 'time') {
     const own = baseTile(tracker, entries, { now, ctx, liveSeconds, days: true })
     return VIEW_OF_KIND[own.kind] === 'week' ? own : null
   }

@@ -47,7 +47,7 @@
 
 import { substrateOf } from '../constants/kinds.js'
 import { refusalFor } from './trackerPageLog.js'
-import { libraryOf } from './library.js'
+import { LIBRARY_WORDS, libraryOf } from './library.js'
 import { areaFolders } from './areas.js'
 import { boardName, liveBoards } from './dashboard.js'
 import { PALETTE_BUTTON, PALETTE_NAME, goKeysFor } from './shortcuts.js'
@@ -150,9 +150,9 @@ const hasClock = (t, running) => substrateOf(t) === 'time' && (running?.trackerU
 function logItem(tracker) {
   const name = nameOf(tracker)
   const library = libraryOf(tracker)
-  // Books and Films (D-31) keep another app's record, through their own sheet.
+  // Books, Films (D-31) and Coffee (D-82) keep another app's record, through their own sheet.
   if (library && isLive(tracker) && !tracker.overLimit) {
-    const title = library === 'books' ? `Add a book to ${name}` : `Log a film in ${name}`
+    const title = LIBRARY_WORDS[library].addTo(name)
     return { group: 'log', id: `log:${tracker.uri}`, title, glyph: { tracker }, keywords: 'log add', run: { overlay: 'library', uri: tracker.uri } }
   }
   if (refusalFor(tracker)) return null

@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177, I-179 to I-183 and I-185; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-185; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -49,8 +49,9 @@ I-176 that of who may start a group on our own host, I-177 that of
 its yes or nos to do so many times a month, I-179 that of its emoji and
 colour following a tracker's name, I-180 that of its inviting friends,
 I-181 that of its trackers dragged into another order, I-182 that of
-picking which publications count, I-183 that of its community challenges
-and I-185 that of what each tap of a count adds (all sixteen 2027-01-02).
+picking which publications count, I-183 that of its community challenges,
+I-184 that of its Coffee, kept in Arabica, and I-185 that of what each tap
+of a count adds (all seventeen 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1037,6 +1038,20 @@ holds Next for one (11 to 13 still describe the app's, which does:
 `trackerForm.js#createBlocker` and its `EMOJI_BLOCKER` stand); (4) the web's emoji
 sheet has no Cancel and "Use 🎸", while `pickers.js#useEmojiWords` stays for the
 app's. `check-tracker-mark.mjs` asserts the web's.
+
+**Coffee (2027-01-02; web plan P56, web D-82, web spec §10.94).** Not carried
+(I-184). On the web Coffee is a third library beside Books and Films, kept in
+Arabica (`social.arabica.alpha.*`). What the specs quote that changed: (1)
+`trackerForm.js#KINDS` has a thirteenth, `coffee`, after `films`, and
+`KINDS_WITHOUT_IDEAS` with it; (2) `library.js` (14) has `LIBRARIES.coffee`,
+`yearlyLibraryOf`, and no longer takes a connection with a condition for a library
+that has none; (3) `onboardingPresets.js` has `coffee-brews`, last under Food and
+drink; (4) `appSuggestions.js` has Coffee after Films; (5) `GLYPH_EMOJI` has `cup`;
+(6) the landing's shorter item reads "Books, films and coffee"; (7) the policy has a
+Coffee line, `POLICY_DATE` as it was; (8) Delete account says what stays in Arabica.
+`export-trackerkit-data.mjs` and `preview-fixtures.mjs` leave each of these out, so
+the only line they write is one more name in `tracker-marks.json`. In the app such a
+tracker is a connected number, which fills itself in and is counted the same.
 
 **Which publications an articles tracker counts (2027-01-02; web plan P53, web
 D-79, web spec §10.91).** The count is carried (C-339) and the picker isn't
@@ -6181,6 +6196,17 @@ group's members" at the end.
   a leader and a winner, and never writes the field nor drops it
   (`ChallengeValue.sharedTarget`). Touches 11 and 13.
 
+**Coffee** (web D-82, web spec §10.94, 2027-01-02)
+
+- **I-184 Coffee kept in Arabica.** On the web since 2027-01-02 (the owner: "nicer
+  fuller support for tracking coffee via the same framework and lexicons as"
+  Arabica). In the app a Coffee tracker is one that fills itself in: its days and
+  its goal are right, and there is no page of brews and no sheet. Options: (a) left
+  so; (b) the web's: `coffee.js` and `coffeeEdit.js` ported and held by fixtures,
+  beside `Library` (14), with the page's three lists, the three sheets and the
+  permission asked at the first save. **Default: (a)**, until the web's has written
+  to a real account. Touches 05, 12, 13, 14.
+
 **What each tap of a count adds** (web plan P7.23, web spec §10.95, 2027-01-02)
 
 - **I-185 A goal typed as a step, and a plus with no Undo.** On the web since
@@ -6204,6 +6230,12 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Coffee (2027-01-02; web D-82, plan P56.1 to P56.3).** §7: nothing new. §8: I-184
+new, clear of an open pull request's I-183. The exporters leave it out and
+were run: `tracker-marks.json` has one more name. No Swift changed or was compiled.
+The next free numbers are still C-336 for a ruling and I-186 for an owner question
+(183 is the community challenges').
 
 **What each tap of a count adds (2027-01-02; web plan P7.23).** The front matter says
 what the web changed. §8: I-185 new, taken clear of the open pull requests (183 and
@@ -6231,7 +6263,7 @@ new. §7: nothing. `Terms.policyDate` is January 6, 2027, and
 `ChallengeValue` keeps `sharedTarget` (D-81 §14), with its lens in the lexicon
 tests. Nothing else in the app changed; the package was built and its record
 tests run on Linux, and the app wasn't compiled. The next free numbers are
-C-336 (338 and 339 are taken) and I-184.
+C-336 (338 and 339 are taken) and I-186.
 
 **The plus in the tab bar (2027-01-02; web D-76, plan P50.1 and P50.2).** Built
 in both apps together, this one on Linux. §7: C-335 new. §8: nothing new. 11
@@ -6572,7 +6604,8 @@ so it is C-335 (C-338, Inviting friends, and C-339, which publications count, we
 (which Bluesky app things open in there), I-176 (who may start a group), I-177
 (so many times a month), I-179 (the emoji and colour follow the name), I-180
 (Inviting friends), I-181 (trackers dragged into your own order), I-182 (picking
-which publications count) and I-183 (community challenges), so it is I-184.
+which publications count), I-183 (community challenges), I-184 (Coffee) and I-185
+(what each tap adds), so it is I-186.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

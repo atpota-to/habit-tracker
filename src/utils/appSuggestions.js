@@ -31,9 +31,10 @@
 //     description, preset }
 // `preset` is what draftFromPreset() takes, its connection the one a tracker
 // made in From another app would store for the same source, so the tracker is
-// no special kind. Books and Films are the library trackers (D-31): their
+// no special kind. Books, Films and Coffee are the library trackers (D-31,
+// D-82): their
 // connection is utils/library.js's, so the page, the sheet and the one tap
-// are a Books or Films tracker's.
+// are a Books, Films or Coffee tracker's.
 //
 // No React, no store: scripts/check-app-suggestions.mjs covers it.
 
@@ -103,6 +104,17 @@ export const APP_SUGGESTIONS = Object.freeze([
     windows: [365],
     past: 'all',
     sources: [{ collection: POPFEED_LOG, app: LIBRARIES.films.app, dateField: LIBRARIES.films.connection.dateField, filters: LIBRARIES.films.connection.filters, pages: 2 }],
+  },
+  {
+    key: 'coffee',
+    library: 'coffee',
+    label: LIBRARIES.coffee.name,
+    icon: '☕',
+    unit: LIBRARIES.coffee.many,
+    color: 'kraft',
+    windows: [30, 90],
+    past: 'all',
+    sources: [{ collection: LIBRARIES.coffee.collection, app: LIBRARIES.coffee.app, dateField: LIBRARIES.coffee.connection.dateField, filters: LIBRARIES.coffee.connection.filters, pages: 2 }],
   },
   {
     key: 'episodes',
@@ -321,7 +333,7 @@ export function pastLine(ideas) {
 }
 
 /**
- * How far back a suggestion's tracker starts: 'all' (Books and Films, as New
+ * How far back a suggestion's tracker starts: 'all' (Books, Films and Coffee, as New
  * tracker's "Count the books you’ve already finished"), or the local day
  * PAST_DAYS before today.
  */
@@ -334,7 +346,7 @@ export function pastFor(idea, now = new Date()) {
  * New tracker's draft after a suggestion is picked in From another app: the
  * connection as the form edits it, and the suggestion's name, unit and emoji
  * where nothing was typed or picked yet, or where what the last suggestion
- * picked (`before`) filled in is still there. Books and Films aren't drafts
+ * picked (`before`) filled in is still there. Books, Films and Coffee aren't drafts
  * of this kind: New tracker turns to their own kind (trackerForm.pickKind),
  * so this returns null for them.
  */

@@ -18,7 +18,7 @@
 // Ideas (D-60): the catalogue's ready-made trackers
 // (constants/onboardingPresets.js). A typed word finds any of them, and the
 // kind picked lists its own under the kinds (`KindIdeas`: five, then the
-// rest behind a button; none for a workout, Books or Films, which ask their
+// rest behind a button; none for a workout, Books, Films or Coffee, which ask their
 // own question). Each row says the goal it starts with, or with none what it
 // is for, and a press carries on from it at step 2.
 import { useEffect, useId, useMemo, useState } from 'react'
@@ -213,7 +213,7 @@ export function DetailsStep({ c, isMobile, nameRef, tried = false, onPreview }) 
   const { form } = c
   // From another app: where it counts from comes first (it names the
   // tracker), then the name, the unit and the colour (P6.9).
-  // Books or Films (D-31): the name, the colour, and whether to count what
+  // Books, Films or Coffee (D-31, D-82): the name, the colour, and whether to count what
   // is already there; nothing to ask in a check-in, no unit to choose.
   if (LIBRARY_IDS.includes(kindOf(c.draft))) {
     return (
