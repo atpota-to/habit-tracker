@@ -1327,8 +1327,9 @@ Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
 P7.11: its Low ones, spec §10.66), a card that leaves Friends' feed
-(P7.13, spec §10.59), and a screen's file that didn't come asked for again
-(P7.17, spec §10.69).
+(P7.13, spec §10.59), a screen's file that didn't come asked for again
+(P7.17, spec §10.69), and a goal no longer typed as what each tap adds
+(P7.22, spec §10.95).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
@@ -1483,13 +1484,20 @@ then New tracker, New challenge, New group (only where spaces work) and Invite f
 `utils/addSheet.js` (pure; `check-add-sheet`) says which trackers, in what order
 (`homeModel.js#inCheckinOrder`; done for today last), what a press does, its corner mark
 and every word. A press does what the tracker's row button does (`oneTap.js`), so a
-count goes up by its step and a yes or no is done at once (`screens/add/logNow.js`: the
+count goes up by its step and a yes or no is done at once (`hooks/logNow.js`: the
 sheet closes, a toast says it with Undo, which writes back only what the press did), with
 one difference: a yes already given opens its sheet, never unticked from here. Anything
 that needs typing opens the log sheet; More opens its picker, which is how a phone logs
 another day. Home's + Log and Trackers' + New are on those pages from 1000px only. A
 page with no tab bar has no plus. Preview: `/ --size phone --click "Log or start
 something"`.
+
+**A count's own plus** (P7.22, spec §10.95; web only, iOS spec 00's I-185), in a row, on
+a tile or at its page's foot, goes through `hooks/logNow.js#stepNow`, never
+`stepCounter` alone: a toast says "Added 1 to Water", with Undo. What each tap adds is a
+sentence with Change in the details and in How you log it
+(`settings/InputFields.jsx#CountStep` over `trackerForm.js#tapAddsWords`), never a figure
+on its own there: someone typed their goal into it.
 
 **Check-ins** (D-1, D-2, D-11, D-15). `app.ethogram.checkins` is a singleton
 (rkey `self`): each check-in's id, name, ordered trackers and the *shape* of its

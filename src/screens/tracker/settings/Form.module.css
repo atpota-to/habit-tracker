@@ -137,6 +137,24 @@
   color: var(--dim);
 }
 
+/* What each tap of a count adds: a sentence, and Change at its end. */
+.tapRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding-left: 6px;
+}
+
+.tapWords {
+  min-width: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
 /* Why a setting cannot change (spec §7 "fixed once you log"). */
 .lock {
   display: flex;

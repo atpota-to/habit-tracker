@@ -2352,6 +2352,12 @@ stands on its default until you answer. These matter most:
   2027-01-02): on the web's board a tile can be dragged to another place in its
   group. An order made there for an area or a check-in shows here too; one made for
   the trackers in neither doesn't yet, and nothing here is dragged.
+- **I-185 What each tap of a count adds** (web plan P7.22, web spec §10.95,
+  2027-01-02): on the web a count's details say "Each tap adds 1" as a sentence
+  with Change, after somebody typed their goal there, and its plus says what it
+  added, with Undo, wherever it is. Here the details have the stepper and the
+  plus logs in silence but for the sheet behind the tab bar's. Worth doing at the
+  next session that touches the app, the Undo first.
 - **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
   web has a public board at `/feedback`, from a `Feedback` row in
   Settings, where people send bugs and suggestions, vote and reply, in

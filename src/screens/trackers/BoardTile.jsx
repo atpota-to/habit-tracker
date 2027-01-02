@@ -12,7 +12,7 @@
 // away: a press must never log. Its grid can then drag it (D-80).
 import { Link } from 'react-router-dom'
 import { Icons, Tile } from '../../ui'
-import { stepCounter } from '../../state/trackerStore.js'
+import { stepNow } from '../../hooks/logNow.js'
 import { useLiveSeconds } from '../../hooks/useTrackerClock.js'
 import { trackerPath } from '../../app/nav.js'
 import { drawnTile } from '../../utils/tileViews.js'
@@ -49,7 +49,7 @@ export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, 
   const pastLimit = half && !!tracker.overLimit
   const action =
     !onEdit && model.action?.kind === 'step'
-      ? { label: model.action.label, icon: <Icons.plus size={20} />, onClick: () => stepCounter(tracker, toStored(model.action.step, tracker.value?.scale || 0) || 1) }
+      ? { label: model.action.label, icon: <Icons.plus size={20} />, onClick: () => stepNow(tracker, toStored(model.action.step, tracker.value?.scale || 0) || 1) }
       : undefined
   return (
     <Tile
