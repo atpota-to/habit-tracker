@@ -2,8 +2,8 @@
 // and Insights"): one chart of the whole history the reader can range over
 // (4 weeks by day, 3 months by week, a year by month, all of it), three
 // figures beside it, and the days of the week against each other. The month
-// under it is shaded by how much each day held (TrackerBody's MonthSection
-// asks `trends.basis`).
+// under it is shaded by how much each day held (MonthSection.jsx, which
+// is given `trends.basis`).
 //
 //   const trends = useTrends(tracker, entries, { now, viewer, hold })
 //   <TrendsSection trends={trends} tracker={tracker} headingLevel={2} editable />

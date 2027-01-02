@@ -6,7 +6,7 @@ import { getProfiles } from '../services/bskyService.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../services/trackerService.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { myFeedItems, feedItemFromRecords } from '../utils/feedItem.js'
-import { remoteReadFailure } from '../utils/trackerPage.js'
+import { remoteReadFailure } from '../utils/whyMissing.js'
 
 const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
 

@@ -18,7 +18,7 @@
 //
 // Only an absence needs this: a participation or a follow the store holds is
 // yours whatever the load did.
-import { missingState } from './trackerPage.js'
+import { missingState } from './whyMissing.js'
 
 export function ownRecordsState(store = {}, online = true) {
   const why = missingState(store, online)

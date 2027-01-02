@@ -64,7 +64,7 @@ import { forgetPeople } from '../services/feedService.js'
 import { pressOnNotice } from '../utils/readFirst.js'
 import { termsDue } from '../utils/terms.js'
 import { flaggedDids, mayWrite, pageLeaves, pageSignedIn, pageStartsWith, readFlag, readNote, removeFlag, sayAfterReload, watchDeletion } from '../state/deletionStore.js'
-import { POLICY_DATE, TERMS_VERSION } from '../constants/legal.js'
+import { POLICY_DATE, TERMS_VERSION } from '../constants/legalFacts.js'
 import { eraseAccountOnDevice, heardDeleted, pauseDeletion } from '../services/accountDeletionService.js'
 
 const useBackend = import.meta.env.VITE_USE_BACKEND_OAUTH !== 'false'

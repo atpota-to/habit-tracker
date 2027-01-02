@@ -1943,10 +1943,13 @@ ask)` asks the new name and, where the index answers that there is no such
 view, the older one; the new name is asked for again five minutes on
 (`MISSING_FOR_MS`), and at once where the older name refuses the app's key.
 
-### 3.10a `services/accountDeletionService.js` (Delete account, D-32)
+### 3.10a `services/accountDeletionRunner.js` and `accountDeletionService.js` (Delete account, D-32)
 
 The contract is `docs/design/account-deletion.md`; its §9.1 has the endpoint
-and every answer. `beginDeletion({ did, client, billing, spaces, still })`
+and every answer. The run is `accountDeletionRunner.js`, loaded with the pages
+that draw it; what this device does is `accountDeletionService.js`, in the app's
+first file, so that a launch never waits for it or goes on without it.
+`beginDeletion({ did, client, billing, spaces, still })`
 asks the server afresh, writes the flag, holds the store still and starts the
 run; `deletionOf(did, client)` is the run of an account on this page
 (`subscribe`, `open`, `start`, `again`, `leaveRest`, `withoutSpaces`, `stop`),
@@ -3686,7 +3689,7 @@ call is §2.6's.
 | Signed out (a public page): every tracker, the owner's own included, is someone else's tracker's page, and `/history` the same page. The eyebrow names the owner ("Mira Okafor’s tracker", the handle when there is no name, "Tracker" until the profile answers); no Track this too or its note, no More, no back-row actions, no block dialogs. Back is the owner's profile; a link whose handle no account has offers "What is Ethogram?" in its card unless the back slot is that link. The tab: "<name> · Ethogram" ("Tracker · Ethogram" until it shows) | `screens/tracker/Tracker.jsx#PublicTracker` sends it to `RemoteTracker` before anything asks the store (`AppTracker` is the signed-in page): `useRemoteRecord`, `getProfiles` and `personWords`; `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the link's actor while it resolves), or null when no account has the handle (`Unresolved`); `useDocumentTitle`; a space is never read (`useSpaceRecord` says `'signedout'`). Its metrics as signed in, through `hooks/useRemoteEntries` (§5.7), never with the owner's pin | PDS |
 | Your tracker missing from the store: gone, didn't load, offline, or refused | `missingState(store, online)`; `wasRefused(uri)` (§1.2); `screens/shared/MissingRecord.jsx`, whose `useRefusedCard(uri, active)` claims the refusal (`useClaimRefused`) and dismisses the made toast that New tracker, Duplicate or Track this too passed as navigation state (`madeState(toastId)`) | OFF |
 | Trends (P26.2, D-51): under the head and the metric tiles, the range's figures, the range switch, one chart with an axis against the goal, the limit or the average, and the picked bar in words; nothing for a project or under two days | `screens/tracker/Trends.jsx` (`useTrends`, `TrendsSection`) over `trend.js#trendBasis`, `trendModel`; `ui/charts/SeriesChart`; `useReader()`, `useIsMobile()` | OFF |
-| The month shaded by how much each day held, the heading's total giving way to the picked day; a yes or no and the inspector keep the ticked month | `TrackerBody.jsx#MonthSection` over `trend.js#monthShades`, `dayInWords`; `ui/charts/MonthHeat` | OFF |
+| The month shaded by how much each day held, the heading's total giving way to the picked day; a yes or no and the inspector keep the ticked month | `MonthSection.jsx` over `trend.js#monthShades`, `dayInWords`; `ui/charts/MonthHeat` | OFF |
 | By day of the week | `Trends.jsx#WeekdaysSection` over `trend.js#weekdayModel`; `ui/charts/WeekdayBars` | OFF |
 | Keep on a board (the one write): the trend as a chart on a board of yours, a sheet asking which when there are several, a board called Charts made when there is none; never for a tracker in a space | `screens/tracker/KeepOnBoard.jsx`: `trend.js#trendChartDraft`, `dashboard.js#defaultDraft`, `draftFields`, `liveBoards`, `boardCharts`, `BOARD_MAX_CHARTS`; `createDashboard`, `createWidget` (§2.21; the free limits may refuse a board); `boardPath(rkey)` | OFF |
 | A trend reading a private column (P8.3): a block while your private parts load; where they can't be read here, what this device can read | `usePrivateInputLocks.js#usePrivatePartsHold`; `trend.js#trendReadsPrivate` | |

@@ -4,7 +4,7 @@
 // (data-screen="deleting") and, once this device is clear, until its done
 // page has been read ("deleted"). One centred column, as the sign-in pages.
 //
-// What goes on is services/accountDeletionService.js#makeDeletion; what each
+// What goes on is services/accountDeletionRunner.js#makeDeletion; what each
 // state says, and which buttons it has, utils/accountDeletion.js. This draws
 // them. A reload, a new launch and a sign-in all land on the question: nothing
 // here ever starts by itself, and Go on deleting is the only thing that does.
@@ -23,7 +23,7 @@ import { accountPathOf } from '../../config/pdsHosts.js'
 import { getOAuthClient, useAuth } from '../../hooks/useAuth.js'
 import { useStopQuestion } from '../../hooks/useBeginDeletion.js'
 import { useWakeLock } from '../../hooks/useWakeLock.js'
-import { deletionOf } from '../../services/accountDeletionService.js'
+import { deletionOf } from '../../services/accountDeletionRunner.js'
 import { putOffClearing, readFlag, removeNote, useDeletedNote } from '../../state/deletionStore.js'
 import { useOnline } from '../auth/useOnline.js'
 import Brand from '../auth/Brand.jsx'

@@ -14,11 +14,10 @@
 // lexicon's `schedule.days`.
 
 import { DEFAULT_RANDOM_WINDOW, MAX_COUNT, SCHEDULE_KINDS, parseClock } from './checkin.js'
-import { hasConnection } from './connection.js'
+import { hasConnection, sourceName } from './connection.js'
 import { isPrivateCheckin, mayAskAbout } from './privateCheckins.js'
 import { isSpaceUri } from './spaceUri.js'
 import { colorIdOf } from './trackerGlyph.js'
-import { sourceName } from './trackerPage.js'
 import { isReadOnly } from './limits.js'
 import { clockSpan, clockTime } from './timeOfDay.js'
 
