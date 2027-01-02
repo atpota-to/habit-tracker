@@ -1,3 +1,4 @@
+import { forwardRef } from 'react'
 import s from './Board.module.css'
 
 /**
@@ -17,12 +18,13 @@ import s from './Board.module.css'
  *   dense   a later tile moves up into a gap a wide tile would leave (a lone
  *           half tile before a span={2} one): no holes, at the cost of that
  *           tile being drawn before the wide one it follows in the list. For
- *           a board whose order is the app's (Trackers), not one the owner
- *           arranged by hand.
+ *           Trackers' board, not for a custom one.
+ *   ref     the grid's element (hooks/useTileDrag.js)
  */
-export default function Board({ as: Tag = 'ul', label, labelledBy, min = 220, dense = false, className, children }) {
+const Board = forwardRef(function Board({ as: Tag = 'ul', label, labelledBy, min = 220, dense = false, className, children }, ref) {
   return (
     <Tag
+      ref={ref}
       className={[s.board, dense && s.dense, className].filter(Boolean).join(' ')}
       role={Tag === 'ul' || Tag === 'ol' ? 'list' : undefined}
       aria-label={labelledBy ? undefined : label}
@@ -32,4 +34,6 @@ export default function Board({ as: Tag = 'ul', label, labelledBy, min = 220, de
       {children}
     </Tag>
   )
-}
+})
+
+export default Board

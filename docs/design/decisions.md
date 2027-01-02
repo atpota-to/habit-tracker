@@ -88,6 +88,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-77 | A new tracker's emoji and colour follow its name, until they are picked by hand | New tracker, first run, the emoji sheet | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-78 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
 | D-79 | A tracker of your articles can count only the publications you pick, one or several | From another app in New tracker and a tracker's settings, the number and challenge lexicons, the iOS app's core | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-80 | Trackers are dragged into your own order on the board | Trackers' board and list, an area, a check-in, the six tracker lexicons | asked for by the owner 2027-01-02; built on the web; the numbered details are defaults |
 | D-81 | Community challenges: ones the app itself hosts, that anyone on it can join, on a page of their own, with a section on Groups and challenges, a place on Friends and a line in everyone's notifications; and a target everyone in a challenge reaches together | The community page, Groups and challenges, Friends, Notifications, making a challenge, a challenge's page, the challenge lexicon, SQL, link cards, the privacy policy | asked for by the owner 2027-01-02, the design left open; the shared target decided by the owner the same day; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -174,12 +175,14 @@ default chosen while building, put to them before it was built.
 D-79 (which publications count) is the owner's of 2027-01-02, one publication or
 several; how it is picked and stored is a default chosen while building, none yet
 reviewed.
+D-80 (dragging trackers into your own order) is the owner's of 2027-01-02, and so is
+the word "displayed"; where an order is kept and how the drag feels are defaults
+chosen while building, none yet reviewed.
 D-81 (community challenges) is the owner's of 2027-01-02, in one message that said
 what it should be and left how open ("maybe there's like a community section or
 something"); its numbered details are defaults chosen while building. Asked the
 same day whether everyone should be able to reach one target together, the
-owner said "yes!" (§14). D-80
-was left to a branch open that day (#289).
+owner said "yes!" (§14).
 
 ---
 
@@ -3705,6 +3708,51 @@ Not checked: a real account. The shapes of the records are from standard.site's
 and Leaflet's lexicons and from records sampled off the network. Spec §10.91 has
 what it leaves open.
 
+## D-80 · Trackers are dragged into your own order on the board
+
+The board drew an area's trackers in the area's order, a check-in's in the order
+it asks, and the ones in neither by which was edited last. The first two could be
+changed a place at a time, on the area's page and in the check-in's setup; the
+last not at all.
+
+**The owner, 2027-01-02**, with a phone shot of the sheet Edit on the board opens
+(D-58), "How Books is drawn": "This should read “displayed” instead of drawn",
+and "I'd like to be able to drag trackers to reorder on there also."
+
+**Decision.** The words say displayed. With Edit on, holding a tile lifts it, and
+it is dragged to another place among the tiles of its group.
+
+**Where the order is kept.** Each kind of group had one place to keep it or none:
+
+- An area's is its members, and its private part where it has one (D-27).
+- A check-in's is the order it asks in.
+- **The trackers in no area, or in no check-in**, get an optional `position` on
+  each of the six tracker lexicons: a whole number, the lower the earlier. (a) One
+  list of them in the preferences was the other way, and would have named private
+  trackers in a public record (the leak rule). (b) This device alone would have
+  lost it on the next one.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A tile moves within its own group.** Dragging one from Body to Home would
+   change which area it is in, which the area's page and the tracker's settings
+   do. To ask for, if it is missed.
+2. **Grouped by check-in, a drag changes the order that check-in asks in.** The
+   line over the board says so.
+3. **The list follows the same order**, and has no dragging of its own.
+4. **A new tracker goes first** among those in no area, as it did. So does a
+   copy: `position` is left out of Duplicate, Track this too and a challenge.
+5. **A mouse lifts a tile as soon as it moves; a finger holds for a fifth of a
+   second**, so a swipe still scrolls and a press still opens the sheet.
+6. **The same without dragging**: the tile's sheet says "2 of 3 in Home", with
+   Move earlier and Move later.
+7. **Not while a search is on**, since it hides some of the tiles.
+8. **Moving one is not an edit**: `updatedAt` stays, so nothing else reorders.
+9. **Only the web** (iOS spec 00, I-181), and not on a custom board, whose Arrange
+   has arrows.
+
+Spec §10.92 has what it leaves open.
+
 ## D-81 · Community challenges: ones the app hosts, for everyone
 
 **The owner, 2027-01-02:** "I kind of like to be able to have a special kind of
@@ -3728,8 +3776,9 @@ it can join; they have a place of their own.
    holds the updates too, D-68). Nothing in the record says it, so nobody else's
    can claim to be one, and there is no list for us to keep.
 2. **Nothing new under it** but the shared target's one field and one function
-   (§14): no table, consumer or backend change. Joining, counting with a tracker you have, the standings, notes, who won and
-   doing it again are any public challenge's (D-3, D-57, D-67).
+   (§14): no table, consumer or backend change. Joining, counting with a
+   tracker you have, the standings, notes, who won and doing it again are any
+   public challenge's (D-3, D-57, D-67).
 3. **Starting one is for whoever has the app's account signed in on the device**,
    from it or from another account there, as for the updates. Nobody else sees
    that there is such a button, and being a moderator or an admin has nothing to
@@ -3758,7 +3807,6 @@ it can join; they have a place of their own.
     to agree again (`TERMS_VERSION` stands).
 13. **Web first.** The iOS app opens one as the public challenge it is, and has
     no page or line for them (iOS spec 00, I-183).
-
 14. **A target everyone reaches together** ("Reach 10,000 km together"). Asked
     "do you want a shared total, like 'run 10,000 km together'?", the owner said
     "yes!" (2027-01-02); how is a default, each of these:

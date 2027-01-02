@@ -88,6 +88,8 @@ public extension TrackerStore {
     ///   with routes off. Duplicate keeps your own.
     /// - So is how they have its tile drawn on their board (D-58), and which
     ///   of their publications it counts (C-339).
+    /// - Where it was put on the board is the original's alone, your own too
+    ///   (web D-80): a copy is a new tracker.
     ///
     /// - Parameters:
     ///   - record: the original's own record.
@@ -101,7 +103,7 @@ public extension TrackerStore {
                      heart: TrackerVisibility? = nil, space: String? = nil) -> RepoRecord? {
         guard !noAccount else { return nil }
         var fields = record
-        for key in ["$type", "createdAt", "updatedAt", "archivedAt", "visibility", "health", "reached"] { fields[key] = nil }
+        for key in ["$type", "createdAt", "updatedAt", "archivedAt", "visibility", "health", "reached", "position"] { fields[key] = nil }
         let isForeign = source?.did.map { !$0.isEmpty && $0 != did } ?? false
         if let visibility {
             fields["visibility"] = .string(visibility.rawValue)

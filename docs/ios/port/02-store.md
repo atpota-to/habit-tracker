@@ -2671,7 +2671,8 @@ itself; the moved `startDate` is
 (source?.did && source.did !== did && 'routes' in fields) delete fields.routes`
 (Track this too starts with routes off; Duplicate, your own, keeps them; a
 copy with no `source.did` keeps them too), and by the same test `delete
-fields.tile` (web D-58: how a tile is drawn is its owner's); `createTracker(substrate, fields,
+fields.tile` (web D-58: how a tile is drawn is its owner's); and whoever's it
+was, `delete fields.position` (web D-80: a copy goes where a new tracker does); `createTracker(substrate, fields,
 { space: opts.space })`. A measure, a column's visibility and routes are then
 cleaned by `createTracker`, whoever built the fields (a copy, a clone, a
 seed, an import of a template).

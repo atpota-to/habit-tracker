@@ -19,6 +19,43 @@
   grid-auto-flow: row dense;
 }
 
+/* While its tiles can be dragged into another order (hooks/useTileDrag.js
+   writes these marks): a hold lifts a tile, so nothing in one is selected and
+   no callout opens over it. */
+.board[data-movable] > * {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.board[data-movable] > * button {
+  cursor: inherit;
+}
+
+/* The tile held, over the others until it has landed. */
+.board > [data-held] {
+  z-index: 3;
+  transition: scale var(--dur-quick) var(--ease-out), box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.board > [data-held='up'] {
+  scale: 1.03;
+  box-shadow: var(--shadow-dialog);
+  cursor: grabbing;
+}
+
+/* What the others slide under is no longer pointed at. */
+.board[data-dragging] > :not([data-held]) {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board > [data-held='up'] {
+    scale: none;
+  }
+}
+
 @media (min-width: 1000px) {
   .board {
     --board-gap: 14px;

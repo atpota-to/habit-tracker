@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177, I-179, I-180, I-182 and I-183; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-183; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -48,8 +48,9 @@ its Admin page, I-175 that of which Bluesky app things open in there,
 I-176 that of who may start a group on our own host, I-177 that of
 its yes or nos to do so many times a month, I-179 that of its emoji and
 colour following a tracker's name, I-180 that of its inviting friends,
-I-182 that of picking which publications count and I-183 that of its
-community challenges (all fourteen 2027-01-02).
+I-181 that of its trackers dragged into another order, I-182 that of
+picking which publications count and I-183 that of its community
+challenges (all fifteen 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -1051,6 +1052,19 @@ publications you picked." where that is why, and `readyConnection`'s blocker has
 your other apps' records says whose host is asked for a publication's name,
 `POLICY_DATE` as it was. `utils/publications.js` and `hooks/usePublications.js`
 are new. `scripts/check-connection.mjs` asserts it.
+
+**Trackers dragged into your own order (2027-01-02; web plan P54, web D-80, web
+spec §10.92).** Not carried (I-181). On the web's board Edit lets a tile be dragged
+to another place in its group, or moved by two buttons in its sheet, whose title is
+"How Books is displayed" now. What the specs quote that changed: (1) an area's move
+is a write of its members and a check-in's of the order it asks in, as they always
+were, so the app draws both; (2) the trackers in no area or no check-in may carry a
+`position` (an integer, on all six tracker lexicons; the lower the earlier, those
+without one first), and `boardGroups.js`' `checkinGroups` and `folderGroups` draw
+them by it, where the app's `BoardGroups` still draws the last edited first;
+(3) `copyTracker` never copies it, the app's either (02 §2.15). The model reads and
+keeps it (01 §2.3), and nothing else acts on it. No exporter's output changed.
+`check-tile-order.mjs` asserts the web's.
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -6113,6 +6127,18 @@ group's members" at the end.
   through StoreKit; whether App Review reads it as an incentive to share the app
   (3.2.2) is to be looked at before (b) ships. Touches 11, 12, 13 and 24.
 
+**Trackers dragged into your own order** (web D-80, web spec §10.92, 2027-01-02)
+
+- **I-181 Your own order, and dragging.** On the web since 2027-01-02 (the owner:
+  "I'd like to be able to drag trackers to reorder on there also"). An order made
+  there for an area or a check-in shows in the app, which reads both; one made for
+  the trackers in neither doesn't, since it is their `position`, which the app keeps
+  and doesn't read. Options: (a) left so; (b) reading it (`byPosition` in
+  `BoardGroups`, in the core and testable on Linux); (c) that and the drag, with the
+  system's own reordering, and `positionsFor` ported for what it writes. **Default:
+  (a)** until a session takes it up; then (c), and (b) first if there is no Mac.
+  Touches 05, 12.
+
 **Which publications count** (web D-79, web spec §10.91, 2027-01-02)
 
 - **I-182 Picking which publications count.** On the web since 2027-01-02 (the
@@ -6154,6 +6180,14 @@ group's members" at the end.
 
 ## Review notes
 
+**Trackers dragged into your own order (2027-01-02; web D-80, plan P54.1 and
+P54.2).** The front matter says what the web changed. §8: I-181 new. The model reads
+and keeps `position` (01 §2.3, §4.5 and §4.6), which `LexiconFixtureTests`,
+`LensRoundTripTests` and `KindsTests` ask for, and `copyTracker` leaves it out of
+every copy (02 §2.15). The exporter was run and wrote nothing. The next free numbers
+are 336 for a ruling (338 and 339 are taken) and 183 for an owner question (164,
+165, 168 and 178 are free).
+
 **Which publications an articles tracker counts (2027-01-02; web D-79, plan P53.1 to
 P53.3).** §7: C-339 new; §8: I-182 new; 01 §2.2, 05 §2.21. The front matter says what
 the web changed. Both were taken clear of
@@ -6165,9 +6199,8 @@ new. §7: nothing. `Terms.policyDate` is January 6, 2027, and
 `export-trackerkit-data.mjs` was run with Node 22 and wrote `terms.json`.
 `ChallengeValue` keeps `sharedTarget` (D-81 §14), with its lens in the lexicon
 tests. Nothing else in the app changed; the package was built and its record
-tests run on Linux, and the app wasn't compiled. I-181 was left to a web
-branch open that day (#289). The next free numbers are C-336 (338 and 339 are
-taken) and I-184.
+tests run on Linux, and the app wasn't compiled. The next free numbers are
+C-336 (338 and 339 are taken) and I-184.
 
 **The plus in the tab bar (2027-01-02; web D-76, plan P50.1 and P50.2).** Built
 in both apps together, this one on Linux. §7: C-335 new. §8: nothing new. 11
@@ -6506,8 +6539,9 @@ The next free ruling was C-330; C-330 to C-333 are in since (the log above), the
 so it is C-335 (C-338, Inviting friends, and C-339, which publications count, were taken clear of the open pull requests); and the next owner's question I-171, in since too (Updates), I-172
 (records that name you), I-173 (Groups we host), I-174 (the web's Admin page), I-175
 (which Bluesky app things open in there), I-176 (who may start a group), I-177
-(so many times a month), I-179 (the emoji and colour follow the name) and I-180
-(Inviting friends), so it is I-181 (I-182, picking which publications count, is taken).
+(so many times a month), I-179 (the emoji and colour follow the name), I-180
+(Inviting friends), I-181 (trackers dragged into your own order), I-182 (picking
+which publications count) and I-183 (community challenges), so it is I-184.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

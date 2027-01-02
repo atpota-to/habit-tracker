@@ -238,6 +238,12 @@ iOS app only first run's typed ideas have it (P51.4, iOS spec 00, I-179). What i
 leaves open is spec §10.89. D-75, Phase 49, §10.87 and I-178 are
 unused.
 
+**Phase 54** (2027-01-02) is D-80: with Edit on, the board's tiles are dragged into
+your own order, each in its own group, and the sheet's words say displayed. Built
+on the web (P54.1, P54.2), its lexicon field published by the push to `main`. Not in
+the iOS app (P54.3, iOS spec 00, I-181), and not tried on a real phone (P54.4). What
+it leaves open is spec §10.92.
+
 **Phase 52** (2027-01-02) is D-78: inviting friends. An invite is to the app, a
 challenge or a group, with a card of its own; Invite friends is on Friends, You
 and the sidebar; whoever was invited is told by whom and asked first; and
@@ -255,7 +261,6 @@ P55.6), with one field on the challenge lexicon, one function in the database
 (`sql/043`), and nothing new in the consumer or the server.
 The owner has still to start the first one (P55.3, `docs/COMMUNITY.md`). Not in
 the iOS app (P55.4, iOS spec 00, I-183). What it leaves open is spec §10.93.
-D-80, Phase 54, §10.92 and I-181 were left to a branch open that day (#289).
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -2266,6 +2271,21 @@ No artboard (spec §6 "Which publications", §10.91). One lexicon field
 - [ ] **P53.6** To ask for: several values for any condition; the publication named
   on the tracker's page; a tracker for each publication in one press.
 
+## Phase 54 · Trackers dragged into your own order (D-80)
+
+No artboard (spec §10.92). One lexicon field, `position`, on the six trackers;
+nothing on the server.
+
+- [x] **P54.1** The order. `utils/trackerOrder.js` (pure: what a move writes),
+  `trackerStore.js#arrangeTrackers` for the trackers in no group, and
+  `screens/trackers/moveTile.js`, which writes a move where its group keeps its
+  order; the board and the list draw it (`boardGroups.js`).
+- [x] **P54.2** The drag. `hooks/useTileDrag.js` over `utils/tileDrag.js` (pure:
+  where a tile would land), Move earlier and Move later in the tile's sheet, the
+  words "displayed", and the harness's `--drag`. `scripts/check-tile-order.mjs`.
+- [ ] **P54.3** iOS: reading `position`, and the drag (iOS spec 00, I-181).
+- [ ] **P54.4** Owner: try it on your phone.
+
 ## Phase 55 · Community challenges (D-81)
 
 No artboard. No consumer or backend change: a community challenge is a public one
@@ -2304,6 +2324,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #289, claude/wonderful-knuth-7mzqwv | P54.1, P54.2: trackers dragged into your own order on the board, and "displayed" (D-80; web) | **The owner, with a phone shot of the sheet "How Books is drawn"**: "This should read “displayed” instead of drawn", and "I'd like to be able to drag trackers to reorder on there also". With Edit on, a tile is held and dragged to another place in its group, and its sheet has Move earlier and Move later; the sheet, its tiles' names and the line over the board say displayed. **Worth knowing**: a move is written where that group keeps its order, so by check-in it changes the order that check-in asks in, and the line says so; the trackers in no area or check-in had no order of their own (the last edited came first) and get a `position` on their record, one lexicon field published by the push to `main`; a tile isn't dragged from one area to another (D-80.1). **Found on the way**: a tile held against the right edge of a 320px screen made the page 2px wider, so a held tile keeps inside its grid. **Checked**: `check-tile-order` (new), `check-tracker-models` with a move in each kind of group, every check over what it touched, and the places it works out against Chromium's own grid (728 of 728); dragged in Chromium with a mouse and with touch events through the harness's new `--drag`: both themes, phone, desktop and 320px, offline, over the Esc key, a swipe, two in a row, an area with a private part, and against a production build; axe and the focus walk clean. **Not seen**: a real phone, Safari, a screen reader, a real account. Not in the iOS app (I-181), whose model keeps the field |
 | 2027-01-02 | #290, claude/quirky-davinci-p7hmf5 | P53.1 to P53.3: which publications an articles tracker counts (D-79; web, and the iOS core) | **The owner: "I have a couple of different publications and I want my tracker to only count blog posts that are for a specific publication. Or we could have it also optionally allow people to have it be across multiple publications."** Built: Every publication, or Only the ones I pick, in New tracker and on a tracker that already counts; the settings then say "Only in" with the names. **Worth knowing**: in the record it is a condition (`site is …`) whose other values are in a new `orEquals`, so the counting knows nothing of publications; an article can name its publication by its record or by its web address, and the two are one row; someone else's publication is named from their host, five seconds at most; a copy for someone else drops the pick. **Checked**: `check-connection` (349), two new cases in `check-sync` and the whole of it, the other scripts over what it touched, both apps' suites on Linux; the form in the harness in both themes and sizes with axe and a Tab walk, offline, loading, failed, nothing picked, and what a save writes. **Not checked**: a real account (P53.4); the iOS screens, which changed by one line, only parsed. |
 | 2027-01-02 | #291, claude/epic-euler-laqdfm | P55.1, P55.2, P55.6: community challenges, and a target reached together (D-81; web, one SQL function) | **The owner: "a special kind of challenge that is … app-wide that the entire community could participate in and join if they want … specific challenges that we curate and host, and any of our users can join them … maybe there's like a community section or something."** Built on what was there: a community challenge is a public one in the app's own account, so joining, the board, notes, who won and Do it again came with it, and nobody else's can pass for one. **New**: the page at `/community`, a section on Groups and challenges, a place on Friends, a line in everyone's Notifications, a button to start one for whoever has the app's account on the device. **Found while building**: what a challenge is about could be edited but was never shown anywhere, nor asked for as one is made; now both, for every challenge. **Checked**: `check-community` (90 assertions) and the other checks, every route shot, the page in each of its states read in both themes and sizes with axe and a Tab walk. **Not checked**: a real host, a real board; there is no community challenge yet (P55.3). **Then, asked whether there should be a shared total ("run 10,000 km together"): "yes!"** Built for every challenge, a group's too: the page opens on what everyone has added up against the target, with the pace, and nobody wins. The goal in the record stays a plain "most", so older builds and iOS read one as that race. Its sum is `sql/043`'s, checked in PGlite against the sum of the app's own figures for every kind that adds up, with a hidden challenge and a stopped account left out. iOS unchanged but for the policy's date and keeping the new field (I-183). |
 | 2027-01-02 | #283, claude/practical-brahmagupta-lg45wf | P50.1, P50.2: a plus in the middle of the tab bar (D-76; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,502 tests, all but the four that fail there only); the app was only parsed, never built or seen (P50.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. |

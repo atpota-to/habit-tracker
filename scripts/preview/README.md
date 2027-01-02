@@ -353,6 +353,12 @@ accessibility tree).
                      never still (--click is a mouse's, which is): --swipe
                      "[data-toast-region] button:has-text('Open')=7,6" presses a toast's
                      Open as a thumb does. Takes --motion frames; not with --all
+--drag "<css>=<dx>,<dy>[,hold]"  a step: the element held for half a second, carried by
+                     dx and dy px in about half a second, then let go: a finger's (real
+                     touch events) with --size phone, a mouse's elsewhere. On the board,
+                     --click Edit --drag "li:has-text('Run')=0,260" takes a tile to another
+                     place (D-80). With ,hold it isn't let go of, so the shot has it in the
+                     air. Takes --motion frames; not with --all
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
 --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
