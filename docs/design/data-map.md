@@ -1462,8 +1462,15 @@ which `state/notificationStore.js` merges (`subscribeGroups`); at sign-in,
 (`{ state, list }`, the AppView's declarations), then `loadFound(blocked)`, the
 profiles of the newest twenty, in order and four at a time, until there are as
 many rows as Find a group draws (`FOUND_SHOWN`). Hooks:
-`hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref)`, `useFindGroups`,
-`useGroupAvatar`, `useTrackerSpaceGroup`). Screens: Groups'
+`hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref, { held })`, `useFindGroups`,
+`useGroupAvatar`, `useTrackerSpaceGroup`). `useAtGroup` reads the group again
+as its page opens, but not on Back to one read whole in the last two minutes,
+nor with `held` (the members page), which reads only what isn't held: a read
+asks every member's host. Members, in both kinds of group:
+`utils/groupMembers.js` (pure: the order, the five a group's page shows, a
+row's words, the search), `screens/groups/members.jsx` (the rows, their menu and
+its two sheets) and `GroupMembers.jsx` (the whole list, over `useAtGroup` or
+`useGroup(uri, now, { challenges: false })`). Screens: Groups'
 `AtGroupsSection.jsx` (with Find a group), `AtGroupPage.jsx` and
 `GroupAdminSheets.jsx`, New group's `NewAtGroupForm.jsx`, Notifications;
 NewChallenge offers a group's tracker space; `useGroupRows` leaves those
@@ -3067,6 +3074,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/trackers/new/*` | New tracker (`/details`, `/goal`, `/who`, `/all`) | FocusLayout |
 | `/friends` | Friends | Shell |
 | `/friends/groups` | Groups and challenges (a group's page is `?group=`) | Shell |
+| `/friends/groups/members?group=` | Everyone in a group (`nav.js#groupMembersPath`) | Shell |
 | `/friends/groups/new`, `/friends/groups/new-group` | New challenge, New group | FocusLayout |
 | `/challenge/:did/:rkey` | a challenge | Shell |
 | `/activity/:did/:rkey` | one logged entry with its thread | Shell |
@@ -3587,7 +3595,7 @@ before.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Following, All, Discover (the scope remembered on this device) | `hooks/useFriendsFeed.js` over `useFeed` (`loadFollowingFeed`, `loadGlobalFeed`); `hooks/useFriendsDiscover.js` (`loadDiscoverTrackers`, caught) | AV |
+| Following, All, Discover: the view last pressed, remembered on this device, and All for a Following with nothing logged in three days or nobody followed (D-65), never saved and never on a failed, offline or dark read | `hooks/useFriendsScope.js` (`tracker-friends-scope`) over `friendsFeed.js#quietFollowing`, `newestTime`, `standInWords` (`QUIET_DAYS`); known as the page opens from `useOwnGraph('follow')` and the page of Following Home kept (`feedService.keptFollowing`, `useFeed.js#followingKey`, five minutes), else told by Following's first read; `hooks/useFriendsFeed.js` over `useFeed` (`loadFollowingFeed`, `loadGlobalFeed`); `hooks/useFriendsDiscover.js` (`loadDiscoverTrackers`, caught) | AV |
 | Card: who, check-in and time, logged items on their tints, notes on their tracker | `FeedItem`; `utils/friendsFeed.js` (`clusterItems`, `cardWords`); grouped by check-in, else by sitting, a line for each log of a tracker logged twice in one (§3.15) | AV, PDS |
 | A form's row on a card prints only its public columns (P8.3): an off-your-profile or a private column is absent, whatever value the row holds | others' items through `feedService.js` (`feedItem.js#broadcastItemFields` over the tracker's `#field[]`); your own through `feedItem.js#myFeedItems` (`broadcastValue`); `friendsFeed.js#rowWords` (`fieldOnBroadcast`) | AV, OFF |
 | Like and unlike with your tap counted at once | `likeSubject`, `unlikeSubject`, `likeCountWithLocal` | OFF |
@@ -3604,8 +3612,9 @@ before.
 | A card that leaves closes up and one that arrives among the cards shown, or comes back, opens; never the first draw, an older page or a card re-keyed over the same entries | `ui/Presence` and `usePresence` (`ready: feed.settled`, a card's parts its entries' URIs) over `utils/listPresence.js#presentRows`, `settleRow`; `screens/friends/useOlder.js` skips a row still closing | |
 | Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` beside the first; the page asks for the thread's likes and replies beside it too (`hooks/useHeadStart.js`, `beginEngagement`), drawn only under the card | PDS, AV |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is Ethogram?"). The tab: "<h1> · Ethogram" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
+| Invite: your invite link in the share sheet, else copied | `friends/share.js#shareInvite` (`inviteLink`, `shareLink`), a not-here profile's Invite them too | |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
-| "You follow them on Bluesky" (DD5, D-56): the rail card, a phone's row, their sheet, Follow all, and the line in a Following feed with nobody in it; nobody left to offer while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` (`BlueskyCard`, `BlueskyRow`, `BlueskyNone`), `friends/followAll.js` → `setBskyGraph` | PDS, AV, OFF |
+| "You follow them on Bluesky" (DD5, D-56): the rail card, a phone's row, their sheet, Follow all, and the line in a Following feed with nobody in it, or over the All that stands in for it; nobody left to offer while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` (`BlueskyCard`, `BlueskyRow`, `BlueskyNone`), `friends/followAll.js` → `setBskyGraph` | PDS, AV, OFF |
 | Groups and challenges strip, and the featured challenge ("214 people in, including Jonas") | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`); `friends/GroupsStrip.jsx` on `useChallengeBoard` | OFF, AV |
 | A failed read says so, with Try again | `screens/friends/ReadFailed.jsx` (the feed, an older page, people search, a thread, notes, notifications, a challenge's board, a group's standings, challenges and members), `useRetryFocus` | AV |
 
@@ -3647,7 +3656,7 @@ before.
 | Report a challenge | `openReport` | BFF |
 | Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; won on days, `winPatch` (its dates too), `draftStreak`, `datesNote`, `tooShort` (D-66); `createChallenge`; `useActorSearch` | OFF |
 | Units: a scratch amount's Measures (no Unit, no precision; the target typed in your unit); a template carries `dimension` (copied from a measured tracker), never a pin; every figure in the viewer's units | `groups.js#challengeUnit`, `metricTarget`, `challengeView.js#readingFormat`; `units.recogniseUnit` for the offer; `compatibleTrackers` matches on dimension (§2.14) | OFF |
-| Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
+| Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` (the whole list in `GroupMembers.jsx`) over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
 | Bound tracker not public: making it public doesn't publish its past entries | §2.3 note | |
 | Signed out (a public page, both addresses): the hero, Standings (honest while the AppView is dark), the people it invites and the invite-only line, the notes read only (no field, no per-note More, no line under them). No Share, More, sync words, foot, Invite or "Join it to add a note.", and none of its sheets. On a phone the page no longer fills the screen (the public foot follows it); on desktop a rail holding only Invited takes that card's heading as its name. A challenge that can't be shown offers "What is Ethogram?" (left out where the back slot is that link) in a visitor's words, never Remove; one in a space says it can't be shown. The tab: "<name> · Ethogram" ("Challenge · Ethogram" until it shows) | `useChallengeBoard`; `Notes` (`poster` false); `JoinSheet`, `InviteSheet`, `EditSheet` and the confirm sheet not mounted; the maker's `useProfiles` read (only for Report's words) skipped, and the loading test doesn't wait on the store; `.screen` dropped; `usePublicBack(null)` handed to `SolidHero` as it comes; `Unavailable`, `UnresolvedLink`; `useChallengeRecord`'s `members`; `useDocumentTitle` | PDS, AV |
 

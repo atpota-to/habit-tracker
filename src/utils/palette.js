@@ -51,6 +51,9 @@ import { libraryOf } from './library.js'
 import { areaFolders } from './areas.js'
 import { boardName, liveBoards } from './dashboard.js'
 import { PALETTE_BUTTON, PALETTE_NAME, goKeysFor } from './shortcuts.js'
+import { fold, tokensOf, wordsOf } from './searchText.js'
+
+export { tokensOf }
 
 export const PALETTE_WORDS = Object.freeze({
   title: PALETTE_NAME,
@@ -337,20 +340,6 @@ export function paletteHome(items = []) {
 /* ==========================================================================
    A search
    ========================================================================== */
-
-// Lower case, accents folded: "cafe" finds "Café".
-const fold = (s) =>
-  String(s || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-
-/** A search's words. */
-export function tokensOf(query) {
-  return fold(query).trim().split(/\s+/).filter(Boolean)
-}
-
-const wordsOf = (text) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 
 /**
  * How well an item answers a search, 0 for not at all. Every word of the

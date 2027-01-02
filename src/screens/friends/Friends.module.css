@@ -580,6 +580,16 @@
   color: var(--dim);
 }
 
+/* Over All while it stands in for Following: one with the .feedNote above it. */
+.bskyNone[data-note] {
+  padding: 0 calc(var(--gutter-title) - var(--gutter)) var(--s-1);
+}
+
+.bskyNone[data-note] .bskyNoneWords {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+
 .quiet {
   padding: var(--s-1) var(--s-1) var(--s-3);
   font-size: var(--fs-secondary);

@@ -13,10 +13,11 @@
 //     (See how it ended), so a long-lived group doesn't read every old
 //     league each time. The owner can start one in the group (New challenge
 //     opens with the group chosen);
-//   - Members: who is in it (spaceStore#loadMembers; a member who isn't the
+//   - Members: a few of who is in it, its owner first, See all opening the
+//     rest (GroupMembers.jsx; spaceStore#loadMembers; a member who isn't the
 //     owner may be refused the list, and the page says so). The owner adds
-//     people (the people picker) and removes them (each person's three dots),
-//     each with a confirm;
+//     people (the people picker) and removes them (each person's three dots,
+//     members.jsx), each with a confirm;
 //   - a group of yours without a name (New group stopped before writing it)
 //     gets Name it, with the name you typed ready (spaceStore#nameGroup);
 //     coming from that New group, the people it didn't add wait in Add
@@ -32,20 +33,17 @@
 // beside them says why, as does a press (architecture rule 8). A read that failed says so with Try again, and
 // "needs a connection" only while offline. Leaving a group you don't own has
 // no call yet (atproto Spaces has no "leave"), so it isn't offered.
-import { useId, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
-  Avatar,
   Button,
   Card,
   Empty,
   Field,
   Icons,
-  List,
   ListRow,
   Loading,
   MainColumn,
-  Menu,
   PageColumns,
   PrivacyNote,
   Rail,
@@ -57,29 +55,30 @@ import {
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useNoTabBar } from '../../app/usePageFoot.js'
-import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, profilePath, trackerPath, pageHere, useBack, useGoBack } from '../../app/nav.js'
+import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, groupMembersPath, profilePath, trackerPath, pageHere, useBack, useGoBack } from '../../app/nav.js'
 import { spaceOf, useTrackers } from '../../state/trackerStore.js'
-import { addMember, deleteGroup, nameGroup, removeMember } from '../../state/spaceStore.js'
+import { addMember, deleteGroup, nameGroup } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { useProfiles } from '../../hooks/useProfiles.js'
 import { useGroup, useGroupBoard } from '../../hooks/useGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { parseSpaceUri } from '../../utils/spaceUri.js'
 import { boardFormat, boardRows, challengeColor, colorTrackerFor, memberWords, phaseOf, resultNotes } from '../../utils/groups.js'
 import { GROUP_NAME_MAX, addedWords, boardLine, deleteGroupWords, groupPlace, trackersInSpace } from '../../utils/spacesView.js'
+import { MEMBERS_SHOWN, personName } from '../../utils/groupMembers.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
+import { MemberRows, MembersLoading, WHO_NEEDS_NET, useMemberRows, usePrivateMembers } from './members.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Groups.module.css'
 import g from './GroupPage.module.css'
 
-const personName = (p) => p?.displayName || (p?.handle ? `@${p.handle}` : 'A member')
+const DELETE_NEEDS_NET = 'Deleting the group needs a connection.'
 // A member's row opens their tracker in the group where the board knows it.
 const memberHref = (did, r) => (r?.trackerUri ? trackerPath(r.trackerUri) : profilePath(did))
 
@@ -224,18 +223,17 @@ export function ChallengesBlock({ group, now, owner, desk, myDid, onRetry }) {
   )
 }
 
-function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, onRemove, onRetry, desk }) {
-  const dids = (group.memberList || []).map((m) => m.did)
-  const people = useProfiles(dids)
+function MembersBlock({ group, name, owner, authority, myDid, online, loaded, onAdd, onRetry, desk }) {
   // Offline Add people and each person's menu stay in reach and point at the line that says why.
   const netId = useId()
   const offline = online === false
+  const members = usePrivateMembers({ uri: group.uri, name, memberList: group.memberList, authority, owner, offline })
+  const shown = useMemo(() => members.list.slice(0, MEMBERS_SHOWN), [members.list])
+  const { rows, named } = useMemberRows(shown, myDid)
   let body
   if (!group.memberList) {
     body = !loaded ? (
-      <Loading label="Loading the members">
-        <SkeletonText lines={2} />
-      </Loading>
+      <MembersLoading />
     ) : owner ? (
       <ReadFailed onRetry={onRetry} offline="The members need a connection." className={s.line}>
         Couldn’t load the members.
@@ -244,41 +242,7 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
       <p className={s.line}>Only the group’s owner can see who’s in it.</p>
     )
   } else {
-    body = (
-      <List label="Members">
-        {dids.map((did, i) => {
-          const p = people[i] || { did }
-          const you = did === myDid
-          const name = you ? 'You' : personName(p)
-          return (
-            <ListRow
-              key={did}
-              title={name}
-              subtitle={!you && p.displayName && p.handle ? `@${p.handle}` : undefined}
-              leading={you ? <Avatar initials="You" tone="ink" size={36} /> : <Avatar name={p.displayName || p.handle || '?'} src={p.avatar || undefined} size={36} />}
-              value={did === authority ? 'Owner' : undefined}
-              href={you ? undefined : profilePath(did)}
-              linkAs={Link}
-              trailing={
-                owner && !you ? (
-                  <Menu
-                    label={`More for ${name}`}
-                    describedBy={offline ? netId : undefined}
-                    items={[
-                      {
-                        label: 'Remove from group',
-                        icon: <Icons.close size={18} />,
-                        onSelect: () => (offline ? pushToast('Changing who’s in it needs a connection.', 'info') : onRemove({ did, name })),
-                      },
-                    ]}
-                  />
-                ) : undefined
-              }
-            />
-          )
-        })}
-      </List>
-    )
+    body = named ? <MemberRows rows={rows} menuFor={members.menuFor} describedBy={offline ? netId : undefined} label="Members" /> : <MembersLoading count={shown.length} />
   }
   const inner = (
     <>
@@ -288,7 +252,7 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
           <Button
             variant="secondary"
             size="sm"
-            onClick={offline ? () => pushToast('Changing who’s in it needs a connection.', 'info') : onAdd}
+            onClick={offline ? () => pushToast(WHO_NEEDS_NET, 'info') : onAdd}
             aria-disabled={offline || undefined}
             aria-describedby={offline ? netId : undefined}
             icon={<Icons.invite size={18} />}
@@ -296,7 +260,7 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
             Add people
           </Button>
           <p id={netId} className={[s.line, g.netLine].join(' ')} role="status">
-            {offline ? 'Changing who’s in it needs a connection.' : ''}
+            {offline ? WHO_NEEDS_NET : ''}
           </p>
         </div>
       ) : (
@@ -304,14 +268,20 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
       )}
     </>
   )
-  return desk ? (
-    <Card title="Members" pad="list">
-      {inner}
-    </Card>
-  ) : (
-    <Section title="Members" className={s.section}>
-      {inner}
-    </Section>
+  const action = members.list.length > shown.length ? { label: 'See all', href: groupMembersPath(group.uri), linkAs: Link } : undefined
+  return (
+    <>
+      {desk ? (
+        <Card title="Members" action={action} pad="list">
+          {inner}
+        </Card>
+      ) : (
+        <Section title="Members" action={action} className={s.section}>
+          {inner}
+        </Section>
+      )}
+      {members.sheets}
+    </>
   )
 }
 
@@ -470,16 +440,16 @@ export default function GroupPage({ uri }) {
   const { session } = useAuth()
   const myDid = session?.did || null
   const online = useOnline()
-  const { group, status, membersLoaded, retry: readAgain } = useGroup(uri, now)
+  const { group, called, status, membersLoaded, retry: readAgain } = useGroup(uri, now)
   const delId = useId()
   const confirmNetId = useId()
   const offline = online === false
   const authority = parseSpaceUri(uri)?.authority || null
   const owner = !!myDid && authority === myDid
-  const { trackers, entriesByTracker, folders, status: storeStatus } = useTrackers()
+  const { trackers, entriesByTracker, status: storeStatus } = useTrackers()
   const [adding, setAdding] = useState(() => owner && handoff.add.length > 0)
   const [naming, setNaming] = useState(false)
-  const [confirm, setConfirm] = useState(null) // { kind: 'remove', did, name } | { kind: 'delete' }
+  const [confirming, setConfirming] = useState(false) // Delete the group?
   const [busy, setBusy] = useState(false)
   const desk = !phone
 
@@ -512,34 +482,24 @@ export default function GroupPage({ uri }) {
     )
   }
 
-  // The owner's descriptor folder is in their own repo in the space, so the
-  // store holds it: its name stands in until the label read lands, and no
-  // descriptor at all means the group never got its name.
-  const descriptor = owner ? (folders || []).find((f) => spaceOf(f) === uri && f.value?.name) : null
-  const name = group.name || descriptor?.value?.name || 'A private group'
-  const unnamed = owner && !group.name && !descriptor && storeStatus === 'ready'
+  const name = called || 'A private group'
+  const unnamed = owner && !called && storeStatus === 'ready'
   // What deleting it takes: your trackers in it and their entries.
   const mineInIt = trackersInSpace(trackers, uri, spaceOf).map((t) => ({ name: t.value?.name, entries: (entriesByTracker?.[t.uri] || []).length }))
   const deleting = deleteGroupWords({ trackers: mineInIt })
-  const confirmNeedsNet = confirm?.kind === 'delete' ? 'Deleting the group needs a connection.' : 'Removing them needs a connection.'
-  const doConfirm = async () => {
-    if (busy || !confirm) return
+  const confirmDelete = async () => {
+    if (busy) return
     if (offline) {
-      pushToast(confirmNeedsNet, 'info')
+      pushToast(DELETE_NEEDS_NET, 'info')
       return
     }
     setBusy(true)
     try {
-      if (confirm.kind === 'remove') {
-        if (await removeMember(uri, confirm.did)) pushToast(`${confirm.name} is out of ${name}.`)
-        setConfirm(null)
-      } else if (confirm.kind === 'delete') {
-        const here = pageHere()
-        if (await deleteGroup(uri)) {
-          pushToast(`${name} is deleted.`)
-          setConfirm(null)
-          if (here()) leave()
-        }
+      const here = pageHere()
+      if (await deleteGroup(uri)) {
+        pushToast(`${name} is deleted.`)
+        setConfirming(false)
+        if (here()) leave()
       }
     } finally {
       setBusy(false)
@@ -550,13 +510,13 @@ export default function GroupPage({ uri }) {
   const members = (
     <MembersBlock
       group={group}
+      name={name}
       owner={owner}
       authority={authority}
       myDid={myDid}
       online={online}
       loaded={membersLoaded}
       onAdd={() => setAdding(true)}
-      onRemove={(m) => setConfirm({ kind: 'remove', ...m })}
       onRetry={readAgain}
       desk={desk}
     />
@@ -573,7 +533,7 @@ export default function GroupPage({ uri }) {
         variant="secondary"
         size={phone ? 'lg' : 'md'}
         full={phone}
-        onClick={() => (offline ? pushToast('Deleting the group needs a connection.', 'info') : setConfirm({ kind: 'delete' }))}
+        onClick={() => (offline ? pushToast(DELETE_NEEDS_NET, 'info') : setConfirming(true))}
         aria-disabled={offline || undefined}
         aria-describedby={offline ? delId : undefined}
         icon={<Icons.close size={18} />}
@@ -581,7 +541,7 @@ export default function GroupPage({ uri }) {
         Delete the group
       </Button>
       <p id={delId} className={g.netLine} role="status">
-        {offline ? 'Deleting the group needs a connection.' : ''}
+        {offline ? DELETE_NEEDS_NET : ''}
       </p>
     </div>
   ) : null
@@ -625,35 +585,27 @@ export default function GroupPage({ uri }) {
           )}
         </PageColumns>
       </ScreenBody>
-      <AddSheet open={adding} onClose={() => setAdding(false)} group={{ ...group, name: group.name || descriptor?.value?.name || '' }} initial={handoff.add} />
+      <AddSheet open={adding} onClose={() => setAdding(false)} group={{ ...group, name: called }} initial={handoff.add} />
       {unnamed && <NameSheet open={naming} onClose={() => setNaming(false)} uri={uri} initial={handoff.name} />}
       <ResponsiveSheet
-        open={!!confirm}
-        onClose={() => setConfirm(null)}
-        title={confirm?.kind === 'delete' ? `Delete ${name}?` : `Remove ${confirm?.name || 'them'} from ${name}?`}
-        description={confirm?.kind === 'delete' ? deleting.description : 'They can’t open the group any more. What their apps have already synced can’t be recalled.'}
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title={`Delete ${name}?`}
+        description={deleting.description}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setConfirm(null)}>
-              {confirm?.kind === 'delete' ? 'Keep it' : 'Keep them'}
+            <Button variant="secondary" onClick={() => setConfirming(false)}>
+              Keep it
             </Button>
-            <Button
-              full
-              data-final={confirm?.kind === 'delete' ? '' : undefined}
-              onClick={doConfirm}
-              busy={busy}
-              busyLabel={confirm?.kind === 'delete' ? 'Deleting' : 'Removing'}
-              aria-disabled={offline || undefined}
-              aria-describedby={offline ? confirmNetId : undefined}
-            >
-              {confirm?.kind === 'delete' ? deleting.button : 'Remove'}
+            <Button full data-final="" onClick={confirmDelete} busy={busy} busyLabel="Deleting" aria-disabled={offline || undefined} aria-describedby={offline ? confirmNetId : undefined}>
+              {deleting.button}
             </Button>
           </>
         }
       >
         {offline && (
           <p id={confirmNetId} className={s.line}>
-            {confirmNeedsNet}
+            {DELETE_NEEDS_NET}
           </p>
         )}
       </ResponsiveSheet>

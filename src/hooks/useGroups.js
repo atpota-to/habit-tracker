@@ -135,11 +135,16 @@ export function useGroupBoard(challenge, myDid, active = true) {
 /**
  * One group space for its page: the row useGroupRows builds for it (or a
  * bare one while the spaces load), re-reading its members and challenges
- * when the page opens online, so a change someone else made shows.
- * `retry()` reads both again (a Try again after a read that failed).
+ * when the page opens online, so a change someone else made shows
+ * (`challenges: false` leaves those be, for the page of its members).
+ * `retry()` reads them again (a Try again after a read that failed).
+ * `called` is its name, '' for one that never got one: the owner's descriptor
+ * folder is in their own repo in the space, so the store has it before the
+ * label is read.
  */
-export function useGroup(uri, now = new Date()) {
+export function useGroup(uri, now = new Date(), { challenges: itsChallenges = true } = {}) {
   const state = useGroupRows(now)
+  const { folders } = useTrackers()
   const { oauthClient } = useAuth()
   const [fresh, setFresh] = useState(false)
   const [nonce, setNonce] = useState(0)
@@ -149,14 +154,15 @@ export function useGroup(uri, now = new Date()) {
     loadMembers(uri)
       .catch(() => {})
       .finally(() => alive && setFresh(true))
-    loadGroupChallenges(oauthClient, uri, { force: true })
+    if (itsChallenges) loadGroupChallenges(oauthClient, uri, { force: true })
     return () => {
       alive = false
     }
-  }, [uri, oauthClient, nonce])
+  }, [uri, oauthClient, nonce, itsChallenges])
   const retry = useCallback(() => setNonce((n) => n + 1), [])
   const group = state.groups.find((g) => g.uri === uri) || null
-  return { ...state, group, membersLoaded: fresh, retry }
+  const descriptor = group?.mine ? (folders || []).find((f) => spaceOf(f) === uri && f.value?.name) : null
+  return { ...state, group, called: group?.name || descriptor?.value?.name || '', membersLoaded: fresh, retry }
 }
 
 export default useGroupRows

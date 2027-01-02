@@ -700,7 +700,13 @@ await check('the fake AppView never throws, and stands in for a sick one: a bad 
   const fresh = A.buildAppView(social, { mode: 'empty', warn: () => {} })
   const e = fresh.handle({ method: 'GET', url, headers: { prefer: 'count=exact' } })
   eq([e.status, e.body, e.headers['content-range']], [200, '[]', '*/0'], 'empty')
-  eq(A.APPVIEW_MODES, ['hold', 'error', 'empty'])
+  // quiet: everyone else's check-ins are there, the last days of who Alex follows aren't.
+  const feedOf = (mode) => JSON.parse(A.buildAppView(social, { mode, warn: () => {} }).handle({ method: 'GET', url: new URL(`http://preview.test${A.APPVIEW_PATH}/rest/v1/trackerapp_feed_entries?select=did,created_at`), headers: {} }).body)
+  const late = (rows, did) => rows.filter((r) => (r.did === did) && Date.parse(r.created_at) > +now - 5 * 86400000).length
+  const [as, quiet] = [feedOf(null), feedOf('quiet')]
+  ok(late(as, MIRA) > 0 && late(quiet, MIRA) === 0 && quiet.some((r) => r.did === MIRA), 'quiet: only her older ones')
+  eq(late(quiet, social.byKey.get('tomas').did), late(as, social.byKey.get('tomas').did), 'quiet: whom he doesn’t follow are as they were')
+  eq(A.APPVIEW_MODES, ['hold', 'error', 'empty', 'quiet'])
 })
 
 // ---------------------------------------------------------- the other hosts

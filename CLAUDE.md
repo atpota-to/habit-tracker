@@ -331,7 +331,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   people `check-friends` (a card per sitting, a line for each log and a yes said
   twice, an automatic figure at the time it was counted; also your own rows in the feed yielding to the
   store, what was deleted here, and a list's rows arriving and leaving,
-  `utils/listPresence.js`),
+  `utils/listPresence.js`; also when All stands in for Following, D-65),
   `check-group-names` (what a group may not be called under our domain, the
   gate's calls and limit, the backend's copy, the Caddyfile's and
   `env.example`'s lists), `check-groups` (its dates are en-GB's; a challenge's window inside one
@@ -573,7 +573,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `bluesky` (with `--social`: the account counts its Bluesky follows and
   blocks here; with `first-run`, the profile step offers them),
   `no-follows` (with `--social`: it follows nobody here, and on Bluesky only
-  someone who isn't here: Friends' empty Following feed says so, D-56),
+  someone who isn't here: Friends opens on All and says so, D-56, D-65),
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
   your other apps; `/trackers/new/details?kind=auto`), `streaks` (with
@@ -594,7 +594,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--motion` the reveal's frames), `--spaces` (`--spaces off`: a device
   where spaces don't work, no parts in the snapshot; `--spaces early`: a sign-in
   that may not keep D-50's collections yet), `--social` (a
-  fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
+  fake AppView; `--appview hold|error|empty|quiet`, the last with nothing from
+  the people you follow in five days, `--unread`, `--referrals <n>`),
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
@@ -1269,6 +1270,8 @@ only: Friends and the social graph, below.
 Phase 37 is You as your profile (P37.1, D-63), on the web only: "You", below.
 Phase 38 is times of day, 12-hour until the account picks 24-hour (P38.1, D-64), on
 the web only: Conventions, "Times of day", and the Time format row in Settings.
+Phase 39 is Friends opening on All when Following has nothing new (P39.1, D-65), on
+the web only: Friends and the social graph, below.
 Phase 40 is challenges won by the longest streak or by the weeks that count,
 who won, and doing one again (P40.1 to P40.3, D-66), on the web only: "Won on
 days", below; `sql/039` is to apply (P40.4).
@@ -1308,7 +1311,8 @@ running clock and toasts hold still; a screen whose code isn't loaded yet
 changes at once; nothing under reduced motion); first run's and Start
 something together's steps use its `stepTransition`. Routes
 (`app/routes.jsx`): `/`; `/check-ins`, `/check-ins/:id`; `/trackers`,
-`/trackers/board`, `/trackers/insights`; `/friends`, `/friends/groups`; `/challenge/:did/:rkey`;
+`/trackers/board`, `/trackers/insights`; `/friends`, `/friends/groups`
+(`/members?group=`, everyone in one); `/challenge/:did/:rkey`;
 `/activity/:did/:rkey`; `/profile` (You), `/profile/edit`, `/profile/:actor[/:tab]`;
 the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]]`
 and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
@@ -2305,8 +2309,14 @@ than once in one, the same yes or no shown once; spec §10.67); what their track
 by themselves in a day is a card of its own, at the time the index last heard of it
 (`dates.js#countedAt`, never an entry's noon UTC stamp; §10.75), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
-people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
-follows from Friends, below). **A press on a chip, its note or its route opens
+people, Invite (one press: the share sheet, else the link copied,
+`friends/share.js#shareInvite`), the groups strip and "You follow them on Bluesky" (Bluesky
+follows from Friends, below). **It opens on All where Following has nothing new**
+(D-65, spec §10.76; web only, iOS spec 00's I-167): nobody you follow logged anything
+in `QUIET_DAYS` (3), or you follow nobody, and a line over the feed says which
+(`hooks/useFriendsScope.js` over `friendsFeed.js#quietFollowing`). The stand-in is
+never saved, is judged once a visit, never on a failed, offline or dark read, and a
+press on Following is kept to until the app is closed. **A press on a chip, its note or its route opens
 what was logged as a sheet** (D-62, spec §6 "What a friend logged", §10.72;
 web only, iOS spec 00's I-162), wherever a `FriendCard` is drawn: the log in
 full, the tracker, the like and replies, Track this too (`LoggedSheet.jsx` over
@@ -2364,7 +2374,8 @@ setting**, turned on for follows in one press
 writes `…preferences` and never a follow, here or on Bluesky, so it stays
 live. It is a switch drawn as a button (Following all). Whoever was offered
 stays listed for the visit, buttons turned, so nothing moves under a press.
-In a Following feed with nobody in it, `BlueskyNone` says when none of the
+In a Following feed with nobody in it, and under the line where All stands in
+for it (D-65), `BlueskyNone` says when none of the
 accounts you follow there is here, with Follow them as they join.
 `utils/friendsBluesky.js` holds the rules and every word (pure;
 `check-friends`): `blueskyHere`, `blueskySuggestions`, `followAllWords`,
@@ -3208,7 +3219,7 @@ not, Just you, Groups); New group at `/friends/groups/new-group`
 (`screens/groups/NewGroup.jsx`, made over the network, not queued; it asks which
 kind where Atmosphere Groups can be started); a private group's page
 at `/friends/groups?group=<space uri>` (`GroupPage.jsx`: its challenges' standings through
-`hooks/useGroups.js#useGroupBoard`, members, delete); a member's tracker in a space
+`hooks/useGroups.js#useGroupBoard`, its first members, delete); a member's tracker in a space
 through `RemoteTracker`; a space tracker's Sharing section prints the hard stop in
 place of the controls. `scripts/preview/shoot.mjs --spaces` serves both gates and a
 two-space fixture. Deferred (`docs/SPACES.md`): XP from space activity (would break the SQL⇄JS parity contract),
@@ -3284,7 +3295,12 @@ launch's read that is out or just in rather than ask again
 (`AtGroupsSection.jsx`); a group's page at `?group=<handle or DID>`
 (`AtGroupPage.jsx`, `hooks/useAtGroups.js`) has Join, Ask to join, Confirm and
 Leave, its challenges, members and rules, and Run the group
-(`GroupAdminSheets.jsx`); New group's form is `NewAtGroupForm.jsx`. An invite,
+(`GroupAdminSheets.jsx`); New group's form is `NewAtGroupForm.jsx`. A group's page of
+either kind shows five members, whoever runs it first, and See all opens everyone with a
+search (`GroupMembers.jsx` at `/friends/groups/members?group=`, `members.jsx`'s rows, menu
+and sheets, `utils/groupMembers.js`; spec §10.77; web only, iOS spec 00's I-169). Opening a
+group reads every member's host, so a page further in passes `useAtGroup(ref, { held: true
+})`. An invite,
 being let in and people waiting are rows in Notifications
 (`atgroups.js#groupNotifications`), read by the app, since nothing in a space
 reaches the AppView. An invite can also come as a push
@@ -3297,7 +3313,7 @@ the host's tools; a group's `!takedown` labels are honoured on read. Checks:
 `check-atgroups`, `check-group-names`, and `check-groups` in the backend's `npm
 run check`. Preview:
 `--groups` (a fake host; brings `--spaces`), `--group-session` (signed in as the
-group), `group:longrun`, `group:walkers`.
+group), `--group-members <n>` (a long list of people), `group:longrun`, `group:walkers`.
 
 **Agent access.** Settings → Agent access (`screens/settings/AgentSheet.jsx`,
 `utils/agentInstructions.js`) copies the instructions an AI agent needs, or

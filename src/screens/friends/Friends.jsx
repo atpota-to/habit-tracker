@@ -1,7 +1,8 @@
 // Friends (plan P5.1; spec §6; artboards D11 phone, DD5 desktop): friends'
 // check-ins, groups and challenges, and people to find.
 //
-// Phone (D11): the title with Find people and Invite; the Following | All |
+// Phone (D11): the title with Find people and Invite (a word, and one press:
+// your invite link in the share sheet, else copied); the Following | All |
 // Discover filter; "Groups and challenges" as a row of cards (See all); then
 // the feed, one card per person per check-in session, each reply thread a
 // page of its own (the activity screen).
@@ -19,6 +20,9 @@
 // or an older page). Pull down on a phone to read the feed
 // again (it also does when the app comes back after a while away). While
 // you follow nobody, Following offers people to follow, each with Follow.
+// All stands in for Following while nobody you follow has logged anything in
+// three days, or you follow nobody, and a line over it says so (D-65;
+// hooks/useFriendsScope). A press on Following shows it as it is.
 // Discover lists public trackers other people made (hooks/useFriendsDiscover),
 // each a "Track this too" away, searchable and narrowed by kind.
 //
@@ -29,8 +33,8 @@
 // people you follow on Bluesky who use the app and whom you don't follow
 // here yet, each with Follow, and Follow all, which counts your Bluesky
 // follows here (D-36). The rail's card on desktop, one row over the Following
-// feed on a phone, each opening the sheet of all of them; in a Following
-// feed with nobody in it, a line when none of them is here so far. Hidden
+// feed (or All standing in for it) on a phone, each opening the sheet of all
+// of them; where you follow nobody, a line when none of them is here so far. Hidden
 // while the AppView can't say who uses it. hooks/useFriendsBluesky is called
 // once, here.
 //
@@ -39,8 +43,8 @@
 // (hooks/useFriendsFeed). Until a scope's first read comes back the feed
 // shows its loading state, never your own cards alone as if they were all
 // there is.
-import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Empty, IconButton, Icons, MainColumn, Menu, PageColumns, Presence, Rail, Segmented, Swap, usePresence } from '../../ui'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Button, Empty, IconButton, Icons, MainColumn, PageColumns, Presence, Rail, Segmented, Swap, usePresence } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -49,7 +53,9 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { useFriendsFeed } from '../../hooks/useFriendsFeed.js'
 import { useFriendsBluesky } from '../../hooks/useFriendsBluesky.js'
 import { useFriendsGroups } from '../../hooks/useFriendsGroups.js'
+import { useFriendsScope } from '../../hooks/useFriendsScope.js'
 import { THRESHOLD, useFriendsPull } from '../../hooks/useFriendsPull.js'
+import { quietFollowing } from '../../utils/friendsFeed.js'
 import { useModeration } from '../profile/Moderation.jsx'
 import FriendCard from './FriendCard.jsx'
 import FeedSkeleton from './FeedSkeleton.jsx'
@@ -61,7 +67,7 @@ import FindPeople from './FindPeople.jsx'
 import { BlueskyCard, BlueskyNone, BlueskyRow } from './BlueskyCard.jsx'
 import Discover, { DISCOVER_DEFAULTS } from './Discover.jsx'
 import { FeaturedChallenge, GroupsCard, GroupsCarousel } from './GroupsStrip.jsx'
-import { canShare, copyLink, inviteLink, shareLink } from './share.js'
+import { canShare, shareInvite } from './share.js'
 import s from './Friends.module.css'
 
 const SCOPES = [
@@ -69,38 +75,21 @@ const SCOPES = [
   { value: 'all', label: 'All' },
   { value: 'discover', label: 'Discover' },
 ]
-const SCOPE_KEY = 'tracker-friends-scope'
 
-function readScope() {
-  try {
-    const v = localStorage.getItem(SCOPE_KEY)
-    return SCOPES.some((x) => x.value === v) ? v : 'following'
-  } catch {
-    return 'following'
-  }
-}
-function writeScope(v) {
-  try {
-    localStorage.setItem(SCOPE_KEY, v)
-  } catch {
-    /* a per-device convenience; nothing is lost without it */
-  }
-}
-
-function InviteMenu({ variant = 'fill' }) {
+/** Invite: the share sheet with your link, where Copy is too; without one, the link is copied and a toast says so. */
+function InviteButton({ variant = 'secondary' }) {
   const { session } = useAuth()
-  const link = () => inviteLink(session)
-  const items = [{ label: 'Copy invite link', icon: <Icons.share size={18} />, onSelect: () => copyLink(link(), 'Invite link') }]
-  if (canShare()) {
-    items.push({ label: 'Share invite link', icon: <Icons.invite size={18} />, onSelect: () => shareLink({ url: link(), title: 'Track with me', text: 'Track habits and goals with me.' }, 'Invite link') })
-  }
-  return <Menu label="Invite someone from Bluesky" icon={<Icons.invite size={20} />} variant={variant} items={items} />
+  return (
+    <Button variant={variant} size="sm" pill icon={canShare() ? <Icons.share size={18} /> : undefined} aria-label="Invite friends" onClick={() => shareInvite(session)}>
+      Invite
+    </Button>
+  )
 }
 
 const people = (n) => `${n} ${n === 1 ? 'person' : 'people'}`
 
 /** What an empty feed says, honestly (data-map §3.1): dark, offline, nobody followed, or quiet. */
-function FeedEmpty({ scope, feed, bluesky, onFind, wrap = (fn) => fn }) {
+function FeedEmpty({ scope, standIn, feed, bluesky, onFind, wrap = (fn) => fn }) {
   const find = (
     <Button variant="secondary" size="sm" icon={<Icons.search size={16} />} onClick={onFind}>
       Find people
@@ -157,13 +146,16 @@ function FeedEmpty({ scope, feed, bluesky, onFind, wrap = (fn) => fn }) {
     )
   }
   return (
-    <Empty icon={<Icons.people size={22} />} title="Nothing here yet">
-      {feed.live
-        ? scope === 'following'
-          ? 'The people you follow haven’t shared a check-in lately.'
-          : 'No one has shared a public check-in lately.'
-        : 'Check-ins show here once people share them. The social feed may still be coming online.'}
-    </Empty>
+    <>
+      <Empty icon={<Icons.people size={22} />} title="Nothing here yet">
+        {feed.live
+          ? scope === 'following'
+            ? 'The people you follow haven’t shared a check-in lately.'
+            : 'No one has shared a public check-in lately.'
+          : 'Check-ins show here once people share them. The social feed may still be coming online.'}
+      </Empty>
+      {standIn === 'nobody' && <FindPeople />}
+    </>
   )
 }
 
@@ -197,8 +189,16 @@ function PullStrip({ pull }) {
 const cardKey = (c) => c.id
 const cardParts = (c) => c.items.map((i) => i.uri || i.id)
 
-function Feed({ scope, now, desktop, viewerDid, mod, bluesky, onFind }) {
+function Feed({ scope, standIn, line, judge, waiting, now, desktop, viewerDid, mod, bluesky, onFind }) {
   const feed = useFriendsFeed(scope, { now })
+  // Following tells what its first read came to, before it is painted: a quiet
+  // one gives way to All (hooks/useFriendsScope). One that failed tells nothing.
+  const { newest, followingCount: following } = feed
+  const read = feed.configured && feed.online && feed.settled && !feed.refreshing && !feed.failed
+  useLayoutEffect(() => {
+    if (read) judge?.({ following, newest })
+  }, [read, judge, following, newest])
+  const held = !!(waiting && read && quietFollowing({ following, newest, now }))
   const pull = useFriendsPull({ onRefresh: feed.refresh })
   // A Try again that brings the cards back takes the empty state's button away.
   const wrap = useRetryFocus()
@@ -224,6 +224,12 @@ function Feed({ scope, now, desktop, viewerDid, mod, bluesky, onFind }) {
         Check-ins
       </h2>
       <PullStrip pull={pull} />
+      {standIn && feed.settled && feed.others && (
+        <>
+          {line && <p className={s.feedNote}>{line}</p>}
+          {standIn === 'nobody' && <BlueskyNone bluesky={bluesky} note />}
+        </>
+      )}
       {feed.ownOnly && cards.length > 0 && (
         <p className={s.feedNote}>{feed.configured ? 'Only your own check-ins show here so far.' : 'Only your own public check-ins show here until the social feed comes online.'}</p>
       )}
@@ -232,7 +238,7 @@ function Feed({ scope, now, desktop, viewerDid, mod, bluesky, onFind }) {
           Couldn’t load other people’s check-ins.
         </ReadFailed>
       )}
-      {!feed.settled ? (
+      {!feed.settled || held ? (
         <FeedSkeleton />
       ) : shown.rows.length ? (
         <ul ref={older.listRef} role="list" className={s.feed}>
@@ -254,9 +260,9 @@ function Feed({ scope, now, desktop, viewerDid, mod, bluesky, onFind }) {
           ))}
         </ul>
       ) : (
-        <FeedEmpty scope={scope} feed={feed} bluesky={bluesky} onFind={onFind} wrap={wrap} />
+        <FeedEmpty scope={scope} standIn={standIn} feed={feed} bluesky={bluesky} onFind={onFind} wrap={wrap} />
       )}
-      {feed.hasMore && cards.length > 0 && (
+      {feed.hasMore && cards.length > 0 && !held && (
         <div className={s.more}>
           {/* A page that didn't come back says so here, and the same button tries it again (online: offline it can only fail). */}
           <p id={`${headId}-older`} className={s.moreNote} role="status">
@@ -295,11 +301,8 @@ export default function Friends() {
   const now = useMinute()
   const { session } = useAuth()
   const viewerDid = session?.did || null
-  const [scope, setScopeState] = useState(readScope)
-  const setScope = (v) => {
-    setScopeState(v)
-    writeScope(v)
-  }
+  const view = useFriendsScope(now)
+  const { scope, standIn } = view
   const groups = useFriendsGroups(now)
   // The people you follow on Bluesky: read once, for the card, the row and the empty feed.
   const bluesky = useFriendsBluesky()
@@ -342,20 +345,33 @@ export default function Friends() {
       label="Show"
       items={SCOPES}
       value={scope}
-      onChange={setScope}
+      onChange={view.pick}
       stretch={!desktop}
       className={desktop ? s.filterDesk : s.filter}
     />
   )
   // The scope is held in state, so no route change draws the switch: the
-  // new view fades in (ui/Swap).
+  // view a press picks fades in (ui/Swap).
   const body = (
-    <Swap view={scope}>
+    <Swap view={String(view.step)}>
       {scope === 'discover' ? (
         <Discover mod={mod} filters={discover} onFilters={setDiscover} />
       ) : (
         // One feed per scope: a switch starts from its own first read.
-        <Feed key={scope} scope={scope} now={now} desktop={desktop} viewerDid={viewerDid} mod={mod} bluesky={bluesky} onFind={onFind} />
+        <Feed
+          key={scope}
+          scope={scope}
+          standIn={standIn}
+          line={view.line}
+          judge={scope === 'following' ? view.judge : null}
+          waiting={scope === 'following' && view.waiting}
+          now={now}
+          desktop={desktop}
+          viewerDid={viewerDid}
+          mod={mod}
+          bluesky={bluesky}
+          onFind={onFind}
+        />
       )}
     </Swap>
   )
@@ -372,7 +388,7 @@ export default function Friends() {
                 </h1>
                 <div className={s.deskTools}>
                   <PeopleSearch ref={deskSearchRef} float size="sm" kbd="/" className={s.deskSearch} />
-                  <InviteMenu variant="outline" />
+                  <InviteButton variant="outline" />
                 </div>
               </header>
               {filter}
@@ -406,7 +422,7 @@ export default function Friends() {
               aria-controls={searchId}
               onClick={() => (searching ? closeSearch() : setSearching(true))}
             />
-            <InviteMenu />
+            <InviteButton />
           </>
         }
       />
@@ -423,7 +439,7 @@ export default function Friends() {
       <ScreenBody className={s.body}>
         {filter}
         <GroupsCarousel entries={groups.entries} groups={groups.groups} own={groups.own} />
-        {scope === 'following' && <BlueskyRow bluesky={bluesky} />}
+        {(scope === 'following' || standIn) && <BlueskyRow bluesky={bluesky} />}
         {body}
       </ScreenBody>
       {mod.dialogs}
