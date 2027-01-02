@@ -108,7 +108,7 @@ import { levelWords } from '../../utils/levelText.js'
 import { openWords, openWordsInside } from '../../utils/bskyApps.js'
 import { stillOnBluesky } from '../../utils/bskyGraph.js'
 import { notHere, notHereWords } from '../../utils/friendsBluesky.js'
-import { cardGate, cardWords, clusterItems, decorateAppItem } from '../../utils/friendsFeed.js'
+import { cardGate, cardWords, clusterItems, decorateAppItem, orWords } from '../../utils/friendsFeed.js'
 import { countWords, isPeopleTab, levelChip, profileTab, streakWords, tileLabel, tileNames, trackerTile } from '../../utils/friendsProfile.js'
 import DiscoverSheet from '../friends/DiscoverSheet.jsx'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
@@ -122,6 +122,7 @@ import FollowButton from './FollowButton.jsx'
 import { useModeration, personWords } from './Moderation.jsx'
 import MissingRecord from '../shared/MissingRecord.jsx'
 import { moderatorItems, reportItem } from '../moderation/items.jsx'
+import { shareTrackerItem } from '../shared/shareItems.jsx'
 import { TakenDown } from '../moderation/TakenDown.jsx'
 import { itemsShown, standingWords, trackersShown } from '../../utils/moderator.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -326,9 +327,6 @@ function BlockedState({ did, p, theyBlocked, down = false, on, unblockRef }) {
   )
 }
 
-/** "a, b or c". */
-const orWords = (w) => (w.length > 2 ? `${w.slice(0, -1).join(', ')} or ${w.at(-1)}` : w.join(' or '))
-
 /* ==========================================================================
    Pieces
    ========================================================================== */
@@ -531,8 +529,9 @@ function TrackersTab({ did, p, now, who, avState, held = false, waiting = false,
     const staffItems = signedOut
       ? []
       : moderatorItems(staff, { type: 'tracker', uri: row.uri, did, handle: p.handle || undefined, name: p.effective.displayName || undefined, label: tile.title }, { account: false })
-    const menuItems = [report, ...staffItems].filter(Boolean)
-    const menu = menuItems.length ? <Menu label={`More: ${[report && 'report', staffItems.length && 'hide'].filter(Boolean).join(' or ')} ${names[i]}`} items={menuItems} /> : undefined
+    const share = signedOut ? null : shareTrackerItem({ uri: row.uri, value: row.record }, { session, who: p.effective.displayName || (p.handle ? `@${p.handle}` : '') })
+    const menuItems = [share, report && { ...report, separated: !!share }, ...staffItems].filter(Boolean)
+    const menu = menuItems.length ? <Menu label={`More: ${orWords([share && 'share', report && 'report', staffItems.length && 'hide'].filter(Boolean))} ${names[i]}`} items={menuItems} /> : undefined
     // The button over the tile is named with its figure, as Discover's is with
     // its kind; a description or a quoted note is too long to be a name.
     const said = tile.value != null ? tileLabel({ ...tile, title: names[i] }) : names[i]

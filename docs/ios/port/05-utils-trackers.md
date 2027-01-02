@@ -8071,7 +8071,7 @@ SOURCE_NOUNS = { day: ['day', 'days'], auto: ['day logged for you', 'days logged
   follow: ['person followed', 'people followed'], like: ['like given', 'likes given'], referral: ['friend brought in', 'friends brought in'] }
 SOURCE_TITLES = { day: 'Logging', auto: 'From other apps', week: 'Full weeks', milestone: 'Project steps', tracker: 'Trackers', folder: 'Areas',
   goal: 'Goals reached', project: 'Projects finished', checkpoint: 'Checkpoints reached',                             // web P21.3
-  groupFolder: 'Groups you named',                                                                // ddecb23
+  groupFolder: 'Circles you named',                                                                // ddecb23
   challengeCreated: 'Challenges you started', challengeJoined: 'Challenges you joined', follow: 'Following', like: 'Likes', referral: 'Invites' }
 XP_DAY_NOTE = 'The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.'          // from XP.day; under the rows (web D-46)
 xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] || ['time', 'times']
@@ -13387,7 +13387,7 @@ London, `presetFields(p, { now, system })`):
 | `unitsWord('metric')` / `('imperial')` / `('nonsense')` | `Metric` / `Imperial` / `Metric` |
 | `unitsChoices()` | `[{ value: 'metric', title: 'Metric', description: 'km, kg, °C' }, { value: 'imperial', title: 'Imperial', description: 'mi, lb, °F' }]`, two literal rows (the JS hardcodes them: not built from 07's `SYSTEMS` or unit tables) |
 | `xpRows` for 2 areas (`ddecb23`) | `{ key: 'folder', title: 'Areas', detail: '2 areas × 8 XP', xp: 16, xpText: '16 XP' }`; one → `'1 area × 8 XP'`; `computeXp`'s own label `Areas` (04) |
-| `xpRows` with a group's descriptor folder | its own row `{ key: 'groupFolder', title: 'Groups you named', detail: '1 group named × 8 XP', xp: 8 }`; the Areas row counts the areas alone |
+| `xpRows` with a group's descriptor folder | its own row `{ key: 'groupFolder', title: 'Circles you named', detail: '1 circle named × 8 XP', xp: 8 }`; the Areas row counts the areas alone |
 | `YOUR_DATA_WORDS` | "Your trackers and entries, check-ins, areas, challenges, boards, follows, likes, blocks, profile and settings as one file, saved to this device. Your replies aren’t in it yet. Your account keeps it all; this is a copy." (never "folder") |
 
 The Units row's place (between Theme and Keyboard shortcuts, value blank
@@ -14763,7 +14763,7 @@ scope go in the same table.
 | 2.23 | `exportDocument` gains `entryParts` and `folderParts`; `trackerJsonDocument`; a measured or workout CSV in the exporter's units (`distance (km)`, `moving (seconds)`); `accountPartsHold` and `accountExportNote`. | `src/utils/exportData.js` |
 | 2.27 | `areaWrites`: one area per template two picks come from; a replay extends the area of the same name. | `src/utils/firstRun.js` |
 | 2.28 | The running, weight and workouts ideas measure (a distance in km, the Weight column and the Volume total in mass). | `src/utils/firstRunIdeas.js` |
-| 2.31 | The Units row; the XP rows say Areas and Groups you named; Your data's words. | `src/utils/youSettings.js` |
+| 2.31 | The Units row; the XP rows say Areas and Circles you named; Your data's words. | `src/utils/youSettings.js` |
 | 2.33 | 77 presets (six workout templates and `cycling-maintenance`); the measuring presets; `presetPickedUnit`, `presetBaseStored`; `SEARCH_PRESETS` (70); `buildPresetFields(p, { system })`; 2.33.4 regenerated. | `src/constants/onboardingPresets.js` |
 | 2.34 | Measured, private-column and workout guidance; `privateColumns`; the template's new interpolations. | `src/utils/agentInstructions.js` |
 | 3.1, 3.3, 3.4 | Signatures take `system: UnitSystem` or `viewer: UnitsViewer` (C-142); 05's tracker-level choice is `TrackerVisibilityWords` (C-143); new types `DraftMeasureState`, `AreaSpaceKind`, `DraftSpace`, `ColumnChoice`, `RouteOption`, `RouteChoice`, `WorkoutColumnChoice`, `AccountPartsHold`, `AreaWrite`; `RemovedParts.metrics`; `ExportData.trackerCsv` takes `viewer:`; `KindID.workout`; `Locks.entryMode`, `Locks.dimension`; `DraftConfig` and `TrackerDraft` gain their Phase 8 keys; the 01, 07 and 08 type names are used as those specs give them. | the files above |

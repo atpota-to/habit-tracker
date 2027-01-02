@@ -9,7 +9,7 @@ each address shows; this file says how.
 | A page a visitor can open: a profile (also what its Share button gives), a tracker, a challenge, an entry, a group | the app's shell with that page's tags (`api/page.js`) | the page's own, from its public records (`/api/og?path=…`) |
 | The news about the app, and one update (`/updates`, `/updates/<rkey>`; D-68) | the app's shell with that page's tags, and the address of its record | the page's own; the list's needs no read |
 | The feedback board, and one piece of feedback (`/feedback`, `/feedback/<did>/<rkey>`; D-61) | the app's shell with that page's tags | the page's own: the top of the board, or what the feedback says |
-| The plain public pages (`/privacy`, `/terms`, `/contact`, `/create-account`) | the app's shell with that page's tags | the page's own, its heading and a line; no read |
+| The plain public pages (`/privacy`, `/terms`, `/contact`, `/create-account`, `/community`) | the app's shell with that page's tags | the page's own, its heading and a line; no read |
 | An old share link (`/s?…`, which the app made until 2027-01-01) | the share page's tags (`api/share.js`) | the share's own, from its params (`/api/og?kind=…`) |
 | Anything else (`/`, the sign-in, Settings, an editor, a space, an address that is none) | `index.html` and its default tags | the app's own (`/api/og`) |
 
@@ -155,7 +155,7 @@ no session:
 |---|---|---|---|---|
 | A profile | `/profile/<actor>` and its tabs | face, name, `@handle`, level | up to four public trackers, those with something this week first | "Alex Rivera (@alex…)", the bio |
 | A tracker | `/profile/<actor>/<its collection>/<rkey>`, `/history` too | its owner | its figure this week, its goal, the week | "Run · Alex Rivera", its goal and what it is about |
-| A challenge | `/challenge/<did>/<rkey>` or its permalink | "Challenge", its name, its rule, people and dates | the top four of the board; the rule in words when there is no board | "Autumn kilometres · a challenge on Ethogram" |
+| A challenge | `/challenge/<did>/<rkey>` or its permalink | "Challenge" ("Community challenge" for the app's own, D-81), its name, its rule, people and dates | the top four of the board; the rule in words when there is no board | "Autumn kilometres · a challenge on Ethogram" |
 | An entry | `/activity/<did>/<rkey>` or its permalink | who logged it, the day | what was logged, in the Friends card's words; a public route as a line | "Run: 8 km · Alex Rivera" |
 | A group | `/friends/groups?group=<handle or DID>` | "Group", `@handle` | "Sign in to see this group." | "@longrun… · a group on Ethogram" |
 | An invite to the app | `/invite/<actor>` | the face and "Mira Okafor invited you", the app's line | the sample week, as on the app's own card | "Mira Okafor invited you to Ethogram" |
@@ -165,7 +165,7 @@ no session:
 | One update | `/updates/<rkey>`, read from the app's own account's host; no moderator is asked | "Updates", the day | its title and its summary | its title, its summary |
 | The feedback board | `/feedback`, whatever its query | "Feedback", what it is for | the top four as the page has them (pinned first, then by votes; nothing hidden or finished); with nothing to show, or a read failed, "Found a bug, or want something the app doesn’t do? Say so here." | "Feedback", what it is for; no read |
 | A piece of feedback | `/feedback/<did>/<rkey>` | who sent it, the day | its kind and status, its title, the start of its text, its votes and replies | "Let a week start on Sunday · Feedback", the start of its text |
-| A plain public page | `/privacy`, `/terms`, `/contact`, `/create-account` | the app's line | its heading and a line on what is there | the same |
+| A plain public page | `/privacy`, `/terms`, `/contact`, `/create-account`, `/community` (D-81: what it is, never which are on) | the app's line | its heading and a line on what is there | the same |
 
 Some things to know about what a card says:
 
@@ -316,7 +316,7 @@ stands beside where the index has no `sql/038`.
 A link reader fetches the page's own address and doesn't run the app, so the
 tags have to be in the HTML it is handed. `vercel.json` sends `/profile/…`,
 `/challenge/…`, `/activity/…`, `/friends/groups`, `/updates…`, `/feedback…` and
-the four plain public pages to `api/page.js` when the request's `User-Agent` is a link reader's or a crawler's; everyone else gets
+the five plain public pages to `api/page.js` when the request's `User-Agent` is a link reader's or a crawler's; everyone else gets
 `index.html`, as before.
 
 - **The rule** matches `bot`, `crawler`, `spider` and the readers that say
@@ -365,6 +365,8 @@ so what it shows where it is pasted is that address's card. None goes through `/
 | The app, as an invite (`#inviteLink`, `referralInvitePayload`) | `/invite/<handle>` | who is asking |
 | A challenge (`challengeInvitePayload`) | `/invite/<handle>/challenge/<did>/<rkey>` | the challenge and its standings, and who is asking |
 | A group (`groupInvitePayload`) | `/invite/<handle>/group/<handle or DID>` | the group, where it is declared |
+| A tracker, yours or anyone's (`friends/share.js#trackerLink`, P19.7) | `/profile/<did>/<nsid>/<rkey>?ref=<handle>` | the tracker |
+| One log (`#entryLink`, P19.7) | `/activity/<did>/<rkey>?ref=<handle>` | the log |
 | A chart (`chartSharePayload`) | `/profile/<did>/<nsid>/<rkey>?ref=<handle>`, its tracker | the tracker |
 | A board, a check-in's summary | `/profile/<handle>?ref=<handle>` | the profile |
 | A tracker's own post (`accountabilityPost`) | `/?ref=<handle>` | the app's own |
@@ -375,6 +377,14 @@ before 2027-01-02 (`/?ref=<handle>`) still count. An invite stands over a plain
 `?ref=` link opened after it.
 Share on a profile carries none, as the owner asked (2027-01-01). Nothing else
 rides in a link: no title and no figure.
+
+**Share is offered where the link has a card of its own, and nowhere else**
+(`src/utils/recordShare.js`): a public tracker, and a log that shows on its
+owner's profile. One off the profile or in a space would give the app's own
+card, so the menus have no Share for it. Before P19.7 these addresses had their
+cards and nothing in the app gave the links. Asked on the live site as Slack's
+and iMessage's readers on 2027-01-02, both kinds answer with their own title and
+picture, `?ref=` and all.
 
 **A Bluesky post the app composes doesn't depend on its link's card.** It
 carries its own title and picture (below), so a check-in's post still shows

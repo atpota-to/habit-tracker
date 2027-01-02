@@ -50,9 +50,12 @@ const W = await import('../src/utils/workout.js')
 const F = await import('../src/utils/trackerForm.js')
 const K = await import('../src/utils/challengeStreaks.js')
 const A = await import('../src/utils/challengeAgain.js')
+const V = await import('../src/utils/challengeView.js')
 
 // The two ways to win on days, last in every list of them (D-67).
 const ON_DAYS = ['Longest streak', 'Most weeks or months']
+// One target for everyone, after one each (D-81 §14).
+const TOGETHER = 'Reach a target together'
 
 let failed = 0
 let passed = 0
@@ -847,10 +850,10 @@ check('what it can count, and how it is won', () => {
   ok(G.SCRATCH_KINDS.every((k) => k.sub.length <= 21), 'each caption fits one line of a two-up tile at 390px')
   const fromRun = G.metricOf({ source: 'tracker', trackerUri: run.uri }, st.trackers)
   eq(fromRun, { substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1, rating: null })
-  eq(G.winOptions(fromRun).map((w) => w.title), ['Most km', 'Reach a target', ...ON_DAYS])
-  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'yesno' })).map((w) => w.id), ['streak', 'periods', 'most'])
-  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'time' })).map((w) => w.title), ['Most time', 'Reach a target', ...ON_DAYS])
-  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'notes' })).map((w) => w.title), ['Most entries', 'Reach a target', ...ON_DAYS])
+  eq(G.winOptions(fromRun).map((w) => w.title), ['Most km', 'Reach a target', TOGETHER, ...ON_DAYS])
+  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'yesno' })).map((w) => w.id), ['streak', 'periods', 'most', 'together'])
+  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'time' })).map((w) => w.title), ['Most time', 'Reach a target', TOGETHER, ...ON_DAYS])
+  eq(G.winOptions(G.metricOf({ source: 'scratch', kind: 'notes' })).map((w) => w.title), ['Most entries', 'Reach a target', TOGETHER, ...ON_DAYS])
   eq(G.winOptions({ substrate: 'project' }), [])
   const sources = G.sourceTrackers(st.trackers).map((t) => t.value.name)
   ok(sources.includes('Run') && sources.includes('Reading') && sources.includes('Kitchen reno'), 'trackers it can start from')
@@ -1001,6 +1004,139 @@ check('taking part as you make it: what you can count it with (D-3, D-57)', () =
   ok(!G.setupLeaves(pub, { where: 'public' }, spaceOfT), 'a public tracker')
 })
 
+/* ---- one target everyone reaches together (D-81 §14) ---- */
+
+const MOST = { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' }
+const KM = { inputMethod: 'value', unit: 'km', scale: 1 }
+const LOIRE = { name: 'The Loire', substrate: 'number', template: KM, goal: MOST, sharedTarget: 100000, startDate: G.dayIso('2026-10-09'), endDate: G.dayIso('2026-11-07') }
+
+check('together: which challenges are one', () => {
+  const on = (more) => G.hasShared({ ...LOIRE, ...more })
+  ok(on({}), 'a total and its figure')
+  ok(on({ substrate: 'time', template: {}, goal: { type: 'reach', aggregation: 'sum' } }) && on({ substrate: 'list', template: {}, goal: { type: 'reach', basis: 'count' } }) && on({ template: { inputMethod: 'toggle' } }), 'time, entries and days done add up too')
+  const no = {
+    'no figure': { sharedTarget: undefined },
+    'nothing': { sharedTarget: 0 },
+    'not a figure': { sharedTarget: 'lots' },
+    'everyone’s own target': { goal: { ...MOST, targetValue: 1000 } },
+    'an average': { goal: { ...MOST, aggregation: 'mean' } },
+    'the least': { goal: { ...MOST, direction: 'decrease' } },
+    'a streak': { goal: { type: 'streak', cadence: { frequency: 'daily' } } },
+    'a limit': { goal: { type: 'limit' } },
+    'a project': { substrate: 'project', goal: undefined, template: {} },
+    'no goal': { goal: undefined },
+  }
+  for (const [why, more] of Object.entries(no)) ok(!on(more), why)
+  ok(!G.hasShared(null) && !G.hasShared(undefined), 'no record')
+  // A record is a stranger's: whatever it says beside the figure, it reads as what it is without it.
+  eq(G.whatWords({ ...LOIRE, ...no['a streak'] }), 'Longest streak')
+  eq(G.whatWords({ ...LOIRE, ...no['everyone’s own target'] }), 'Reach 100 km')
+})
+
+check('together: the rule, and what everyone has added up', () => {
+  eq(G.whatWords(LOIRE), 'Reach 10,000 km together')
+  eq(G.ruleLine(LOIRE), 'Reach 10,000 km together between 9 October and 7 November')
+  eq(G.ruleSentence(LOIRE, now), 'Reach 10,000 km together from 9 October. Ends Saturday 7 November.')
+  const f = G.sharedFigure(LOIRE, 3412.9)
+  eq([f.strong, f.rest, f.full, f.met, f.value, f.max], ['3,412', 'of 10,000 km', '3,412 km', false, 3412.9, 10000], 'whole kilometres')
+  eq([G.sharedFigure(LOIRE, 47.68).strong, G.sharedFigure(LOIRE, 0).strong, G.sharedFigure(LOIRE, null).strong], ['47.6', '0', '0'], 'one place under 100')
+  const close = G.sharedFigure(LOIRE, 9999.96)
+  eq([close.strong, close.met], ['9,999', false], 'just short never reads as there')
+  eq([G.sharedFigure(LOIRE, 10000).met, G.sharedFigure(LOIRE, 12000.4).strong], [true, '12,000'], 'and past it says so')
+  eq(G.sharedFigure(LOIRE, 0.3 * 3).strong, '0.9', 'no float’s dust')
+  // A yes or no in days, entries as entries, a workout in its own words, time as time.
+  const days = { ...LOIRE, template: { inputMethod: 'toggle' }, sharedTarget: 1000 }
+  eq([G.whatWords(days), G.sharedFigure(days, 312).full, G.sharedFigure(days, 1).full], ['Reach 1,000 days together', '312 days', '1 day'])
+  const notes = { ...LOIRE, substrate: 'list', template: { inputMethod: 'note' }, goal: { type: 'reach', basis: 'count' }, sharedTarget: 1500 }
+  eq([G.whatWords(notes), G.sharedFigure(notes, 1200).full, G.sharedFigure(notes, 1).full], ['Reach 1,500 entries together', '1,200 entries', '1 entry'])
+  const runs = { ...notes, substrate: 'dataset', template: { inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: [] } }
+  eq([G.whatWords(runs), G.sharedFigure(runs, 1200).full], ['Reach 1,500 runs together', '1,200 runs'])
+  const time = { ...LOIRE, substrate: 'time', template: {}, goal: { type: 'reach', aggregation: 'sum' }, sharedTarget: 3600000 }
+  eq([G.whatWords(time), G.sharedFigure(time, 45000).strong, G.sharedFigure(time, 4320000).strong], ['Reach 1,000h together', '12h 30m', '1,200h'])
+  // Measured: stored in metres, read in the viewer's unit.
+  const base = { ...LOIRE, template: { inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance' }, sharedTarget: 1000000000 }
+  const read = (system) => {
+    U.setUnitsViewer({ system, did: PREVIEW_DID })
+    const { strong, rest, full } = G.sharedFigure(base, 340100)
+    U.setUnitsViewer({ system: null, did: null })
+    return [strong, rest, full]
+  }
+  eq(read('metric'), ['340', 'of 1,000 km', '340 km'])
+  eq(read('imperial'), ['211', 'of 621.37 mi', '211 mi'])
+})
+
+check('together: nobody is ahead, and nobody wins', () => {
+  const ranked = G.rankRows([{ id: 'a', current: 120 }, { id: 'b', current: 90, you: true }, { id: 'c', current: 30 }], LOIRE)
+  eq(G.gapWords(ranked, LOIRE), '')
+  eq(G.resultNotes(ranked, LOIRE).size, 0, 'over, no one won it')
+  const status = { type: 'reach', current: 90, target: null }
+  eq(G.standingFor({ v: LOIRE, status, board: ranked }), { strong: '90.0', rest: 'km', kind: 'total' }, 'what you added, never your place')
+  eq(G.standingFor({ v: { ...LOIRE, sharedTarget: undefined }, status, board: ranked }).kind, 'rank', 'the same board as a race')
+  eq([G.challengeEmoji(LOIRE, '🥾'), G.challengeEmoji({ ...LOIRE, sharedTarget: undefined }, '🥾')], ['🥾', '🏆'], 'no trophy')
+})
+
+check('together: how it stands, in words', () => {
+  const at = (n) => G.sharedFigure(LOIRE, n)
+  eq(V.sharedNote(LOIRE, at(10000), 'active', now), 'Reached together.')
+  eq(V.sharedNote(LOIRE, at(8760), 'ended', now), 'It ended 1,240 km short.')
+  eq(V.sharedNote(LOIRE, at(9999.99), 'ended', now), 'It ended just short.')
+  // 9 October to 7 November is 30 days; nine of them are over as the 18th begins.
+  ok(V.sharedNote(LOIRE, at(3500), 'active', now).startsWith('On pace'), V.sharedNote(LOIRE, at(3500), 'active', now))
+  ok(V.sharedNote(LOIRE, at(1000), 'active', now).startsWith('Behind the pace'), V.sharedNote(LOIRE, at(1000), 'active', now))
+  eq([V.sharedNote(LOIRE, null, 'active', now), V.sharedNote(LOIRE, at(0), 'upcoming', now)], ['', ''], 'not known, or not begun')
+  eq([V.sharedSoFar(at(3412), 'active'), V.sharedSoFar(at(10240), 'active'), V.sharedSoFar(at(8760), 'ended'), V.sharedSoFar(null, 'active')], ['3,412 km so far', '10,240 km, reached together', '8,760 km in all', ''])
+  eq(V.sharedMark(LOIRE, at(3412), 'active', now), 9 / 30, 'an even pace as today began')
+  eq([V.sharedMark(LOIRE, at(10000), 'active', now), V.sharedMark(LOIRE, at(10), 'ended', now), V.sharedMark(LOIRE, null, 'active', now), V.sharedMark(LOIRE, at(0), 'active', new Date(2026, 9, 9, 12)), V.sharedMark({ ...LOIRE, endDate: undefined }, at(5), 'active', now)], [undefined, undefined, undefined, undefined, undefined], 'nowhere to be once there, once over, unread, on the first day, or with no end')
+})
+
+check('together: starting one', () => {
+  const scratch = (o) => ({ ...G.emptyDraft(now), source: 'scratch', win: 'together', name: 'All of us', ...o })
+  const rules = (o) => G.draftProblem(scratch(o), { now, step: 'rules' })
+  eq(rules({ kind: 'amount', unit: 'km', scale: 1 })?.field, 'target', 'it asks for the figure')
+  eq(rules({ kind: 'notes', target: '2.5' })?.message, 'The target is a whole number, 1 or more.')
+  eq(rules({ kind: 'yesno', target: '0.5' })?.field, 'target', 'half a day')
+  // Every kind that offers it writes one the page reads as one, whose goal is the race's own.
+  const made = {
+    km: [{ kind: 'amount', unit: 'km', scale: 1, target: '10000' }, 100000, 'Reach 10,000 km together'],
+    days: [{ kind: 'yesno', target: '1000' }, 1000, 'Reach 1,000 days together'],
+    time: [{ kind: 'time', target: '100' }, 360000, 'Reach 100h together'],
+    notes: [{ kind: 'notes', target: '500' }, 500, 'Reach 500 entries together'],
+  }
+  for (const [name, [draft, stored, words]] of Object.entries(made)) {
+    const d = scratch(draft)
+    ok(G.winOptions(G.metricOf(d)).some((w) => w.id === 'together'), `${name}: offered`)
+    eq(G.draftProblem(d, { now }), null, name)
+    const f = G.challengeFields(d, {})
+    eq([f.sharedTarget, f.goal.targetValue, G.hasShared(f), G.whatWords(f)], [stored, undefined, true, words], name)
+    eq(f.goal, G.challengeFields({ ...d, win: 'most' }, {}).goal, `${name}: an app that doesn’t know the field reads the most of it`)
+  }
+  eq(G.challengeFields(scratch({ ...made.km[0], win: 'most' }), {}).sharedTarget, undefined, 'a target left typed is no part of a race')
+  eq(G.challengeFields(scratch({ ...made.km[0], win: 'reach' }), {}).sharedTarget, undefined)
+  for (const t of st.trackers) {
+    const m = G.metricOf({ source: 'tracker', trackerUri: t.uri }, [t])
+    if (!m || !G.winOptions(m).some((w) => w.id === 'together')) continue
+    const f = G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: t.uri, win: 'together', target: '50', name: 'x' }, { trackers: [t] })
+    ok(G.hasShared(f), `${t.value.name}: what is offered is what is read`)
+  }
+  ok(!G.winOptions(G.metricOf(scratch({ kind: 'rating' }))).some((w) => w.id === 'together'), 'ratings don’t add up')
+})
+
+check('together: the owner’s edit, and doing it again', () => {
+  const c = { uri: 'at://did:plc:me/app.ethogram.challenge/l', value: { ...LOIRE, startDate: G.dayIso('2026-10-20') } }
+  const m = E.editModel(c, { now, others: 0 })
+  eq([m.target.shared, m.target.value, m.target.unit], [true, 10000, 'km'])
+  const draft = { name: 'The Loire', about: '', start: '2026-10-20', end: '2026-11-07', target: '12,000' }
+  const { fields, problem } = E.editFields(c, draft, m, { locale: 'en-GB' })
+  eq([problem, fields], [null, { name: 'The Loire', sharedTarget: 120000 }], 'the one figure, the goal untouched')
+  eq(E.editFields(c, { ...draft, target: '10000' }, m).fields, { name: 'The Loire' }, 'left as it is')
+  eq(E.editFields(c, { ...draft, target: '0' }, m).problem?.field, 'target')
+  const days = { ...c, value: { ...c.value, template: { inputMethod: 'toggle' }, sharedTarget: 1000 } }
+  const dm = E.editModel(days, { now, others: 0 })
+  eq([dm.target.value, dm.target.unit, E.editFields(days, { ...draft, target: '1200' }, dm).fields.sharedTarget], [1000, 'days', 1200])
+  eq(E.editFields(days, { ...draft, target: '1200.5' }, dm).problem?.field, 'target', 'half a day')
+  eq(A.againFields(LOIRE, { name: 'Again', start: '2026-11-08', end: '2026-12-07', myDid: PREVIEW_DID }).sharedTarget, 100000, 'the same target next time')
+})
+
 check('from scratch', () => {
   const d = { ...G.emptyDraft(now), source: 'scratch', kind: 'amount', unit: 'km', scale: '1', win: 'most', name: 'Autumn kilometres', start: '2026-10-01', end: '2026-10-31' }
   const f = G.challengeFields(d)
@@ -1037,7 +1173,7 @@ check('measured: what it counts, and how it is won', () =>
     eq(scratch, { substrate: 'number', inputMethod: 'value', unit: 'm', scale: 3, rating: null, dimension: 'distance' })
     eq(G.metricOf({ source: 'scratch', kind: 'count', unit: 'glasses', dimension: 'distance' }), { substrate: 'number', inputMethod: 'counter', unit: 'glasses', scale: 0, rating: null }, 'a count never measures')
     eq(G.metricOf({ source: 'scratch', kind: 'amount', unit: 'km', scale: 1, dimension: null }), { substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1, rating: null }, 'Something else: no key')
-    eq(G.winOptions(scratch).map((w) => w.title), ['Most km', 'Reach a target', ...ON_DAYS])
+    eq(G.winOptions(scratch).map((w) => w.title), ['Most km', 'Reach a target', TOGETHER, ...ON_DAYS])
     eq(G.metricTarget(scratch), { unit: 'km', step: 0.1, decimals: 2 })
     eq(G.metricTarget({ substrate: 'number', unit: 'km', scale: 1 }), { unit: 'km', step: 0.1, decimals: null }, 'free text: its own unit')
     eq(G.goalForWin('reach', scratch, 100), { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 100000000 }, '100 km in metres at scale 3')
@@ -1381,11 +1517,11 @@ check('a workout: starting one from it offers the sport’s nouns, the record as
   const m = G.metricOf({ source: 'tracker', trackerUri: mineRunning.uri }, [mineRunning])
   const km = W.workoutColumns('run').find((f) => f.key === 'distance')
   eq(m, { ...base, unit: 'm', scale: 3, dimension: 'distance', entryMode: 'workout', sport: 'run', column: km }, 'its mode and sport ride the metric, its distance first (D-57)')
-  eq(G.winOptions(m).map((w) => w.title), ['Most km', 'Reach a target', ...ON_DAYS])
+  eq(G.winOptions(m).map((w) => w.title), ['Most km', 'Reach a target', TOGETHER, ...ON_DAYS])
   eq(G.countChoices(mineRunning).slice(0, 3).map((x) => x.label), ['Distance', 'Runs', 'Moving time'])
   const runs = G.metricOf({ source: 'tracker', trackerUri: mineRunning.uri, count: '' }, [mineRunning])
   eq(runs, { ...base, entryMode: 'workout', sport: 'run' }, 'its runs, when they are picked')
-  eq(G.winOptions(runs).map((w) => w.title), ['Most runs', 'Reach a target', ...ON_DAYS])
+  eq(G.winOptions(runs).map((w) => w.title), ['Most runs', 'Reach a target', TOGETHER, ...ON_DAYS])
   const swim = workoutOf('wswim', 'swim')
   eq(G.winOptions(G.metricOf({ source: 'tracker', trackerUri: swim.uri, count: '' }, [swim]))[0].title, 'Most swims')
   eq(G.winOptions(G.metricOf({ source: 'tracker', trackerUri: swim.uri }, [swim]))[0].title, 'Most m', 'a swim’s distance in metres')
@@ -1395,7 +1531,7 @@ check('a workout: starting one from it offers the sport’s nouns, the record as
   const lm = G.metricOf({ source: 'tracker', trackerUri: lifts.uri }, [lifts])
   eq(lm, base, 'a plain form’s metric as it was')
   eq(Object.keys(lm), ['substrate', 'inputMethod', 'unit', 'scale', 'rating'])
-  eq(G.winOptions(lm).map((w) => w.title), ['Most rows', 'Reach a target', ...ON_DAYS])
+  eq(G.winOptions(lm).map((w) => w.title), ['Most rows', 'Reach a target', TOGETHER, ...ON_DAYS])
   const generic = { ...lifts, value: { ...lifts.value, entryMode: 'generic' } }
   eq(G.metricOf({ source: 'tracker', trackerUri: generic.uri }, [generic]), base, 'a form saying generic: no key')
   // The words change; the challenge it writes doesn't (challengeFields reads
@@ -1448,7 +1584,7 @@ check('a kind with its own setup: what it still needs, and what it makes (D-57)'
     eq(stop(made('auto')).field, 'make')
     const pick = (sport) => (d) => M.editedMake(d, F.pickSport(d, sport))
     const runs = made('workout', pick('run'))
-    eq(G.winOptions(G.metricOf(runs)).map((w) => w.title), ['Most km', 'Reach a target', ...ON_DAYS])
+    eq(G.winOptions(G.metricOf(runs)).map((w) => w.title), ['Most km', 'Reach a target', TOGETHER, ...ON_DAYS])
     const tpl = G.challengeFields({ ...runs, win: 'most' }).template
     eq([tpl.entryMode, tpl.sport], ['workout', 'run'])
     ok(!tpl.fields.some((f) => /^hr/.test(f.key)), 'heart rate is never on for everyone by itself (D-35)')

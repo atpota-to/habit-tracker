@@ -197,7 +197,7 @@ extension HealthWords {
     /// A group's space or a circle's, by its name.
     private static func shared(_ name: String?) -> String {
         let trimmed = JSText.trim(name ?? "")
-        return trimmed.isEmpty ? "a space you share" : "\(trimmed)’s space"
+        return trimmed.isEmpty ? "a private space you share" : "the private space \(trimmed)"
     }
 
     /// Who may ask for a space's data, before `SpaceCopy.notEncrypted`; nil in

@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-83 (there is no D-75, and D-81 is in an open pull request), all
+- `docs/design/decisions.md`: product decisions D-1 to D-84 (there is no D-75), all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's, D-80's, D-82's and D-83's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's, D-80's, D-81's, D-82's, D-83's and D-84's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -106,7 +106,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book, film and coffee sheets and a library tracker's page parts, P10, P56; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
-    feedback board, P35; `news/` Updates, the news about the app, P42; `bluesky/` the list of
+    feedback board, P35; `news/` Updates, the news about the app, P42; `community/` the challenges the app hosts, P55; `bluesky/` the list of
     Bluesky apps and its setting, P46; `invite/` Invite friends, its card, and who
     invited a visitor, P52; `add/` the sheet behind the tab bar's plus, P50), and
     `shared/` for what several draw
@@ -134,7 +134,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `countedSources.js`, what was last counted from a connected
     tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
-    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js`, `newsStore.js` (the updates, read), `newsWriter.js` (written) and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, `news.js`, `links.js`, the
+    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js`, `newsStore.js` (the updates, read), `newsWriter.js` (written), `communityStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, `news.js`, `community.js`, `links.js`, the
     presets, `areaTemplates.js`, `emojis.js`, `trackerWords.js`, what a tracker's name means as an emoji, and `emojiColours.js`, a colour for each, D-77), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
@@ -256,7 +256,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   BEFORE the backend that reads it is deployed), `042` supporter status earned by
   inviting friends (D-78: a private table, the `invites` provider, and `041`'s two
   functions again: after any re-run of `028`, `031`, `032`, `034`, `038`, `040` or
-  `041`, run `042` again; applied 2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
+  `041`, run `042` again; applied 2027-01-02), `043` what everyone in a challenge has
+  added up, for one target reached together (D-81 §14: one function over `038`'s
+  `…_challenge_standings`, never to be run again after an older file; applied
+  2027-01-02). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -289,6 +292,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   P10: writing Bookhive's and Popfeed's records from a tracker);
   `FEEDBACK.md` the feedback board: its records, setting it up, moderating
   it (D-61);
+  `COMMUNITY.md` community challenges, for whoever runs them (D-81);
   `UPDATES.md` the news about the app: its records, setting it up, writing
   one, and what nobody has seen working yet (D-68).
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
@@ -575,7 +579,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (`utils/bskyApps.js` and `bskyLinks.js`, D-72: each app on the list against
   `@aturi.to/waypoints`, its name, mark and its three addresses; the pick and what reads as
   Ask each time; every word; a draft as another app gets it; which files may load the
-  package, and no `bsky.app` page address written anywhere else); the updates about the app `check-news`
+  package, and no `bsky.app` page address written anywhere else); community challenges `check-community`
+  (`utils/community.js`, `communityView.js`, D-81: which challenges are one, their rows in
+  Notifications, the page and its words, what Friends and Groups offer, what makes one, the
+  address and its card, the store over a fake host, what the app's first file may load); the updates about the app `check-news`
   (`utils/news.js`, `newsEdit.js`, `markdown.js`: every record they build against
   standard.site's lexicons, copies in `scripts/fixtures/standard/`; which records are
   updates and whose notifications they are; the Markdown, no HTML and no unsafe link out
@@ -715,6 +722,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   D-69; every run has the fake),
   `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]`
   (the feedback board over fake hosts, D-61; `/feedback`, `feedback:clock`),
+  `--community [open|switch|host|empty|error]` (the challenges the app hosts, over a fake host,
+  D-81; `/community`, `community:outside`; `--social` for their boards),
   `--news [open|writer|switch|owner|setup|ask|empty|error]` (the updates about the
   app over a fake host, D-68; `/updates`, `news:files`, `edit-news:files`; `--social`
   for a signer's name),
@@ -1035,7 +1044,7 @@ encrypted or private-from-your-host; `SPACE_COPY.notEncrypted` is the one
 sentence every surface offering a space must show. Where a space is chosen,
 made or written to it follows the words, in view; a screen that only shows
 something from a space (Friends' groups strip, Home's challenge card, the
-list of private groups) may keep it a press away under its lead-in
+list of circles) may keep it a press away under its lead-in
 (`ui/PrivacyNote`'s `fold`, spec §7), and nothing else folds it.
 
 **A private form column is the second exception** (P8.3, D-26): its values are
@@ -1334,6 +1343,14 @@ app counts nothing.
   Atmosphere and an account on it an Atmosphere account, never atproto or
   AT Protocol (the legal pages name the protocol once; Agent access's
   instructions, written for an agent, keep its words).
+- **A group or a circle** (D-84, spec §7, §10.99): on screen a *group* is an
+  Atmosphere Group and a *circle* is what the code, the records, the addresses
+  (`/friends/groups`) and this file call a private group: a space on someone's own
+  account with the people they added. Never print "private group". Which one a space
+  is, and every word for it, is `utils/groupKind.js` (pure), which a screen asks
+  through `hooks/useSpaceKind.js` (`useSpaceKind`, `useSpaceName`, `useCanStartGroup`);
+  a space is a group only where its account is one the group store knows. iOS:
+  `GroupKind`, `AtGroupStore.kind(ofSpace:)` (iOS spec 00, C-336).
 
 ## Status
 
@@ -1434,11 +1451,16 @@ Phase 53 is which publications an articles tracker counts (P53.1 to P53.3, D-79)
 the web, the iOS app counting by it with no picker: "Which publications", below.
 Phase 54 is trackers dragged into your own order on the board (P54.1, P54.2, D-80),
 on the web only: Trackers, below.
+Phase 55 is community challenges (P55.1, P55.2, D-81) and a target everyone in a
+challenge reaches together (P55.6), on the web only: "Community challenges", below; the
+owner has still to start the first one (P55.3).
 Phase 56 is Coffee, kept in Arabica (P56.1 to P56.3, D-82), on the web only:
 "Coffee", below; no real account has used it yet.
 Phase 57 is a check or a cross by a group's address as it is typed, and names kept
 for us for admins (P57.1, P57.2, D-83), on the server and the web: "Atmosphere
 Groups", below; not seen with a real account (P57.3).
+Phase 58 is a group or a circle, two names for the two kinds of group (P58.1, P58.2,
+D-84), in both apps, the iOS one written on Linux: Conventions, "A group or a circle".
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1483,12 +1505,12 @@ and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an e
 and your own folder's permalink as its area's page, `screens/area/`; someone
 else's opens their profile);
 `/settings` with `/blocked`, `/spaces`, `/invites`, `/admin` and `/admin/usage/:measure`, `/moderation`, `/access` (an admin's), `/groups` (Groups we host) and `/delete-account`; `/notifications`,
-`/achievements`, `/leaderboard`, `/feedback[/:did/:rkey]`, `/updates[/:rkey[/edit]]` and `/updates/new`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
+`/achievements`, `/leaderboard`, `/feedback[/:did/:rkey]`, `/updates[/:rkey[/edit]]` and `/updates/new`, `/community`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
 `/create-account`, which go to `/` once signed in. The legacy paths redirect
 (`/feed`, `/insights` (to Insights since D-51), `/challenges`, `/folder/*`, `/log`, `/quick-log`, `/record`).
 Signed out (`app/gate.js#signedOutView`) a profile and its tabs, a tracker and its
-`/history`, a challenge, a check-in and the updates are public pages (`app/nav.js#publicPageOf`):
+`/history`, a challenge, a check-in, the updates and Community challenges are public pages (`app/nav.js#publicPageOf`):
 the route renders as signed in and `Shell` draws it in `app/PublicLayout.jsx`, no
 places, no account, no shortcuts, under one bar (`app/PublicBar.jsx`: Create an
 account and Sign in, the foot on a phone, a banner with the brand on desktop).
@@ -1500,7 +1522,8 @@ app too, iOS spec 00's C-335, its screens only parsed). In the middle of a phone
 bar, between Trackers and Friends, sits an action and not a place (`ui/shell/TabBar`'s
 `action`; quiet while the app loads), which opens one sheet over the page
 (`app/overlays.js#openAddSheet`, `screens/add/AddSheet.jsx`): your trackers as tiles,
-then New tracker, New challenge, New group (only where spaces work) and Invite friends.
+then New tracker, New challenge, New group or circle (only where spaces work; New circle
+where no group can be started) and Invite friends.
 `utils/addSheet.js` (pure; `check-add-sheet`) says which trackers, in what order
 (`homeModel.js#inCheckinOrder`; done for today last), what a press does, its corner mark
 and every word. A press does what the tracker's row button does (`oneTap.js`), so a
@@ -2730,6 +2753,41 @@ made it can do it again (`AgainSheet.jsx` over `utils/challengeAgain.js`): a new
 challenge of theirs, the same length, for the same people. Preview:
 `--social --variant streaks`.
 
+**Community challenges** (P55, D-81; web only, iOS spec 00's I-183; no artboard, spec
+§6 "Community challenges", §10.93; `docs/COMMUNITY.md` is the how-to for whoever runs
+them). The challenges the app itself hosts, for everyone on it. **One is a public,
+listed challenge with nobody invited, in the app's own account's repo**
+(`constants/community.js#COMMUNITY_OWNER_DID`, `ethogram.app`, the account of Updates;
+a build's `VITE_COMMUNITY_OWNER_DID` names another): ask
+`utils/community.js#isCommunity`, never anything in the record, which a stranger's
+could say too. No table, consumer or server change: joining, the board, notes
+and Do it again are any public challenge's. They are read straight from that account's
+host with no session (`services/communityService.js`, `state/communityStore.js`, kept on
+the device, the same for every account; a failed read is never none), beside the
+updates an hour apart (`app/effects/NewsSync.jsx`), and how many are in each comes from
+the index. Starting one is for whoever has that account signed in on the device
+(`useCommunityHost`, a switch from any other). UI (`screens/community/`): `Community.jsx`
+at `/community` (On now, Coming up, Ended; public signed out), `CommunitySection.jsx` on
+Groups and challenges (the newest two you aren't in), `CommunityCard.jsx`; Friends'
+featured card and strip (`friendsGroups.js#featuredFromCommunity`, `joinableCommunity`);
+a row in everyone's Notifications worked out on the device (`communityRows`), none for
+the app's own account nor for whoever blocked it. Every word is
+`utils/communityView.js`'s `COMMUNITY_COPY`, which comes with the screens; `community.js`
+alone is in the app's first file. New challenge asks what any challenge is about
+(`description`), and its page shows it. There is none yet. Preview: `--community [mode]`; `check-community`.
+
+**One target everyone reaches together** (P55.6, D-81 §14; web only, iOS spec 00's
+I-183; spec §6, §10.93): "Reach 10,000 km together", for any challenge, a group's too, that
+counts something that adds up. The record has an optional `sharedTarget` beside a goal
+that stays a plain total with no target of its own, which is how a build that doesn't
+know the field reads it: ask `groups.js#hasShared(v)`, never the field alone, and take
+words about a target or a pace from `asOne(v)`. Nobody is ahead and nobody wins: the
+page's head says the total (`sharedFigure`, `challengeView.js#sharedNote`), the
+standings who added what. The total is `hooks/useSharedTotal.js`'s: a public one's from
+the index (`sql/043` through `challengeService.loadChallengeTotal`, plus what this
+device logged since), a group's its board's sum; not known is said, never 0
+(`screens/shared/SharedTotal.jsx` draws it on cards). Preview: `community:together`.
+
 **Notifications.** The consumer's `notify()` hooks derive `trackerapp_notifications`
 rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
 `referral` (never for a block). UI: `/notifications`
@@ -2996,7 +3054,7 @@ store's own records to XP. A day's first four trackers earn 20, 10, 6 and 4
 (`XP.day`, `dayXp`), however many rows each has, half where only an app logged
 it (`auto`); a Monday-start week with four scored days 30; a project's step
 ticked by hand 30, three a day by `doneAt`; and trackers, folders (areas, and the
-group descriptors as "Groups you named"; never a part), challenges made and
+group descriptors as "Circles you named"; never a part), challenges made and
 joined, follows and likes up to a cap each (`XP_CAPS`); a referral 100; and what a
 tracker reached (below), a goal or a finished project 100 and a checkpoint 25, the
 best one a month on each tracker and three a month in all.
@@ -3167,9 +3225,19 @@ profile's own address and nothing after it (`friends/share.js#profileLink`,
 P19.4), an invite an address of its own (`/invite/…`, D-78), and every other link
 the app gives is a page's own address with `?ref=`
 alone (P19.5; `docs/OG.md`, "The links the app gives"): never build one with a
-title or a figure in it. Not built (P19.3): a Share button on a tracker's page, a
-tracker's own post opening its page rather than Home, a post's card in its
-tracker's colour.
+title or a figure in it. Not built (P19.3): a tracker's own post opening its page
+rather than Home, a post's card in its tracker's colour.
+
+**Sharing one tracker or one log** (P19.7; web only, iOS spec 00's I-188; spec §6
+"Sharing a link", §10.98). A menu behind three dots begins with Share wherever that
+tracker or log has a card of its own, and nowhere else: `utils/recordShare.js` (pure;
+`check-sharing`) says which, so never one off a profile or in a space, and has the
+words ("Copy link" where there is no share sheet). Build the item with
+`screens/shared/shareItems.jsx` (`shareTrackerItem`, `shareEntryItem`) and the link
+with `friends/share.js#trackerLink` or `entryLink`, by DID. A card of several logs
+asks which (`friends/ShareSheet.jsx`). **What a share sheet is told goes to another
+app**, so name a log with `entryShareName`, never with a row's own words, which your
+private columns are joined into.
 
 **Referrals** (`sql/018`; Inviting friends, below, is what stands on it). Every shared
 link but a profile's carries `?ref=<handle>`, or is an invite's own address; `main.jsx`
@@ -3687,12 +3755,12 @@ private space" is the third choice under Who can see it
 `SPACE_COPY.notEncrypted` in its description) in New tracker and settings, and
 in each pick's menu on first run's last step (your own space only; First run,
 above); Start
-something together asks Who it is for (a public challenge, a private group, or
-an Atmosphere Group's tracker space);
+something together asks Who it is for (a public challenge, or a group or circle:
+a circle, or an Atmosphere Group's tracker space);
 `/settings/spaces` (`screens/settings/Spaces.jsx`: whether spaces work here and why
-not, Just you, Groups); New group at `/friends/groups/new-group`
+not, Just you, Circles); New group or circle at `/friends/groups/new-group`
 (`screens/groups/NewGroup.jsx`, made over the network, not queued; it asks which
-kind where Atmosphere Groups can be started); a private group's page
+kind where Atmosphere Groups can be started); a circle's page
 at `/friends/groups?group=<space uri>` (`GroupPage.jsx`: its challenges' standings through
 `hooks/useGroups.js#useGroupBoard`, its first members, delete); a member's tracker in a space
 through `RemoteTracker`; a space tracker's Sharing section prints the hard stop in
@@ -3702,7 +3770,7 @@ incremental `listRepoOps` sync, moving a tracker between repos, leaving a
 private group (its list is its owner's).
 
 **Atmosphere Groups** (D-34, `docs/GROUPS.md`; read it before touching any of
-this). A second kind of group beside the private one: an **account of its own**
+this). The kind the app calls a group, beside the private one, a circle (D-84): an **account of its own**
 (a DID) on a group host, by the open `org.atgrp.*` spec
 ([atmospheregroups.org](https://www.atmospheregroups.org/), in beta), with
 members, roles, rules and a join policy (open, ask, or invite only) that every
@@ -3914,8 +3982,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/042` is applied; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
-038 to 042 on 2027-01-02;
+through `sql/043` is applied; 034 and 035 on 2026-12-31, 036 on 2027-01-01,
+038 to 043 on 2027-01-02;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
 admin made, the same day; `sql/038` is applied and `MODERATOR_DIDS` set since

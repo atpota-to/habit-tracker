@@ -14,7 +14,7 @@ import { compatibleTrackers, dayTrackers } from './challenge.js'
 
 // What a copy takes of a record someone else may have written: the lexicon's
 // own fields and nothing more, so nothing unknown is carried into your repo.
-const KEPT = ['substrate', 'goal', 'winBy', 'template', 'icon', 'description']
+const KEPT = ['substrate', 'goal', 'winBy', 'sharedTarget', 'template', 'icon', 'description']
 
 const dayFrom = (key) => {
   const [y, m, d] = String(key).split('-').map(Number)

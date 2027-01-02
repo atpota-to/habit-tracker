@@ -488,7 +488,7 @@ await group('the rules on the files', () => {
   for (const s of ['News', 'NewsItem', 'NewsEditor']) ok(read('src/app/screens.jsx').includes(`${s}: () => import('../screens/news/${s}.jsx')`) && existsSync(path.join(ROOT, `src/screens/news/${s}.jsx`)), `${s} is a lazy screen`)
   const help = read('scripts/preview/shoot.mjs')
   ok(NEWS_MODES.every((m) => help.includes(m)), 'the harness’s help names every --news mode')
-  ok(/\*\*Updates about \{app\}:\*\*[^\n]*IP address/.test(read('src/constants/legal.js')), 'the privacy policy says who is asked')
+  ok(/\*\*Updates about \{app\}[^\n]*:\*\*[^\n]*IP address/.test(read('src/constants/legal.js')), 'the privacy policy says who is asked')
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

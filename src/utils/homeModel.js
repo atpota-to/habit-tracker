@@ -1180,10 +1180,11 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
 /**
  * The line under a challenge's name on Home's card: "Circle challenge · 13
  * days left", its days counted as Groups counts them (`kind` is which space it
- * is in, utils/groupKind.js; null for none).
+ * is in, utils/groupKind.js, null for none; `community` when it is one of the
+ * app's own, D-81).
  */
-export function challengeMeta(v, { kind = null, now = new Date() } = {}) {
-  const what = kind ? challengeKind(kind) : v?.visibility === 'public' ? 'Public challenge' : 'Challenge'
+export function challengeMeta(v, { kind = null, community = false, now = new Date() } = {}) {
+  const what = kind ? challengeKind(kind) : community ? 'Community challenge' : v?.visibility === 'public' ? 'Public challenge' : 'Challenge'
   return [what, whenWords(v, now)].filter(Boolean).join(' · ')
 }
 

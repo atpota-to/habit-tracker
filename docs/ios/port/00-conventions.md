@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177, I-179 to I-182 and I-184 to I-187; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167, I-169 to I-177 and I-179 to I-188; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -49,10 +49,11 @@ I-176 that of who may start a group on our own host, I-177 that of
 its yes or nos to do so many times a month, I-179 that of its emoji and
 colour following a tracker's name, I-180 that of its inviting friends,
 I-181 that of its trackers dragged into another order, I-182 that of
-picking which publications count, I-184 that of its Coffee, kept in
-Arabica, I-185 that of what each tap of a count adds, I-186 that of
-its sheets opening with the keyboard down, and I-187 that of a group's address
-checked as it is typed (all eighteen 2027-01-02).
+picking which publications count, I-183 that of its community challenges,
+I-184 that of its Coffee, kept in Arabica, I-185 that of what each tap of a
+count adds, I-186 that of its sheets opening with the keyboard down,
+I-187 that of a group's address checked as it is typed, and I-188 that of
+sharing one tracker or one log (all twenty 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -950,6 +951,21 @@ is unchanged. Everything else is new files (`utils/feedback.js`,
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
 
+**Community challenges (2027-01-02; web plan P55, web D-81, web spec §10.93).**
+Not carried (I-183). On the web a public challenge in the app's own account is a
+community one: it has a page (`/community`), a section on Groups and challenges
+and a line in Notifications. The records are ordinary challenges, so this app
+opens, joins and ranks one as it does any public challenge. What the specs quote
+that changed: (1) a challenge's line reads "Community challenge · 214 people" on
+the web for those, where this app says "Public challenge"; (2) New challenge asks
+what it's about (the record's `description`, which the app's edit already has),
+and the web's challenge page shows it for every challenge, which 13's doesn't;
+(3) Friends' featured card offers a community challenge before a stranger's; (4)
+Notifications has a row of a new type, `community`, made on the device and never
+sent by the index, so the app meets none; (5) the privacy policy's line about
+updates names them too, with `POLICY_DATE` moved on (`Terms.policyDate`,
+`terms.json`) and `TERMS_VERSION` as it was.
+
 **Inviting friends (2027-01-02; web plan P52, web D-78, web spec §10.90).** Not
 carried (I-180) but for how someone who earned their support is spoken to
 (C-338). What the specs quote that changed: (1) an invite has an address of its
@@ -1038,6 +1054,22 @@ Coffee line, `POLICY_DATE` as it was; (8) Delete account says what stays in Arab
 `export-trackerkit-data.mjs` and `preview-fixtures.mjs` leave each of these out, so
 the only line they write is one more name in `tracker-marks.json`. In the app such a
 tracker is a connected number, which fills itself in and is counted the same.
+
+**A group or a circle (2027-01-02; web plan P58, web D-84, web spec §10.99).** Carried,
+words and all (C-336): an Atmosphere Group is a group, and a private group is a circle.
+What the specs quote was changed with it (04 §3, 05 §2.31, 06 §2.8 and after, 12 §9, 13
+§2.4 and §6 to §8, 25). Three places where iOS said better than the web are the web's now
+too: a challenge in an Atmosphere Group says Group (C-301), Friends lists the group as
+itself (C-294), and Delete account says what of one stays (C-302). `check-groups.mjs`,
+`check-home.mjs`, `check-spaces.mjs` and `check-account-deletion.mjs` assert the words.
+
+**Sharing one tracker or one log (2027-01-02; web plan P19.7, web D-44, web spec
+§10.98).** Not carried (I-188). On the web the three dots on a friend's card, a
+tracker's page, a history row, a journal entry, a session and a public tile begin with
+Share: that page's own address with `?ref=`, only where it has a card of its own. What
+the specs quote that changed: those menus' items and the names of their buttons ("Change
+or share the entry from …", "More: share Run, report it or block Mira Okafor"). The
+addresses are ones the app already opens.
 
 **A group's address checked as it is typed (2027-01-02; web plan P57, web D-83, web
 spec §10.97).** Not carried (I-187), but the server's half holds here by itself: an
@@ -4271,15 +4303,15 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-291 | Signing in as an Atmosphere Group (D-34): the web leaves the page for the group's host and comes back to it with `group-signin=done`; the app has one callback address and no page (03 §2.5) | `AuthSession.signInAsGroup(_:as:)`: the sign-in's own sheet and its own callback address. The session as the group is made and kept on the server, so no consent page is asked for on the scheme kind. The login's answer names where the trip will end, and one that isn't the address sent is refused before a sheet opens. The return is a hint, read only from the sheet the app itself opened; `/groups/session`, asked as the account it was for, decides, a closed sheet's too; the return's words are shown only when that says no, and one carrying `session` and `did` signs nobody in. `GROUP_SESSION_MISSING` is about the group and never sets `needsSignIn`. Owner 03 | any page or app can open the callback address, and a session believed from it would be somebody else's |
 | C-292 | Atmosphere Groups in the app (D-34): what they are called, since a private group and Apple's App Group are groups too; and who holds them, since the web's `groupStore.js` asks after a read whether the account is still the one that asked, and never after an action | Names begin `AtGroup`, `AtGroups` or `AtGrp`. One store, `AtGroupStore` (02 §2.23a, §3.8), over the network and never the outbox. After every wait it asks whether this is still the account that asked and may still be written for (C-258): if not, no state, no toast, nothing kept, no further write, but for an account's own side of a membership whose other half was sent. A test does every action with the account gone at each wait (`AtGroupLeavingTests`). Its rows are merged into `NotificationStore.items`, and one dated ahead marks nothing past now as read. `SpaceStore.refresh()` follows a group joined or confirmed and a tracker space made. Owner 02 | the web reloads its page on a switch, and here an answer would land in the next account |
 | C-293 | A group's picture (D-34): it is in the group's space, read with the person's own access, and the web keeps an object URL for the page's life (03 §2.8.17) | `AtGroupPictures`, an actor, in memory only: never the app's image cache or a file. One read at a time for each picture; a failure left alone five minutes (C-53); 60 pictures and 20 MB at most; kept under the account that read it and let go when that account goes, a read still out included. Owner 03 | a space is access control: what one account may see is not left on the device for the next |
-| C-294 | Atmosphere Groups' screens (D-34): where iOS doesn't copy the web, which reads "not known yet" as an answer in places and leaves a group's space without its name | **Not known is said as that.** A group of yours whose list isn't in, or couldn't be read, stands as `reading`, with nothing to press, and its page speaks as to a member (the web does too since `f77ba88c`, `countsAsMember`; before that it offered Ask to join). A look-up nobody answered is unreached, with Try again, and only a no is not found. A session as the group that couldn't be asked about says so, with Try again (the web keeps loading). The list, waiting with no signal, says it needs one. Try again on a group's page reads its challenges too, and all of it is read again when the network is back. A sheet that runs the group opens with nothing chosen until what it changes is read, and its Try again shows that it is running. New group, asked for a group of its own, waits for the host's answer and says when none came (the web shows the other form and swaps it, or leaves it there). **Nothing passes in silence.** A press with no signal says why and opens no sheet. A host that answers a request to join with neither yes nor wait is "Couldn’t ask to join.", and Ask to join stays up with its message. The people waiting are answered one at a time. **A group's space wears the group's name**: Friends' strip (its picture too), New tracker's Which space, a tracker's Sharing section, the words before one is filled in from Apple Health, and someone's tracker in it (`SpaceStore.groupName`, 13 §6.2); over Atmosphere Groups alone the strip says "Only the group’s members can open what’s in it.", not "Private groups…"; the web says "A private group", "A group" or nothing. Someone's tracker in it opens the group's page, and leaving New group's own form names the group. **The page goes as it was**: after leaving or deleting it shows the group until it is gone, and a sheet closes only when what it was for has gone. Owner 13 (§6.10, §6.7, §2.4) | a failed read is never read as none, and a space is the group's, not "a private group" |
+| C-294 | Atmosphere Groups' screens (D-34): where iOS doesn't copy the web, which reads "not known yet" as an answer in places and leaves a group's space without its name | **Not known is said as that.** A group of yours whose list isn't in, or couldn't be read, stands as `reading`, with nothing to press, and its page speaks as to a member (the web does too since `f77ba88c`, `countsAsMember`; before that it offered Ask to join). A look-up nobody answered is unreached, with Try again, and only a no is not found. A session as the group that couldn't be asked about says so, with Try again (the web keeps loading). The list, waiting with no signal, says it needs one. Try again on a group's page reads its challenges too, and all of it is read again when the network is back. A sheet that runs the group opens with nothing chosen until what it changes is read, and its Try again shows that it is running. New group, asked for a group of its own, waits for the host's answer and says when none came (the web shows the other form and swaps it, or leaves it there). **Nothing passes in silence.** A press with no signal says why and opens no sheet. A host that answers a request to join with neither yes nor wait is "Couldn’t ask to join.", and Ask to join stays up with its message. The people waiting are answered one at a time. **A group's space wears the group's name**: Friends' strip (its picture too), New tracker's Which space, a tracker's Sharing section, the words before one is filled in from Apple Health, and someone's tracker in it (`SpaceStore.groupName`, 13 §6.2); over Atmosphere Groups alone the strip says "Only the group’s members can open what’s in it.", not "Private groups…"; the web says "A private group", "A group" or nothing. Someone's tracker in it opens the group's page, and leaving New group's own form names the group. **The page goes as it was**: after leaving or deleting it shows the group until it is gone, and a sheet closes only when what it was for has gone. Owner 13 (§6.10, §6.7, §2.4) | a failed read is never read as none, and a space is the group's, not "a private group" (the strip's line is C-336's since web D-84) |
 | C-295 | A group's invite as a push (D-34): the web registers its server for the person's inbox (`registerInviteNotify`, `POST /groups/notify`) and sends a web push | not ported: iOS has no web push and its reminders are local (03 §2.9). It never calls `/groups/notify` and doesn't read `capabilities.groupNotify`; an invite is found when the app reads the inbox. Owner 03 | a server push needs APNs, which nothing here has |
 | C-296 | When the groups are read again (D-34): the web reads them when its page is loaded, and an app stays open for days (02 §2.23a) | `AtGroupStore.cameToFront()`: as the app comes to the front, at most once in 15 minutes by the store's clock, never while a read is out, and the same `refresh()`, with the profiles and rosters already in read again too: a page's own `refresh()` leaves those. Owner 02 | an invite is only found by looking (C-295) |
 | C-297 | Several people may run an Atmosphere Group, and its records are written whole (D-34): a role, a membership, the details, a rule or a policy saved from what this device last read puts back what another admin changed or took away since, a permission or a member's role included. The web did, until 2027-01-01 | Read again, then written: the action takes what was shown (`from:`) beside what it is to be, reads the record as it is now, and applies only the difference (`AtGroups.merged`, `AtGroupPolicy.with(rolesTakingPart:from:)`, `DetailsDraft.patch(from:)`). What has gone meanwhile isn't made again: nothing is sent, and the store says so. A new write over a group's record follows this. Owners 02 (§2.23a), 13 (§6.10). (`AtGroupActionsTests`, `AtGroupSheetModelsTests`, `AtGroupRolesModelTests`, `AtGroupRulesModelTests`, `AtGroupPolicyTests`) | a permission taken away must not come back from a sheet that was open |
 | C-298 | Reporting an Atmosphere Group (D-34): its page shows what strangers wrote (its name, picture and about, its members, who asks to join and what they say), and Apple asks for a way to report that (App Review 1.2). The web's page had none until 2027-01-01 | The group's page has More with `Report the group`, for whoever doesn't run it (13 §6.10): `ReportItems.item` over a `ReportTarget` of the kind `account`, with the group's DID, handle and name. The sheet, what is sent and who reads it are those of a person's profile: nothing new. A private group's page has none: each member's own page does. Owner 13 | the web does the same since 2027-01-01; a report to the group's own host is left to that host's tools |
 | C-299 | Reading an Atmosphere Group again before each write (C-297) asked every member's host too, so one that was slow held up the write, and what was read had grown old by the time it went; and what the web's `groupStore.js` does around a write and a read, seen again (D-34): the fields another app keeps in a group's record go, a person whose handle was looked up counts as a group from then on, a list closed to this account goes on being shown, and an app ended while a host lets it in never hears of it | **Around a group's write**: only the group's own repo is read again (`AtGroupService.ownRoster`), and nothing slow stands between that and the write: a picture goes up first. Who has confirmed stays as last read. What the app doesn't know in a record is kept beside what it does (`others`, never on the device), and written back as it was. What can't be meant any more is refused, with nothing sent: a role someone has by now, a request that went, a policy that would leave nobody taking part, details that are gone. **Around a read**: a DID is a group once something of one was read under it (`isKnown`), never for having been asked about. A roster that is closed takes the members and the tracker space's address with it. That this account asks to join is kept on the device before the request goes. Many groups are read eight at a time, and kept once. Owners 02 (§2.23a), 03 (§2.8.17). (`AtGroupMeanwhileTests`, `AtGroupStoreTests`, `AtGroupSpacesTests`, `AtGroupRecordsTests`) | the write must not depend on who is slow, nor undo what this app can't see; an account's own private groups never disappear because of what was typed in a field |
 | C-300 | Where VoiceOver goes in a sheet, once a press has taken its own button away or the sheet has turned to another page: `.accessibilityFocused` moves it on a page and does nothing in a sheet, not even in a bare SwiftUI one of a text and a button (iOS 27.2's simulator, heard on 28 December 2026), and `AccessibilityNotification.ScreenChanged()` alone lands on the grabber | **`.takesVoiceOver(turn)`** (`DesignSystem/Foundations/VoiceOverLanding.swift`), which looks the element up by its place and asks UIKit; a sheet's title through `SheetTitleFocus`. A page keeps `RouteFocus` and `.accessibilityFocused`. New sheets use it. The sheets that run an Atmosphere Group do; the others are in README's "Known and left". Owner 10 (§9.7). | nobody who can't see the sheet should be left at its top edge |
-| C-301 | A challenge in an Atmosphere Group (D-34): the web's page says "Private group · 3 people" over a lock for a challenge in any space, a group's among them, though anyone may be able to join that group (13 §7.4, 06 §2.8) | Its page's eyebrow says **"Group · 3 people"**, with no icon, as its card has none on Friends' strip. `Groups.eyebrowFor` takes `atGroup:`, from `ChallengePage.Facts.inAtGroup`, which `AtGroupStore.group(ofSpace:)` answers. A private group's keeps the lock and its words. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`) | C-294's rule, which the page missed: a space is the group's, not "a private group" |
-| C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one |
+| C-301 | A challenge in an Atmosphere Group (D-34): the web's page says "Private group · 3 people" over a lock for a challenge in any space, a group's among them, though anyone may be able to join that group (13 §7.4, 06 §2.8) | Its page's eyebrow says **"Group · 3 people"**, with no icon, as its card has none on Friends' strip. `Groups.eyebrowFor` takes `atGroup:`, from `ChallengePage.Facts.inAtGroup`, which `AtGroupStore.group(ofSpace:)` answers. A private group's keeps the lock and its words. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`) | C-294's rule, which the page missed: a space is the group's, not "a private group". The web says the same since D-84, and a circle's page Circle (C-336) |
+| C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one. The web's too since D-84, its first line of circles (C-336) |
 | C-303 | The web's landing has a second section of words under How your data works, `Coming soon to iPhone and iPad` (an h2, a lede and three cards: Apple Health, Shortcuts and Siri, Widgets; `screens/landing/IosSoon.jsx`, 2026-12-31) | The app's landing doesn't draw it: after `How your data works` come the legal links, as before. Owner 11 (§10). | it tells a visitor on the web that the app is coming; someone reading it in the app has it |
 | C-304 | The free limits (web D-43, plan Phase 18): without supporting the app, so many active trackers and custom boards are in use at once, the oldest first, and the rest are read only. What the web says beside each is a button that opens its Support sheet, with Stripe's prices | **The web's rules and words**, in `Util/Limits/Limits.swift` and `LimitsWords.swift`, held to `src/utils/limits.js` by `Fixtures/limits.json`. The store marks what is past a limit (`RepoRecord.overLimit`, never in the record) and refuses (`StoreRefusal.readOnly`, `.trackersFull`, `.boardReadOnly`, `.boardsFull`); a screen asks `isReadOnly` where it means "takes no log" and `isArchived` only where it means archived. The numbers and the end of support come with the status answer and are kept on the device (`tracker-support-<did>`), read at sign-in and again on coming back after ten minutes (`LimitsWatcher`). Siri, Shortcuts, the widgets, the Control Center controls and Apple Health go by the same mark: Health waits as it does for an archived tracker (`HoldReason.pastLimit`, "Paused while read only") and carries on when the limit goes. **Different here**: the button opens the App Store's sheet (24 §8), and isn't drawn where nothing can be bought or managed from this device, the sentence staying; no price and no other way to pay is named (C-91); a subscription this phone holds for the account lifts the limits at once, before the server has heard (`keepSupportHere`). `LimitNote` and `SupportButton` (`Screens/Shared/LimitNote.swift`) open the sheet from where they stand, so one works inside another sheet. | one account is under one limit on both apps, and what was paid for never waits |
 | C-305 | What a tracker reached (web D-46, P21.3) is written into its record, which is public for a public tracker, by the watcher that celebrates (`GoalWatcher.jsx`) | `ReachedRecorder` (02 §2.24) is a class of its own in TrackerKit, followed by the app container for as long as the app runs, and it reads the stored entries only (`entriesByTracker`), never the ones Apple Health adds to a page (`effectiveEntriesByTracker`). Owner 02. | the app's own watcher runs only while there is a window, and a log made by Siri or a widget can reach a goal with none. A figure that stays on this device must not be told by saying that a goal over it was reached; a figure copied into the account is a stored entry and counts |
@@ -4313,6 +4345,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-333 | A change in Apple Health may start the app in the background, for about thirty seconds, and each such start read the whole account, 100 rows a request: with years of entries it ends before they are in, the change is never done with, and the next wake starts over (20 §5.4; the web has nothing like it) | **A start for Apple Health binds the account and paints this phone's copy, and doesn't read it** (`TrackerStore.initialize(did:handle:reading:)`, `readIfUnread()`; 02 §3.9), nor does a scene made in the background, nor what its spaces answer. The app coming into view reads it, and so do a widget's or an intent's start and the background refreshes, as before. **A change that only goes on this phone is done with once the overlay's file holds it** (`healthNeedsAccount`), which is when no tracker of those types here is agreed to be copied from this phone, by its receipt. What is copied still waits for a whole load (rule 9), or a run logged by hand on another device would be copied beside it. Reading only the days that changed, for those, was left out: an account holds no other proof that a row isn't there, and a space's row has no swap to refuse a second one. Owners 20, 02. (`HealthWakeTests`) | the wake does what it was for, and the account's records aren't asked for when it has no use for them |
 | C-334 | The web counts records in other people's repos that name the tracker's owner, new Bluesky followers (web D-69): a connection with a `linkPath`, which the app doesn't count (I-172). New followers and New follows name the same collection, so an app that read the collection alone would write the accounts you follow over the people who follow you, in the account, and the web would write them back | **Such a tracker is left alone** (`Connections.isLinked`): no sync, no Bring in past history, no preview, no Change it; its days show as they are, and its settings say where it counts ("It catches up when you open Ethogram in a browser, not here."). It can be disconnected, renamed, given a goal, duplicated. `linkPath` is read and kept, its source and unit are worded as on the web (`sourceName(connection:)`, `knownSource(of:)`, `unitFor`), and the two ideas that make one aren't in the app's catalogue (`presetsHere()` in the exporter). A `linkPath` of any shape counts as one. Owners 01, 02, 05. (`LinkedConnectionTests`) | two apps never write the same day two ways |
 | C-335 | The web's tab bar has a plus in its middle (D-76; 11 §2.3, §2.20): a button in a bar the web draws itself. The system's bar holds tabs, and draws a tab's symbol at the size of the others' whatever size it is asked for | **The plus is a tab that is never selected.** The bar holds `BarItem`, the four places with `.add` between the second and the third; `TabPressGuard` answers a press on it before the bar moves, opens the sheet and says no, and the selection's own setter does the same where the guard isn't asked. Its disc is `plus.circle.fill` drawn once at 36 pt into a template picture, which the bar colours as it colours the symbols, with no word; VoiceOver reads `Log or start something`. While the app loads it is there and does nothing. The web draws it quiet then, and this app can't say that of one tab without the system's disabled look, which wasn't tried. What else differs from the web's sheet: a tracker Apple Health fills in is no tile, as one another app fills in isn't (C-8); Invite friends opens the system's share sheet over it, since a `ShareLink` needs its button; the tiles are two to a row and the starts one at the accessibility text sizes. iPad keeps its sidebar, New tracker in it and Home's `Log something`. Owner 11. (`AddSheetTests`, `AddSheetStoreTests`, `WindowSizeTests`, `AddSheetUITests`) | the system's bar, with the one thing it has no word for |
+| C-336 | The two kinds of group have two names (web D-84, 2027-01-02): an Atmosphere Group is a **group**, and what the code, the records and these specs call a private group is a **circle** | **The web's words and rule.** `GroupKind` (`Util/Social/Spaces/`) is `groupKind.js`, and `AtGroupStore.kind(ofSpace:)` says which a space is: a group only where its account is one the store knows. The words that name one take the kind: `Groups.eyebrowFor(kind:)`, `ChallengeEntry.spaceKind`, `GroupPage`'s, `RemoteTrackerWords.membersOnly`, `HomeChallengeCard`, `qualifyWords`. Where no group can be started the ways in say `New circle`, else `New group or circle` (`AtGroupStore.canStart`). Apple Health's words, which the web hasn't got, say neither: `the private space Runners`, `the challenge’s private space`. Type names, files, launch arguments and accessibility identifiers keep the older words. Where a spec here still says private group about what is read on screen, read circle. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`, `GroupPageTests`, `SpacesViewTests`) | one word for two things is what the owner found confusing |
 | C-338 | Someone who earned what supporters have by bringing friends (web D-78, 2027-01-02): the status answers `source` and `sources` with `invites`, which the app read as support on the web ("You support the app on the web. You can change it there.") | As C-322 has the other two that don't pay: `SupportReading.Via.invites`, the sheet's description the web's `thanksWords` (`You’re a supporter because you brought friends here. Thank you.`) with no reading and no action, Settings' row `Supporter`, and once it has ended `The time you earned as a supporter has ended.` (`limits.json`). Where more than one of the three counts, an Anisota membership is named first, then full access given, then this. The web's sheet also says until when (`utils/invites.js#earnedWords`), which comes with the rest (I-180). |
 | C-339 | On the web a tracker of your articles can count only the publications you pick (web D-79): a condition with more values than one, `orEquals`. An app that read `equals` alone would count the first publication only, write those days into the account, and the web would write them back | **The app counts by every value** (`Connections.values(of:)`, `passes`), keeps `orEquals` through every edit (`cleanFilter`, a `ConditionRow`'s), and says the pick in a tracker's settings as how many, "Only in · 2 publications" (`Publications.words`), with no read of their names. Change it shows the pick as the condition it is, its other values under the field ("Or …"). Track this too leaves it behind (`Publications.without`) and Duplicate keeps it; a challenge's template carries no connection here (I-158). No picker (I-182). Owners 01, 02, 05, 12. (`PublicationsTests`, `TrackerCopyTests`) | two apps never write the same day two ways |
 
@@ -6183,6 +6216,24 @@ group's members" at the end.
   and held by a fixture, and the two reads it makes. **Default: (a)**, until the
   web's has been used with a real account. Touches 03, 05, 12.
 
+**Community challenges** (web D-81, web spec §10.93, 2027-01-02)
+
+- **I-183 The challenges the app hosts.** On the web the public challenges in the
+  app's own account are for everyone: a page of their own, a Community section on
+  Groups and challenges, the featured card on Friends and a line in
+  Notifications. Options: (a) as it is: the app opens, joins and ranks one as any
+  public challenge, and says "Public challenge"; (b) the whole of it:
+  `utils/community.js` and `communityView.js` ported and held by fixtures, the
+  read and its store, the page, the section, the card and the line; (c) the word
+  alone on a challenge's page, from its address. **Default: (a)** until the web's
+  first one has been run. Showing what a challenge is about on its page is worth
+  carrying first: the record has it and the app can already edit it. **A target
+  reached together** (web D-81 §14: `sharedTarget` on the challenge record, a
+  total in place of your rank, nobody the winner) comes with it: until then this
+  app reads such a challenge as a race for the most, its goal being that, with
+  a leader and a winner, and never writes the field nor drops it
+  (`ChallengeValue.sharedTarget`). Touches 11 and 13.
+
 **Coffee** (web D-82, web spec §10.94, 2027-01-02)
 
 - **I-184 Coffee kept in Arabica.** On the web since 2027-01-02 (the owner: "nicer
@@ -6225,6 +6276,14 @@ group's members" at the end.
   mark, and the refusal at its own field. **Default: (b)** at the next session that
   touches the app on a Mac. Touches 13.
 
+**Sharing one tracker or one log** (web D-44, web spec §10.98, 2027-01-02)
+
+- **I-188 Share behind the three dots.** On the web since 2027-01-02 (the owner: "you
+  should be able to tap 3 dots on entries and trackers and stuff to share a link to that
+  specific entry, log, or tracker"). Options: (a) left out; (b) the web's, as a
+  `ShareLink` in the same menus over `recordShare.js`'s rules, held by a fixture.
+  **Default: (b)** at the next session that touches the app on a Mac. Touches 12, 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -6237,16 +6296,26 @@ group's members" at the end.
 
 ## Review notes
 
+**A group or a circle (2027-01-02; web D-84, plan P58.1 and P58.2).** The front matter
+says what the web changed. §7: C-336 new; C-294, C-301 and C-302 are the web's too now.
+§8: nothing new. The core was built and its tests run on Linux; the screens were only
+parsed. The next free numbers are 337 for a ruling (338 and 339 are taken) and 189 for an
+owner question.
+
+**Sharing one tracker or one log (2027-01-02; web D-44, plan P19.7).** The front matter
+says what the web changed. §8: I-188 new. No Swift changed or was compiled. The next
+free numbers are 336 for a ruling (338 and 339 are taken) and 189 for an owner question.
+
 **A group's address checked as it is typed (2027-01-02; web D-83, plan P57.1 and
 P57.2).** The front matter says what the web changed. §8: I-187 new. No Swift changed
 or was compiled. The next free numbers are 336 for a ruling (338 and 339 are taken)
-and 188 for an owner question (183 is in an open pull request).
+and 188 for an owner question.
 
 **Coffee (2027-01-02; web D-82, plan P56.1 to P56.3).** §7: nothing new. §8: I-184
 new, clear of an open pull request's I-183. The exporters leave it out and
 were run: `tracker-marks.json` has one more name. No Swift changed or was compiled.
 The next free numbers are still C-336 for a ruling and I-186 for an owner question
-(183 is in an open pull request).
+(183 is the community challenges').
 
 **A sheet opens with the keyboard down (2027-01-02; web plan P7.24).** The front
 matter says what the web changed. §7: nothing new, C-202 as it was. §8: I-186 new. No
@@ -6272,6 +6341,14 @@ P53.3).** §7: C-339 new; §8: I-182 new; 01 §2.2, 05 §2.21. The front matter 
 the web changed. Both were taken clear of
 the open pull requests: the next free numbers are still 336 for a ruling (338 and
 339 are taken) and 181 for an owner question (182 is taken).
+
+**Community challenges on the web (2027-01-02; web D-81, plan P55).** §8: I-183
+new. §7: nothing. `Terms.policyDate` is January 6, 2027, and
+`export-trackerkit-data.mjs` was run with Node 22 and wrote `terms.json`.
+`ChallengeValue` keeps `sharedTarget` (D-81 §14), with its lens in the lexicon
+tests. Nothing else in the app changed; the package was built and its record
+tests run on Linux, and the app wasn't compiled. The next free numbers are
+C-336 (338 and 339 are taken) and I-186.
 
 **The plus in the tab bar (2027-01-02; web D-76, plan P50.1 and P50.2).** Built
 in both apps together, this one on Linux. §7: C-335 new. §8: nothing new. 11
@@ -6612,9 +6689,9 @@ so it is C-335 (C-338, Inviting friends, and C-339, which publications count, we
 (which Bluesky app things open in there), I-176 (who may start a group), I-177
 (so many times a month), I-179 (the emoji and colour follow the name), I-180
 (Inviting friends), I-181 (trackers dragged into your own order), I-182 (picking
-which publications count), I-184 (Coffee), I-185 (what each tap adds), I-186 (a
-sheet opens with the keyboard down) and I-187 (a group's address checked as it is
-typed), so it is I-188 (I-183 is in an open pull request).
+which publications count), I-183 (community challenges), I-184 (Coffee), I-185 (what
+each tap adds), I-186 (a sheet opens with the keyboard down), I-187 (a group's
+address checked as it is typed) and I-188 (sharing one tracker or one log), so it is I-189.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

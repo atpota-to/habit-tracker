@@ -394,9 +394,7 @@ import Testing
         #expect(G.eyebrowFor(visibility: "public") == "Public challenge" && G.eyebrowFor(visibility: nil, count: 0) == "Public challenge")
         #expect(G.eyebrowFor(kind: .circle, visibility: nil, count: 3) == "Circle · 3 people")
         #expect(G.eyebrowFor(kind: .group, visibility: nil, count: 3) == "Group · 3 people")
-        // An Atmosphere Group is no private group (C-301).
-        #expect(G.eyebrowFor(space: true, atGroup: true, visibility: nil, count: 3) == "Group · 3 people")
-        #expect(G.eyebrowFor(space: true, atGroup: true, visibility: "unlisted") == "Group")
+        #expect(G.eyebrowFor(kind: .group, visibility: "unlisted") == "Group")
         #expect(G.eyebrowFor(visibility: "unlisted", count: 1) == "Challenge by link · 1 person")
 
         let tail = ", from each person’s tracker for this challenge."

@@ -7,6 +7,7 @@
 // weight instead of in the bold title. A row is a `trackerapp_notifications`
 // row as notificationService returns it.
 
+import { COMMUNITY_TITLE } from './community.js'
 import { NEWS_TITLE, clockFor, waitingWords } from './notifications.js'
 
 const who = (n, name) => {
@@ -24,6 +25,7 @@ const who = (n, name) => {
 export function notificationTitle(n, name = '') {
   const w = who(n, name)
   if (n?.type === 'news') return NEWS_TITLE
+  if (n?.type === 'community') return COMMUNITY_TITLE
   if (n?.type === 'challenge_invite') return `${w} invited you to “${n.record?.name || 'a challenge'}”`
   if (n?.type === 'challenge_join') return `${w} joined your challenge`
   if (n?.type === 'follow') return `${w} followed you`
@@ -37,9 +39,10 @@ export function notificationTitle(n, name = '') {
   return `${w} sent you a notification`
 }
 
-/** A reply's own words, a group invite's message or an update's title (trimmed), or '' for anything else. */
+/** A reply's own words, a group invite's message, an update's title or a community challenge's name (trimmed), or '' for anything else. */
 export function notificationQuote(n) {
   if (n?.type === 'news') return String(n.record?.title || '').replace(/\s+/g, ' ').trim()
+  if (n?.type === 'community') return String(n.record?.name || '').replace(/\s+/g, ' ').trim()
   if (n?.type === 'group_invite') return String(n.record?.message || '').replace(/\s+/g, ' ').trim()
   if (n?.type !== 'comment') return ''
   return String(n.record?.text || '').replace(/\s+/g, ' ').trim()

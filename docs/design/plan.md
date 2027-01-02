@@ -229,12 +229,17 @@ leaves open is spec §10.91.
 another app, beside Books and Films. Brews, beans and gear in Arabica, on the web
 (P56.1 to P56.3). Nothing has been written to a real account yet, which is **the
 owner's to try first** (P56.4). Not in the iOS app (P56.6, iOS spec 00, I-184). What
-it leaves open is spec §10.94. (Phase 55 is an open pull request's.)
+it leaves open is spec §10.94.
 
 **Phase 57** (2027-01-02) is D-83: New group says as you type whether an address can
 be had, with a check or a cross in the field, and an admin may use an address or a
 name kept for us. Built on the server and the web (P57.1, P57.2); nothing to do on the
 droplet. **The owner's to try** (P57.3). What it leaves open is spec §10.97.
+
+**Phase 58** (2027-01-02) is D-84: the two kinds of group have two names. An
+Atmosphere Group is a group; a private group on someone's account is a circle. Words
+only, in both apps (P58.1, P58.2), the iOS one written on Linux (P58.3). What it
+leaves open is spec §10.99.
 
 **Phase 47** (2027-01-02) is D-73: who may start a group on our own host. One,
 after logging on seven different days; five at a time for supporters, with no
@@ -269,6 +274,16 @@ friends who use the app earn months as a supporter, 3 for 3 and a year for 10.
 Built on the server and the web (P52.1 to P52.4), with `sql/042` applied on
 2027-01-02; nobody has looked at it signed in yet (P52.5). Not in
 the iOS app (P52.7, iOS spec 00, I-180). What it leaves open is spec §10.90.
+
+**Phase 55** (2027-01-02) is D-81: community challenges, which the app itself
+hosts for everyone on it: a page of their own (`/community`), a section on Groups
+and challenges, a place on Friends and a line in everyone's Notifications. Any
+public challenge the app's own account makes is one. Any challenge can also have
+one target everyone in it reaches together. Built on the web (P55.1, P55.2,
+P55.6), with one field on the challenge lexicon, one function in the database
+(`sql/043`), and nothing new in the consumer or the server.
+The owner has still to start the first one (P55.3, `docs/COMMUNITY.md`). Not in
+the iOS app (P55.4, iOS spec 00, I-183). What it leaves open is spec §10.93.
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -1346,11 +1361,18 @@ each item can merge on its own.
   and `/create-account` their heading (`plainCard`, no read); two rules in
   `vercel.json`. `docs/OG.md`; D-44. Not seen deployed, nor over real
   feedback: the board has none yet.
-- [ ] **P19.3** Not built, each the owner's to ask for: a Share button on a
-  tracker's page; a tracker's own post opening its page rather than Home; a
-  composed post's card in its tracker's colour and emoji; a
-  group's card saying more than its handle (needs groups to publish a public
-  profile).
+- [x] **P19.7** Share behind the three dots, for one tracker or one log: its own
+  page's address, so the card is that page's (`utils/recordShare.js`,
+  `friends/share.js#trackerLink` and `entryLink`, `shared/shareItems.jsx`). On a
+  friend's card (`FriendCard`, a card of several asks which, `ShareSheet.jsx`),
+  the sheet a chip opens, a tracker's page (yours and anyone's), a history row, a
+  journal entry, today's sessions, and the tiles of a profile and Discover. Spec §6
+  "Sharing a link", §10.98.
+- [ ] **P19.8** Not in the iOS app (iOS spec 00, I-188).
+- [ ] **P19.3** Not built, each the owner's to ask for: a tracker's own
+  post opening its page rather than Home; a composed post's card in its
+  tracker's colour and emoji; a group's card saying more than its handle (needs
+  groups to publish a public profile).
 
 ## Phase 20 · Trackers suggested from your other apps (D-45)
 
@@ -2314,6 +2336,37 @@ nothing on the server.
 - [ ] **P54.3** iOS: reading `position`, and the drag (iOS spec 00, I-181).
 - [ ] **P54.4** Owner: try it on your phone.
 
+## Phase 55 · Community challenges (D-81)
+
+No artboard. No consumer or backend change: a community challenge is a public one
+in the app's own account, read straight from its host, and its board is any public
+challenge's. The target reached together is one optional field on the challenge
+lexicon (`sharedTarget`) and one function in the database (`sql/043`).
+
+- [x] **P55.1** The page, the section on Groups and challenges, Friends' featured
+  card and strip, a challenge's own line, the line in Notifications, and the
+  page's address, its card and its place in Search and commands
+  (`constants/community.js`, `utils/community.js`, `utils/communityView.js`,
+  `services/communityService.js`, `state/communityStore.js`,
+  `hooks/useCommunity.js`, `screens/community/`).
+- [x] **P55.2** Making one: the button for whoever has the app's account here,
+  What it's about on every new challenge and on a challenge's page, Take part
+  off in that account, the words of its who step. `check-community`, the
+  harness's `--community`, `docs/COMMUNITY.md`, the privacy policy's line.
+- [ ] **P55.3** The owner's: start the first one, and look at it from another
+  account.
+- [ ] **P55.4** iOS: the page, the section, the card, the line in Notifications
+  (iOS spec 00, I-183).
+- [ ] **P55.5** To ask for: a line as one begins or is about to end, or as a
+  target is reached together; featuring a challenge someone else made; a nudge on
+  Home; the total on a link's card.
+- [x] **P55.6** A target everyone reaches together (D-81 §14), for any challenge:
+  `sharedTarget` on the record, its words and its place in New challenge and the
+  owner's edit (`groups.js#hasShared`, `asOne`, `sharedFigure`,
+  `challengeView.js#sharedNote`), the total from the index
+  (`challengeService.loadChallengeTotal`, `hooks/useSharedTotal.js`) or a group's
+  board, and the bar with it (`screens/shared/SharedTotal.jsx`).
+
 ## Phase 56 · Coffee, kept in Arabica (D-82)
 
 No artboard (spec §6 "Coffee", §10.94). No lexicon of ours, SQL, consumer or
@@ -2356,6 +2409,23 @@ gate doesn't pass.
   to `GROUP_HOST_ADMINS` on the droplet.
 - [ ] **P57.4** iOS (iOS spec 00, I-187).
 
+## Phase 58 · A group or a circle (D-84)
+
+No artboard (spec §7 "A group or a circle", §10.99). No lexicon, SQL, server or
+storage change, and no address moved.
+
+- [x] **P58.1** The web: `utils/groupKind.js` (which kind a space is, and its words)
+  and `hooks/useSpaceKind.js`, and every screen that names one. Friends and Search
+  list an Atmosphere Group as itself and not as the space it tracks in; Delete account
+  says what of an Atmosphere Group stays. Asserted in `check-groups`, `check-home`,
+  `check-palette`, `check-spaces`, `check-account-deletion` and the others that quote
+  the words.
+- [x] **P58.2** The iOS app: the same words and the same rule (`GroupKind`, C-336),
+  in the core, its tests and its screens.
+- [ ] **P58.3** On a Mac: build it, run `TrackerTests` and `TrackerUITests`, and look
+  at Groups and challenges, New group, Start something together's last step and a
+  challenge in each kind. The screens were only parsed.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -2363,6 +2433,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #297, claude/tender-davinci-chhr5f | P19.7: Share behind the three dots (D-44; web) | **The owner, with two phone shots of the menus**: "I think you should be able to tap 3 dots on entries and trackers and stuff to share a link to that specific entry, log, or tracker. And it needs to have a dynamic OG image." **The cards were there already** (P19.1): a tracker's page and a log's each show their own, and nothing in the app gave the links. So this is the links and the menus, and nothing in `og/` or `api/` changed. **Built**: the item, first in each menu that has one; a card of several logs asks which; the system's share sheet where there is one, else the link is copied and the words say "Copy link". **Only where the link has a card of its own**: never off a profile or in a space. **Found on the way**: a history row's words can hold a form's private columns (your own screens join them), and a share sheet hands its title to another app, so a log is named as a friend's feed names it (`entryShareName`). **Checked**: `check-sharing` (three new), the checks over the files touched, `check-build`; each menu shot with axe; Share pressed over a stand-in share sheet in the harness from five places, each giving the right address while the press still counted; and, on the live site, a real tracker's and a real log's address asked as Slack's and iMessage's readers, both pictures looked at. **Not checked**: a phone's own share sheet, and a link pasted into a real service. **Left**: a menu near the foot of a phone's screen still opens downward and can run under the tab bar; it is one row longer now, with Share nearest the button. |
 | 2027-01-02 | #296, claude/funny-thompson-p46kys | P7.24: no keyboard over a sheet that just opened (web) | **The owner, with a phone shot of New board**: "The inputs shouldn't get automatically focused on mobile because it causes the keyboard on mobile to come up and it covers the sheet initially." **Found**: the rule was there and some sheets were let off it by `data-tap-focus` (New board and Rename, a check-in's note, a journal's words, New area's second step); others got past it by focusing a moment late (Back to a book's or film's search, a tracker picked in the log sheet, Add an account); and where it did hold (Add a book) focus fell to `<body>`. **Built**: the sheet itself decides (`sheetFocus`), so a screen passes its field as `initialFocus` and needn't ask about touch. **Worth knowing**: `check-shell` now holds the list of files that may use `data-tap-focus`. **Found on the way**: Add an account opened on "Type your handle": React kept the one button as it turned into Continue, a submit button, under the press, so the press sent the empty form; the two have keys now. **Checked**: what has focus after eleven ways into a sheet as a touch phone, eight of them before the change too, and the same with a mouse, where nothing changed; a board named and made by tapping the field; `check-shell`, `check-controls`, `check-build` and the checks over what it touched. **Not checked**: an iPhone, where the keyboard is. iOS unchanged (I-186). |
 | 2027-01-02 | #295, claude/ecstatic-ritchie-iza2cx | P57.1, P57.2: a check or a cross by a group's address, and reserved names for admins (D-83; server and web) | **The owner, with a phone shot of New group refusing `community`**: "i as an admin should be able to make a group that's name is reserved like this", and "the name checker or confrimation should be more visual and have a check or x maybe if it's available?" **Found**: `community.ethogram.app` is taken, not only kept: it is the group the operator started on 2026-12-31, so the field says so, to an admin too. **Worth knowing**: the gate on the droplet goes by its own operators (`GROUP_HOST_ADMINS`), so an admin who isn't one is refused by the host and told where to look; the gate calls every kept address unavailable, so whether one is really taken is asked by `resolveHandle`; a group started with an official name needs its DID in `OWN_GROUPS` before its details can be saved again. **Checked**: `check-group-names` (43), `check-atgroups` (65), the backend's `check-groups` (29, the rename rule seen to fail when broken), New group shot free, taken, refused and as an admin in both themes with axe, a reserved group made and an official name refused through the harness. **Not seen**: a real account, or the real host refusing or taking a kept name from our app; whether its own `GROUP_HOST_RESERVED_ADDRESSES` holds its operators too, which its source would say. |
 | 2027-01-02 | #292, claude/gracious-keller-bp1nn4 | P56.1 to P56.3: Coffee, kept in Arabica (D-82; web) | **The owner: "lets add nicer fuller support for tracking coffee via the same framework and lexicons as @arabica.social, similar to our richer integrations with" Bookhive "and such".** Built: a Coffee kind in New tracker, its page (your brews, your beans, your gear, under an ordinary count's head, trends and month), Log a brew, which starts from the last one, a bag's and the gear's sheets, an idea and a suggestion. **Worth knowing**: it is a third library by D-31's rules, so nothing of ours is stored beyond the day counts; permission is asked at the first save and not at sign-in; whatever reads Books and Films by the year now asks `yearlyLibraryOf`. **Found while building**: a planner that returned an object instead of a list made every save say "Logged." and write nothing, which only the harness's `--writes` showed, so `check-coffee` holds every plan to being a list that isn't empty. **Checked**: every check script, the backend's, real builds, the screens in both sizes and themes, axe on the page with no violation, and the iOS exporters, which leave Coffee out. **Not checked**: a real account, a real host, or a brew of ours opened in Arabica (P56.4). D-81, Phase 55 and §10.93 are an open pull request's. #289 (D-80) came in from main before the merge, and everything was run again over both. |
@@ -2370,6 +2441,7 @@ session should know.
 | 2027-01-02 | claude/intelligent-gauss-axoolu | P7.22: an older page under newer code (web) | **The owner, with a phone shot of You: "somehow my profile displayed my trackers as one per row and no spacing between them".** The shot is from two minutes after #289, which changed the grid's file, was merged. **Found**: `/app.js` holds the grid and the page's own stylesheet its rule, whose class name changes with the file; the page was the build before's and its code the new one's. Made again with that day's two builds, and with the real worker in Chromium: 24 of 375 pages opened round its take-over were so, with no change of worker heard by any of them, so nothing reloaded them. **Built**: the entry carries its stylesheet's name and puts that one in before the first drawing (`vite.config.js#ownStyles`, `utils/chunkFiles.js#pageStyles`); data-map §5.5, spec §10.69. An edit to the page's stylesheet alone now changes the entry too, so it is three files and not two. `check-build` reads the loader's own words and no longer `chunkFiles.js`'s copy of them, which it met first once the names fell otherwise. **Checked**: `check-shell`, `check-build`, `check-names`; `serve-built.mjs --page` (new) before and after; the whole app through the worker's take-over, where each page that came out mixed was drawn with the new styles. Not seen in Safari or on a phone. |
 | 2027-01-02 | #289, claude/wonderful-knuth-7mzqwv | P54.1, P54.2: trackers dragged into your own order on the board, and "displayed" (D-80; web) | **The owner, with a phone shot of the sheet "How Books is drawn"**: "This should read “displayed” instead of drawn", and "I'd like to be able to drag trackers to reorder on there also". With Edit on, a tile is held and dragged to another place in its group, and its sheet has Move earlier and Move later; the sheet, its tiles' names and the line over the board say displayed. **Worth knowing**: a move is written where that group keeps its order, so by check-in it changes the order that check-in asks in, and the line says so; the trackers in no area or check-in had no order of their own (the last edited came first) and get a `position` on their record, one lexicon field published by the push to `main`; a tile isn't dragged from one area to another (D-80.1). **Found on the way**: a tile held against the right edge of a 320px screen made the page 2px wider, so a held tile keeps inside its grid. **Checked**: `check-tile-order` (new), `check-tracker-models` with a move in each kind of group, every check over what it touched, and the places it works out against Chromium's own grid (728 of 728); dragged in Chromium with a mouse and with touch events through the harness's new `--drag`: both themes, phone, desktop and 320px, offline, over the Esc key, a swipe, two in a row, an area with a private part, and against a production build; axe and the focus walk clean. **Not seen**: a real phone, Safari, a screen reader, a real account. Not in the iOS app (I-181), whose model keeps the field |
 | 2027-01-02 | #290, claude/quirky-davinci-p7hmf5 | P53.1 to P53.3: which publications an articles tracker counts (D-79; web, and the iOS core) | **The owner: "I have a couple of different publications and I want my tracker to only count blog posts that are for a specific publication. Or we could have it also optionally allow people to have it be across multiple publications."** Built: Every publication, or Only the ones I pick, in New tracker and on a tracker that already counts; the settings then say "Only in" with the names. **Worth knowing**: in the record it is a condition (`site is …`) whose other values are in a new `orEquals`, so the counting knows nothing of publications; an article can name its publication by its record or by its web address, and the two are one row; someone else's publication is named from their host, five seconds at most; a copy for someone else drops the pick. **Checked**: `check-connection` (349), two new cases in `check-sync` and the whole of it, the other scripts over what it touched, both apps' suites on Linux; the form in the harness in both themes and sizes with axe and a Tab walk, offline, loading, failed, nothing picked, and what a save writes. **Not checked**: a real account (P53.4); the iOS screens, which changed by one line, only parsed. |
+| 2027-01-02 | #291, claude/epic-euler-laqdfm | P55.1, P55.2, P55.6: community challenges, and a target reached together (D-81; web, one SQL function) | **The owner: "a special kind of challenge that is … app-wide that the entire community could participate in and join if they want … specific challenges that we curate and host, and any of our users can join them … maybe there's like a community section or something."** Built on what was there: a community challenge is a public one in the app's own account, so joining, the board, notes, who won and Do it again came with it, and nobody else's can pass for one. **New**: the page at `/community`, a section on Groups and challenges, a place on Friends, a line in everyone's Notifications, a button to start one for whoever has the app's account on the device. **Found while building**: what a challenge is about could be edited but was never shown anywhere, nor asked for as one is made; now both, for every challenge. **Checked**: `check-community` (90 assertions) and the other checks, every route shot, the page in each of its states read in both themes and sizes with axe and a Tab walk. **Not checked**: a real host, a real board; there is no community challenge yet (P55.3). **Then, asked whether there should be a shared total ("run 10,000 km together"): "yes!"** Built for every challenge, a group's too: the page opens on what everyone has added up against the target, with the pace, and nobody wins. The goal in the record stays a plain "most", so older builds and iOS read one as that race. Its sum is `sql/043`'s, checked in PGlite against the sum of the app's own figures for every kind that adds up, with a hidden challenge and a stopped account left out; it is applied. iOS unchanged but for the policy's date and keeping the new field (I-183). |
 | 2027-01-02 | #283, claude/practical-brahmagupta-lg45wf | P50.1, P50.2: a plus in the middle of the tab bar (D-76; web, and iOS written on Linux) | **The owner asked what the phone's bar would look like with a fifth button in the middle, a plus to log or start something, saw it drawn, then: "let's go ahead and get this fully added to the app … on the web it should sit inside in the middle, and then on the iPhone I think it should be in the middle as well. And yeah, tapping a simple tracker could log it right away."** Built: the plus inside the bar, and a sheet with your trackers as tiles (a count or a yes or no is logged by the press, with Undo) over New tracker, New challenge, New group and Invite friends. Home's + Log and Trackers' + New are gone from a phone's header. **Found while building**: the toast read "1 glasses today" (a unit is left out beside a 1 now), and a tile's "+1" was read out as part of its name, which axe refused. **Checked**: `check-add-sheet` (345 assertions), the shell, Home, Trackers and build scripts, and the sheet shot in both themes with axe. **iOS**: the package is built and tested on Linux (6,502 tests, all but the four that fail there only); the app was only parsed, never built or seen (P50.3). **Mended beside it**: Trackers' empty card on a phone left making one to the header's New; it has New tracker now. |
 | 2027-01-02 | #288, claude/intelligent-meitner-f6u25w | P22.18 | **A smaller first file** (the third round's last part, in so far as it goes in; each part merged as its review passes). The part was an app of its own for a visitor's first page, built, then attacked by a second and a third reader, and it did what it should: about a second sooner on slow 4G. It is not in: every public screen would have had a second place to keep in step, and a name missing there stopped the whole build, twice in one day. What it was built on is in, and serves everyone: 45 KB less to fetch and read before the app starts. Moved as they were, each function held against `main`'s own text; the first stylesheet is the same bytes. `POLICY_DATE` and `TERMS_VERSION` are written once, in `constants/legalFacts.js`. |
 | 2027-01-02 | #287, claude/dreamy-davinci-slpzl8 (after #284) | P47.4, P23.2; P44.4 but its last look | **The owner: "do all 4 of those things for me to get this live and working."** `sql/041` applied, the secret set, #284 merged, both deployments checked from outside, and the gate put on the droplet by the owner from a block to paste, since no session can reach it. **Worth knowing**: the first paste stopped at `setup.sh`'s question to our server, because the secret on the droplet wasn't the server's; a second block compared the secret with the first 12 characters of the right one's SHA-256 before doing anything, which tells a bad paste at once and gives nothing away. A refused call to `/groups/gate` leaves no line in Vercel's logs; the gate's own log says why (`docker compose logs --tail 5 gate`). **Not seen**: a group started, or refused, with a real account (P47.6), and Groups we host signed in. Docs only |

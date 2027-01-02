@@ -14,8 +14,9 @@ import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { statusFigureOpts } from './figureHelpers.js'
-import { challengePaceWords } from './goalPace.js'
-import { challengeFigure, dayOf, streakReading } from './groups.js'
+import { dayKey } from './dates.js'
+import { challengePaceWords, daysFrom } from './goalPace.js'
+import { asOne, challengeFigure, dayOf, readsAsTime, streakReading } from './groups.js'
 
 /** Clamp a number into 0..1; anything non-finite reads as 0. */
 export const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0)
@@ -93,6 +94,33 @@ export function paceLine(v, status, lifecycle, now = new Date(), { withTarget = 
     whole: counts,
     reaches: withTarget ? fig(status.target) : '',
   })
+}
+
+/* One everyone reaches together (D-81 §14), from what they have all added up (groups.js#sharedFigure). */
+
+/** How that stands, in a sentence: "Reached together.", "It ended 1,240 km short.", or the pace while it runs; '' where there is nothing to say. */
+export function sharedNote(v, figure, lifecycle, now = new Date()) {
+  if (!figure) return ''
+  if (figure.met) return 'Reached together.'
+  if (lifecycle !== 'ended') return paceLine(asOne(v), { type: 'reach', direction: 'increase', current: figure.value, target: figure.max }, lifecycle, now)
+  const fig = challengeFigure(asOne(v))
+  const short = figure.max - figure.value
+  return fig.amount(short) < (readsAsTime(v) ? 1 / 60 : 0.05) ? 'It ended just short.' : `It ended ${fig(short)} short.`
+}
+
+/** The same total on a card: "3,412 km so far", "10,240 km, reached together", "8,760 km in all". */
+export function sharedSoFar(figure, lifecycle) {
+  if (!figure) return ''
+  return figure.met ? `${figure.full}, reached together` : lifecycle === 'ended' ? `${figure.full} in all` : `${figure.full} so far`
+}
+
+/** Where an even pace to it stood when today began, as a share of the target, for the bar's mark; undefined when it isn't running. */
+export function sharedMark(v, figure, lifecycle, now = new Date()) {
+  const start = dayOf(v?.startDate)
+  const end = dayOf(v?.endDate)
+  if (!figure || figure.met || lifecycle !== 'active' || !start || !end) return undefined
+  // On its first day there is nowhere behind to be.
+  return daysFrom(start, dayKey(now)) / (daysFrom(start, end) + 1) || undefined
 }
 
 /**

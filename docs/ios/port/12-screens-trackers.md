@@ -3452,8 +3452,8 @@ only, with **Track this too** (D15) to make your own copy.
   can see it` `A private space` with the group's name as subtitle (opens the
   group when you are in it); `Whose it is` `See their profile` → their
   profile.
-- In a space: `PrivacyNote(kind: .space)` `Only the group’s members can ask
-  for it.` + the not-encrypted sentence.
+- In a space: `PrivacyNote(kind: .space)` `Only the circle’s members can ask
+  for it.` (the group’s, in an Atmosphere Group's: C-336) + the not-encrypted sentence.
 - **Once you track it** (one of your trackers names this one as its
   `source`: `store.trackers.first { $0.value.source?.uri == uri }`): a
   secondary `Tracking it` with a check icon (stroke 2.6), a link to your copy

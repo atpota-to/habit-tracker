@@ -572,7 +572,7 @@ again."
 | report drafts (`reportDraftKey`, session storage; `by` names who wrote it) | an unsent report | the tab's life | removed, theirs only |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |
-| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-news-v1` and `tracker-news-draft` (the news about the app, and an update being written; D-68), `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, `tracker-group-setup:*` (names a group, for as long as its sign-in takes), and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
+| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-news-v1` and `tracker-news-draft` (the news about the app, and an update being written; D-68), `tracker-community-v1` (the community challenges; D-81), `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, `tracker-group-setup:*` (names a group, for as long as its sign-in takes), and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
 
 When it was the account in use, it ends as `signOutEverywhere` does: the
 stores reset, the next account if one is signed in here, and
@@ -1421,12 +1421,12 @@ No line before the status has been asked for. Manage subscription is
 |---|---|
 | "11 trackers, 1,204 entries, your photos, and your check-ins, areas, boards and challenges" | a whole load came back; else "Your trackers, entries and photos, check-ins, areas, boards and challenges" |
 | "Your follows, likes, replies and blocks, your [App name] profile and your settings" | always |
-| "Your private space, and what you added to groups" | they have either |
+| "Your private space, and what you added to groups and circles" | they have either |
 | "What our server keeps under your account: sign-ins, reminders, reports you sent and supporter status" | always |
 | "What’s on this device" | always |
-| "2 groups you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it)." (one: "1 group you made, for everyone in it: …"; without a name: "A private group") | §6 |
+| "2 circles you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it)." (one: "1 circle you made, for everyone in it: …"; without a name: "A circle") | §6 |
 | "Challenges you made end for everyone. The trackers people joined with stay theirs." | they made one |
-| "You stay on the member list of groups you’re in until their owners remove you." | they are in someone else's; on iOS, someone else's private group (00 C-302) |
+| "You stay on the member list of circles you’re in until their owners remove you." | they are in someone else's circle (D-84; an Atmosphere Group is under This stays) |
 | "Your support through Stripe ends. The days left aren’t refunded." | Stripe's is live |
 | "Support through Stripe, if you pay that way, ends. The days left aren’t refunded." | the status couldn't be read |
 
@@ -1451,9 +1451,10 @@ rounded up; over 31,500, "about 2 days" (÷ 31,500).
   account; each piece is deleted from its own page. The iOS app has no
   feedback board, 00 I-161)
 - iOS, when something is saved to it: "What [App name] saved to Apple Health"
-- iOS, when they are in an Atmosphere Group or their groups couldn't be read:
+- When they are in an Atmosphere Group or their groups couldn't be read:
   "Atmosphere Groups you started or joined, and your place in them. Leave or
-  delete a group on its page first." (00 C-302)
+  delete a group on its page first." (the iOS app's since 00 C-302, the web's since
+  D-84)
 - "Copies others already made"
 - "What others wrote to you, and reports others sent about you, so they can be looked into"
 - "A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back" (when any support is or was theirs, or it couldn't be read)

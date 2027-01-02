@@ -23,8 +23,9 @@
 // Groups add rows of their own (an invite, being let in, people waiting to
 // join a group you run), which need no AppView and lead to the group's page.
 // So do the updates about the app (D-68): the app's mark, "Ethogram posted an
-// update", its title, leading to the update. Opening the page asks for them
-// too, before anything is marked seen.
+// update", its title, leading to the update; and the community challenges
+// (D-81), "Ethogram started a community challenge", leading to the challenge.
+// Opening the page asks for both too, before anything is marked seen.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, BrandMark, Button, Empty, Icons, List, ListRow, Loading, Section, SkeletonRow, SubColumn } from '../../ui'
@@ -39,6 +40,7 @@ import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import { markAllRead, refreshNotifications, tsOf, useNotifications } from '../../state/notificationStore.js'
 import { useGroupStore } from '../../state/groupStore.js'
+import { refreshCommunity } from '../../state/communityStore.js'
 import { refreshNews } from '../../state/newsStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { supabase } from '../../services/supabase.js'
@@ -48,10 +50,10 @@ import { actorInitials, notificationMeta, notificationQuote, notificationTitle }
 import s from './Notifications.module.css'
 
 const SEEN_AFTER_MS = 800
-const NEWS_MAX_AGE_MS = 60 * 1000
+const OURS_MAX_AGE_MS = 60 * 1000
 
 /** Everything the page lists, asked for again. Never rejects. */
-const readAgain = () => Promise.all([refreshNotifications().catch(() => {}), refreshNews({ maxAge: NEWS_MAX_AGE_MS, few: true })])
+const readAgain = () => Promise.all([refreshNotifications().catch(() => {}), refreshNews({ maxAge: OURS_MAX_AGE_MS, few: true }), refreshCommunity({ maxAge: OURS_MAX_AGE_MS })])
 
 /** Read the list again, then mark it seen (the unread badge clears). */
 export function useMarkNotificationsRead() {
@@ -81,7 +83,8 @@ function pathFor(n) {
 }
 
 const isGroupRow = (n) => String(n?.type || '').startsWith('group_')
-const isNewsRow = (n) => n?.type === 'news'
+// The app's own rows, which lead with its mark: an update, a community challenge.
+const isOurs = (n) => n?.type === 'news' || n?.type === 'community'
 
 /** A group's row leads with the group's own picture, as its page does. */
 function GroupAvatar({ did, name }) {
@@ -115,7 +118,7 @@ function Line({ n, isNew, profile }) {
         // A new line wears the bell's dot on its face (the word New says it
         // to a reader; the dot is what the eye finds down a list).
         <span className={isNew ? s.newLead : s.lead}>
-          {isNewsRow(n) ? (
+          {isOurs(n) ? (
             <BrandMark size={40} />
           ) : group ? (
             <GroupAvatar did={n.actor_did} name={name} />
@@ -158,7 +161,7 @@ export default function Notifications() {
   const wrap = useRetryFocus()
   const retry = wrap(readAgain)
   const groups = useMemo(() => groupByDay(items, now), [items, now])
-  const actorDids = useMemo(() => [...new Set(items.filter((n) => !isGroupRow(n) && !isNewsRow(n)).map((n) => n.actor_did).filter(Boolean))], [items])
+  const actorDids = useMemo(() => [...new Set(items.filter((n) => !isGroupRow(n) && !isOurs(n)).map((n) => n.actor_did).filter(Boolean))], [items])
   const profiles = useProfiles(actorDids)
   const profileOf = useMemo(() => new Map(profiles.filter((p) => p?.did).map((p) => [p.did, p])), [profiles])
 

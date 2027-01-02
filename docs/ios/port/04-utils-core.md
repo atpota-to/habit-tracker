@@ -22,7 +22,7 @@ Scope of this file, every one read in full:
   (BADGES, XP), `check-welcome.mjs` (metrics at `now`), `check-trackers.mjs`
   (goal engine on a latest reach), `check-glyphs.mjs` (labels, cardKindFor),
   `check-home.mjs` (resolveOccurrence, soonestCheckin), `check-you.mjs`
-  (leveling read at a given `now`; the Areas and Groups you named split),
+  (leveling read at a given `now`; the Areas and Circles you named split),
   `check-workouts.mjs` (`clockText`, `parseClock`, a workout's question),
   `check-friends.mjs` and `check-spaces.mjs` (`routeDayWords`, `namesWords`,
   through their re-exports), and `check-goal-pace.mjs` (P9.2 and P9.3:
@@ -144,7 +144,7 @@ otherwise from 1 January 2027 (README S0.9).
     project 100 and a checkpoint 25, the best one a month on each tracker and
     three a month in all. Every folder record scores `folder`, an area or a
     group's descriptor alike (the breakdown names them apart, "Areas" and
-    "Groups you named", under one cap); an area's private part is never a
+    "Circles you named", under one cap); an area's private part is never a
     folder. An imported workout row is `auto`, so its day earns half, and
     nothing when it is `backfill`.
 15. **Nothing here reads the clock except where the JS defaults `now = new
@@ -4357,7 +4357,7 @@ sources (fixed order, count > 0 only):
   goal 'Goals reached' (scoredGoals), project 'Projects finished' (scoredProjects),
   checkpoint 'Checkpoints reached' (scoredCheckpoints),        // each XP[key]; of: all there are, where it is more
   tracker 'Trackers',
-  folder 'Areas' (areas), groupFolder 'Groups you named' (at most what the areas leave of XP_CAPS.folder; xp: count * XP.folder),
+  folder 'Areas' (areas), groupFolder 'Circles you named' (at most what the areas leave of XP_CAPS.folder; xp: count * XP.folder),
   challengeCreated 'Challenges started', challengeJoined 'Challenges joined', follow 'Following',
   like 'Likes given', referral 'Referrals'
   each { key, label, count, xp, each?, of? }          // count: how many earn, cut at XP_CAPS[key]; each: what one is worth
@@ -8820,8 +8820,8 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | The preview fixture's local derivation (02-store / preview spec) | equals the AppView view's XP for the same records (`check-preview-social.mjs`: 2872 with the social variant) |
 | `deriveStats` with folders `at://did:plc:me/app.ethogram.folder/a`, `…/b` and a group's descriptor at `at:space/did:plc:me/app.ethogram.group/3abc/did:plc:me/app.ethogram.folder/self` (scratch `vec3.mjs`) | `folders 3, groupNames 1` |
 | a public-URI folder carrying a `space` field | `groupNames 1` |
-| `computeXp({folders 3, groupNames 1})` | total 24; sources `[{folder, 'Areas', 2, 16}, {groupFolder, 'Groups you named', 1, 8, each 8}]` |
-| `computeXp({folders 3, groupNames 9})`; `({folders 1, groupNames -2})` | `[{groupFolder, 'Groups you named', 3, 24, each 8}]` (clamped; no Areas row); `[{folder, 'Areas', 1, 8}]` |
+| `computeXp({folders 3, groupNames 1})` | total 24; sources `[{folder, 'Areas', 2, 16}, {groupFolder, 'Circles you named', 1, 8, each 8}]` |
+| `computeXp({folders 3, groupNames 9})`; `({folders 1, groupNames -2})` | `[{groupFolder, 'Circles you named', 3, 24, each 8}]` (clamped; no Areas row); `[{folder, 'Areas', 1, 8}]` |
 | check-you's fixture: `stats.groupNames` | 0; 1 once a group's descriptor folder is appended, as check-you does (XP 2878) |
 | a workout: four hand-logged rows over two days, one a backfill (`check-tracker-models.mjs`) | `entries 2, activeDays 2`; the same XP and sources as a plain form with those rows |
 | imports (P8.6; scratch, the verification's `vC.mjs`): a workout with `auto` rows `a`, `b` on 17 Oct and `c` on 18 Oct, an `auto` + `backfill` row `d` on 1 Aug, and a hand-logged `e` on 18 Oct | `entries 1, autoEntries 2, activeDays 2, handDays 1, autoDays 1`, xp 50; sources `[{day, 'Days logged', 1, 20}, {auto, 'Auto-tracked', 1, 10}, {tracker, 'Trackers', 1, 20, each 20}]` (18 Oct counts as by hand) |
@@ -9921,11 +9921,11 @@ cited to 07, 08 and 09 by spec and JS name only.
 | Section | Change | Web source at HEAD |
 |---|---|---|
 | Front matter | Benches added: `check-workouts`, `check-friends` and `check-spaces` (through re-exports); `check-you`'s area split. A paragraph citing 07, 08 and 09 | `scripts/check-*.mjs` |
-| 0 | "Fifteen" became "seventeen" facts. Fact 14 gains the folder split (Areas, Groups you named) and an import's XP. New fact 16: a measured figure converts only in words. New fact 17: a goal over a private column waits for the parts | `leveling.js`, `figures.js` (header), `project.js#goalPartsHold`, `completions.js` |
+| 0 | "Fifteen" became "seventeen" facts. Fact 14 gains the folder split (Areas, Circles you named) and an import's XP. New fact 16: a measured figure converts only in words. New fact 17: a goal over a private column waits for the parts | `leveling.js`, `figures.js` (header), `project.js#goalPartsHold`, `completions.js` |
 | 1.2 | `isWorkout` renamed `isLiftForm`. New `importedRowsOn` and `amountSeed`. `QuickPick.stored`; `rowDetail`'s `tracker`; Phase 8 deps | `checkinFlow.js` |
 | 1.6 to 1.11 | `goalForm`'s `tracker?`, `spec` and `prev?`; the signature's unit; Phase 8 deps of goals, goalText and readings; `findSessionConflicts`' note | `goals.js`, `goalForm.js`, `goalText.js`, `analytics.js`, `readings.js` |
 | 1.12 | `routeDayWords`, `clockText`, `parseClock`, `namesWords` | `dates.js`, `duration.js`, `format.js` |
-| 1.13 | `groupNames`; the Areas and Groups you named sources | `leveling.js` |
+| 1.13 | `groupNames`; the Areas and Circles you named sources | `leveling.js` |
 | 1.15 | `MOVING_ERROR`, `inferRollupDimension`, `movingError`; options on 14 functions | `dataset.js` |
 | 1.16 | `goalPartsHold`; `partsState` through steps and progress; `completionSnapshot`'s `{ partsState, prev }` | `project.js`, `projectSteps.js`, `completions.js` |
 | 2.2.1 to 2.2.7 | Lift form vs workout. A workout's question, no, foot hint, rows, header and readings in its sport's words. A measured amount's question, step, picks, start, seed, header and readings in the viewer's units. `importedRowsOn`. `privacySentence` names a form's off-profile and private columns, then appends `SpaceCopy.notEncrypted` | `checkinFlow.js` |

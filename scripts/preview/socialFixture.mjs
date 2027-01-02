@@ -97,6 +97,7 @@ import {
   toMeasured,
   trackImport,
 } from './fixture.mjs'
+import { COMMUNITY_PEOPLE } from './community.mjs'
 // A workout's columns and metrics, as New tracker writes them (pure).
 import { defaultMetrics, workoutColumns } from '../../src/utils/workout.js'
 
@@ -941,6 +942,24 @@ export function buildSocialFixture(base, now, opts = {}) {
   }
   for (let i = 0; i < 1203; i++) cloneJoin(i, glasses, 1 + (i % 24))
   for (let i = 0; i < 212; i++) cloneJoin(i, november, 1 + (i % 4))
+  // --community (D-81): the app's own account's challenges, which aren't in
+  // `challenges` (Starting soon leaves that account out), and who is in them.
+  const friends = { mira, jonas, sam, ana, tomas }
+  for (const c of opts.community?.rows || []) {
+    const host = (repos[opts.community.owner] ||= {})
+    // The sample account's own (--community host) are in its repo already.
+    if (opts.community.owner !== base.did) (host[C.challenge] ||= []).push({ uri: c.uri, cid: fakeCid(c.uri), value: c.value })
+    const who = COMMUNITY_PEOPLE[c.id]
+    for (const [key, name, off] of who.friends) P[key].join(c.uri, friends[key][name], at(now, off, 8, 10))
+    for (let i = 0; i < who.strangers; i++) {
+      const r = crowdRepo(i)
+      const off = Math.max(1, who.since - (i < 6 ? 0 : i % (who.since + 1)))
+      const t = r.tracker(c.value.substrate, off, { name: c.value.name, ...c.value.template, visibility: 'unlisted' })
+      r.join(c.uri, t, at(now, off, 9 + (i % 12), i % 60), 'clone')
+      const days = who.logs?.days[i] || 0
+      for (let d = 0; d < days; d++) r.num(t, at(now, who.logs.from - d, 19, 5 + i), who.logs.value?.[i] ?? 1)
+    }
+  }
 
   // ====================================================== likes and replies
   const today = (h, m) => at(now, 0, h, m)
@@ -1156,6 +1175,8 @@ export function buildSocialFixture(base, now, opts = {}) {
     levelsExempt: new Set(alexLike ? [alexLike.uri] : []),
     supporters,
     challenges,
+    // Whoever has records here and isn't one of the people: the app's own account.
+    names: opts.community?.owner && opts.community.owner !== base.did ? { [opts.community.owner]: 'ethogram.app' } : {},
     notifSeen: at(now, 1, 21, 0).getTime(),
   }
 }

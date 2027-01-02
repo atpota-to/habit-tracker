@@ -37,7 +37,7 @@ private typealias K = HealthCase
             == "From today, each day’s water from Apple Health becomes an entry in Water, in your private space.")
         #expect(confirm(K.preset("mindfulSessions"), "Sits", .groupSpace, "Runners") == HealthConfirmWords(
             title: "Copy your mindful sessions into Sits?",
-            message: "From today, each mindful session from Apple Health becomes an entry in Sits, in Runners’s space."))
+            message: "From today, each mindful session from Apple Health becomes an entry in Sits, in the private space Runners."))
         #expect(confirm(water, "Water", .publicRepo, takeOver: true).message
             == "Water’s figures are copied into your account from another device. From now on this iPhone copies them too. \(Self.publicEntries)")
         #expect(confirm(water, " ", .publicRepo).title == "Copy your water into this tracker?")

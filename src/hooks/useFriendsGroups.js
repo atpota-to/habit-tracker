@@ -1,7 +1,7 @@
 // useFriendsGroups(now): what Friends shows under "Groups and challenges"
 // (D11's carousel, DD5's rail and featured challenge; data-map §6.11).
 //
-//   { entries, groups, featured, own }
+//   { entries, groups, featured, community, own }
 //
 // - `entries`: every challenge you can see, ordered by utils/friendsGroups
 //   (running ending soonest, upcoming, recently ended): the ones you created
@@ -12,10 +12,12 @@
 //   (from its descriptor record, read once) and its member count when known
 //   (read once for a group you own; only the owner may list members).
 //   A group that runs a challenge you can see still lists once as a group.
-// - `featured`: the next upcoming challenge you haven't joined, yours or a
-//   public one from the AppView (hooks/useFeaturedChallenge), or null; null
-//   too until the store has loaded your challenges (`own`), so it never
-//   offers Join on one you are in.
+// - `featured`: the next upcoming challenge you haven't joined, yours, a
+//   community one (D-81, under way too) or a public one from the AppView
+//   (hooks/useFeaturedChallenge), or null; null too until the store has loaded
+//   your challenges (`own`), so it never offers Join on one you are in.
+// - `community`: the community challenge to offer, an entry, or null: what a
+//   phone, which has no featured card, puts first among its tiles.
 // - `own`: hooks/useOwnRecords's word on the store's lists ('known' |
 //   'wait' | 'offline' | 'failed'): an empty `entries` means none only once
 //   it is 'known'.
@@ -29,8 +31,9 @@ import { useAuth } from './useAuth.js'
 import { useFeaturedChallenge } from './useFeaturedChallenge.js'
 import { useSpaceKind } from './useSpaceKind.js'
 import { groupName, memberCount } from '../utils/atgroups.js'
-import { challengeEntries } from '../utils/friendsGroups.js'
+import { challengeEntries, featuredFromCommunity } from '../utils/friendsGroups.js'
 import { NAMELESS_CIRCLE } from '../utils/groupKind.js'
+import { useCommunity } from './useCommunity.js'
 import { useOwnRecords } from './useOwnRecords.js'
 
 export function useFriendsGroups(now = new Date()) {
@@ -82,8 +85,16 @@ export function useFriendsGroups(now = new Date()) {
   ]
 
   const ownState = useOwnRecords()
-  const featured = useFeaturedChallenge(entries, now, { active: ownState === 'known' })
-  return { entries, groups, featured: ownState === 'known' ? featured : null, own: ownState }
+  const known = ownState === 'known'
+  const offered = useCommunity().challenges
+  const community = useMemo(
+    () => (known ? featuredFromCommunity(offered, (participations || []).map((p) => p.value?.challenge), now) : null),
+    // What is over only moves by the day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [known, offered, participations, dayKey],
+  )
+  const featured = useFeaturedChallenge(entries, now, { active: known, community })
+  return { entries, groups, featured: known ? featured : null, community, own: ownState }
 }
 
 export default useFriendsGroups
