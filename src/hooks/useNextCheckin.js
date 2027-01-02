@@ -19,7 +19,7 @@ import { deviceSettingsFor, laterFor, letGoSet, useCheckinDevice } from '../stat
 import { progressFor, soonestCheckin } from '../utils/checkin.js'
 import { clockTime } from '../utils/timeOfDay.js'
 import { withLetGo } from '../utils/homeLetGo.js'
-import { dueSoon } from '../utils/homeModel.js'
+import { dueSoon } from '../utils/homeWords.js'
 import { useMinute } from './useMinute.js'
 import { useReader } from './useReader.js'
 
@@ -32,7 +32,7 @@ export function nextCheckinSummary(config, devices, records, trackers, entriesBy
   if (!progress.toGo) return null
   let text = `${progress.toGo} to go`
   // Within the hour a set time reads as due, as Home's hero says it
-  // (utils/homeModel.js#dueSoon): "6 to go" at 20:20 for 20:30.
+  // (utils/homeWords.js#dueSoon): "6 to go" at 20:20 for 20:30.
   if (next.state === 'upcoming' && !dueSoon(checkin, next, now)) {
     const at = next.at instanceof Date && !Number.isNaN(next.at.getTime()) ? next.at : null
     text = at ? `Next at ${clockTime(at)}` : 'Not yet'

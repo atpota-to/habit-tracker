@@ -11,7 +11,7 @@
 // app's AppView is the Supabase client, null while it is dark.
 
 import { supabase } from './supabase.js'
-import { NS } from './trackerService.js'
+import { NS, NS_BEFORE } from './trackerService.js'
 import { fromTheirHost } from '../utils/didResolver.js'
 
 const DISCOVERY = 'trackerapp_tracker_discovery'
@@ -48,15 +48,10 @@ export async function loadPublicTrackerNames(dids = []) {
 }
 
 /**
- * What the app's records were called until 2026-12-27. An account that kept
- * some then has used the app, so it is never told it hasn't.
- */
-const NS_BEFORE = 'to.atpota.tracker'
-
-/**
  * Whether an account has ever kept anything of this app's: its own host's
  * list of the collections in its repo (`com.atproto.repo.describeRepo`,
- * public, no sign-in) names one of ours. The host is the one place that
+ * public, no sign-in) names one of ours, under the lexicons'
+ * name now or the one before (NS_BEFORE). The host is the one place that
  * knows, whatever the index has read so far. True or false is its answer;
  * null is no answer (no such account, a host that is down or says something
  * else), which is never read as not here (architecture rule 9).

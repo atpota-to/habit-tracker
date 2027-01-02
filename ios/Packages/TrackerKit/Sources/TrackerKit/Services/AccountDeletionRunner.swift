@@ -1,5 +1,5 @@
 // Deletes what the app keeps in one account (docs/design/account-deletion.md
-// §5, §6, §9.1; `src/services/accountDeletionService.js`): the records at its
+// §5, §6, §9.1; `src/services/accountDeletionRunner.js`): the records at its
 // host, its private spaces, and last what our server keeps. This device's own
 // part is `AccountDeletionModel`'s.
 //

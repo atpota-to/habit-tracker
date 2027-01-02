@@ -69,6 +69,17 @@ export function knownSource(source) {
   return KNOWN_BY_ID.get(String(collection || '').trim()) || null
 }
 
+/**
+ * Where a connected tracker's numbers come from, in plain words (spec §2.6:
+ * never an NSID): "your Bluesky posts" or "your Bluesky followers" for one we
+ * know (knownSource, the names the connection form uses), else "another app",
+ * or "records that name you" (D-69).
+ */
+export function sourceName(connection) {
+  const k = knownSource(connection)
+  return k ? `your ${k.name}` : isLinked(connection) ? 'records that name you' : 'another app'
+}
+
 /** The date a source's records are put on a day by when none is given: playedTime for teal.fm, else createdAt. */
 export function usualDateField(source) {
   return knownSource(source)?.dateField || 'createdAt'

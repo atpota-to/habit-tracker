@@ -60,7 +60,7 @@ const group = async (name, fn) => {
 
 const FILES = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
 const OLDER = FILES.filter((f) => f < '028');
-const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032, 034, 037, 038, 040 and 041 make some of 028's functions again
+const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032, 034, 037, 038, 040, 041 and 042 make some of 028's functions again
 
 /**
  * `postgres` on Supabase is no superuser and passes row security; exposing a
@@ -194,6 +194,10 @@ async function seed(db, did, other, tag) {
   await ent('patreon', 'pat', {});
   // sql/037: full access given by hand, which bills nothing and goes whole.
   await insert(db, 'trackerapp_supporter_entitlements', { provider: 'grant', external_id: did, did, state: 'active', tier: 'admin' });
+  // sql/042: the friend they brought, who has counted, and the months it
+  // earned. Each brought the other here, so a deletion meets both sides of it.
+  await insert(db, 'trackerapp_invited_friends', { referrer_did: did, friend_did: other === CAT ? `did:web:friend-of-${tag}.example` : other }); // one row a friend
+  await insert(db, 'trackerapp_supporter_entitlements', { provider: 'invites', external_id: `${did}/3`, did, state: 'active', tier: 'invites', will_renew: false, expires_at: '2036-04-04T00:00:00Z' });
   await insert(db, 'trackerapp_appstore_accounts', { did, app_account_token: `00000000-0000-4000-8000-0000000000${tag === 'ann' ? 'aa' : 'bb'}` });
   await insert(db, 'trackerapp_appstore_notifications', { notification_uuid: `00000000-0000-4000-8000-1111111111${tag === 'ann' ? 'aa' : 'bb'}`, notification_type: 'DID_RENEW', original_transaction_id: `apple_live_${tag}` });
   await insert(db, 'trackerapp_away_accounts', { did, said: 'silent' });
@@ -248,8 +252,10 @@ function expected(before, did) {
         .map((r) => (r.subject_did === did ? { ...r, note: null, reports: null } : r))
         .map((r) => ({ ...r, actor_did: r.actor_did === did ? 'deleted' : r.actor_did, lifted_by: r.lifted_by === did ? 'deleted' : r.lifted_by }));
     }
+    // Who they brought goes; whoever brought them keeps the count, unnamed.
+    else if (rule.rule === 'friends') out[table] = rows.filter((r) => r.referrer_did !== did).map((r) => (r.friend_did === did ? { ...r, friend_did: null } : r));
     else if (rule.rule === 'support') {
-      out[table] = rows.filter((r) => !(theirs(r) && (['patreon', 'grant'].includes(r.provider) || r.external_id.startsWith('legacy:'))))
+      out[table] = rows.filter((r) => !(theirs(r) && (['patreon', 'grant', 'invites'].includes(r.provider) || r.external_id.startsWith('legacy:'))))
         .map((r) => (theirs(r) ? { ...r, did: null, customer_ref: null, updated_at: 'now' } : r));
     }
   }
@@ -443,6 +449,7 @@ await group('every table that says whose a row is, is in "every account we hold 
   await run028(db);
   await seed(db, ANN, BEN, 'ann');
   await db.query(`DELETE FROM trackerapp.trackerapp_supporter_entitlements WHERE did = $1`, [BEN]); // his 016 row
+  await db.query(`UPDATE trackerapp.trackerapp_invited_friends SET friend_did = NULL WHERE friend_did = $1`, [BEN]); // named as her friend
   const rows = await everything(db);
   // Left out on purpose: moments of a sign-in, what others were told, 016's record, the away list itself, and
   // 032's two that have a row only where trackerapp_graph_settings has one.

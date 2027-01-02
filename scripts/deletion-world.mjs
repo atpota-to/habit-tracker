@@ -50,7 +50,9 @@ export async function bundleApp() {
       contents: `
         export * as model from ${from('src/utils/accountDeletion.js')}
         export * as deletion from ${from('src/state/deletionStore.js')}
-        export * as service from ${from('src/services/accountDeletionService.js')}
+        import * as device from ${from('src/services/accountDeletionService.js')}
+        import * as runner from ${from('src/services/accountDeletionRunner.js')}
+        export const service = { ...device, ...runner }
         export * as store from ${from('src/state/trackerStore.js')}
         export { setCheckinDevice } from ${from('src/state/checkinDevice.js')}
         export * as spaces from ${from('src/state/spaceStore.js')}

@@ -29,6 +29,8 @@ import { ownReads } from './ownRepo.js'
 
 // Single source of truth for the namespace — the only place to touch on rename.
 export const NS = 'app.ethogram'
+/** What the app's records were called until 2026-12-27. An account that kept some then has used the app. */
+export const NS_BEFORE = 'to.atpota.tracker'
 export const TRACKER_COLLECTIONS = {
   number: `${NS}.number`,
   time: `${NS}.time`,

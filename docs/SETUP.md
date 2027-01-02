@@ -89,13 +89,15 @@ on a server of its own) — plus **Supabase**.
   only. Its first group, `community.ethogram.app`, was started in its console
   and resolves, and `GROUP_HOST_URL` points the app at it. Not yet tried: New
   group from the app with a real account.
-- ⬜ **The gate on that host** (D-48, 2027-01-01): what refuses an offensive or
-  an official-looking group name from any app. Written, not on the droplet yet:
-  `group-host/README.md`, "Putting the gate in". Until then only our backend
-  refuses them, so our app does and the host's console and other apps don't.
-- ⬜ **Who may start a group there** (D-73, 2027-01-02; `docs/GROUPS.md`): one
-  after logging on seven days, five for supporters. Three of its four steps are
-  done:
+- ✅ **The gate on that host** (D-48, D-73), on the droplet since 2027-01-02:
+  what refuses an offensive or an official-looking group name from any app, and
+  asks our server who may start one. Asked from outside that day: it calls
+  `ethogram-help` not available and `a-free-one` available, as it should, the
+  host alone called both available an hour before, and starting a group with
+  nobody signed in is refused.
+- ✅ **Who may start a group there** (D-73, 2027-01-02; `docs/GROUPS.md`): one
+  after logging on seven days, five for supporters. Nobody has started one
+  under it yet, nor been refused one (plan P47.6). How it was turned on:
   1. ✅ **`sql/041_group_starts.sql` is applied** (2027-01-02, on
      `zdzjtziydmwkxbzlkwxv`, as `trackerapp_041_group_starts`, its header
      shortened), before the backend that reads it. Checked there: both functions
@@ -106,16 +108,17 @@ on a server of its own) — plus **Supabase**.
   2. ✅ **`GROUP_GATE_SECRET`** is on the backend since that day, set so that it can
      be revealed in Vercel: the droplet needs the same value.
   3. ✅ The backend and the web app go by the rule from the merge of #284.
-  4. ⬜ **The gate**, with the same secret in the droplet's `.env`. Until it is
-     in, the host's console and other apps start groups past the rule.
-- ⬜ **The count of groups on that host** (D-70, 2027-01-02), for Admin's
-  Groups we host: how many people are in each, never who. Goes in with the gate
-  above: a key (`openssl rand -hex 32`) in the droplet's `.env` as
-  `GROUP_HOST_CENSUS_KEY`, `./setup.sh` and `docker compose restart caddy`
-  there, then the same key on the backend's Vercel project under the same
-  name, and a Redeploy (`group-host/README.md`, "Counting the groups"). The
-  backend has its key since that day; left: the droplet, with that same key.
-  Until then the page lists the groups with no figures.
+  4. ✅ **The gate**, with the same secret in the droplet's `.env`. Our server
+     answers it (`{"asks":true}` there). The first try stopped at `setup.sh`'s
+     own question to our server, and went through once the secret was pasted
+     again.
+- ✅ **The count of groups on that host** (D-70, 2027-01-02), for Admin's
+  Groups we host: how many people are in each, never who. `setup.sh` counted
+  once and started the timer, and the gate gives the count to nobody without
+  the key (asked from outside). ⬜ **Left: open Groups we host signed in**: the
+  droplet and the backend must hold the same `GROUP_HOST_CENSUS_KEY`, and the
+  figures showing is what proves it (`group-host/README.md`, "Counting the
+  groups").
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
   group stays hidden until there is one.
@@ -140,6 +143,13 @@ on a server of its own) — plus **Supabase**.
   can read neither table nor call any of them; the figures come back; and, in a
   transaction rolled back, an open counted once and not twice. Opens are counted
   from 1 January 2027, Eastern time. Not seen yet: the page signed in.
+- ✅ **`sql/042_invite_rewards.sql` is applied** (D-78, 2027-01-02, with the
+  owner's OK), over 041's live versions of the two functions it makes again.
+  Checked there: both of its functions are the file's, by hash; the view has
+  every table of 041's and its own; the app's keys can read neither the table
+  nor the view, nor call either function; and it answers for an account with no
+  friends. Not seen yet: Invite friends signed in, which should say "Bring 3
+  friends…", and anyone counted (there was no referral record that day).
 - ✅ **`sql/039_challenge_streaks.sql` is applied** (D-67, 2027-01-02, on
   `zdzjtziydmwkxbzlkwxv`, as `trackerapp_039_challenge_streaks`), after `038` and
   just before the web app that reads it was merged: the public board for a
@@ -281,6 +291,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/037_full_access.sql` | full access without paying (D-55): the `grant` provider on `…_supporter_entitlements`, `trackerapp_set_access` (the only thing that writes one), the private view `trackerapp_anisota_members` over Anisota's `public.membership_tiers`, and 027's `trackerapp_supporters` and 028's `trackerapp_delete_account` again; after 034, before the backend that reads it, and again after any re-run of 027_supporters_apple or 028_account_deletion | (views and functions; the members' view is service-role only) |
 | `sql/038_moderation_actions.sql` | `trackerapp_moderation_actions` (what moderators hid, who is kept off feeds and who isn't shown, D-66; `docs/MODERATION.md` §4) and `action_id` on `trackerapp_reports`; the schema `trackerapp_private` with the three functions the read rules ask (never expose it); the "Public read access" policy of sixteen index tables made again to leave out hidden records, stopped accounts and what points at either; the challenge leaderboard closed to the app's key, read through `…_challenge_standings` from then on; `trackerapp_feed_entries` and `trackerapp_tracker_discovery` again, less the accounts kept off feeds, and five new views (`…_profile_entries`, `…_profile_trackers`, `…_xp_leaderboard`, `…_challenge_discovery`, `…_challenge_standings`); `trackerapp_moderated`, `trackerapp_moderate`, `trackerapp_moderation_lift`; `trackerapp_forget_private` and `trackerapp_account_dids` again. After 035, and **after** the backend and the web app that know it are deployed (a build from before it can't read a challenge's board once it is in). **Applied 2027-01-02** | the table on, **no policies**, service-role only; the views `security_invoker` |
 | `sql/041_group_starts.sql` | who may start a group on our own host (D-73): `trackerapp_group_starts` (who started which, and when), `first_seen_at` on `…_entry_records` (the day a log first reached us, by our clock; the consumer never writes it, and the column's default fills it), `trackerapp_group_room`, which answers for one account, and 040's `trackerapp_account_dids` and `trackerapp_forget_private` again. After 040, **before** the backend that asks it, and again after any re-run of 028, 031, 032, 034, 038 or 040. **Applied 2027-01-02** | on, **no policies**, revoked from anon/authenticated → service-role only |
+| `sql/042_invite_rewards.sql` | supporter status earned by inviting friends (D-78; `docs/SUPPORTERS.md`, "Earned by inviting friends"): `trackerapp_invited_friends` (who has counted for whom), the `invites` provider on `…_supporter_entitlements`, `trackerapp_invites` (counts, and gives what is earned), and `trackerapp_account_dids` and `trackerapp_forget_private` again with the table in them; after 037 and 041, before or after the backend that reads it, and again after any re-run of 028, 031, 032, 034, 038, 040 or 041. **Applied 2027-01-02** | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so

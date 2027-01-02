@@ -224,9 +224,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 335 rulings (§7, C-1 to C-334 and C-339). §4 says where
+   concurrency rules (§6) and 336 rulings (§7, C-1 to C-339, 335 to 337 free). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-340, and a new question I-183.
+   free number, C-335, and a new question I-181 (I-182 is taken).
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2305,6 +2305,10 @@ stands on its default until you answer. These matter most:
   to do 4 times a month says "0 of 4 this month" on the web, over a slot for each time.
   This app says "0 month streak" over the week's days, as both did; the web's is to
   be carried here once it can be built and seen on a Mac.
+- **I-180 Inviting friends** (web plan P52, web D-78, 2027-01-02): one sheet for
+  invites to the app, a challenge or a group, and months as a supporter for
+  bringing friends. Default: the app keeps its `?ref=` links and its question,
+  and only says rightly how someone earned their support (C-338).
 - **I-174 Admin, and how much the app is used** (web plan P45, web D-71,
   2027-01-02): the web's Settings has one Admin row in place of Moderation and
   People with full access, and its page shows an admin how much the app is used. This
@@ -4359,3 +4363,9 @@ What the research could not confirm without Xcode, and what the build found:
     compiled). `EmojiSearch.emojiForWords` is gone with the web's. New tracker and the one-press sheet are I-179 (new).
   - The package: 6,490 tests in 538 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only.
   - The next free numbers: C-335 and I-180.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's inviting friends (web plan P52, web D-78, web spec §10.90).
+  - Not carried (I-180, new) but for one thing: whoever earned what supporters have by bringing friends was told "You support
+    the app on the web. You can change it there." `SupportReading.Via.invites` has the web's words for it (C-338, new).
+  - `Terms.policyDate` is January 5, 2027. The exporters wrote `limits.json`, `terms.json` and the preview's table catalogue.
+  - The core alone changed, and no app file.
+  - The next free numbers: C-335 and I-181 (C-338 was taken clear of the open pull requests).

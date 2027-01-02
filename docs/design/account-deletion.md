@@ -79,7 +79,8 @@ in memory); `scripts/check-accounts.mjs`, `scripts/measure.mjs`.
 |---|---|
 | `src/utils/accountDeletion.js` | pure: the orders, the tables, the flag, what follows a failure, every word |
 | `src/state/deletionStore.js` | the flag, `mayWrite`, the done note; it imports no other store |
-| `src/services/accountDeletionService.js` | the runner, `eraseAccountOnDevice` |
+| `src/services/accountDeletionRunner.js` | the runner; it comes with the pages that draw a deletion |
+| `src/services/accountDeletionService.js` | this device's part, `eraseAccountOnDevice`, which any launch may need: always in the app's first file, so no load that fails can stand in its way |
 | `src/screens/settings/DeleteAccount.jsx`, `DeletingAccount.jsx` | the page; what is drawn meanwhile, and Done |
 | `src/hooks/useBeginDeletion.js`, `useSignInHost.js` | the confirmation's presses; the host the account signs in at |
 | `src/screens/accounts/useForget.js` | Forget's two presses |
@@ -137,7 +138,8 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_group_starts` (sql/041: who started which group on our host, D-73) | `did`; also `group_did`, a group's own account | deleted. The group itself stays (§6) |
 | `…_reports` | `reporter_did` | deleted: reports they **sent** |
 | `…_moderation_actions` (sql/038: what moderators did, D-66) | `subject_did`; `actor_did`, `lifted_by` | about them: what was lifted and every dismissal is deleted, **but whatever still stands is kept** (a hide, a limit or a stop), as the DID, the action, a hide's record address, who took it and when (its note and its count of reports cleared), so deleting and coming back doesn't lift it, and nor does a deletion that keeps the records (`recordsKept`). By them, as a moderator: the rows stay and their DID becomes `deleted` |
-| `…_supporter_entitlements` | `did` | Stripe and the App Store: the account and the customer are taken off and the row stays; Patreon, 016's `legacy:<did>` rows and full access given by an admin (sql/037, D-55): deleted. §9.5, §9.6 |
+| `…_supporter_entitlements` | `did` | Stripe and the App Store: the account and the customer are taken off and the row stays; Patreon, 016's `legacy:<did>` rows and full access given by an admin (sql/037, D-55): deleted. What inviting friends earned (sql/042, D-78): deleted. §9.5, §9.6 |
+| `…_invited_friends` (sql/042: who has counted for whom, D-78) | `referrer_did`; `friend_did` | friends **they** brought: deleted. Where they were the friend: the row stays, for the person who invited them, with who it was taken off |
 | `…_supporters` (view) | | the badge goes with the above; an Anisota member's goes as the account is no longer here |
 | `…_anisota_members` (view, sql/037) | | nothing of ours: it reads Anisota's table, which stays Anisota's |
 | `…_supporters_016` (016's old table) | `did` | deleted |
@@ -340,7 +342,7 @@ No answer waits, as offline does. (On iOS the question outlives the app, as
 
 ## 5. Deleting the records
 
-The runner is `accountDeletionService.js` over the pure `accountDeletion.js`;
+The runner is `accountDeletionRunner.js` over the pure `accountDeletion.js`;
 on iOS `AccountDeletionRunner` over `AccountDeletion`. It is made for one DID
 and reaches nothing that belongs to whichever account is in use (§6, §14).
 

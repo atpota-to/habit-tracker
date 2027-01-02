@@ -34,7 +34,7 @@ import { Board, Card, Loading, MainColumn, PageBody, PageColumns, Rail, Skeleton
 import { useIsMobile } from '../hooks/useIsMobile.js'
 import { useMinute } from '../hooks/useMinute.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
-import { dateLine, greetingFor, partOfDay } from '../utils/homeModel.js'
+import { dateLine, greetingFor, partOfDay } from '../utils/homeWords.js'
 import { Screen, ScreenBody, ScreenHeader } from './Screen.jsx'
 import SyncStatus from './SyncStatus.jsx'
 import s from './BootPlaces.module.css'

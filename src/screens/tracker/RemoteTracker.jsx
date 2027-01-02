@@ -69,8 +69,8 @@
 // said "32.1 km this week" opened a page that didn't.)
 //
 // Its trends (P26.2, D-51) follow the tiles, signed in and out: the chart,
-// the shaded month and the days of the week (Trends.jsx, TrackerBody's
-// MonthSection), read only and from the same entries, so every tracker with
+// the shaded month and the days of the week (Trends.jsx,
+// MonthSection.jsx), read only and from the same entries, so every tracker with
 // days to chart now reads them, metrics or not. Only what another reader may
 // see: a trend that would read a private column counts the rows instead
 // (utils/trend.js#trendBasis's `viewer`), and no day's note is shown. While
@@ -131,7 +131,7 @@ import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord, { madeState } from '../shared/MissingRecord.jsx'
 import TrackerSkeleton from './TrackerSkeleton.jsx'
 import MetricTiles, { FiguresHold } from './MetricTiles.jsx'
-import { MonthSection } from './TrackerBody.jsx'
+import { MonthSection } from './MonthSection.jsx'
 import { TrendsSection, WeekdaysSection, useTrends } from './Trends.jsx'
 import { trendBasis } from '../../utils/trend.js'
 import { TRACK_TOO_WAITS } from '../friends/trackToo.js'

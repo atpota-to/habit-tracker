@@ -42,7 +42,7 @@
 //                                 them is set up and you aren't one)
 //   You were invited · Mira Okafor  while a ?ref= invite is unanswered: the
 //                                 same prompt as first run (ReferralSheet)
-//   Invite friends                the invites page (/settings/invites)
+//   Invite friends · 1 of 3 friends   the invites page (/settings/invites)
 //   Admin · 3 reports             (for the app's moderators and admins
 //                                 alone, D-71: its page, Admin.jsx)
 //   Privacy policy, Terms of use, Contact   (the legal pages)
@@ -59,11 +59,12 @@ import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
 import { ADMIN_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, INVITES_PATH, NEWS_PATH, SPACES_PATH } from '../../app/nav.js'
 import { APP_STAGE_LINE } from '../../constants/app.js'
-import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
+import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legalFacts.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useOwnGraph } from '../../hooks/useOwnRecords.js'
 import { useGraphOffered } from '../../hooks/useBskyGraph.js'
+import { useInvites } from '../../hooks/useInvites.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
@@ -139,6 +140,7 @@ import {
 } from '../../utils/youSettings.js'
 import { BSKY_APP_ROW, bskyAppOf, bskyAppWord } from '../../utils/bskyApps.js'
 import { GRAPH_ROW, graphSettings, graphWord } from '../../utils/bskyGraph.js'
+import { inviteRowWord } from '../../utils/invites.js'
 import { supportRowWord } from '../../utils/supportPitch.js'
 import AgentSheet from './AgentSheet.jsx'
 import BskyGraphSheet from './BskyGraphSheet.jsx'
@@ -174,6 +176,7 @@ function useRows({ open, theme, referrerName, email }) {
   const spaces = useSpaces()
   const { items, lastSeen } = useNotifications()
   const supportPlaces = useSupportPlaces()
+  const { invites } = useInvites()
   const now = useMinute()
   const own = useOwnGraph('block')
   const { accounts } = useAuth()
@@ -236,7 +239,7 @@ function useRows({ open, theme, referrerName, email }) {
         }
       : null,
     pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, ...opens('referral') } : null,
-    { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
+    { id: 'invite', group: 'support', title: 'Invite friends', value: inviteRowWord(invites) || undefined, href: INVITES_PATH },
     // The feedback board (D-61): bugs, suggestions and questions, and what became of them.
     { id: 'feedback', group: 'support', title: 'Feedback', href: FEEDBACK_PATH },
     // The news about the app (D-68); who can write one does so from there.

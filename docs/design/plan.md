@@ -100,8 +100,8 @@ tried in Safari, on a phone or with a real account (P22.6). A third round goes i
 part at a time (P22.13 on); what comes after it is P22.7's list.
 **Phase 23** (2027-01-01) is what a group may not be called under our domain
 (D-48): offensive names and ones that pass for us, a company or a sign-in page are
-refused, by a gate in front of our group host and by the backend. Merging puts the
-backend's half live; **the gate needs the owner to send it to the droplet** (P23.2).
+refused, by a gate in front of our group host and by the backend, both live since
+2027-01-02 (P23.2).
 
 **Phase 24** (2027-01-01) is D-49: Search and commands, a palette over the
 signed-in app (`⌘K` or `Ctrl K`, the sidebar's Search, `/` where a page has no
@@ -195,9 +195,9 @@ leaves open is spec §10.81.
 **Phase 44** (2027-01-02) is D-70: Groups we host, a page in Settings for a
 moderator or an admin, with the groups on our own group host and how many
 people are in each, never who. Built on the host, the server and the web (P44.1
-to P44.3). **The count needs the owner**, on the droplet and the backend
-(P44.4), and goes in with the gate (P23.2); until then the page lists the groups with
-no figures. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
+to P44.3), and the host counts since that day. **Left: the owner to open the page
+signed in** (P44.4), which is what shows that the droplet and the backend hold the
+same key. Not in the iOS app (P44.5, iOS spec 00, I-173). What it leaves
 open is spec §10.82.
 
 **Phase 46** (2027-01-02) is D-72: what opens on Bluesky opens in the Bluesky app
@@ -216,9 +216,9 @@ leaves open is spec §10.91.
 **Phase 47** (2027-01-02) is D-73: who may start a group on our own host. One,
 after logging on seven different days; five at a time for supporters, with no
 wait. Built on the server, in the host's gate and on the web (P47.1 to P47.3).
-`sql/041` is applied and the backend has its secret. **Left: the gate on the
-droplet** (P47.4; `docs/SETUP.md`'s status), which holds other apps to it. In
-the iOS app only the refusal's words (P47.5, iOS spec 00, I-176). What it leaves
+On since that day, the gate on the droplet too, which holds other apps to it
+(P47.4; `docs/SETUP.md`'s status). **Left: seeing it with a real account**
+(P47.6). In the iOS app only the refusal's words (P47.5, iOS spec 00, I-176). What it leaves
 open is spec §10.85.
 
 **Phase 48** (2027-01-02) is D-74: a yes or no to do so many times a week, a month
@@ -232,6 +232,14 @@ one press. Built on the web (P51.1 to P51.3); no lexicon or server change. In th
 iOS app only first run's typed ideas have it (P51.4, iOS spec 00, I-179). What it
 leaves open is spec §10.89. D-75, D-76, Phases 49 and 50, §10.87,
 §10.88 and I-178 were left to two branches open that day (#283, #285).
+
+**Phase 52** (2027-01-02) is D-78: inviting friends. An invite is to the app, a
+challenge or a group, with a card of its own; Invite friends is on Friends, You
+and the sidebar; whoever was invited is told by whom and asked first; and
+friends who use the app earn months as a supporter, 3 for 3 and a year for 10.
+Built on the server and the web (P52.1 to P52.4), with `sql/042` applied on
+2027-01-02; nobody has looked at it signed in yet (P52.5). Not in
+the iOS app (P52.7, iOS spec 00, I-180). What it leaves open is spec §10.90.
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -1401,7 +1409,7 @@ What was measured, how, and the whole list: `docs/performance.md`.
   this work". An iPhone with the app installed, Safari, and an account with a real
   host (the owner's).
 - [ ] **P22.7** What is left, in `docs/performance.md`'s order: an entry of its own for
-  visitors, then the small ones. The iPhone app's launch is built and waits for a Mac
+  visitors (built and tried, not in: why is there), then the small ones. The iPhone app's launch is built and waits for a Mac
   (`docs/ios/README.md`, what to do first on a Mac, 10 and 11).
   The database items there need the owner's word first.
 - [x] **P22.8** The launch: the app opens on the saved session and sends nothing with
@@ -1442,6 +1450,11 @@ What was measured, how, and the whole list: `docs/performance.md`.
 - [x] **P22.16** The iPhone app's launch, what it reads and what Apple Health starts it
   for, as `docs/performance.md` says under "The iPhone app" (iOS spec 00's C-330 to
   C-333). Tested on Linux; the app itself is still to be built and seen on a Mac.
+- [x] **P22.18** The app's first file without Home's, a profile's and a tracker page's
+  models, the legal pages’ words and a deletion’s run: 493 KB compressed to 447
+  (`utils/homeWords.js`, `profileTabs.js`, `whyMissing.js`, `constants/legalFacts.js`,
+  `services/accountDeletionRunner.js`; `MonthSection.jsx` out of `TrackerBody.jsx`, so
+  someone else's tracker doesn't bring your own page's code). `check-terms`.
 
 ## Phase 23 · Group names under our domain (D-48)
 
@@ -1451,9 +1464,9 @@ What was measured, how, and the whole list: `docs/performance.md`.
   it, five new groups a day for one person), the backend's refusals
   (`InvalidHandle`, `NameNotAllowed`), New group's words and focus on the web and in
   iOS. `check-group-names`, `check-atgroups`, the backend's `check-groups`.
-- [ ] **P23.2** The gate on the droplet, and the three questions that show it works:
-  `group-host/README.md`, "Putting the gate in" (the owner's; no session can reach
-  the droplet).
+- [x] **P23.2** The gate on the droplet, and the three questions that show it works:
+  `group-host/README.md`, "Putting the gate in" (by the owner, 2027-01-02; no session
+  can reach the droplet).
 - [ ] **P23.3** Report on a group's page, so that what gets past the lists is heard
   of (`docs/GROUPS.md`, "Left out"). Not asked for yet.
 ## Phase 24 · Search and commands, and the keys (D-49)
@@ -2058,8 +2071,8 @@ No artboard. No lexicon, SQL or consumer change, and nothing kept anywhere.
   `hooks/useHostedGroups.js`, `services/hostedGroupsService.js`,
   `utils/hostedGroups.js`), its row in Settings, the policy's line;
   `scripts/check-group-census.mjs` and the harness's `--hosted-groups`.
-- [ ] **P44.4** The owner's: put the gate in and turn the count on
-  (`docs/SETUP.md`'s status), then look at the page signed in.
+- [ ] **P44.4** The owner's: the gate and the count are on (2027-01-02;
+  `docs/SETUP.md`'s status). Left: look at the page signed in.
 - [ ] **P44.5** iOS: the page and its row (iOS spec 00, I-173).
 - [ ] **P44.6** To ask for: taking a group down from the page, how the figures
   change over time, a group nobody has used in a while, the page in Search and
@@ -2124,10 +2137,9 @@ consumer change.
 - [x] **P47.3** New group says how far along you are (`utils/groupRoom.js`,
   `screens/groups/NoGroupRoom.jsx`), the Support sheet's point, the harness's
   `--group-room`.
-- [ ] **P47.4** Turning it on (`docs/SETUP.md`'s status): `sql/041` applied and
-  `GROUP_GATE_SECRET` on the backend, both 2027-01-02. Left: the gate on the
-  droplet with the same secret (`group-host/README.md`, "Putting the gate in"). Until the last, the host's console and other apps start groups
-  past the rule.
+- [x] **P47.4** Turning it on (`docs/SETUP.md`'s status): `sql/041` applied,
+  `GROUP_GATE_SECRET` on the backend, #284 merged, and the gate on the droplet with
+  the same secret, all 2027-01-02.
 - [ ] **P47.5** iOS: New group and the Support sheet (iOS spec 00, I-176).
 - [ ] **P47.6** See it with a real account: a start refused in the app and in the
   host's console, and one made.
@@ -2166,6 +2178,37 @@ is written is the `icon` and `color` there always were.
 - [ ] **P51.5** To ask for: word lists in other languages; picking a colour your
   other trackers don't wear.
 
+## Phase 52 · Inviting friends (D-78)
+
+No artboard. No lexicon or consumer change: who invited whom is the
+`…referral` record there has been since `sql/018`.
+
+- [x] **P52.1** The server: `sql/042_invite_rewards.sql` (who counts, kept once
+  they do; the months as a row of the supporter entitlements, provider
+  `invites`; what deleting your data does to both), `backend/lib/invites.js`
+  (the steps and the days), the supporter status's `invites`, and
+  `check-invites` in the backend's checks.
+- [x] **P52.2** Links and cards: `/invite/<handle>[/challenge/…|/group/…]`
+  (`utils/inviteLink.js`), a card for each (`docs/OG.md`, "Invites"), and the
+  address remembered on the device until it is answered.
+- [x] **P52.3** Inviting: the sheet (`screens/invite/InviteSheet.jsx`,
+  `app/overlays.js#openInvite`), the card on Friends and You, the sidebar's
+  link, Share on a challenge, a group's Invite, after making a challenge, the
+  check-in's summary, the Support sheet and the invites page; the words in
+  `utils/invites.js` and `utils/inviteTargets.js`.
+- [x] **P52.4** Being invited: who it was, on the public pages, the landing and
+  the sign-in; first run's first question; the one later asking
+  (`app/effects/InviterPrompt.jsx`).
+- [ ] **P52.5** Look at Invite friends signed in, and open a real invite link
+  signed out (`sql/042` applied 2027-01-02, with the owner's OK).
+- [ ] **P52.6** Look at it after a month: how many links are opened, how many
+  say who invited them, how many count. The index has the last two.
+- [ ] **P52.7** iOS: the sheet, the card, the question, the words for support
+  earned this way (iOS spec 00, I-180).
+- [ ] **P52.8** To ask for: telling a friend's inviter as a notification when
+  they count; an invite to a tracker ("track this with me"); a leaderboard of
+  who brought whom (`loadReferralLeaderboard` has no screen).
+
 ## Phase 53 · Which publications count (D-79)
 
 No artboard (spec §6 "Which publications", §10.91). One lexicon field
@@ -2195,7 +2238,10 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-02 | claude/quirky-davinci-p7hmf5 | P53.1 to P53.3: which publications an articles tracker counts (D-79; web, and the iOS core) | **The owner: "I have a couple of different publications and I want my tracker to only count blog posts that are for a specific publication. Or we could have it also optionally allow people to have it be across multiple publications."** Built: Every publication, or Only the ones I pick, in New tracker and on a tracker that already counts; the settings then say "Only in" with the names. **Worth knowing**: in the record it is a condition (`site is …`) whose other values are in a new `orEquals`, so the counting knows nothing of publications; an article can name its publication by its record or by its web address, and the two are one row; someone else's publication is named from their host, five seconds at most; a copy for someone else drops the pick. **Checked**: `check-connection` (349), two new cases in `check-sync` and the whole of it, the other scripts over what it touched, both apps' suites on Linux; the form in the harness in both themes and sizes with axe and a Tab walk, offline, loading, failed, nothing picked, and what a save writes. **Not checked**: a real account (P53.4); the iOS screens, which changed by one line, only parsed. D-75, D-76 and D-78 and their phases are left to the pull requests that were open that day. |
+| 2027-01-02 | claude/quirky-davinci-p7hmf5 | P53.1 to P53.3: which publications an articles tracker counts (D-79; web, and the iOS core) | **The owner: "I have a couple of different publications and I want my tracker to only count blog posts that are for a specific publication. Or we could have it also optionally allow people to have it be across multiple publications."** Built: Every publication, or Only the ones I pick, in New tracker and on a tracker that already counts; the settings then say "Only in" with the names. **Worth knowing**: in the record it is a condition (`site is …`) whose other values are in a new `orEquals`, so the counting knows nothing of publications; an article can name its publication by its record or by its web address, and the two are one row; someone else's publication is named from their host, five seconds at most; a copy for someone else drops the pick. **Checked**: `check-connection` (349), two new cases in `check-sync` and the whole of it, the other scripts over what it touched, both apps' suites on Linux; the form in the harness in both themes and sizes with axe and a Tab walk, offline, loading, failed, nothing picked, and what a save writes. **Not checked**: a real account (P53.4); the iOS screens, which changed by one line, only parsed. D-75 and D-76 and their phases are left to the pull requests that were open that day. |
+| 2027-01-02 | #288, claude/intelligent-meitner-f6u25w | P22.18 | **A smaller first file** (the third round's last part, in so far as it goes in; each part merged as its review passes). The part was an app of its own for a visitor's first page, built, then attacked by a second and a third reader, and it did what it should: about a second sooner on slow 4G. It is not in: every public screen would have had a second place to keep in step, and a name missing there stopped the whole build, twice in one day. What it was built on is in, and serves everyone: 45 KB less to fetch and read before the app starts. Moved as they were, each function held against `main`'s own text; the first stylesheet is the same bytes. `POLICY_DATE` and `TERMS_VERSION` are written once, in `constants/legalFacts.js`. |
+| 2027-01-02 | #287, claude/dreamy-davinci-slpzl8 (after #284) | P47.4, P23.2; P44.4 but its last look | **The owner: "do all 4 of those things for me to get this live and working."** `sql/041` applied, the secret set, #284 merged, both deployments checked from outside, and the gate put on the droplet by the owner from a block to paste, since no session can reach it. **Worth knowing**: the first paste stopped at `setup.sh`'s question to our server, because the secret on the droplet wasn't the server's; a second block compared the secret with the first 12 characters of the right one's SHA-256 before doing anything, which tells a bad paste at once and gives nothing away. A refused call to `/groups/gate` leaves no line in Vercel's logs; the gate's own log says why (`docker compose logs --tail 5 gate`). **Not seen**: a group started, or refused, with a real account (P47.6), and Groups we host signed in. Docs only |
+| 2027-01-02 | #285, claude/laughing-wozniak-w6tlqr | P52.1 to P52.4: inviting friends (D-78; SQL, the server and the web) | **The owner: "figure out a way to make the invite … loop more successful and front and center, and make it so that you can unlock paid supporter status by inviting a certain number of friends", then "3 months for 3 friends, or a year if they can get to 10 … only counts as a friend … if the person uses the app … let's make it easier to find, and … there's like different invites".** **Found first**: in the index, no referral record at all, from anyone: one link, hard to come by, whose card didn't say who was asking, and a question asked late. **Built**: an invite is an address of its own, to the app, a challenge or a group, each with its card (`/invite/…`); one sheet makes every one; Invite friends is on Friends, You, the sidebar, challenges, groups and a good streak's summary; whoever was invited is told by whom, and asked first in first run. Three friends who use the app give three months as a supporter, ten a year, counted and given by the server with nobody claiming anything. **Live**: `sql/042` was applied that day, with the owner's OK. Nobody has looked at it signed in yet (P52.5). **Two faults found on the way**, mended: a handle that leads nowhere was printed as whoever invited you, for anyone who typed one; and one failed lookup threw a pending invite away, where now only an address nobody has does. **iOS**: only how someone who earned their support is spoken to (C-338); it would have said they support the app on the web. |
 | 2027-01-02 | #286, claude/serene-davinci-2j9lfp | P48.1: a yes or no to do so many times a month shows this month (D-74; web) | **The owner, with three phone shots of a yes or no at "0 months" with the goal 4 times a month**: "the default visualization of the tracker, should be better like reflect the current state of it." Its tile said "0 month streak" over the week's days. Now it says "0 of 4 this month" over four empty slots that fill, and its page, row, Home and the check-in's card say the same count (`utils/timesGoal.js`). **Worth knowing**: the streak is said only once a whole period is behind this one; once a period reads Done or Not yet; the week's days are still a pick in Edit on the board; a daily goal is untouched, and so are counts, amounts, journals, forms and clocks (P48.3). **Checked**: `check-tile-views` (five groups new) and the other checks over what it touched, every route shot with `--variant times`, the board, page, Home, inspector, tile sheet, settings preview and check-in card read in the harness. **Not checked**: a real account. iOS unchanged (I-177). |
 | 2027-01-02 | #284, claude/dreamy-davinci-slpzl8 | P47.1 to P47.3: who may start a group on our own host (D-73) | **The owner: free people should have to earn a group on our host, and supporters have up to five; "we just need to make sure that, yeah, someone can't easily generate groups arbitrarily on the host."** Built as days and not XP: a made-up year of logs reaches any level in a minute, and its logs all first reach the index on one day. **Found**: group-host's invite codes can't count, so its gate asks our server instead; a group can get onto the host five ways, not one; and the host checks a token before it reads what came with it, so it can say who is calling before anyone is asked about. **Checked**: `check-group-room` (new, 324, `sql/041` run for real), `check-group-names` with the gate between a host and a server in memory (42), every other web and backend check, the SQL ones with PGlite, `npm run build`; the gate's settings in a real `docker compose config`; New group's states shot in both themes and sizes with axe; asked of the live host: a forged token is refused before its body is read, and `getRepoStatus` names an account that isn't there. At the owner's word, `sql/041` was then applied and read back, and `GROUP_GATE_SECRET` set on the backend, before the merge. **Not done**: the gate isn't on the droplet, so it has never stood before the real host, and no real account has met the rule. |
 | 2027-01-02 | #282, claude/adoring-johnson-mpw7jm | P46.1, P46.2: which Bluesky app things open in (D-72; web) | **The owner: "Can we add the Aturi waypoints package … when you tap to share something to Blue Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a pre-built list of client options that we curate, as well as a setting that would allow someone to choose their default."** Built: a list of seven apps (`constants/bskyApps.js`, ours to change), opened from a profile's More, View on a post just made, and a new Open in another app in the composer; each row copies that app's link; Always use the one I pick, and a Bluesky app row in Settings, kept with the account. **Worth knowing**: with an app picked no list shows; posting still happens in this app's own composer; the address is made before the press, or a browser blocks the window; the package's addresses and marks are 60 kB in chunks of their own, and `/app.js` holds neither. **Checked**: `check-bsky-apps` (new), the other checks over what it touched, the build, and the whole path in the harness (the list, the tick, the setting, and the address each press opened, for a profile, a post and a draft), in both themes and sizes with axe and a Tab walk. The iOS model reads and keeps the field (I-175). **Not checked**: the seven apps themselves, most of which this container can't reach (P46.3 is the owner's), and a phone with one of them installed. |

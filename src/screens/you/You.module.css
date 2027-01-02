@@ -87,6 +87,20 @@
   font-weight: var(--fw-bold);
 }
 
+/* The Invite card (D-78), between who you are and the tabs, in their measure. */
+.inviteCard {
+  width: calc(100% - 2 * var(--gutter));
+  margin: var(--s-4) var(--gutter) 0;
+}
+
+@media (min-width: 1000px) {
+  .inviteCard {
+    width: 100%;
+    max-width: 420px;
+    margin: var(--s-6) 0 0;
+  }
+}
+
 /* The Support card (D-47) ends the page, apart from the tab over it. */
 .supportCard {
   margin-top: var(--s-8);

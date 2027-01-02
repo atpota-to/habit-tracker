@@ -8,29 +8,17 @@
 // Written from what the code stores and sends (README "Privacy", sql/,
 // backend/api/), and reviewed by the owner before launch. A change to what
 // the app keeps, where it sends data or which services it uses should be
-// carried here, and POLICY_DATE moved on.
+// carried here, and POLICY_DATE (constants/legalFacts.js) moved on.
 //
 // The blocks: ['h', heading], ['p', paragraph] and ['ul', [items]]. In the
 // text, {app} is the app's name (constants/app.js#APP_NAME), **…** is bold, [[words|/path]] a link inside the app, and an
 // email address becomes a mailto: link.
 
-// The date the pages take effect, printed at the top of Privacy and Terms:
-// the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'January 4, 2027'
-
-// Which terms an account is asked to accept (D-40): the app asks once, and
-// the server keeps the version and POLICY_DATE with the acceptance
-// (sql/034). Raise it only for a change people must agree to again (what
-// they owe or give up, a new use of their data): everyone is then asked at
-// their next launch. A rewording, or a change the pages only need to say,
-// moves POLICY_DATE alone.
-export const TERMS_VERSION = 1
-
 export { CONTACT_EMAIL } from './app.js'
 
-export const PRIVACY_PATH = '/privacy'
-export const TERMS_PATH = '/terms'
-export const CONTACT_PATH = '/contact'
+// The pages' date, the version of the terms and the three addresses are in a
+// file of their own, since the whole app asks for them and not for these words.
+export { CONTACT_PATH, POLICY_DATE, PRIVACY_PATH, TERMS_PATH, TERMS_VERSION } from './legalFacts.js'
 
 export const PRIVACY = [
   ['h', 'The short version'],
@@ -41,7 +29,7 @@ export const PRIVACY = [
     'Some records are always public, whatever you choose for your trackers: your profile, follows, likes and blocks, and the books and films you add. Check-ins, boards and settings are public too, unless they’re in your private space.',
     'Workout routes are off unless you turn them on, and a public route stays public.',
     'We keep our own copy of public records, including “Off your profile” trackers and their entries, so we can show feeds, friends, challenges and levels, and see how much {app} is used. Nothing you keep in a private space is in that copy.',
-    'Besides that copy, our server keeps only what it needs to sign you in, reach you and run a few features: sign-in details, when you accepted the terms, the first and last day you opened {app}, the email address on your account if your account host gives it to us, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay or are given it (and, in the iOS app, a random ID that links App Store purchases to your account).',
+    'Besides that copy, our server keeps only what it needs to sign you in, reach you and run a few features: sign-in details, when you accepted the terms, the first and last day you opened {app}, the email address on your account if your account host gives it to us, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay, are given it or earn it by inviting friends (and, in the iOS app, a random ID that links App Store purchases to your account).',
     'We email you our newsletter or notifications only if you turn them on, and you can turn them off at any time.',
     'A group started in {app} is kept on a group host we run: the group’s own account, who is in it and who has asked to join. What members put in a group stays in their own accounts.',
     'On iPhone and iPad, Apple Health is optional. What the app reads from it stays on your device unless you choose to copy a tracker’s figures into your account.',
@@ -107,6 +95,7 @@ export const PRIVACY = [
     '**Reminders:** if you turn on reminders for a check-in, we keep that device’s push address and keys, and that check-in’s times or random window and time zone, so we know when to remind you. Before we remind you, we read that check-in from your account host, from your private space if you keep it there, and we don’t keep a copy. The times and the address are deleted when you turn the reminder off, when you sign out, or when your browser’s push service tells us the device is gone. With reminders on, we may also ask your account host to tell us when a group invites you, so we can notify you; that ends when you sign out. On iPhone and iPad, the app makes its reminders on the device itself, and sends us nothing about them.',
     '**Supporters:** if you choose to support {app}, Stripe, Apple’s App Store or Patreon handles the payment, and we never see your card or your Apple Account. We keep your account ID, your plan, whether your support is active, when it renews or ends, and the payment service’s IDs for it: Stripe’s customer and subscription IDs, the App Store’s transaction ID and whether it was a test purchase, or your Patreon member ID, which we record by hand when you support {app} on Patreon and ask for the supporter badge. For the App Store, the iOS app asks us for a random ID for your account (when you open its support options, or when it finds an App Store subscription on your device), so we can match Apple’s updates to your account, and we keep a log of those updates. Supporter records from before December 2026 also keep your handle. Being a supporter shows as a public badge, but not your plan or how you pay.',
     '**Full access without paying:** a membership in Anisota, our other app, comes with everything {app}’s supporters have. To give you that, our server looks up whether your account has an Anisota membership, which one, and when it last changed, and keeps no copy of its own. We can also give an account full access ourselves: then we keep its account ID, what it was given and when, and those who help run {app} can see that list. Either way, once you’ve used {app} the same public badge shows, but not how you came by it.',
+    '**Inviting friends:** an invite link carries your handle, and whoever opens it sees your name and picture. If they join and say you invited them, that is a public record in their account. Bringing friends can earn you time as a supporter. To work that out, our server looks at when each of them accepted the terms, whether they’ve made a tracker, and on how many days they logged by hand, from the index of public records below. We keep who has counted for whom and when, and what it earned you. You can see who joined through your link and whether they count yet.',
     '**Index of public records:** to show feeds, friends, challenges, levels and notifications, we keep a copy of the public {app} records published on the network, including ones set to “Off your profile”, and when each one first reached us. Those stay out of feeds and off your profile, but they count toward your level and toward challenges you join. Nothing kept in a private space is in the index. When a record is deleted from an account, or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account.',
     '**Bluesky follows and blocks:** if you choose to count who you follow and block on Bluesky in {app} too, we keep a copy of those lists while the setting is on. They’re already public in your account, and they include people who don’t use {app}. Anyone here you follow is told that you do. Turning the setting off, or deleting your {app} data, deletes the copy.',
     '**How many people use {app}:** we keep the first and the last day your account opened the app, so we can count how many people use it in a day, a week and a month. The counts hold no account IDs, and we don’t keep which days you opened it. From the index of public records we also count what’s logged, and the people who run {app} can see which accounts logged the most in a day, a week or a month. Only they see any of this.',
@@ -163,6 +152,7 @@ export const PRIVACY = [
     '**Email address and email choices:** until you ask us to delete them, delete your {app} data, or your account no longer has an address. Signing out doesn’t remove them.',
     '**Groups we host:** until the people who run a group delete it. Your place in a group goes when you leave it or are removed.',
     '**Supporter records:** we keep them after your support ends, marked as ended, along with the log of updates for App Store support. When you delete your {app} data we take your account ID off them. Stripe, Apple and Patreon keep their own billing records.',
+    '**Invited friends:** until the person who invited them deletes their {app} data. If a friend deletes theirs, we keep that they were counted and take off who they were. The time it earned you goes when you delete your {app} data.',
     '**Full access we gave you:** we keep it after it ends, marked as ended, until you delete your {app} data. Your Anisota membership is Anisota’s to keep.',
     '**The App Store random ID:** until you delete your {app} data, whether or not you went on to support {app}, because a purchase made with it later must still find your account.',
     '**Reports:** as long as we need them to review and act on them. Those you sent go when you delete your {app} data.',
@@ -207,6 +197,7 @@ export const TERMS = [
   ['h', 'Supporting {app}'],
   ['p', 'Support is optional, through a monthly or yearly subscription handled by Stripe, or by Apple’s App Store in the iOS app, or through a membership on Patreon, which Patreon bills, cancels and refunds under its own terms. A subscription renews until you cancel, which you can do at any time from Settings, or for the App Store in your Apple Account’s subscription settings, and for Patreon on Patreon. Cancelling stops future charges. Supporters get a public badge, and the limits below don’t apply to them.'],
   ['p', '**Limits without support:** if you don’t support {app}, it may limit how many active trackers and custom boards you can use at once. Support the app in Settings shows what the limits are now, and we may change them. We also limit how many groups you can start on our group host, and how soon; supporters can start more, straight away. If your support ends, the limits on trackers and boards apply again 30 days later, and the groups you started carry on. Whatever is over a limit stays in your account, and you can still see it, export it and delete it in {app}.'],
+  ['p', '**Support you earn:** inviting friends can earn you time as a supporter. Invite friends shows what it earns now, and we may change or end that. We can take back time earned with accounts that were made only to earn it.'],
   ['p', '**Refunds:** payments are generally final, and cancelling doesn’t refund the current period. If a problem on our side keeps you from using what you paid for, contact us within 7 days and we’ll look at it case by case. Please contact us before disputing a charge with your bank. For support through the App Store, Apple bills, cancels and refunds under its own terms, so ask Apple for a refund there, and for support on Patreon, ask Patreon. None of this limits refund rights the law gives you.'],
   ['h', 'Not medical advice'],
   ['p', '{app} is a personal tracking tool. Nothing in it is medical, health or professional advice.'],
