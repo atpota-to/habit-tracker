@@ -1,0 +1,42 @@
+{
+  "lexicon": 1,
+  "id": "at.markpub.markdown",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "flavor": {
+          "type": "string",
+          "knownValues": [
+            "gfm",
+            "commonmark"
+          ]
+        },
+        "frontMatter": {
+          "type": "array",
+          "items": {
+            "refs": [],
+            "type": "union",
+            "closed": false
+          }
+        },
+        "renderingRules": {
+          "type": "string"
+        },
+        "text": {
+          "ref": "at.markpub.text",
+          "type": "ref"
+        }
+      }
+    }
+  }
+}

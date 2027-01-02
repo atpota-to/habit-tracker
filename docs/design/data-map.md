@@ -1613,6 +1613,27 @@ Permission to write is not part of sign-in (`backend/lib/scopes.js`'
 asks `useWriteAccess(FEEDBACK_WRITES[…])` and opens the Allow sheet before
 the first write.
 
+### 2.26 Updates (`state/newsStore.js`, `state/newsWriter.js`; D-68, P42)
+
+The news about the app: standard.site's records (`constants/news.js#STANDARD`)
+in the app's own account (`NEWS_OWNER_DID`), the same for everyone, so the
+store isn't keyed by the account in use (rule 27). Reads need no sign-in.
+
+| Job | Through |
+|---|---|
+| The updates | `useNews()` → `status` (`idle`, `loading`, `ready`, `error`, `offline`), `updates` (`utils/news.js#updateOf`, newest first), `cursor` (undefined before a whole page was read, null at the end), `stale` (a read failed with something held), `missing`, `publication`. `refreshNews({ maxAge, few })`, `loadMoreNews()`, `loadNewsItem(rkey)` |
+| What the screens draw | `hooks/useNews.js`: `useNewsList()`, `useNewsItem(rkey)` (`status`: `ready`, `loading`, `missing`, `error`, `offline`), `useNewsWriter()` → null, or `{ self, me, signers }` where the app's account is signed in on this device |
+| On the device | the newest ten, at most about 60 kB (`tracker-news-v1`), and what is being written (`tracker-news-draft`, by update, `new` for a new one); both the device's, not an account's |
+| For everyone's Notifications | `app/effects/NewsSync.jsx`: five seconds after a launch and as the app comes back to the screen, `refreshNews({ maxAge: 1 h, few: true })`; `notificationStore.js#setNewsSince` says from when (`utils/news.js#newsSince`: `onboardedAt`, null until known), and `newsRows` makes the rows |
+| Publish, save, delete | `newsWriter.js`: `publishUpdate(client, draft, { cover })`, `saveUpdate(client, update, draft, { cover })` (reads the record again first and refuses over one that changed), `deleteUpdate(client, rkey)`, `setUpNews(client)`, `loadPublication()`; each `{ ok, … }` or `{ ok: false, error }` (`OFFLINE`, `OAUTH_SESSION_MISSING`, `FRONTEND_SESSION_INVALID`, `SCOPE_MISSING`, `InvalidSwap`, `RecordNotFound`) |
+| A draft | `draftFor(key)`, `keepDraft(key, draft, cid)`, `dropDraft(key)` |
+
+They write with `oauthClient.agentFor(NEWS_OWNER_DID)`: the agent of an account
+signed in on this device, whichever is in use, with that account's own token.
+Permission isn't part of sign-in (`INTEGRATIONS.standard`):
+`screens/news/parts.jsx#useNewsGate` opens the Allow sheet, or from another
+account the switch to the app's.
+
 ## 3. Services screens call directly
 
 Own-repo data never comes from a service in a screen (rule 1). Screens call
@@ -1989,6 +2010,19 @@ when the change was to you. `utils/fullAccess.js` (pure; `check-full-access`) ha
 the order, the only admin and every word. Which of the two someone who doesn't pay
 has is `utils/supportPitch.js#supportVia`, kept in the limits' reading as `via` so
 the words survive a launch with no answer.
+
+`services/hostedGroupsService.js` (BFF; D-70): `fetchHostedGroups(oauthClient)` →
+`{ ok: true, counts: 'ready' | 'unset' | 'failed', at, people, groups: [{ did, address,
+since, members, state, named }] }` or `{ ok: false, error }` (`NOT_STAFF`, `NO_HOST`,
+`SIGNED_OUT`, `NETWORK`, …), over `GET /api/admin/groups`. A figure that wasn't counted is
+null, never 0. `hooks/useHostedGroups.js` → `{ status: 'wait' | 'ready' | 'denied' |
+'elsewhere' | 'failed', view, reload }` for `screens/settings/HostedGroups.jsx`: in memory
+only, `mayWrite` asked before and after, a failed read over a shown list leaving it. The
+names and pictures come apart, for the rows drawn and only of groups that let anyone read
+them (`state/groupStore.js#loadProfiles`, as this person). `utils/hostedGroups.js` (pure;
+`check-group-census`) has the order, the figures and every word, and `hostedRowShown`, which
+asks the session's `capabilities.hostsGroups` (`useAuth().hostsGroups`) with moderator or
+admin.
 
 ### 3.12 `services/connectionService.js`
 
@@ -2724,6 +2758,19 @@ same rules, held together by `scripts/check-challenge-board.mjs`):
 | The form | `draftProblem`, `sendWords`, `replyProblem`, `noteProblem`, `tooLong` (the lexicon's characters and bytes), `draftOf` |
 | The words | `FEEDBACK_COPY`, `voteWords`, `replyWords`, `voteLabel`, `authorWords`, `statusWords`, `writeWords` |
 
+### 4.14 Updates: the records and the text (P42, D-68)
+
+`utils/news.js`, `utils/newsEdit.js` and `utils/markdown.js` (pure;
+`scripts/check-news.mjs`).
+
+| Job | Through |
+|---|---|
+| Which records are updates | `news.js#updateOf(record, { now })`: of this publication, with a title and a date that has come; `updatesOf` (each once, newest first); `newsUri`, `newsRkey`, `newsItemPath` |
+| The records | `newsEdit.js#publicationRecord(held, { icon })`, `documentRecord(draft, { rkey, now, cover })`, `editedDocument(held, draft, { rkey, now, cover })` (over the host's record: what this app doesn't show stays) |
+| The form | `blankDraft`, `cleanDraft`, `draftOfUpdate`, `sameDraft`, `draftProblem`, `publishWords`; limits in `constants/news.js#NEWS_LIMITS` |
+| The words | `NEWS_COPY`, `excerpt`, `newsDay`, `bylineWords`, `writeWords` |
+| The text | `markdown.js#markdownBlocks(source)` → blocks as data, `inlineOf`, `markdownText` (the plain words, a record's `textContent`), `safeHref` (http, https and mailto alone; `Markdown.jsx` opens the app's own address in the app) |
+
 ## 5. Bootstrap, global effects, routes
 
 ### 5.1 Boot order
@@ -3165,10 +3212,11 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/profile/edit` | Edit profile | Shell |
 | `/profile/:actor`, `/profile/:actor/:tab` | someone's profile (`:actor` is a DID or a handle; tabs in `utils/friendsProfile.js#PROFILE_TABS`, with `followers` and `following`) | Shell |
 | `/profile/:actor/:nsid/:rkey/*` and `/space/:authority/:type/:skey/:did/:nsid/:rkey/*` | `app/RecordRoute.jsx` by `app/nav.js#recordTarget`: a tracker's page (`/history` its history, `/log` the page with the log sheet open, `/edit[/:section]` its settings), a challenge, an entry (the activity page), a folder (its area's page, `screens/area/Area.jsx`, D-27; someone else's opens their profile, and a folder with a suffix or in the `/space/…` form is not found), else not found; someone else's tracker read-only through `getRecordFromPds` | Shell |
-| `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/access`, `/settings/delete-account` | Settings and its pages | Shell |
+| `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/access`, `/settings/groups`, `/settings/delete-account` | Settings and its pages | Shell |
 | `/notifications`, `/achievements`, `/leaderboard` | the pages under You (shown in Home while Home's page opened them: `nav.js#placeOf`, spec §10.51) | Shell |
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
 | `/feedback`, `/feedback/:did/:rkey` (D-61) | Feedback, FeedbackItem | Shell; in the place it was opened from (`tabForPath` → You), signed out the sign-in |
+| `/updates`, `/updates/:rkey`, `/updates/new`, `/updates/:rkey/edit` (D-68) | News, NewsItem, NewsEditor | Shell; in the place it was opened from (`tabForPath` → You). Signed out the first two are public pages (`publicPageOf` → `updates`, `update`), the others the sign-in; the last two are flows to the updater (`isFlowPath`) |
 | anything else | NotFound | Shell |
 
 Signed out, `app/nav.js#publicPageOf(pathname)` names the screen a visitor
@@ -3183,6 +3231,7 @@ then draws its own page there (§5.2). It mirrors the table above and
 | a tracker's permalink, plain or `/history` | `'tracker'` |
 | `/challenge/:did/:rkey`, a challenge's permalink | `'challenge'` |
 | `/activity/:did/:rkey`, an entry's permalink | `'activity'` |
+| `/updates`, and one update at `/updates/:rkey` (D-68; not `new` in any case, nor `/edit`) | `'updates'`, `'update'` |
 | `/profile`, `/profile/edit`, a tracker's `/log` (it opens the log sheet) and `/edit[/:section]`, an area (a folder's permalink: D-22, D-27), the `/space/…` form (a space read needs a session), any other lexicon, an unknown tab or suffix, an empty segment inside the path (`/profile//x`, `//profile/x`), a malformed escape in any segment, every other route | null (the sign-in, at that address) |
 
 A trailing slash, the query and the hash don't change the answer.
@@ -3235,7 +3284,7 @@ device check-in keys (`tracker-checkin-device-<did>`,
 `tracker-push-sent-<did>` (`services/pushService.js`),
 `tracker-deleting-<did>` and `tracker-deleted` (`state/deletionStore.js`, a
 deletion begun and one done), `tracker-friends-scope`
-(Friends' last scope), `tracker-challenges-read-<did>`
+(Friends' last scope), `tracker-news-v1` and `tracker-news-draft` (§2.26), `tracker-challenges-read-<did>`
 (`hooks/useChallengeRecord.js`) and `tracker-challenge-notes-<did>`
 (`hooks/useChallengeNotes.js`), both kept in `state/challengeDevice.js` and
 forgotten when the account signs out; sessionStorage `tracker-erased` (what
@@ -3775,6 +3824,7 @@ before.
 | Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15); the Support card at the foot of You and first on Settings, the sidebar's link and the sheet's pitch with Stripe's prices (P18.8, D-47) | §3.11; `hooks/useSupportInfo.js`, `useSupportPitch.js`, `useSupportReturn`; `utils/supportPitch.js` | BFF |
 | Invites (`/settings/invites`): share or copy your link, post the invite, how many joined, the ladder; accept or decline an invite (P6.15) | `settings/Invites.jsx`: `hooks/useReferralStats.js` (`readReferralCount`), `utils/referrals.js#invitesModel`, `shareText#referralInvitePayload`, `openBskyCompose`, `screens/friends/share.js`; the invite prompt `hooks/useReferralInvite.js` (`settings/ReferralSheet.jsx`, first run's profile step): `acceptReferral`, `declineReferral`, `followUser` | AV, NET, OFF |
 | Feedback (P35, D-61): the board, one piece of feedback, Send feedback; a moderator's status, pin, hide and close replies; the owner's Set up feedback and Moderators | §2.25, §3.20, §4.13; `screens/feedback/` (`Feedback.jsx`, `FeedbackItem.jsx`, `FeedbackSheet.jsx` through `openFeedbackForm({ uri })`, `ModeratorSheets.jsx`, `parts.jsx`); people's names through `useProfiles`; Report through `reportItem` | NET |
+| Updates (P42, D-68): the page, one update, Write an update, Edit and Delete, Set up updates; their rows in Notifications | §2.26, §4.14; `screens/news/` (`News.jsx`, `NewsItem.jsx`, `NewsEditor.jsx`, `Markdown.jsx`, `parts.jsx`), `app/effects/NewsSync.jsx`; Share through `shareLink`, Share to Bluesky through `openBskyCompose` | NET |
 | Download my data (P6.17) | `exportAllJson(state)` over `exportDocument` (every record kind; each entry its public record, the private parts in `entryParts`, P8.3), `downloadFile` | |
 | Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out); a form's private columns are named, with "leave them out" (P8.3) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS); `agentInstructions.js#privateColumns(t)` over `fieldPrivacy.js#privateFieldKeys` | PDS |
 | About: that the app is in beta, version, updated, check for a new version | `APP_STAGE_LINE` (`constants/app.js`), `getVersionInfo`, `relativeTime`, `checkForUpdates` | |

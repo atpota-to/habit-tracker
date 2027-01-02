@@ -308,6 +308,14 @@ export const Icons = {
   bubble: makeIcon('bubble', <path d="M5 18.5v-12A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v8a1.5 1.5 0 0 1-1.5 1.5H8z" />, {
     cap: null,
   }),
+  // Updates (D-68): a sheet of news, its picture and its lines.
+  news: makeIcon(
+    'news',
+    <>
+      <rect x="4" y="4.5" width="16" height="15" rx="2.5" />
+      <path d="M8 9h3v3H8zM14.5 9H16M14.5 12H16M8 15.5h8" />
+    </>,
+  ),
   heart: Heart,
   // The supporter badge's mark (D-47): a seal with the heart cut out of it,
   // so the heart is whatever the mark sits on. One fill, never a colour.

@@ -70,12 +70,18 @@ export const SHELL_ROUTES = [
   { path: 'settings/spaces', element: page(S.Spaces) },
   { path: 'settings/invites', element: page(S.Invites) },
   { path: 'settings/access', element: page(S.Access) },
+  { path: 'settings/groups', element: page(S.HostedGroups) },
   { path: 'settings/delete-account', element: page(S.DeleteAccount) },
   { path: 'notifications', element: page(S.Notifications) },
   { path: 'achievements', element: page(S.Achievements) },
   { path: 'leaderboard', element: page(S.Leaderboard) },
   { path: 'feedback', element: page(S.Feedback) },
   { path: 'feedback/:did/:rkey', element: page(S.FeedbackItem) },
+  // The news about the app (D-68), public signed out but for the two that write.
+  { path: 'updates', element: page(S.News) },
+  { path: 'updates/new', element: page(S.NewsEditor) },
+  { path: 'updates/:rkey', element: page(S.NewsItem) },
+  { path: 'updates/:rkey/edit', element: page(S.NewsEditor) },
   // The legal pages (constants/legal.js), public signed out too.
   { path: 'privacy', element: page(S.Privacy) },
   { path: 'terms', element: page(S.Terms) },
