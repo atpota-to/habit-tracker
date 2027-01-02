@@ -227,6 +227,34 @@ import Testing
         #expect(there.map(\.what) == ["Songs"])
     }
 
+    /// One the index gave is when it was counted, in its words and its place.
+    @Test func anAutomaticFigureIsWhenItWasCounted() {
+        func item(_ person: String, _ name: String, _ createdAt: String, heard: String? = nil, date: String = "2026-10-18") -> FeedItem {
+            FeedItem(id: person + name, trackerUri: person + name, actorDid: person, actorName: person, substrate: "number",
+                     inputMethod: "counter", name: name, date: date, createdAt: createdAt, indexedAt: heard, value: 3)
+        }
+        let noon = "2026-10-18T12:00:00+00:00"
+        let people = Self.friends([
+            item("ann", "Posts", noon), item("jo", "Water", "2026-10-18T06:05:00.000Z"),
+            item("mira", "Water", "2026-10-18T14:00:00.000Z"), item("mira", "Songs", noon, heard: "2026-10-18T15:57:00.000Z"),
+            item("sam", "Songs", noon, heard: "2026-10-18T12:29:00.000Z"),
+            // Yesterday's, counted to its end this morning.
+            item("kit", "Songs", "2026-10-17T12:00:00+00:00", heard: "2026-10-18T07:00:00.000Z", date: "2026-10-17"),
+        ])
+        #expect(people.map { "\($0.name) \($0.what) \($0.time)" } == ["mira Water, Songs 16:57", "sam Songs 13:29", "jo Water 07:05", "ann Posts "])
+    }
+
+    /// One of what a friend's source counts is singular, as its card says it.
+    @Test func aFriendsOnePost() {
+        func what(_ value: Double) -> String? {
+            var posts = FeedItem(id: "p", trackerUri: "p", actorDid: "mira", actorName: "Mira", substrate: "number",
+                                 inputMethod: "value", name: "Posts", unit: "posts", createdAt: "2026-10-18T18:00", value: value)
+            posts.connection = ["collection": "app.bsky.feed.post"]
+            return Self.friends([posts]).first?.what
+        }
+        #expect(what(1) == "Posts 1 post" && what(2) == "Posts 2 posts")
+    }
+
     /// Someone else's measured run in your units, their pin as its counterpart.
     @Test func aFriendsMeasuredRun() {
         let mira = "did:plc:mirafriend"

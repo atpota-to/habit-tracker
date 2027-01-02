@@ -372,7 +372,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
   const menuLabel = signedOut
     ? `More for ${personWords(person)}: open on Bluesky`
     : `More for ${personWords(person)}: ${orWords([report && 'report', iBlocked ? 'unblock' : 'block', !hidden && 'invite to a challenge', 'open on Bluesky'].filter(Boolean))}`
-  const share = () => shareLink({ url: profileLink({ did, handle, name: displayName || undefined }, session), title: displayName || (handle ? `@${handle}` : 'A profile') }, 'Profile link')
+  const share = () => shareLink({ url: profileLink({ did, handle }), title: displayName || (handle ? `@${handle}` : 'A profile') }, 'Profile link')
   const naming = p.waiting.profile && !displayName && !handle
   return (
     <ProfileHead

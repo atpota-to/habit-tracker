@@ -57,7 +57,7 @@ import TrackerKit
     private func run() throws -> TrackerRef { try #require(store.trackers.first { $0.tracker.name == "Run" }) }
 
     private func payload(first: Bool = false, message: String = "Ran 5.9 km.") throws -> SharePayload {
-        let link = "https://app.example.com/s?kind=log"
+        let link = "https://app.example.com/?ref=alex.test"
         var post = SharePayload(kind: .log, message: message, embed: ExternalEmbed(uri: link, title: "Run", description: "This week."),
                                 link: link, ogImageUrl: "https://app.example.com/api/og")
         post.trackerUri = try run().uri
@@ -148,7 +148,7 @@ import TrackerKit
     @Test func theLinkIsCopied() throws {
         let composer = composer(try payload())
         composer.copyLink()
-        #expect(outside.copied == ["https://app.example.com/s?kind=log"] && toasts.last?.kind == .success)
+        #expect(outside.copied == ["https://app.example.com/?ref=alex.test"] && toasts.last?.kind == .success)
         outside.copies = false
         composer.copyLink()
         #expect(toasts.last?.message == "Couldn’t copy the link" && toasts.last?.kind == .error)

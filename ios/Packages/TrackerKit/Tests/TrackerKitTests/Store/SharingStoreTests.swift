@@ -172,7 +172,7 @@ import Testing
         #expect(composer.asked.count == 1 && first.kind == .log && first.firstRun == true && first.trackerUri == run.uri)
         #expect(first.subject == nil && first.visibility == nil && first.message == "Logged Run: 5")
         let card = "kind=log&title=Run&handle=me.test&subtitle=Public+accountability+in+the+Atmosphere&value=5"
-        #expect(first.link == "https://app.test/s?\(card)&to=%2F&ref=me.test" && first.embed?.uri == first.link)
+        #expect(first.link == "https://app.test/?ref=me.test" && first.embed?.uri == first.link)
         #expect(first.ogImageUrl == "https://app.test/api/og?\(card)")
         #expect(world.services.posts.isEmpty && world.messages.isEmpty)
 

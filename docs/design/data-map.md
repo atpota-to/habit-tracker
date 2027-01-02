@@ -1732,8 +1732,10 @@ printed as 0), `loadReferralStats(did)` (=
 `referralPerks(loadReferralCount)`), `loadReferralLeaderboard({ limit = 25 })`
 → `[{ did, handle, referrals }]` (no caller yet). Boot: `captureRefFromUrl()`
 (stores `tracker-pending-ref` and strips `?ref=`). Store-only:
-`getPendingRef()`, `clearPendingRef()`. Links: use `utils/og.js#shareUrl({ ...,
-ref: handle || did, to })`, not the unused `buildInviteLink`. The ladder and
+`getPendingRef()`, `clearPendingRef()`. Links: a page's own
+address, `utils/appLink.js#buildAppLink({ ref: handle || did, path })`, not the
+unused `buildInviteLink`; a profile's Share carries no code
+(`friends/share.js#profileLink`). The ladder and
 the invites page's model: `utils/referrals.js` (`invitesModel`; D-23: only
 rewards that exist).
 
@@ -2001,7 +2003,10 @@ A measured item's `dimension`, `unitOverride` and `precision` come from the trac
 column, so the read keeps working before `sql/025` is applied (a connected
 tracker's are dropped). Read an item's figures through
 `utils/figureHelpers.js#itemTracker(item)` (§4.6), which carries the
-author's DID so their pin reads only for them.
+author's DID so their pin reads only for them, and what a tracker that counts
+itself counts (off `trackerRecord`), so its unit is
+`connection.js#unitFor(itemTracker(item), n)`: "1 post". Never print
+`item.unit` as it is.
 
 Spec §5 `FeedCard` groups items by check-in ("Evening check-in · 20:12"), but
 check-in occurrences are consumer-ignored (D-2), so the AppView knows nothing
@@ -2011,8 +2016,13 @@ records, anyone else's read off their PDS (`hooks/useFriendsOccurrences.js`,
 check-ins, by sitting ("Run · 20:12"): one day's entries, each at most 15
 minutes after the one before (`SESSION_GAP_MIN`, D-59). A yes or no said twice,
 same day and note, is one item (`foldRepeats`). An automatic figure's `createdAt` is its
-day's noon in UTC, not a time (`dates.js#isDayOnly`): a card prints its newest
-item that has one, else its day ("Songs · Today"), and Home's rows print none.
+day's noon in UTC, not a time (`dates.js#isDayOnly`): it is when it was last
+counted, its `indexedAt` while that is within its day (`countedAt`), in a card's
+words, its place in the feed and Home's rows. Past that day, a card says the day
+alone ("Songs · Yesterday") and comes at its end (`dayEnd`); with no `indexedAt`
+(your own not yet indexed, one read from its host) the day alone, at noon UTC.
+What was counted for someone in a day is one card, apart from what was logged by
+hand (spec §10.75).
 `utils/friendsFeed.js` builds the cards
 (`clusterItems`, `cardWords`, `cardGate`), and what a press on one opens
 (D-62): `chipIdOf(card, id)` and `routeChipOf(card, now)` say which chip a note
@@ -2160,7 +2170,7 @@ what a record can say before anything reads it (`utils/foreign.js`).
 | `utils/scale.js` | `toStored`, `fromStored`, `typedNumber(typed, { locale, places })` (every number field reads what is typed through it), `typedText`, `typedDigits`, `latinDigits`, `plainFigure(n, places)` (what a field is filled with: a point, no grouping) | scale clamped 0..6 |
 | `utils/duration.js` | `formatDuration`, `formatDurationPadded` (`1h 06m`, §2.8), `formatClock`, `hoursMins` (`0:42`), `hoursSpaced` (the legacy goal voice), `hmsToSeconds` | nothing outside the file calls `hoursMins` or `hoursSpaced` |
 | `utils/format.js` | `relativeTime`, `dayLabel`, `viewerLocale`, `dateInWords(date, options, locale)` (a day as `toLocaleDateString` writes it, its formatter kept), `formatNum`, `formatPlaces(n, places, { trim })` and `formatFixed` (a figure at set places, in the reader's signs: no screen prints `toFixed`), `forOthers(write)` (the figures of a post, written once for others, in American English), `formatCompact`, `formatReading(real, unit)`, `pluralize`, `namesWords(names)` ("A, B and C", "A, B, C and 2 more"; `spacesView.js` re-exports it) | a tracker's reading is `utils/readings.js#trackerReading` |
-| `utils/dates.js` | `dayKey`, `parseDayKey`, `dayName`, `weekdayName`, `isoWeek`, `weekWindow`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `plusDays`, `shortDate`, `groupByDay`, `routeDayWords(date, now)` (a route's day in its name: "today", "Saturday", "12 Oct"; `friendsFeed.js` re-exports it), `dayStamp(day)` and `stampDay(iso)` (a goal's day stored as its noon UTC, the same day in every zone, and read back; an older local-midnight stamp reads as its day), `isDayStamp(iso, day)` and `isDayOnly(item)` (a stamp that is only its day's noon in UTC, as an automatic figure's is: no time to print) | local days, Monday weeks (D-18) |
+| `utils/dates.js` | `dayKey`, `parseDayKey`, `dayName`, `weekdayName`, `isoWeek`, `weekWindow`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `plusDays`, `shortDate`, `groupByDay`, `routeDayWords(date, now)` (a route's day in its name: "today", "Saturday", "12 Oct"; `friendsFeed.js` re-exports it), `dayStamp(day)` and `stampDay(iso)` (a goal's day stored as its noon UTC, the same day in every zone, and read back; an older local-midnight stamp reads as its day), `isDayStamp(iso, day)` and `isDayOnly(item)` (a stamp that is only its day's noon in UTC, as an automatic figure's is: no time to print), `countedAt(item)` and `dayEnd(day)` (when the index last heard of one, within its day, else null; a local day's last ms) | local days, Monday weeks (D-18) |
 | `utils/labels.js` | `LABELS`, `LABEL_IDS`, `labelOf`, `isCustomLabel`, `labelName` | screens go through `utils/trackerGlyph.js#colorIdOf` (§1.4); the UI applies `data-label="<id>"` and `tokens.css` maps it to the `--l-*` roles (architecture rule 3); `labelName` of a hex is the hex |
 | `utils/customColor.js` | `customRoles(hex)` → `{ light, dark, nudged }`, `customCss`, `normalizeHex`, `isCustomColor`, `contrast`, `hexToHsv`, `hsvToHex`, `ROLE_NAMES`, `TOKEN_MIRROR`, `TINT_SHOWS` | D-37, spec §3.3: a hex's fifteen roles in both themes. Imports nothing (`api/og.js` bundles it for the edge). `TOKEN_MIRROR` copies the neutrals it measures against; `check-tokens.mjs` fails when they drift from `tokens.css` |
 | `utils/labelStyles.js` | `ensureLabelStyle(hex)`, `setPreviewLabelStyle(hex)`, `PREVIEW_LABEL` | writes a hex's rule once into `<style data-custom-labels>`; called by `labelOf` and `ui/labels.js#labelAttr`, so no screen calls it but the colour sheet's preview |
@@ -2182,7 +2192,8 @@ what a record can say before anything reads it (`utils/foreign.js`).
 | `utils/bskyPictures.js` | §3.14 | `smallFace(url)`, `ui/Avatar`'s: a Bluesky avatar at 128 px, first up to 44 px, last above |
 | `utils/undrawnPictures.js` | `noteUndrawn(url)`, `isUndrawn(url)`, `onUndrawn(fn)` → off | the addresses of pictures that didn't draw since the page opened, whole or small, in memory: `useAvatarUrl` then gives the same picture's address on its owner's host |
 | `utils/richtext.js` | `utf8Len`, `buildRichText`, `externalEmbed`, `clampPostText`, `POST_MAX_GRAPHEMES`, `postBudget`, `hostOf` | the composer's budget (300 graphemes less the mention line) |
-| `utils/og.js` | `ogImageUrl(params)`, `shareUrl({ ref, to, ... })` | URL builders; the functions may not be deployed; `hue` is accepted from older links and ignored |
+| `utils/og.js` | `ogImageUrl(params)`, `ogRouteParam(polyline)` | the picture on a composed post; the function may not be deployed; `hue` is accepted from older links and ignored |
+| `utils/appLink.js` | `appOrigin()`, `buildAppLink({ ref, path, params })` | every link the app gives: a page's own address, with who shared it (`docs/OG.md`, "The links the app gives") |
 | `utils/pagePreview.js` | `previewTarget(address)`, `canonicalPath`, `homeCard`, `profileCard`, `trackerCard`, `challengeCard`, `entryCard`, `groupCard`, `shareCard`, `entriesFromRows`, `previewTile`, `weekChart`, `dayWords`, `windowWords` | pure; no screen imports it: the link-preview functions do (`og/read.js`, `api/og.js`; `docs/OG.md`, D-44). A preview is a broadcast surface, so every card goes through `feedItem.js#broadcastItemFields` and `entryOnProfile`; `check-link-previews` |
 | `utils/appLink.js` | `appOrigin`, `buildAppLink` | |
 | `utils/pace.js` | `daysBetween`, `projectPace` | a project's pace (its steps against the finish-by date); a goal's pace is `goalPace.js` (P9.2) |
@@ -3094,8 +3105,8 @@ Legacy paths (`app/routes.jsx#REDIRECTS`) and the other public addresses:
 | `/compose`, `/moderate`, `/report`, `/timer/reconcile`, `/settings/spaces/members`, `/settings/groups/new` | legacy hint-only pages | not found: compose and report are overlays (`app/overlays.js`), the double stop is a card on the tracker's page, members are managed on the group's page, New group is `/friends/groups/new-group` |
 | `/settings` | Stripe success, cancel and portal return URL | Settings, which handles `?support=` (§3.11) |
 | `/achievements` | the level-up toast's target | Achievements |
-| `/s?kind&title&subtitle&value&unit&handle&ref&to` | Vercel rewrite to `api/share.js`: OG meta, then a redirect to `to` with `?ref=` (an off-site `to` lands on `/`; `session`, `did`, `signin` and `error` are dropped from it, so a share link never carries a session); the page follows the device's theme for the moment before the redirect | kept; the SW never answers it (§5.5) |
-| `/api/og?kind&title&…` | a share link's card as a PNG, also the Bluesky thumb: the Board look (the light canvas, an ink panel, the figure in a white tile; a route's tile in its tracker's colour; `docs/OG.md`, D-44) | kept, redrawn at P19.1; the params are as they were, and `hue` from older links is ignored |
+| `/s?kind&title&subtitle&value&unit&handle&ref&to` | Vercel rewrite to `api/share.js`: OG meta, then a redirect to `to` with `?ref=` (an off-site `to` lands on `/`; `session`, `did`, `signin` and `error` are dropped from it, so a share link never carries a session); the page follows the device's theme for the moment before the redirect | kept for the links made before 2027-01-01 (the app makes none since); the SW never answers it (§5.5) |
+| `/api/og?kind&title&…` | a composed post's picture (the Bluesky thumb), and an old `/s` link's card, as a PNG: the Board look (the light canvas, an ink panel, the figure in a white tile; a route's tile in its tracker's colour; `docs/OG.md`, D-44) | kept, redrawn at P19.1; the params are as they were, and `hue` from older links is ignored |
 | `/api/og?path=<address>` | a page's own card, from its public records (`og/read.js#cardFor`, `utils/pagePreview.js`): a profile, a tracker, a challenge, an entry, a group; the app's own card for anything else, anything not public and anything in a space | new at P19.1; the app never asks for it, link readers do |
 | `/profile/…`, `/challenge/…`, `/activity/…`, `/friends/groups` with a link reader's `User-Agent` | Vercel rewrite to `api/page.js`: the app's shell with the page's title, description and `og:`/`twitter:` tags (`og/tags.js`), `og:image` the row above | new at P19.1; a person's browser gets `index.html` as before, and the SW is no part of it |
 | any path `?ref=` | `captureRefFromUrl` | kept |

@@ -56,7 +56,7 @@ import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { formatFixed, formatNum, formatReading } from './format.js'
 import { BRIEF_MS } from './briefMemory.js'
-import { weekWindow, dayName, isDayOnly, isDayStamp } from './dates.js'
+import { weekWindow, dayName, countedAt, isDayOnly, isDayStamp } from './dates.js'
 import { fmtMin } from './timeEntry.js'
 import { clockSpan, clockTime } from './timeOfDay.js'
 import { gapWords, whenWords } from './groups.js'
@@ -1042,9 +1042,11 @@ export function weekLedger({ trackers = [], entriesByTracker = {}, config = null
    Friends today (the rail, the phone strip)
    ========================================================================== */
 
+// When an item was logged, or counted where it is stamped with its day alone (ms, or NaN).
+const itemAt = (it) => (isDayOnly(it) ? (countedAt(it) ?? NaN) : Date.parse(it?.createdAt || it?.startedAt || ''))
+
 const itemDay = (it) => {
-  if (isDayOnly(it)) return it.date
-  const t = Date.parse(it?.createdAt || it?.startedAt || '')
+  const t = itemAt(it)
   return Number.isFinite(t) ? dayKey(new Date(t)) : it?.date || null
 }
 
@@ -1053,8 +1055,8 @@ const itemDay = (it) => {
  * [{ did, name, handle, avatar, what, time, count }]. `what` names what they
  * logged, each tracker once in the order it happened, with its figure for an
  * amount or a time ("Run 8.4 km, Water, Meditate"); never a score (spec 2.5).
- * `time` is the latest with a time of its own ('' when none has: automatic
- * figures are stamped with their day alone, dates.js#isDayOnly).
+ * `time` is the latest one's, an automatic figure's when it was counted
+ * (dates.js#countedAt); '' when none can be told, and they come last.
  * Your own items and backfilled ones are left out.
  */
 export function friendsToday(items, now, myDid = null) {
@@ -1075,7 +1077,8 @@ export function friendsToday(items, now, myDid = null) {
   }
   const out = []
   for (const p of people.values()) {
-    const sorted = p.items.slice().sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+    const at = new Map(p.items.map((it) => [it, itemAt(it) || 0]))
+    const sorted = p.items.slice().sort((a, b) => at.get(a) - at.get(b))
     const tracks = new Map()
     for (const it of sorted) {
       const k = it.trackerUri || it.name
@@ -1095,18 +1098,18 @@ export function friendsToday(items, now, myDid = null) {
         if (first.substrate === 'number' && (first.inputMethod || 'value') === 'value' && first.value != null) {
           const last = its[its.length - 1]
           // A measured amount in your units, whatever theirs (D-25).
-          const m = measuredFigureStored(itemTracker(last), last.value)
+          const holder = itemTracker(last)
+          const m = measuredFigureStored(holder, last.value)
           if (m) return `${name} ${m}`
           const real = fromStored(Number(last.value) || 0, last.scale || 0)
-          return `${name} ${figure(real, last.scale || 0)}${last.unit ? ` ${last.unit}` : ''}`
+          const unit = unitFor(holder, real)
+          return `${name} ${figure(real, last.scale || 0)}${unit ? ` ${unit}` : ''}`
         }
         return name
       })
       .join(', ')
-    const latest = sorted[sorted.length - 1]
-    const t = Date.parse(latest?.createdAt || '')
-    const at = Date.parse(sorted.filter((x) => !isDayOnly(x)).pop()?.createdAt || '')
-    out.push({ did: p.did, name: p.name, handle: p.handle, avatar: p.avatar, what, time: Number.isFinite(at) ? clockTime(new Date(at)) : '', count: sorted.length, latest: Number.isFinite(t) ? t : 0 })
+    const latest = at.get(sorted[sorted.length - 1])
+    out.push({ did: p.did, name: p.name, handle: p.handle, avatar: p.avatar, what, time: latest ? clockTime(latest) : '', count: sorted.length, latest })
   }
   return out.sort((a, b) => b.latest - a.latest)
 }

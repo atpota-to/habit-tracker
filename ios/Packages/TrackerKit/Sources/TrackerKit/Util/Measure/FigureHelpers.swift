@@ -62,11 +62,13 @@ public struct FigureItemFields: Sendable, Hashable {
     public var fieldSchema: [JSONValue]?
     public var entryMode: String?
     public var sport: String?
+    /// What a tracker that counts itself counts (`#connection`).
+    public var connection: JSONObject?
 
     public init(tracker: RepoRecord? = nil, trackerUri: String? = nil, uri: String? = nil,
                 inputMethod: String? = nil, unit: String? = nil, scale: Int? = nil, dimension: String? = nil,
                 unitOverride: String? = nil, fieldSchema: [JSONValue]? = nil, entryMode: String? = nil,
-                sport: String? = nil) {
+                sport: String? = nil, connection: JSONObject? = nil) {
         self.tracker = tracker
         self.trackerUri = trackerUri
         self.uri = uri
@@ -78,6 +80,7 @@ public struct FigureItemFields: Sendable, Hashable {
         self.fieldSchema = fieldSchema
         self.entryMode = entryMode
         self.sport = sport
+        self.connection = connection
     }
 }
 
@@ -142,7 +145,8 @@ public enum FigureHelpers {
     /// else a holder built from its denormalised fields under the TRACKER's
     /// URI (whose DID is the owner). `unit` is always a string, `scale`
     /// always a number; `inputMethod: ""` is dropped; `fields` is kept even
-    /// when empty; `entryMode` and `sport` appear only for a workout.
+    /// when empty; `entryMode` and `sport` appear only for a workout, and
+    /// `connection` only for a tracker that counts itself.
     public static func itemTracker(_ item: FigureItemFields?) -> FigureHolder {
         if let tracker = item?.tracker { return FigureHolder(tracker) }
         let uri = [item?.trackerUri, item?.uri].compactMap { $0 }.first { !$0.isEmpty }
@@ -157,6 +161,7 @@ public enum FigureHelpers {
             value["entryMode"] = .string("workout")
             if let sport = item?.sport, !sport.isEmpty { value["sport"] = .string(sport) }
         }
+        if let connection = item?.connection { value["connection"] = .object(connection) }
         return FigureHolder(uri: uri, value: value)
     }
 

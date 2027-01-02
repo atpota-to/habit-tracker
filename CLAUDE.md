@@ -136,7 +136,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `api/`: the frontend project's own Vercel functions, all Edge: `og.js` (a
   link preview's card: a page's, a share link's, the app's own), `page.js`
   (the app's shell with a page's tags, for link readers) and `share.js`
-  (served at `/s` by `vercel.json`, kept at the edge for a day); `docs/OG.md`.
+  (served at `/s` by `vercel.json`, kept at the edge for a day; only for links
+  made before 2027-01-01); `docs/OG.md`.
 - `og/`: what those functions are made of, outside `api/` so it isn't deployed
   as functions and outside `src/` because the app never runs it: `read.js`
   (an address to its card, from public reads), `board.js` (the card's look),
@@ -326,7 +327,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
   people `check-friends` (a card per sitting, a line for each log and a yes said
-  twice; also your own rows in the feed yielding to the
+  twice, an automatic figure at the time it was counted; also your own rows in the feed yielding to the
   store, what was deleted here, and a list's rows arriving and leaving,
   `utils/listPresence.js`),
   `check-group-names` (what a group may not be called under our domain, the
@@ -2288,7 +2289,9 @@ time. UI: Friends at
 `/friends` (`screens/friends/`): Following | All | Discover, one card per person
 per check-in, and per sitting for what no check-in asked for (over after 15
 quiet minutes, D-59: a line with its time for each log of a tracker logged more
-than once in one, the same yes or no shown once; spec §10.67), with likes and replies (`FriendCard`, `FeedThread`, the
+than once in one, the same yes or no shown once; spec §10.67); what their trackers counted
+by themselves in a day is a card of its own, at the time the index last heard of it
+(`dates.js#countedAt`, never an entry's noon UTC stamp; §10.75), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
 follows from Friends, below). **A press on a chip, its note or its route opens
@@ -2757,16 +2760,17 @@ as the card's thumb (best effort, ≤1 MB). Also shared from: the check-in summa
 (public, non-space answers only), a board and a chart, a challenge's invite (with
 mentions), the invites page, and a tracker's Sharing section (Preview a post,
 `settings/SharingSection.jsx`). **OG** (`docs/OG.md`): `api/og.js` (Edge,
-`@vercel/og`) renders a 1200×630 card and `api/share.js` (at `/s`) emits
-route-specific `og:*`/`twitter:*` meta, then redirects into the app keeping
-`?ref=` (never off-site); `utils/og.js` builds both URLs. Posting rides the base
+`@vercel/og`) renders a 1200×630 card, which `utils/og.js#ogImageUrl` asks for
+as a post's picture. The link in a post is a page's own address with `?ref=` and
+nothing else (`utils/appLink.js#buildAppLink`; Link previews, below). Posting rides the base
 scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scopes.js`).
 
 **Link previews** (P19.1, D-44; `docs/OG.md`, read it before touching any of
 this). A link pasted anywhere shows a card and a title, and there are three
 kinds. A page a visitor can open signed out (a profile, a tracker, a
-challenge, an entry, a group) shows its own, on its own address; a share link
-(`/s?…`) shows its params'; every other address shows the app's own. One look
+challenge, an entry, a group) shows its own, on its own address; a `/s?…` link
+(the app made them until 2027-01-01, and `api/share.js` still answers them,
+keeping `?ref=` and never leaving the site) shows its params'; every other address shows the app's own. One look
 for all three, the Board: the light canvas, an ink panel saying who or what
 it is, the record as the app's board tiles in the tracker's colour.
 
@@ -2818,11 +2822,15 @@ entries and a group all work (`docs/OG.md`, "What the first deploy
 showed"). It also showed the two faults above, mended since and not yet
 seen deployed. No real service has been given a link, and no challenge,
 route or custom colour has been drawn from a real record: `docs/OG.md`,
-"What only a deployment can show" (plan P19.2). Not built (P19.3): a Share
-button on a tracker's page, the app's share links pointing at real
-addresses, a share link's card in its tracker's colour.
+"What only a deployment can show" (plan P19.2). Share on a profile gives the
+profile's own address and nothing after it (`friends/share.js#profileLink`,
+P19.4), and every other link the app gives is a page's own address with `?ref=`
+alone (P19.5; `docs/OG.md`, "The links the app gives"): never build one with a
+title or a figure in it. Not built (P19.3): a Share button on a tracker's page, a
+tracker's own post opening its page rather than Home, a post's card in its
+tracker's colour.
 
-**Referrals** (`sql/018`). Every shared link carries `?ref=<handle>`; `main.jsx`
+**Referrals** (`sql/018`). Every shared link but a profile's carries `?ref=<handle>`; `main.jsx`
 captures it before the OAuth redirect (`referralService.captureRefFromUrl`), and
 after sign-in `resolvePendingReferrer` sets `state.pendingReferrer` but writes
 nothing. Attribution is a choice: only on accept does `trackerStore.acceptReferral`

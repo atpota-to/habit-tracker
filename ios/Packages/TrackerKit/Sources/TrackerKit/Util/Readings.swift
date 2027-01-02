@@ -584,8 +584,9 @@ public struct Readings: Sendable {
         if item.inputMethod.map({ JSText.utf8Equal($0, "toggle") }) == true {
             return Analytics.numberOr0(item.value) >= 1 ? "Done" : "Not done"
         }
-        let stored = item.value.map(JSONValue.double)
-        return Figures.measuredFigureStored(FigureHelpers.itemTracker(item.figureFields), stored, viewer: viewer)
-            ?? JSFormat.formatReading(Places(item.scale).real(item.value), unit: item.unit, dash: "", locale: locale)
+        let stored = item.value.map(JSONValue.double), real = Places(item.scale).real(item.value)
+        let holder = FigureHelpers.itemTracker(item.figureFields)
+        return Figures.measuredFigureStored(holder, stored, viewer: viewer)
+            ?? JSFormat.formatReading(real, unit: Connections.unitFor(value: holder.value, real), dash: "", locale: locale)
     }
 }

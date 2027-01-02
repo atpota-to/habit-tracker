@@ -109,7 +109,8 @@ import {
 } from '../src/utils/onboarding.js'
 import { shapeOf, personaShape } from '../src/utils/presetShape.js'
 import { PERSONAS, PRESETS, ESSENTIALS, getPreset, buildPresetFields } from '../src/constants/onboardingPresets.js'
-import { ogImageUrl, shareUrl } from '../src/utils/og.js'
+import { ogImageUrl } from '../src/utils/og.js'
+import { buildAppLink } from '../src/utils/appLink.js'
 import { pluralize } from '../src/utils/format.js'
 import { formatDuration, formatDurationPadded } from '../src/utils/duration.js'
 import { formatNum } from '../src/utils/format.js'
@@ -1000,10 +1001,9 @@ group('shareText · compose payloads', () => {
   ok(p.kind === 'challenge' && p.message === 'I started a challenge on Ethogram: “Autumn kilometres”. Come compete for the most km.', `the invite says challenge (${p.message})`)
   ok(same(p.mentions, [{ did: MIRA, handle: 'mira.test' }]), 'mentions without a handle are dropped')
   ok(p.embed.external.title === 'Autumn kilometres · Ethogram' && p.embed.external.description === 'Most km in October.' && p.embed.external.uri === p.link, 'the link card')
-  ok(p.link === shareUrl({ kind: 'challenge', title: 'Autumn kilometres', subtitle: 'Most km in October.', handle: 'alex.test', ref: 'alex.test', to: `/profile/${MIRA}/${NS}.challenge/c1` }), 'the share link carries the referral and lands on the challenge itself')
-  ok(challengeSharePath({ uri: CH }) === `/profile/${MIRA}/${NS}.challenge/c1` && challengeSharePath({ value }) === '/friends/groups' && challengeSharePath({ uri: `${GROUP}/${MIRA}/${NS}.challenge/c2` }) === '/friends/groups', 'a challenge lands on its permalink, else Groups')
-  ok(challengeInvitePayload({ challenge: { uri: CH, value }, to: '/challenges' }).link.includes(encodeURIComponent('/challenges')) || challengeInvitePayload({ challenge: { uri: CH, value }, to: '/challenges' }).link.includes('to=%2Fchallenges'), 'a legacy screen can keep its own target')
-  ok(!/to=%2Fchallenges|to=%2Finsights/.test(p.link), `no legacy route in a new link: ${p.link}`)
+  ok(p.link === `/challenge/${MIRA}/c1?ref=alex.test`, `the share link is the challenge's own page, with the referral code (${p.link})`)
+  ok(challengeSharePath({ uri: CH }) === `/challenge/${MIRA}/c1` && challengeSharePath({ value }) === '/friends/groups' && challengeSharePath({ uri: `${GROUP}/${MIRA}/${NS}.challenge/c2` }) === '/friends/groups', 'a challenge lands on its page, else Groups')
+  ok(challengeInvitePayload({ challenge: { uri: CH, value }, to: '/friends/groups' }).link === '/friends/groups', 'a caller may pass its own target')
   ok(p.ogImageUrl === ogImageUrl({ kind: 'challenge', title: 'Autumn kilometres', subtitle: 'Most km in October.', handle: 'alex.test' }), 'the OG image')
   const bare = challengeInvitePayload({ challenge: { substrate: 'number', goal: { type: 'streak' } } })
   ok(bare.message.includes('“a challenge”') && bare.message.includes('the longest streak') && bare.embed.external.title === 'Challenge · Ethogram' && bare.embed.external.description === 'Join this challenge and track together in the Atmosphere.', 'a bare value, with no session')
@@ -1017,13 +1017,13 @@ group('shareText · compose payloads', () => {
   const r = reportSharePayload({ title: 'Autumn', widgetCount: 3, session })
   const og = { kind: 'log', title: 'Autumn', subtitle: pluralize(3, 'chart'), handle: 'alex.test' }
   // A shared link is opened by someone else, so it lands on your public profile, never your own Board (P6.14).
-  const link = shareUrl({ ...og, ref: 'alex.test', to: '/profile/alex.test' })
+  const link = buildAppLink({ ref: 'alex.test', path: '/profile/alex.test' })
   ok(same(r, { kind: 'log', message: widgetPostText({ title: 'Autumn', sublabel: '3 charts' }), embed: widgetCardEmbed({ link, title: 'Autumn', valueText: '3 charts' }), link, ogImageUrl: ogImageUrl(og) }), 'a board, as InsightsView built it, landing on your profile')
   ok(reportSharePayload({}).message === 'Untitled board (0 charts)', 'an untitled board is a board')
   const w = widgetSharePayload({ heading: 'Run', headline: { value: '22.6', unit: 'km', sublabel: 'this week' }, session: { did: DID } })
   const wog = { kind: 'log', title: 'Run', value: '22.6 km', subtitle: 'this week', handle: undefined }
   // No tracker given: it lands on your profile (with one, its public permalink: check-sharing.mjs).
-  const wlink = shareUrl({ ...wog, ref: DID, to: `/profile/${DID}` })
+  const wlink = buildAppLink({ ref: DID, path: `/profile/${DID}` })
   ok(same(w, { kind: 'log', message: 'Run: 22.6 km (this week)', embed: widgetCardEmbed({ link: wlink, title: 'Run', valueText: '22.6 km' }), link: wlink, ogImageUrl: ogImageUrl(wog) }), 'a chart, as DashboardWidget built it, landing on your profile (the DID refers when there is no handle)')
   ok(widgetSharePayload({ heading: 'Run' }) === null, 'no headline, nothing to share')
 })
@@ -1453,7 +1453,7 @@ export { React, renderToString }
       got.challengeLocal = H.useChallengeRecord(CH)
       got.challengeGiven = H.useChallengeRecord(`at://${MIRA}/${NS}.challenge/c9`, { initial: { name: 'Given' } })
       got.board = H.useLeaderboard()
-      got.compose = H.useBskyCompose({ kind: 'challenge', message: 'Hello', mentions: [{ did: MIRA, handle: 'mira.bsky.social' }], link: 'https://example.test/s?ref=alex', embed: { external: { uri: 'https://example.test/s', title: 'T' } } })
+      got.compose = H.useBskyCompose({ kind: 'challenge', message: 'Hello', mentions: [{ did: MIRA, handle: 'mira.bsky.social' }], link: 'https://example.test/?ref=alex', embed: { external: { uri: 'https://example.test/?ref=alex', title: 'T' } } })
       got.composeEmpty = H.useBskyCompose({ kind: 'log', message: '  ' })
       got.composeNone = H.useBskyCompose(null)
       return H.React.createElement('p', null, 'ok')

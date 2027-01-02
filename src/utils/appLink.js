@@ -1,6 +1,7 @@
-// Build links back into the app that carry a referral code, so every shared
-// post (accountability logs, challenge invites) doubles as a referral driver.
-// The app root reads `?ref=<handle-or-did>` on first load and attributes the
+// Build links back into the app: a page's own address, carrying a referral code
+// (`?ref=`), so every shared post (accountability logs, challenge invites)
+// doubles as a referral driver. Share on a profile gives no code
+// (screens/friends/share.js#profileLink). The app reads `?ref=<handle-or-did>` on first load and attributes the
 // new user to that referrer (see services/referralService.js).
 
 // The app's public origin. Uses the current origin at runtime; falls back to an

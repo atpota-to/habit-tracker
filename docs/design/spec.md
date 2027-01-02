@@ -670,9 +670,10 @@ artboard.
   buttons). A form submitted inside a sheet never submits a form on the
   page it was opened from.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
-  20:12" (a card of automatic figures alone says its day, "Songs · Today":
-  they are stamped with the day and no time, and nowhere else is one printed
-  for them), the logged items as chips on their tints (only what was logged, only
+  20:12" (what someone's trackers counted by themselves in a day is a card of
+  its own, "Songs · 16:57", when it was last counted; one counted to its end
+  after its day was over says the day alone, "Songs · Yesterday", §10.75), the
+  logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
   like (`aria-pressed`) and reply counts. What no check-in asked for is a card
   per sitting, over after 15 quiet minutes; a tracker logged more than once in
@@ -777,7 +778,8 @@ their profile. A folder's permalink with a suffix (`/edit`, `/history`) or
 in the `/space/…` form is not found: a group's descriptor is never an area.
 
 Also keep the `/s` share route (`api/share.js`, which never forwards the
-OAuth trip's own params) and the `?ref=` capture in `main.jsx`. From the
+OAuth trip's own params; the app makes no such link since 2027-01-01, but
+posts carry them) and the `?ref=` capture in `main.jsx`. From the
 sign-in pages, OAuth returns to the address they were opened at, or the page
 that sent them (router state `from`), query included
 (`screens/auth/authWords.js#returnPathFor`), and so does a failure, with
@@ -2791,8 +2793,8 @@ Just you).
     a form's row, a note as a quote), with a public route as a line.
   - **A group**: "Group", `@handle`, and one tile, "Sign in to see this
     group." Nothing else about a group is public.
-  - **A share link** (`/s`): the kind's label, the title and the handle in
-    the panel; the figure and its line in a white tile.
+  - **A post the app composes** (and a `/s` link from before 2027-01-01):
+    the kind's label, the title and the handle in the panel; the figure and its line in a white tile.
   - **Everything else**, and everything that isn't public: the app's own
     card, the tagline in the panel beside the landing's sample tiles, and
     the app's name and description. That covers a tracker that is Off
@@ -4051,8 +4053,8 @@ accessibility, product and privacy, a first-time user) led to:
     - **Someone else's colour is theirs.** A profile, a feed card and a
       challenge draw another person's tracker in the colour they picked.
     - **A link preview** (D-44) draws a tracker's tile in a custom colour's
-      derived light roles. A share link's card carries no emoji: its link
-      doesn't say its tracker's (`docs/OG.md`).
+      derived light roles. A composed post's card carries no emoji: its
+      params don't say its tracker's (`docs/OG.md`).
     - **axe's "needs review"** on the emoji sheet's nine group buttons
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
@@ -4132,13 +4134,18 @@ accessibility, product and privacy, a first-time user) led to:
       else metric: a server has neither a zone nor a region to go by.
     - **Emoji are Twemoji**, fetched when a card is drawn, not the reader's
       own; a card draws without any when they can't be fetched.
-    - **A share link's card is plain**: white, no emoji. Its link doesn't
+    - **A composed post's card is plain**: white, no emoji. Its params don't
       carry its tracker's colour or emoji (plan P19.3).
-    - **No Share button on a tracker's page**, and the app's own share links
-      still go through `/s` (plan P19.3).
+    - **Share on a profile** gives the profile's own address, with no
+      referral code (the owner, 2027-01-01): short, and its card has the
+      trackers.
+    - **Every other link the app gives** is a page's own address too, with
+      `?ref=` and nothing else (the owner, the same day; `docs/OG.md`, "The
+      links the app gives"). A pasted invite shows the app's own card.
+    - **No Share button on a tracker's page** (plan P19.3).
     - **The index is nearly empty**, so most real cards will be the kind
       with no figure until it fills.
-    - **iOS** is untouched: it shares the same links.
+    - **iOS** gives the same links (iOS spec 06, 13).
 45. **From your other apps** (§6; D-45). No artboard draws the section in
     first run or the rows in New tracker. What it leaves open:
     - **Plays only.** Songs played counts plays. Nothing suggests a tracker
@@ -5169,3 +5176,37 @@ accessibility, product and privacy, a first-time user) led to:
     - **The chosen format isn't known before the account is**: signed out, the
       public pages read 12-hour for everyone.
     - **The iOS app** prints 24-hour still (iOS spec 00, I-163).
+75. **When an automatic figure was** (the owner, 2027-01-01, with two phone
+    shots of Friends: "some peoples' activity is coming in without a
+    timestamp? and the order of items in the feed is off maybe?"). A tracker
+    that counts itself keeps one entry a day, stamped with its day alone
+    (noon UTC). Its card said "Today" with no clock, and was still put in the
+    feed at that noon: 07:00 in New York, so every one of them sat at the foot
+    of the day, under what had been logged hours before it.
+    - **It is when it was counted.** The index notes when it last heard of an
+      entry, and one like this is written again whenever its count changes, so
+      that is the time it says and its place in the feed (`dates.js#countedAt`).
+      Home's Friends today goes by it too.
+    - **A day counted to its end later has no time.** The last of yesterday's
+      songs are often counted this morning. That card says "Yesterday" and is
+      at the top of yesterday, never among this morning's.
+    - **A card of its own, one a day.** Its time moves with every count, so it
+      never joins what was logged by hand, whose card it would move or split.
+      Its like and replies hang off the same entry whichever tracker was
+      counted last.
+    - **One is singular** (the owner, the same day: "yes"): someone else's
+      "Bluesky posts 1 posts" reads "1 post", as your own already did, on a
+      card, in the sheet its chip opens, on Home, on their profile and their
+      tracker, and on a link's card. Only what the app counts for a tracker and
+      knows the word of (`connection.js#unitFor`, every tracker the app suggests
+      or has an idea for: articles, links, episodes and replies had no singular
+      anywhere until then): a unit its owner typed stays as they typed it.
+    What it leaves open:
+    - **Counted isn't happened.** A count is made when the person's app is
+      opened, so songs played at noon can say 4:57 PM. Nothing in the record
+      says when they were played.
+    - **Where the index has no word of it** (your own count not yet indexed,
+      or an entry read straight from its host) a card says its day alone, and
+      is placed at noon UTC, as before.
+    - **In the iOS app's core too**, written on Linux: its screens haven't
+      been built with it.

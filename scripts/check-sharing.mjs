@@ -2,7 +2,8 @@
 /**
  * check-sharing — asserts the Bluesky sharing models (plan P6.14):
  *
- *   utils/shareText.js     the payload builders: the check-in summary (public
+ *   utils/shareText.js     the payload builders (each link a page's own address
+ *                          and the ?ref code, no more): the check-in summary (public
  *                          answers only, the budget, the streak), the plain
  *                          invite (the ?ref link), challenge invites (never in
  *                          a space; mentions cleaned), boards and charts
@@ -32,7 +33,7 @@
  *                          moving time not public drops "in 52:10", a
  *                          distance not public (or in a space) posts the
  *                          count ("2 runs"); an auto-share posts no figure
- *   routes (P8.6)          the summary's OG card and link carry `route` (the
+ *   routes (P8.6)          the summary's OG card carries `route` (the
  *                          stored public route made coarse: og.js
  *                          #ogRouteParam, clear of the original ends by the
  *                          trim) and `color` only when exactly one shared
@@ -71,7 +72,9 @@ const L = await import('../src/utils/shareLog.js')
 const U = await import('../src/utils/units.js')
 const { readFileSync } = await import('node:fs')
 const { postBudget, utf8Len, POST_MAX_GRAPHEMES } = await import('../src/utils/richtext.js')
-const { shareUrl, ogImageUrl } = await import('../src/utils/og.js')
+const { ogImageUrl } = await import('../src/utils/og.js')
+const { buildAppLink } = await import('../src/utils/appLink.js')
+const { inviteLink } = await import('../src/screens/friends/share.js')
 const { sendComposedPost } = await import('../src/services/postService.js')
 const { widgetTile } = await import('../src/utils/dashboard.js')
 const { sessionRows } = await import('../src/utils/checkinFlow.js')
@@ -106,6 +109,12 @@ function ok(cond, msg) {
 }
 const points = (s) => Array.from(String(s || '')).length
 const params = (link) => new URL(link, 'https://app.test').searchParams
+const pathOf = (link) => new URL(link, 'https://app.test').pathname
+// A link is a page's address and who shared it, and nothing else: no /s, no title, no figure (P19.3).
+const plainLink = (link, path, ref) => {
+  eq(pathOf(link), path, 'the link is the page’s own address')
+  eq([...params(link)], ref ? [['ref', ref]] : [], 'and carries the referral code alone')
+}
 
 const now = new Date(ARTBOARD_NOW)
 const fx = buildFixture(PREVIEW_DID, now, { variant: 'dashboards' })
@@ -157,23 +166,18 @@ await check('checkinSummaryPayload: only the public answers, the rest named as l
 
 await check('checkinSummaryPayload: the link carries your referral and lands on your profile', () => {
   const p = T.checkinSummaryPayload({ name: 'Evening check-in', answers, session })
-  const q = params(p.link)
-  ok(new URL(p.link, 'https://app.test').pathname === '/s', 'through the /s share route')
-  eq(q.get('ref'), 'alexrivera.bsky.social', 'the ref')
-  eq(q.get('to'), '/profile/alexrivera.bsky.social', 'your public profile')
-  eq(q.get('title'), 'Evening check-in', 'the OG title')
-  eq(q.get('subtitle'), 'Water · Stretch · Run', 'the OG subtitle names only public trackers')
+  eq(p.link, '/profile/alexrivera.bsky.social?ref=alexrivera.bsky.social', 'the link as it is copied')
+  plainLink(p.link, '/profile/alexrivera.bsky.social', 'alexrivera.bsky.social')
   eq(p.ogImageUrl, ogImageUrl({ kind: 'log', title: 'Evening check-in', subtitle: 'Water · Stretch · Run', handle: session.handle }), 'the OG image')
   const byDid = T.checkinSummaryPayload({ name: 'Evening check-in', answers, session: { did: PREVIEW_DID } })
-  eq(params(byDid.link).get('ref'), PREVIEW_DID, 'the DID refers when there is no handle')
-  eq(params(byDid.link).get('to'), `/profile/${PREVIEW_DID}`, 'and names the profile')
+  plainLink(byDid.link, `/profile/${PREVIEW_DID}`, PREVIEW_DID)
 })
 
 await check('checkinSummaryPayload: nothing public, the check-in alone; nothing answered, nothing offered', () => {
   const p = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker: mood, text: 'Good' }], streak: '24 days', session })
   eq(p.message, 'Evening check-in done.\nCheck-in streak: 24 days.', 'only Mood: the check-in and the streak, no answer')
   ok(p.omittedAll === true && !/Mood|Good/.test(words(p)), 'nothing of Mood, and it says the answers are left out')
-  eq(params(p.link).get('subtitle'), null, 'no tracker names on the OG card')
+  eq(params(p.ogImageUrl).get('subtitle'), null, 'no tracker names on the OG card')
   eq(C.composerPrivacy({ payload: p }), 'Bluesky posts are public, so your answers are left out.', 'the composer says why')
   const space = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker: pulse, text: '52' }], session })
   ok(space.omittedAll && !/pulse|52/i.test(words(space)), 'only a space tracker: the check-in alone')
@@ -216,11 +220,12 @@ await check('referralInvitePayload: the invite, the card and the ?ref link', () 
   eq(p.kind, 'invite', 'kind')
   eq(p.message, T.referralInviteText(), 'referralInviteText')
   ok(!/—/.test(p.message), 'no em dash')
-  const q = params(p.link)
-  eq(q.get('ref'), 'alexrivera.bsky.social', 'the referral code')
-  eq(q.get('to'), '/', 'lands on Home')
-  eq(q.get('kind'), 'referral', 'the referral OG card')
-  ok(p.link === shareUrl({ kind: 'referral', title: 'Join @alexrivera.bsky.social on Ethogram', subtitle: 'Track anything in your life, alone or with friends.', handle: 'alexrivera.bsky.social', ref: 'alexrivera.bsky.social', to: '/' }), 'shareUrl, built from the session')
+  eq(p.link, '/?ref=alexrivera.bsky.social', 'the app’s address and the referral code')
+  eq(p.link, buildAppLink({ ref: session.handle }), 'buildAppLink, built from the session')
+  eq(inviteLink(session), p.link, 'the same link Share gives')
+  eq(inviteLink({ did: PREVIEW_DID }), buildAppLink({ ref: PREVIEW_DID }), 'by DID where there is no handle')
+  eq(inviteLink(null), '/', 'signed out it is the app’s address')
+  eq(p.ogImageUrl, ogImageUrl({ kind: 'referral', title: 'Join @alexrivera.bsky.social on Ethogram', subtitle: 'Track anything in your life, alone or with friends.', handle: 'alexrivera.bsky.social' }), 'the referral OG card')
   ok(JSON.stringify(p.embed) === JSON.stringify(T.inviteCardEmbed({ link: p.link, handle: 'alexrivera.bsky.social' })), 'inviteCardEmbed')
   eq(p.embed.external.title, 'Join @alexrivera.bsky.social on Ethogram', 'the card title')
   eq(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).embed.external.title, 'Join on Ethogram', 'no handle: no stray space')
@@ -270,7 +275,7 @@ await check('shareBoard: a chart’s post is its tile’s figure, linking to its
   const p = B.chartSharePayload({ widget: runChart, tracker: run, entries: entries(run), session })
   ok(p && p.message.startsWith(`${m.heading}: ${m.value}`), `the tile's figure (${p?.message})`)
   const [, did, nsid, rkey] = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(run.uri)
-  eq(params(p.link).get('to'), `/profile/${did}/${nsid}/${rkey}`, 'a chart lands on its tracker’s public page, not your Board')
+  plainLink(p.link, `/profile/${did}/${nsid}/${rkey}`, 'alexrivera.bsky.social') // its tracker's public page, not your Board
   ok(B.chartShareable(runChart, run, entries(run)), 'Run’s chart can be posted')
   ok(B.chartSharePayload({ widget: moodChart, tracker: mood, entries: entries(mood), session }) === null && !B.chartShareable(moodChart, mood, entries(mood)), 'Mood’s never')
   ok(B.chartSharePayload({ widget: runChart, tracker: null, session }) === null, 'a chart whose tracker is gone: null')
@@ -283,7 +288,7 @@ await check('shareBoard: a chart’s post is its tile’s figure, linking to its
   eq(b.omitted, ['Mood'], 'Mood named as left out')
   eq(C.composerPrivacy({ payload: b }), 'Bluesky posts are public, so Mood is left out.', 'and the composer says so')
   eq(b.subject, weekly.uri, 'names the board')
-  eq(params(b.link).get('to'), '/profile/alexrivera.bsky.social', 'a board lands on your profile, never /trackers/board')
+  plainLink(b.link, '/profile/alexrivera.bsky.social', 'alexrivera.bsky.social') // your profile, never /trackers/board
   ok(points(b.message) <= POST_MAX_GRAPHEMES, 'fits a post')
   ok(B.boardSharePayload({ session }) === null, 'no board, nothing')
   ok(B.boardSharePayload({ dashboard: weekly, widgets: [moodChart], trackers: st.trackers, entriesByTracker: st.entriesByTracker, session }) === null, 'a board of off-profile charts only: nothing to share')
@@ -329,7 +334,8 @@ await check('shareLog: a weekly summed goal posts its week, never the all-time t
   eq(post.message, 'Run this week: 14.1 of 20 km', 'worded as a total')
   ok(!/163/.test(words(post)), 'the all-time sum appears nowhere')
   eq(post.embed.external.description, '14.1 of 20 km this week · Track anything in your life, alone or with friends.', 'the card')
-  eq(params(post.link).get('value'), '14.1 of 20 km this week', 'the OG value')
+  eq(params(post.ogImageUrl).get('value'), '14.1 of 20 km this week', 'the OG value')
+  eq([...params(post.link).keys()].filter((k) => k !== 'ref'), [], 'no figure in the link')
   const goal = T.accountabilityPost({ name: 'Run', substrate: 'number', event: 'goal', figure: { ...f, valueText: '20.3 of 20 km' } })
   eq(goal.message, 'Hit my goal on Run this week: 20.3 of 20 km.', 'a goal reached, in its week')
   const unscoped = { ...run, value: { ...run.value, goal: { ...run.value.goal, scope: undefined, period: undefined } } }
@@ -371,7 +377,7 @@ await check('shareLog: a measured Run posts in the composer\'s units (D-24, D-25
     eq(L.logShareFigure(mrun, [], { valueScaled: base(102) }).valueText, '10.20 km', 'a record: that one value')
     const post = T.accountabilityPost({ name: 'Run', substrate: 'number', figure: L.logShareFigure(mrun, entries, { now }), handle: session.handle, ref: session.handle })
     eq(post.message, 'Run this week: 14.10 of 20 km')
-    eq(params(post.link).get('value'), '14.10 of 20 km this week', 'the OG value is the same words')
+    eq(params(post.ogImageUrl).get('value'), '14.10 of 20 km this week', 'the OG value is the same words')
   })
   as('imperial', PREVIEW_DID, () => {
     eq(L.logShareFigure(mrun, entries, { now }).valueText, '8.76 of 12.43 mi', 'imperial: miles')
@@ -413,7 +419,7 @@ await check('accountabilityPost: "Include the figure" off leaves every figure ou
     const p = T.accountabilityPost({ ...args, share: nameOnly, handle: session.handle, ref: session.handle })
     eq(p.message, message, `${args.name} ${args.event || 'log'}`)
     ok(!/\d/.test(p.embed.external.title + p.embed.external.description), `no figure on the card (${p.embed.external.title} | ${p.embed.external.description})`)
-    eq(params(p.link).get('value'), null, 'no OG value')
+    eq(params(p.ogImageUrl).get('value'), null, 'no OG value')
     ok(!/[?&]value=/.test(p.ogImageUrl), 'no value on the OG image')
   }
   const withMsg = T.accountabilityPost({ name: 'Weight', substrate: 'number', figure: { valueText: '82.4 kg' }, share: { includeStreak: false, message: 'Keeping myself honest.' } })
@@ -697,7 +703,7 @@ function workoutAnswer(t, rows) {
 }
 const waterAnswer = { tracker: water, text: '8 of 8' }
 
-await check('routes: one public routed answer puts the coarse stored route and its colour on the card and the link', () => {
+await check('routes: one public routed answer puts the coarse stored route and its colour on the card, never in the link', () => {
   ok(R.isPublicRoute(STORED) && !R.isPublicRoute(STORED_PRIVATE), 'the stored routes')
   asOwner('metric', () => {
     const run = routedRun('public')
@@ -705,10 +711,9 @@ await check('routes: one public routed answer puts the coarse stored route and i
     const p = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [waterAnswer, workoutAnswer(run, [row])], session })
     const want = ogRouteParam(STORED.polyline)
     ok(typeof want === 'string' && want.length <= R.OG_ROUTE_MAX_CHARS, `a coarse param (${want?.length} characters)`)
-    for (const [where, url] of [['ogImageUrl', p.ogImageUrl], ['link', p.link]]) {
-      eq(params(url).get('route'), want, `${where}: route= is ogRouteParam(stored)`)
-      eq(params(url).get('color'), 'brick', `${where}: color= the tracker's label`)
-    }
+    eq(params(p.ogImageUrl).get('route'), want, 'ogImageUrl: route= is ogRouteParam(stored)')
+    eq(params(p.ogImageUrl).get('color'), 'brick', 'ogImageUrl: color= the tracker\'s label')
+    plainLink(p.link, '/profile/alexrivera.bsky.social', 'alexrivera.bsky.social')
     eq(p.message, 'Evening check-in done.\nWater: 8 of 8\nRunning: Ran 10.2 km in 52:10', 'the post\'s words carry no route')
     ok(!words(p).includes(want) && !words(p).includes(STORED.polyline), 'nor its embed')
     // The coarse line: at most 80 points at precision 4, clear of the ORIGINAL ends.
@@ -768,7 +773,7 @@ await check('routes: a summary with no route is exactly as before; nothing else 
   const before = T.checkinSummaryPayload({ name: 'Evening check-in', answers, session })
   const og = { kind: 'log', title: 'Evening check-in', subtitle: 'Water · Stretch · Run', handle: session.handle }
   eq(before.ogImageUrl, ogImageUrl(og), 'the summary\'s exact ogImageUrl')
-  eq(before.link, shareUrl({ ...og, ref: session.handle, to: params(before.link).get('to') }), 'and its link')
+  eq(before.link, buildAppLink({ ref: session.handle, path: '/profile/alexrivera.bsky.social' }), 'and its link')
   asOwner('metric', () => {
     const plain = workoutOf('run', 'Running', {}, { color: 'brick' })
     const a = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [waterAnswer, workoutAnswer(plain, [wEntry(plain, '3kwrd', TEN)])], session })

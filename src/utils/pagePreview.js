@@ -5,7 +5,7 @@
 //
 //   previewTarget(path)        an address → what to look up for it
 //   homeCard() … groupCard()   the looked-up public records → a card
-//   shareCard(params)          a /s share link's params → a card
+//   shareCard(params)          a post's card, or an old /s link's: its params → a card
 //
 // A card is plain words and numbers, no colour but a tracker's own `color`
 // (a label id or the owner's hex, as data): `{ kind, meta: { title,

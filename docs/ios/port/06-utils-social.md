@@ -195,8 +195,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    `*-._`; space → `+`; everything else `%XX` (uppercase hex) of the UTF-8
    bytes (`~` → `%7E`, `'` → `%27`, `!` → `%21`, `(` → `%28`). Keys keep the JS
    object order; `null`, `undefined` and `''` are dropped, `0` is kept. In
-   `shareUrl` the `ref` key always comes **last** (it is destructured out and
-   re-added). Never use `URLComponents.queryItems` (it leaves `/ : @ ? ' ( ) ~`
+   `buildAppLink` the `ref` key comes **first**. Never use `URLComponents.queryItems` (it leaves `/ : @ ? ' ( ) ~`
    unescaped and writes `%20`).
 4. **Date-only ISO strings parse as UTC midnight; date-times without an offset
    parse as local.** `new Date('2026-10-18')` is `2026-10-18T00:00:00Z`;
@@ -237,7 +236,9 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    person's free-standing entries join their latest card when on the same local
    day and `card.oldest - t <= 15 min`, so entries 12 minutes apart in a chain
    are one card. (Until then the hour was measured from the card's newest.) A
-   yes or no said twice is one item first (`foldRepeats`, 2.3). Rows are walked newest first; a card keeps
+   yes or no said twice is one item first (`foldRepeats`, 2.3). What was
+   counted for them in a day (`isDayOnly`) is one card, apart from the rest
+   (C-246). Rows are walked newest first; a card keeps
    `items` oldest first; its lead is the earliest item unless a previously shown
    lead (by URI) is on it.
 10. **Two number voices and one hidden pre-round.** `formatNum` (max 3
@@ -295,7 +296,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     stripped. Share links and OG image
     URLs must point at the web origin, not a custom scheme, because other people
     open them. When unset, the JS falls back to `''` (relative links); `AppLinks`
-    does the same so tests can assert `"/s?…"`. In the app an empty origin is
+    does the same so tests can assert `"/profile/…"`. In the app an empty origin is
     a configuration error (C-35): a DEBUG assertion, the Release "Check web
     origin" build step, and the share and invite actions hidden if it is still
     empty at runtime.
@@ -668,7 +669,8 @@ a total counting from its start says from when, `period` "since 1 Jan", P9.3).
 
 ### 1.26 `og.js`
 
-`ogImageUrl(params)` → `"<origin>/api/og?<qs>"`, `shareUrl({ ref, ...params })` → `"<origin>/s?<qs>"`,
+`ogImageUrl(params)` → `"<origin>/api/og?<qs>"` (`shareUrl`, a `/s` link, is gone since web P19.5, 2027-01-01: every
+link is `appLink.js#buildAppLink`'s),
 `ogRouteParam(polyline)` → string | undefined (new: the coarse line for the card's `route`).
 Not an export of `og.js`: where `api/share.js` sends a person who opens a
 `/s` link (inside its handler), which the port needs for a `/s` link the app
@@ -931,7 +933,9 @@ Gotchas:
 - (new) `dimension` and `unitOverride` ride on an entry item only when truthy
   and the tracker is not connected (a connected tracker never measures, 07
   `measureOf`), so `FigureHelpers.itemTracker` can convert the item for each
-  reader. Every other item is byte for byte as before.
+  reader. Every other item is byte for byte as before. A connected one carries
+  its `connection` instead (the web's whole `trackerRecord`, or the store's
+  `tracker`), for its unit beside one (05 `unitFor`).
 
 ### 2.2 `feedItem.js`
 
@@ -983,7 +987,7 @@ public; `''` when no public column reads).
 | `substrate === 'project'` | `words(title || 'A step', 24)` |
 | `inputMethod === 'toggle'` | `(value || 0) >= 1 ? 'Done' : 'Not done'` |
 | (new) `m = measuredFigureStored(itemTracker(item), value || 0)` non-nil | `m` (07: the reader's units, `"3.25 mi"`; the owner's pin only for the owner) |
-| otherwise (number) | `real = Math.round(fromStored(value || 0, scale || 0) * 1000) / 1000`; `formatReading(real, unit)` |
+| otherwise (number) | `real = Math.round(fromStored(value || 0, scale || 0) * 1000) / 1000`; `formatReading(real, unitFor(itemTracker(item), real))` (05: `1 post`) |
 
 **`whoOf(item, myDid)`**: `myDid && item.actorDid === myDid` → `'you'`;
 `actorHandle` → `"@" + handle`; `actorName`; `actorDid` →
@@ -1123,6 +1127,8 @@ Constants: `SESSION_GAP_MIN = 15`; `MIN = 60000`; `DAY = 86400000`;
 (2.0.3).
 
 **`itemTime(item)`**: `parse(createdAt) ?? parse(endedAt) ?? parse(startedAt) ?? (date ? parse(`${date}T12:00:00`) : null)`;
+before that, an item with `isDayOnly(item)` and an `indexedAt` that parses is
+`countedAt(item) ?? dayEnd(item.date)` (05 §2.10.9, C-246).
 `parse(s) = Date.parse(s || '')` finite or null. Note `??`: a parse that yields
 `0` (the epoch) is kept. The date fallback is **local noon**.
 
@@ -1169,7 +1175,8 @@ inputMethod === 'rating':
     else → amountText(v, scale, '')
 target = Number(item.target)
 inputMethod === 'counter' && isFinite(target) && target > 0 → `${amountText(v, scale, '')} of ${target.toLocaleString()}`
-else → measuredFigureStored(itemTracker(item), v) ?? amountText(v, scale, unit)     // new: the reader's units
+else → measuredFigureStored(itemTracker(item), v)                                    // new: the reader's units
+       ?? amountText(v, scale, unitFor(itemTracker(item), fromStored(v, scale || 0)))   // 05: "1 post"
 ```
 
 (new) The last branch reads a measured amount in the reader's units through
@@ -1244,24 +1251,27 @@ the day's answering occurrence.
 ```
 gap = gapMin * 60000
 rows = foldRepeats(items with t = itemTime(it) != null, occ = occurrenceOf(it) || null, leads); stable sort by t desc
-cards = []; lastFree = Map(actor → card); byOcc = Map(`${actor}|${occ.key}` → card)
+cards = []; lastFree = Map(actor → card); byOcc = Map(`${actor}|${occ.key}` → card); counted = Map(`${actor}|${date}` → card)
 for r in rows:
     actor = r.it.actorDid || ''
+    day = !r.occ && gap !== Infinity && isDayOnly(r.it) ? `${actor}|${r.it.date}` : null      // C-246
     if r.occ: card = byOcc.get(`${actor}|${r.occ.key}`)
+    else if day: card = counted.get(day)
     else: c = lastFree.get(actor); card = c if c && (gap === Infinity || (dayOf(c.oldest) === dayOf(r.t) && c.oldest - r.t <= gap))
     if !card:
         card = { actorDid: it.actorDid || null, actorHandle: || null, actorName: || null, actorAvatar: || '',
                  actorSupporter: typeof it.actorSupporter === 'boolean' ? it.actorSupporter : null,
                  occ: r.occ, items: [], newest: r.t, oldest: r.t }
-        cards.push(card); register in byOcc (occ) or lastFree (free)
+        cards.push(card); register in byOcc (occ), counted (day) or lastFree (free)
     card.items.unshift(r.it)                        // ends oldest first
     oldest = min, newest = max
     fill actorName/handle/avatar from the item when the card has none
     actorSupporter: item true → true; item false and card null → false
 for c in cards:
-    c.lead = (leads non-empty ? c.items.find(i => i.uri && leads.has(i.uri)) : null) || c.items[0]
+    c.lead = (leads non-empty ? c.items.find(i => i.uri && leads.has(i.uri)) : null) || firstLead(c.items)
+             // firstLead: items[0], or where that is isDayOnly the item whose String(uri || id) is lowest (C-246)
     c.id = `${c.actorDid || ''}|${c.occ ? c.occ.key : c.lead.id || c.lead.uri}`
-    c.at = cardTime(c)      // occ.at read, else the newest item with a time of its own (not `isDayOnly`), else c.newest
+    c.at = cardTime(c)      // occ.at read, else c.newest
 stable sort cards by at desc, then newest desc
 ```
 
@@ -1536,10 +1546,11 @@ number:  method = v.inputMethod || (Array.isArray(v.categories) ? 'clock' : null
          agg = goal.type === 'reach' ? goal.aggregation || 'latest' : null
          t = { uri: row.uri, value: v }; measured = isMeasured(t)                              // new (07)
          show(real) = measured ? measuredFigure(t, real, { bare: true }) : fmt(real, scale)  // new
-         unit = measured ? figureUnit(t) : v.unit || row.unit || ''                          // changed
-         agg 'sum'  → show(Σ vals), unit, 'this week'
-         agg 'mean' → show(mean), unit, 'average this week'
-         else       → latest = latestEntry(week); value show(fromStored(Number(latest.value.value) || 0, scale))
+         unit(n) = measured ? figureUnit(t) : unitFor({ value: { ...v, unit: v.unit || row.unit || '' } }, n)
+                   over the figure as it prints (n rounded to min(scale, 2) places): "1 post"   // 05 2.21.2
+         agg 'sum'  → show(Σ vals), unit(that), 'this week'
+         agg 'mean' → show(mean), unit(that), 'average this week'
+         else       → latest = latestEntry(week); value show(fromStored(Number(latest.value.value) || 0, scale)), unit(that)
                       note latest.value.date === wk.to ? 'today' : 'last logged'
 
 workoutTile(row, v, entries, week, now, base):                                               // new
@@ -2492,7 +2503,7 @@ title = jsTrim(String(name || '')) || 'My tracker'
 { valueText = '', period = '', total = false, streak = 0 } = figure || {}
 og = [kind: event, title, handle: handle || nil, subtitle: 'Public accountability in the Atmosphere']
 if !nameOnly: event streak && streak → value String(streak), unit 'days'; else valueText → value period ? `${valueText} ${period}` : valueText
-link = shareUrl(og + [ref: ref || nil, to])         // ref last after stripping (2.0.5)
+link = buildAppLink({ ref, path: to })              // a page's own address (web P19.5)
 message = logPostText({ trackerName: name, kind: substrate, valueText, period, total, streak, note, event, custom: share?.message, includeStreak: !nameOnly })
 embed = logCardEmbed({ link, trackerName: name, event, valueText, period, streak, nameOnly })
 { message, embed, link, ogImageUrl: ogImageUrl(og) }
@@ -2523,11 +2534,11 @@ identical with `challenge` for `league` (`“a challenge”`, `Challenge · ${AP
 
 **Paths.** `GROUPS_PATH = '/friends/groups'`, `BOARD_PATH = '/trackers/board'`;
 `recordSharePath(uri)`: `/^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/` → `/profile/$1/$2/$3`
-else nil (space URIs have more segments: nil); `challengeSharePath(c)` =
-`recordSharePath(c.uri) || GROUPS_PATH`; `profileSharePath(session)`: handle
+else nil (space URIs have more segments: nil); `challengeSharePath(c)`: the
+same match → `/challenge/$1/$3`, else `GROUPS_PATH` (web P19.5); `profileSharePath(session)`: handle
 (minus `@`) else did → `/profile/<who>`; else `/`.
 `refOf(session) = session.handle || session.did` (the `@` is stripped later by
-`shareUrl`); `handleOf(session)` = handle minus `@` or nil.
+`buildAppLink`); `handleOf(session)` = handle minus `@` or nil.
 
 **Gates.** `inSpace(record) = !!(record?.space || isSpaceUri(record?.uri))`;
 `shareableTracker(t) = t && !inSpace(t) && t.value.visibility === 'public'`
@@ -2540,7 +2551,7 @@ non-empty after stripping one leading `@` and trimming; first per DID;
 **`challengeInvitePayload({ challenge, mentions = [], session = null, to = null })`**:
 in a space → nil; `v = challenge.value ?? challenge ?? {}` (a record or a bare
 value); og `[kind: 'challenge', title: v.name || 'Challenge', subtitle: v.description || rankDescriptor(v), handle: session?.handle]`;
-`link = shareUrl(og + [ref: refOf(session), to: to || challengeSharePath(challenge)])`;
+`link = buildAppLink({ ref: refOf(session), path: to || challengeSharePath(challenge) })`;
 `{ kind: 'challenge', message: challengeInviteMessage({ challengeName: v.name, unit: figureUnit(v.template || {}), goalType: v.goal?.type }), mentions: cleanMentions(mentions), embed: challengeInviteEmbed({ link, challengeName: v.name, description: v.description }), link, ogImageUrl: ogImageUrl(og), subject: challenge?.uri || nil }`.
 (changed: `unit` is `figureUnit(template)`, 07: composed once for everyone in
 the inviter's units, `"Come compete for the most mi."`; a free-text template
@@ -2750,7 +2761,7 @@ reads empty → false
   `message = fitPostLines({ head: `${name}:`, lines: shown.map(chartLine) })`;
   `headings` = unique tile headings of `shown` (tiles over `broadcastRows`); og
   `[kind: 'log', title: name, subtitle: clip(headings.join(' · '), 120), handle]`;
-  link `shareUrl(og + [ref: handle || did, to: profileSharePath(session)])`;
+  link `buildAppLink({ ref: handle || did, path: profileSharePath(session) })`;
   embed title `${name} · ${APP_NAME}`, description `${clip(headings.join(', '), 200)}. ${APP_TAGLINE}`;
   `{ kind: 'log', message, embed, link, ogImageUrl, subject: dashboard.uri || nil, omitted: nil when empty }`.
 
@@ -2879,12 +2890,10 @@ else streak / reach / number by goal. `triggerFor(t)`: the stored
   (`AppConfig.webAppURL`'s absolute string, trailing `/` stripped), `""`
   when unset (in the app a configuration error, C-35; fact 17).
 - `ogImageUrl(params)` = `${origin}/api/og?${qs(params)}`.
-- `shareUrl({ ref, ...params })` = `${origin}/s?${qs({ ...params, ref: ref ? String(ref) minus one leading '@' : undefined })}`.
-  `qs` per 2.0.5; `ref` is last.
 - `buildAppLink({ ref, path = '/', params = {} })`: `usp` with `ref` first
   (minus `@`) when truthy, then `params` (skipping null and `''`); `p = path`
   with a leading `/` added when missing; `${origin}${p}${qs ? '?' + qs : ''}`.
-  Used by `referralService.inviteLink`. `usp.set` replaces a repeated key
+  Every link the app gives (web P19.5), and `referralService.inviteLink`. `usp.set` replaces a repeated key
   (a `ref` in `params` would win over the referrer); no caller passes one
   (`buildInviteLink` is its one caller, with Friends' and Invites' params),
   so the port's ordered list gives the JS's output for every call (settled
@@ -3676,7 +3685,7 @@ the folder of its source file (00 §4.6): `Util/Core/` for 5.1 (built),
 | `Util/Social/Share/ShareBoard.swift` | `shareBoard.js` (12-screens lists `Boards/ShareBoard.swift`; one file, section 6) | `ShareBoard` |
 | `Util/Social/Share/ShareLog.swift` | `shareLog.js` | `ShareLog` |
 | `Util/Social/Share/ShareTriggers.swift` | `shareTriggers.js` | `ShareTriggers`, `TriggerOption` |
-| `Util/Social/Share/OG.swift` | `og.js`, `appLink.js`, `api/share.js`'s landing rule | `AppLinks` (origin; instance methods `ogImageURL(_:)`, `shareURL(_:ref:)`, `buildAppLink(ref:path:params:)`, `shareDestination(query:)`, as 3.10; static `ogRouteParam(_:)`, new), `OGKind` |
+| `Util/Social/Share/OG.swift` | `og.js`, `appLink.js`, `api/share.js`'s landing rule | `AppLinks` (origin; instance methods `ogImageURL(_:)`, `buildAppLink(ref:path:params:)`, `shareDestination(query:)`, as 3.10 (`shareURL(_:ref:)` is gone since web P19.5); static `ogRouteParam(_:)`, new), `OGKind` |
 | `Util/Routing/Permalinks.swift` | `permalinks.js` | `Permalinks`, `SplitURI`, `SpaceAddress`, `RecordRoute`, `ComposerKind` |
 
 Conventions (as 04): value types, `Sendable`, no global mutable state, `now`
@@ -3800,6 +3809,7 @@ public struct FeedItem: Sendable, Hashable, Codable, Identifiable {
     public var unitOverride: String?         // the owner's pin, raw; read only for the owner (07)
     public var entryMode: String?            // "workout" only (a cricket game's never rides)
     public var sport: String?                // raw as stored (untrimmed); only with entryMode "workout"
+    public var connection: JSONObject?       // what a connected tracker counts, for its unit beside one (05 unitFor)
     public var route: String?                // a PUBLIC route's polyline only (fact 18); nil = no `route` key
     // entry
     public var date: String?
@@ -3830,7 +3840,7 @@ public struct FeedItem: Sendable, Hashable, Codable, Identifiable {
 
     /// The figures holder's input (07 FigureItemFields, C-160): tracker, trackerUri, uri,
     /// inputMethod, unit, scale, dimension, unitOverride, fieldSchema (raw: `fieldSchema?.map(\.json)`),
-    /// entryMode, sport. `FigureHelpers.itemTracker(item.figureFields)` is the JS `itemTracker(item)`.
+    /// entryMode, sport, connection. `FigureHelpers.itemTracker(item.figureFields)` is the JS `itemTracker(item)`.
     public var figureFields: FigureItemFields { get }
     /// The same holder as 08's TrackerRef (3.4): `tracker`, else a RepoRecord with uri, rkey "", collection "".
     public var holderRecord: TrackerRef { get }
@@ -4926,8 +4936,7 @@ public struct AppLinks: Sendable, Hashable {
     public var origin: String                         // AppConfig.webAppURL's absolute string, trailing "/" stripped; "" when unset (C-35)
     public init(origin: String?)
     public func ogImageURL(_ params: [(String, String?)]) -> String       // "<origin>/api/og?<qs>"
-    public func shareURL(_ params: [(String, String?)], ref: String?) -> String    // "<origin>/s?<qs>&ref=<ref minus @>"
-    public func buildAppLink(ref: String?, path: String = "/", params: [(String, String?)] = []) -> String
+    public func buildAppLink(ref: String?, path: String = "/", params: [(String, String?)] = []) -> String    // every link the app gives: "<origin><path>?ref=<ref minus @>"
     /// Where api/share.js sends someone who opens a /s link (2.21): a path (and query) on this
     /// origin, CALLBACK_PARAMS dropped, `ref` set from the link's own `ref` minus one "@"; "/" for anything off-site.
     public func shareDestination(query: [(String, String)]) -> String
@@ -4938,7 +4947,7 @@ public struct AppLinks: Sendable, Hashable {
 public enum OGKind: String, Sendable { case log, goal, record, streak, challenge, referral, profile }   // the kinds the app sends (api/og.js also labels `invite`)
 ```
 
-**Since `ddecb23`.** The iOS app builds the `/api/og` and `/s` URLs; it
+**Since `ddecb23`.** The iOS app builds the `/api/og` URLs (and no `/s` one since web P19.5); it
 never draws the card. `api/og.js`' route drawing (2.21, the box, the stroke,
 the colours) and `api/share.js`' forwarding stay web functions, so nothing in
 Swift ports them (I-63). `ogRouteParam` is one call to 09's
@@ -5020,7 +5029,7 @@ answers; Foundation Models (22) must route any generated share text through
 - Every suite: `cal = JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)`;
   `locale = Locale(identifier: "en_US")` unless the group says **en-GB**
   (`Locale(identifier: "en_GB")`); `words = DateWords(locale:, timeZone:)`;
-  `links = AppLinks(origin: nil)` (origin `""`, so links read `/s?…`).
+  `links = AppLinks(origin: nil)` (origin `""`, so links read `/profile/…`).
 - Where a vector feeds a JS string or junk to a parameter Swift types as a
   number (`amountText("x", …)`, `joinedCount("x")`, `membersText("2")`,
   `clampEvery("12")`, `metricOf(scale "9")`, `ordinal("x")`), the Swift test
@@ -5204,10 +5213,9 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 
 ### 5.3 Links (`OGTests`)
 
-- `links.shareURL([("kind","challenge"),("title","Autumn kilometres"),("to","/profile/did:plc:mira/app.ethogram.challenge/c1")], ref: "@alex.test")`
-  → `"/s?kind=challenge&title=Autumn+kilometres&to=%2Fprofile%2Fdid%3Aplc%3Amira%2Fapp.ethogram.challenge%2Fc1&ref=alex.test"`.
+- `links.buildAppLink(ref: "@alex.test", path: "/challenge/did:plc:mira/c1")` → `"/challenge/did:plc:mira/c1?ref=alex.test"`.
 - `links.ogImageURL([("kind","log"),("title","B"),("subtitle","1 chart"),("handle",nil)])` → `"/api/og?kind=log&title=B&subtitle=1+chart"`.
-- `AppLinks(origin: "https://app.test/").shareURL([("title","x")], ref: nil)` → `"https://app.test/s?title=x"`.
+- `AppLinks(origin: "https://app.test/").ogImageURL([("title","x")])` → `"https://app.test/api/og?title=x"`.
 - `buildAppLink(ref: "@alex", path: "invite", params: [("c","at://x"),("e","")])` → `"/invite?ref=alex&c=at%3A%2F%2Fx"`.
 - `shareDestination(query:)` on `AppLinks(origin: "https://app.test")` (each row is the
   `location.replace` target `api/share.js` writes for `https://app.test/s?<query>`; `to` and `ref` shown decoded):
@@ -5443,6 +5451,12 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   lines `18:00 · 20m`, `18:12 · 25m`; at 18:40 they are 2 cards (web D-59).
 - Sittings (web D-59): 10:00 and 10:15 → 1 card, 10:00 and 10:16 → 2; 10:00, 10:12, 10:24, 10:36 → 1. A yes at 13:43 and
   again at 14:01, same day and note `Light Bringer` → 1 card of 1 item, `Reading · 13:43`, one line.
+- Automatic figures (C-246; stamped `2026-10-18T12:00:00.000Z`): Mira's Songs heard at 16:57 over her Coffee logged at 16:39,
+  Jonas's Posts heard at 13:29 over his Water logged at 07:23 → `Songs · 16:57`, `Coffee · 16:39`, `Posts · 13:29`,
+  `Water · 07:23`; the 17th's heard at 21:10 → `Songs · Yesterday 21:10`, heard on the 18th at 08:02 → `Songs · Yesterday`, over
+  what was logged at 22:00 on the 17th; with no `indexedAt`, `Songs · Today`. One of an amount in `posts` connected to
+  `app.bsky.feed.post` → `Bluesky posts 1 post`, 2 → `2 posts`; with no `connection`, `1 posts`. Songs (15:47 or 16:20) and Posts (11:02) beside
+  Reading (15:36) and Journal (15:48) → 2 cards; the counts' lead and id don't change with the count.
 - Leads: `page1 = clusterItems(miraEvening[2...])`; `clusterItems(miraEvening, leads: Set(page1.map { $0.lead.uri }))` →
   same `id` and lead as `page1[0]`, 4 items; a fresh `clusterItems(miraEvening)` leads with `miraEvening[0]`.
 - Likes over Mira's evening with counts `[3, 0, 0, 1]`, `likedByMe` on item 0, local likes `[item 0]`:
@@ -6166,9 +6180,9 @@ recomputed with the placeholder).
 - Summary with answers `[Water '8 of 8', Stretch 'Done', Mood 'Good', Run '5.9 km', pulse '52 bpm']`, name `Evening check-in`:
   message `"Evening check-in done.\nWater: 8 of 8\nStretch: Done\nRun: 5.9 km"`; nothing of Mood or pulse in the message or card;
   `omitted ["Mood", "Resting pulse"]`; kind log; `embed.uri == link`; card title `Evening check-in · Ethogram`; description starts
-  `Water, Stretch, Run. `. Link path `/s`; params `ref alexrivera.bsky.social`, `to /profile/alexrivera.bsky.social`,
-  `title Evening check-in`, `subtitle Water · Stretch · Run`; `ogImageUrl == ogImageURL([kind log, title, subtitle, handle])`.
-  Session without handle → `ref` and `to` use the DID.
+  `Water, Stretch, Run. `. Link `/profile/alexrivera.bsky.social?ref=alexrivera.bsky.social`;
+  `ogImageUrl == ogImageURL([kind log, title, subtitle Water · Stretch · Run, handle])`.
+  Session without handle → `ref` and the profile use the DID.
 - Only Mood + streak `24 days` → `"Evening check-in done.\nCheck-in streak: 24 days."`, `omittedAll true`, no subtitle param,
   composer privacy `Bluesky posts are public, so your answers are left out.`; only pulse → omittedAll; no answers → nil;
   a blank reading → nil; some public → `omittedAll` nil.
@@ -6179,9 +6193,9 @@ recomputed with the placeholder).
 - Fit: 12 public trackers `Tracker number <i>` with 80 × `x` readings + streak → ≤ 300 scalars, `And <k> more.`, lines + k = 12, each
   reading ≤ 60 scalars, ends `Check-in streak: 24 days.`
 - `fitPostLines(head H, [a, b], tail T)` → `"H\na\nb\nT"`; `([200 x, 200 y, 200 z])` → `"<200 x>\nAnd 2 more."`.
-- Invite: `referralInvitePayload(session)` → kind invite, message `referralInviteText()` (no em dash), params ref, `to /`, `kind referral`;
-  link equals `shareURL([kind referral, title Join @alexrivera.bsky.social on Ethogram, subtitle <TAGLINE>, handle], ref)`
-  (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+Ethogram&subtitle=Track+anything+in+your+life%2C+alone+or+with+friends.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
+- Invite: `referralInvitePayload(session)` → kind invite, message `referralInviteText()` (no em dash); link
+  `/?ref=alexrivera.bsky.social`; OG image `ogImageURL([kind referral, title Join @alexrivera.bsky.social on Ethogram, subtitle <TAGLINE>, handle])`
+  (`/api/og?kind=referral&title=Join+%40alexrivera.bsky.social+on+Ethogram&subtitle=Track+anything+in+your+life%2C+alone+or+with+friends.&handle=alexrivera.bsky.social`);
   message `I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.`;
   embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on Ethogram`, description
   `<TAGLINE> Your records stay in your own account.`; no handle → `Join on Ethogram` and ref the DID;
@@ -6189,10 +6203,10 @@ recomputed with the placeholder).
 - Challenge invite (social fixture, `CH`, value `{Autumn kilometres, 'Most km in October.', number, {reach}, template {km}}`,
   mentions `[{mira, mira.test, avatar}, {did:plc:nohandle, ""}, nil]`, session `{did:plc:alex, alex.test}`):
   message `I started a challenge on Ethogram: “Autumn kilometres”. Come compete for the most km.`; mentions `[{mira, mira.test}]`;
-  card title `Autumn kilometres · Ethogram`, description `Most km in October.`, `uri == link`; link ==
-  `shareURL([kind challenge, title Autumn kilometres, subtitle Most km in October., handle alex.test, to /profile/did:plc:mira/app.ethogram.challenge/c1], ref alex.test)`;
-  `challengeSharePath(CH)` → `/profile/did:plc:mira/app.ethogram.challenge/c1`; no uri → `/friends/groups`; a space URI →
-  `/friends/groups`; a legacy `to: "/challenges"` lands in the link as `to=%2Fchallenges`; no `to=%2Fchallenges|%2Finsights` otherwise;
+  card title `Autumn kilometres · Ethogram`, description `Most km in October.`, `uri == link`; link
+  `/challenge/did:plc:mira/c1?ref=alex.test`;
+  `challengeSharePath(CH)` → `/challenge/did:plc:mira/c1`; no uri → `/friends/groups`; a space URI →
+  `/friends/groups`; `to: "/friends/groups"` with no session → link `/friends/groups`;
   OG image `ogImageURL([kind challenge, title, subtitle, handle alex.test])`. A bare value `{number, streak}` with no session →
   message contains `“a challenge”` and `the longest streak`, card `Challenge · Ethogram` / `Join this challenge and track together in the Atmosphere.`;
   nothing contains `league`. The legacy `challengeInviteText` equals the new message with `a league` for `a challenge`; the legacy card
@@ -6202,10 +6216,10 @@ recomputed with the placeholder).
   uri or a record with `space` → nil. `cleanMentions` computed: `[{a, " @x "}, {a, y}, {b, "@"}, {c, z}]` → `[{a, "@x"}, {c, z}]`
   (one leading `@` then trim: `" @x "` keeps its `@`).
 - Report share: `reportSharePayload(Autumn, 3, session)` → `{log, "Autumn (3 charts)", widgetCardEmbed(link, Autumn, "3 charts"), link, og}` with
-  link `shareURL([kind log, title Autumn, subtitle 3 charts, handle alex.test, to /profile/alex.test], ref alex.test)`;
-  `reportSharePayload({})` message → `Untitled board (0 charts)`; computed `(B, 1)` no session → link `/s?kind=log&title=B&subtitle=1+chart&to=%2F`.
-- Widget: `(Run, {22.6, km, this week}, session {did:plc:alex})` → message `Run: 22.6 km (this week)`, link ==
-  `shareURL([kind log, title Run, value 22.6 km, subtitle this week, handle nil, to /profile/did:plc:alex], ref did:plc:alex)`;
+  link `/profile/alex.test?ref=alex.test`;
+  `reportSharePayload({})` message → `Untitled board (0 charts)`; computed `(B, 1)` no session → link `/`.
+- Widget: `(Run, {22.6, km, this week}, session {did:plc:alex})` → message `Run: 22.6 km (this week)`, link
+  `/profile/did:plc:alex?ref=did%3Aplc%3Aalex`;
   no headline → nil; `(Mood, {3.3, sublabel})` → nil; pulse → nil; `(Run, {14.1, km}, tracker Run)` → message `Run: 14.1 km`,
   `subject run.uri`. Computed: `widgetPostText()` → `My progress`; `(Run, 5 km)` → `Run: 5 km`; `(Run, sublabel s)` → `Run (s)`;
   `widgetCardEmbed(L)` → `{My progress · Ethogram, <TAGLINE>}`; `widgetCardEmbed(L, Run, 5 km)` → `{Run · Ethogram, 5 km · <TAGLINE>}`;
@@ -6247,7 +6261,7 @@ recomputed with the placeholder).
   `{Goal reached: My tracker, 5 km this week · <TAGLINE>}`; record Run → `{Personal record: Run, <TAGLINE> Your records stay in your own account.}`;
   streak 7 → `7-day streak: Run`; streak 7 name only → `Streak: Run`.
 - `accountabilityPost(Run, number, streak event, streak 7, handle alex.test, ref @alex.test)` → message `7-day streak on Run.`, link
-  `/s?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days&to=%2F&ref=alex.test`,
+  `/?ref=alex.test`,
   OG `/api/og?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days`.
   Name `"  "`, time, `1h 30m`, streak 3 → message `1h 30m of    today · 3-day streak`, card title `   · Ethogram`, card description
   `1h 30m · <TAGLINE>`, OG title `My tracker`. The streak post's card → `{7-day streak: Run, <TAGLINE> Your records stay in your own account.}`.
@@ -6493,7 +6507,7 @@ recomputed with the placeholder).
    Swift nil is exact, and the router's "not found" is the web's (2.22).
 5. **Universal Links.** Share links point at the web origin (`/s?…&to=…&ref=…`).
    For an iOS user who has the app, `apple-app-site-association` on the web
-   host must claim `/s`, `/profile/*` and `/space/*`, and the app must read
+   host must claim `/s`, `/profile/*`, `/challenge/*` and `/space/*`, and the app must read
    `ref` before routing. That is a deploy step on the web host (Vercel),
    outside TrackerKit; flagged for the app spec (23). A `/s` link is routed
    where `/s` itself would send it (`AppLinks.shareDestination`, 2.21: same
