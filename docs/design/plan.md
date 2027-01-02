@@ -231,9 +231,9 @@ I-155).
 feeds or stop showing it, from the More menus that carry Report and from a
 Moderation page in Settings; the index enforces it in its own read rules, so
 every client honours it; the person isn't told. Built on the server, in SQL,
-on the web and in the iOS app (P40.1 to P40.3). **Nothing is on**: `sql/038`
-is not applied and no moderator is named (P40.4, the owner's, `docs/SETUP.md`
-§9b). What it leaves open is spec §10.78.
+on the web and in the iOS app (P40.1 to P40.3), and on since 2027-01-02
+(P40.4, `docs/SETUP.md` §9b). Left: a first look at it signed in as a
+moderator (P40.6, the owner's), and what it leaves open, spec §10.78.
 
 **Home with trackers and none to log day by day** (2027-01-01, P7.12). An
 account whose only trackers count themselves, are Books or Films, are
@@ -1879,16 +1879,17 @@ Nothing is stored that wasn't, and nothing server side changed.
   `check-shell`, `check-you`.
 - [x] **P40.3** The iOS app: the same controls, model and words
   (`docs/ios/README.md`'s session log says what was run where).
-- [ ] **P40.4** Turn it on (the owner's, `docs/SETUP.md` §9b), in this
-  order: deploy this work, apply `sql/038`, keep `trackerapp_private` out of
-  Exposed schemas, set `MODERATOR_DIDS`, Redeploy the backend. Then, signed in as a moderator on a
-  real account: hide a check-in and see it leave All for another account;
-  open its address signed out; paste a hidden tracker's link somewhere that
-  previews; undo it.
+- [x] **P40.4** Turn it on (`docs/SETUP.md` §9b), in this order: deploy this
+  work, apply `sql/038`, keep `trackerapp_private` out of Exposed schemas, set
+  `MODERATOR_DIDS`, Redeploy the backend. Done 2027-01-02.
 - [ ] **P40.5** Not built: telling the person and an appeal; a note with an
   action; a count on the You tab or a push for a new report; a menu that
   scrolls within itself on a phone (spec §10.78); the Moderation page in
   Search and commands (D-49).
+- [ ] **P40.6** See it on a real account (the owner's: it takes a moderator's
+  sign-in): hide a check-in and see it leave All for another account; open its
+  address signed out; paste a hidden tracker's link somewhere that previews;
+  undo it.
 
 ## Session log
 
@@ -1897,6 +1898,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | #272, claude/sleepy-cannon-xqt8ql | P40.4: moderators' controls are on | **The owner: "two separate lists, go ahead and merge and run the sql and do all the other things to get this live".** #227 merged and deployed, `sql/038` applied as one migration, `MODERATOR_DIDS` set to the brand account and the owner's, the backend redeployed. The people with full access (D-55) stay a list of their own. **Checked** (`docs/SETUP.md` §9b): the project's functions, read rules and views are the repo's, by hash; the app's key reads what it read before and can't see or change the moderators' list; hide, limit, stop and undo each did what they say, in a transaction rolled back; profile previews still draw; no new kind of runtime error on either project. **Not done**: nobody has used it signed in (P40.6), and the iOS screens have never been built. **Found**: the project's `trackerapp_referrals` view leaves out someone who named themselves their own inviter, as `sql/035` does, and `sql/018`'s text doesn't: a re-run of `018` would lose that. |
 | 2027-01-02 | #273, claude/intelligent-meitner-f6u25w | P22.16 | **The iPhone app's speed** (the third round's third part; each part merged as its review passes). `docs/ios/README.md`'s log has it. The launch opens on the saved session and reads the account once, straight from its host; Apple Health's starts ask for 3 things; the phone's copy is written seven times as fast. **Found by the two reviews and mended**: a call could leave with a token nobody had confirmed while the launch was still on its loading screen (no caller did it); someone just let into a group was held as not having confirmed; Track this too copied how the owner's tile is drawn, and a challenge a column's precision, which the web drops; the lexicons' `precision`, `tile` and `timeFormat` had no Swift beside them, so main's own core tests were red. **The policy** says now that the app, not only in a browser, reads your records straight from your host. **Checked on Linux only**: the whole package, the exporters writing nothing, every app file parsed. **A Mac has to build it**: seven app files changed, and main's own of the day weren't compiled either. |
 | 2027-01-02 | #269, claude/charming-mayer-dkw6s3 | P39.1: Friends opens on All when Following has nothing new, and Invite in words (D-65; web) | **The owner, with a phone shot of Friends, its top right menu open over an empty Following: "this button in the top right corner of the friend page doesn't make any sense", "also if the following tab is empty or nothing new maybe it defaults to showing All?".** **The button** was a person and a plus that opened Copy invite link and Share invite link; it is a pill that says Invite now, and a press opens the share sheet, or copies the link where there is none (`share.js#shareInvite`, which a profile that isn't here uses too). **All** stands in where nobody you follow has logged anything for three days, or you follow nobody, and a line over the feed says why; it is never saved, a press on Following is kept to until the app is closed, and a failed, offline or dark read never counts as nothing new (rule 9). From Home it is known before the page is drawn, from the page of Following Home read; opened cold, the loading shapes stay until Following's first read says. **Harness**: `--appview quiet` (the people you follow logged nothing in five days). **Checked**: `check-friends` 102, `check-preview-social` 106, `check-build` 296, `check-shell`, `check-social-models`, `check-home`, `check-sharing`, `check-referrals`, `check-page-reads`, `check-bsky-graph`, `check-account-deletion`, `check-group-names`, `check-names`, the token, selector and field-size checks; shot quiet and with nobody followed in both themes and sizes, at 320px, from Home, with Following pressed and come back to, offline, and with the AppView failing and empty; `--axe` and the Tab walk clean. The three iOS exporters wrote nothing. **Not checked**: a real phone's share sheet (a stand-in for it was called with the right link), the real index. **Not in the iOS app** (I-167). |
 | 2027-01-02 | claude/gracious-lovelace-r83wt5 (after #270) | P7.20: people waiting to join a group (web) | **The owner, asked whether Waiting to join should also be cut to a few with a See all: "yes".** **Built** (spec §10.77): the newest three on the group's page, each message cut at about 120 characters, and See all 24 to a page of everyone waiting, for whoever lets people in and is signed in as the group; anyone else gets the group's page. The members page's frame (search, count, list, loading, failed, no match) is `PeoplePage.jsx` now, read by both. `seeAllLabel` moved from `friendsBluesky.js` to `format.js`. **Two faults in the old rows**, mended: names were matched to people by position, so once one was answered the next could wear the wrong name until names were asked for again; and answering a second request gave the first its buttons back. Focus no longer falls to the top of the page after an answer. **Harness**: `--group-requests <n>`, and the fake host forgets a request once its membership is written, as a real one does. **Checked**: `check-atgroups` 61 (the rows, the three, the cut, the search), `check-shell`, `check-visits`, `check-link-previews`, `check-friends`, `check-names`, `check-groups`, `check-group-names`, `check-spaces`, `check-bsky-graph`, `check-palette`, `check-page-reads`, `check-preview-social`, `check-moderation`, `check-metrics`, `check-time-format`, `check-build`, the design checks; the harness with 24 waiting in both themes and sizes and at 320px, `--axe` and `--focus-walk` clean: several answered from the keyboard, the last one, none, a search, no match, offline, a failed and a refused read, and the address opened with no session, in a group that isn't yours, an unknown one and a private one; the members page again in the same ways. **Not seen**: a real group's requests, a phone. iOS: nothing changed; the three exporters wrote nothing. |

@@ -78,8 +78,8 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   page in Settings, and nobody is told. Carried twice that day: as first written, then again
   after a review changed the web and `sql/038`. **Only TrackerKit was built and tested, on Linux. The
   app's Swift was only parsed, never built, run or seen**: the first Mac session builds it and
-  looks at it (28 §9). Nothing of it is on anywhere: `sql/038` isn't applied and no moderator is
-  named (`docs/SETUP.md` §9b), and until then the app draws none of it.
+  looks at it (28 §9). On the server it is on since 2027-01-02 (`docs/SETUP.md` §9b), so a
+  moderator signed in to this app is drawn all of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
   what came after `d56a583` (#179), the commit most specs name, so the fixes of 25
   and 26 December, new trackers starting Public (web D-35, C-282), your Bluesky
@@ -172,8 +172,8 @@ own (its four call sites, one with `OffYourList`), and `ChallengeListItem`'s
 state has `.down`, which no `switch` in the app names today (the rows ask
 `== .missing`, `== .loading`, `== .down`). Then run both
 test targets and look at 28 §9's screens with `-moderator` and `-moderated`.
-Nothing of it shows for anyone until `sql/038` is applied and a moderator
-named (`docs/SETUP.md` §9b).
+It is on since 2027-01-02, with two moderators named (`docs/SETUP.md` §9b),
+so a moderator signed in sees it in any build made from now on.
 
 **The app's mark changed on 31 December 2026 (D-42)**, the web's and this
 app's at once: the icon, and the mark beside the name, are a tilted sheet on
@@ -2242,9 +2242,8 @@ clean-up is its row of the account-change hub (C-129).
   files need no project change), run `TrackerTests` and `TrackerUITests`,
   open every screen of 28 §9 with `-moderator` and `-moderated`, in both
   themes and sizes, and add UI tests for the menus, the page, and a
-  taken-down challenge's row and its Remove it from your list. It does
-  nothing for anyone until the owner applies `sql/038` and names a
-  moderator (`docs/SETUP.md` §9b).
+  taken-down challenge's row and its Remove it from your list. The
+  server's part is on since 2027-01-02 (`docs/SETUP.md` §9b).
 
 ## Decisions for the owner
 

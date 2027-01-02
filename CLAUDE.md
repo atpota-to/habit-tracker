@@ -229,8 +229,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Status "Moderation": a private table, the read rules of sixteen index tables
   and the feeds' views made again, five new views, the challenge leaderboard
   closed to the app's key, and the schema `trackerapp_private`, which must
-  never be exposed; not applied yet, and to be applied only AFTER the backend
-  and web app that know it are deployed; after a re-run of any older file its
+  never be exposed; applied 2027-01-02, and elsewhere to be applied only AFTER the
+  backend and web app that know it are deployed; after a re-run of any older file its
   header names, run `038` again). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
@@ -1292,7 +1292,7 @@ the web only: Conventions, "Times of day", and the Time format row in Settings.
 Phase 39 is Friends opening on All when Following has nothing new (P39.1, D-65), on
 the web only: Friends and the social graph, below.
 Phase 40 is moderators' controls (P40.1 to P40.3, D-66), on the server, the
-web and the iOS app, and not turned on: "Moderation", below.
+web and the iOS app, on since 2027-01-02: "Moderation", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -3192,9 +3192,9 @@ Hidden, Log; `state/moderationStore.js`, in memory only, asking `mayWrite`).
 Deleting your data deletes what was undone or dismissed but keeps whatever
 still stands (a hide, a limit or a stop) as one mark (`account-tables.mjs`'
 `moderation` rule, the privacy policy's "What moderators do"). iOS has the
-same (`docs/ios/README.md`). **Not on**: `sql/038` isn't applied and no
-moderator is named (`docs/SETUP.md` §9b: deploy first, then the SQL, then
-`MODERATOR_DIDS`). Preview: `--moderator`, `--moderated`; spec §6 "Moderators", §10.78.
+same (`docs/ios/README.md`). On since 2027-01-02, with two moderators
+(`docs/SETUP.md` §9b); who moderates and who has full access (D-55) are two
+lists on purpose. No moderator has used it signed in yet. Preview: `--moderator`, `--moderated`; spec §6 "Moderators", §10.78.
 
 **atproto Spaces (private data)**: support for the permissioned-data
 extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)),
@@ -3451,8 +3451,8 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 through `sql/036` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
-admin made, the same day; `sql/038` and `MODERATOR_DIDS` are the owner's to
-do, `docs/SETUP.md` §9b; `ENABLE_EMAIL` is on in
+admin made, the same day; `sql/038` is applied and `MODERATOR_DIDS` set since
+2027-01-02, `docs/SETUP.md` §9b; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,

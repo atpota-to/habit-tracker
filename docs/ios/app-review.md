@@ -298,9 +298,7 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
   reports. It is enforced in the index, so both apps and a visitor's pages
   honour it. Guideline 1.2 asks for exactly this (reports acted on, the
   content removed, the person who posted it removed), so say it in the
-  review notes once it is on. **It is not on yet**: `sql/038` isn't applied
-  and no moderator is named (`docs/SETUP.md` §9b), and a build sent for
-  review before then should describe only Report, Block and Contact. What it
+  review notes. It is on since 2027-01-02 (`docs/SETUP.md` §9b). What it
   still isn't: a filter before posting, a promise of a time to act (Apple
   suggests 24 hours; nothing in the app says one), or a notice to the
   person. The iOS screens were written on Linux and have never been built or

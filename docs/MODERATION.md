@@ -463,8 +463,10 @@ the first build found ten faults (a board readable around the rules, handle
 addresses that skipped the probe, the digest, a deletion that lifted hides,
 what pointed at hidden things, four tables and a view missed, reports that
 couldn't be dismissed, a limit lowering a stop); each is mended and held by a
-check, but two findings are accepted and listed under Honest limits. Nothing
-has been run against the production database: `sql/038` is not applied yet.
+check, but two findings are accepted and listed under Honest limits. It is on
+in production since 2027-01-02, and each action was tried there in a
+transaction that was rolled back (`docs/SETUP.md` §9b); no moderator has used
+the controls on a real record yet.
 
 ### Feedback
 
@@ -540,7 +542,7 @@ before the consumer that indexes Bluesky's blocks (`docs/SETUP.md` §6). Redeplo
 for the `comment` subject type, the `not_configured` answers, the repeat and
 rate answers, and the session-only reporter.
 
-For §4 the order is the other way round from `021`'s: **deploy the backend
+§4 is on since 2027-01-02. Its order is the other way round from `021`'s: **deploy the backend
 and the web app that know `sql/038` first, then apply it**, then set
 `MODERATOR_DIDS` on the backend and Redeploy it (`docs/SETUP.md` §9b). Until
 the SQL is in, the endpoint answers `not_configured`, the apps read the older
