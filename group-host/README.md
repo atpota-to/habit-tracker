@@ -385,10 +385,10 @@ of that is in the answer. Adding a figure means saying so in the privacy policy 
 3. Put the same key on the backend's Vercel project (Production) under the same name, and
    Redeploy.
 
-The backend has had its key since 2027-01-02, so what is left is to copy that one into `.env` here
-(Vercel, the project `habit-tracker-backend`, Environment Variables) and do step 2.
+On since 2027-01-02, the backend's key from the same day (Vercel, the project
+`habit-tracker-backend`, Environment Variables).
 
-Until then the page lists the groups with no figures beside them, and says why. To turn it
+Without it the page lists the groups with no figures beside them, and says why. To turn it
 off, empty the key and run `./setup.sh` again: the timer stops and the file goes.
 
 ```sh
@@ -493,7 +493,8 @@ To have the app count the groups too, do "Counting the groups" now: its `./setup
 first of those two commands itself.
 
 Then ask the gate whether our server answers it (`curl -s http://127.0.0.1:2602/gate/asks`
-there says `{"asks":true}`), and, from anywhere, about an address the host alone would call
+there says `{"asks":true}`; if it doesn't, `docker compose logs --tail 5 gate` says why, and a
+401 is a secret that isn't the backend's, so paste it again), and, from anywhere, about an address the host alone would call
 free, one anybody may have, and a taken one:
 
 ```sh
@@ -563,27 +564,31 @@ group's DID at `/.well-known/atproto-did`, sends `/` to the group's page in the 
 gives a 404 for anything else. The group's DID document names the handle and this host, and
 Bluesky's `resolveHandle` finds it.
 
-The gate came after (2027-01-01) and **is not on the droplet yet** ("Putting the gate in",
-below). It was run with this folder's own compose files and Caddyfile, group-host's compose
+The gate came after (2027-01-01) and is on the droplet since 2027-01-02 ("Putting the gate
+in", below). Before that it was run with this folder's own compose files and Caddyfile, group-host's compose
 file and its console built from source, all at 0.16.0, and **a stand-in for the host**,
 since neither its image nor what it is built from could be fetched there. Seen: refused and
 allowed calls through Caddy at the host's address and at a group's, and through the console;
 the same path written other ways; five a day, and an operator past it; `checkAddress`; a
 20 MB upload by both routes; a call held through a four-second restart of the host; no
-certificate for a stranger's name. So the real host has never been seen behind it.
+certificate for a stranger's name.
 
-**The count** ("Counting the groups") came after that (2027-01-02) and isn't on the droplet
-either. `census.sql` was run over the tables 0.16.0's own migrations leave, made from its
+In front of the real host, asked from outside the day it went in: `ethogram-help` not available,
+`a-free-one` available and `community` taken; `createGroup` with no sign-in refused; the count
+refused without its key; `/gate/asks` a 404 from outside; the host's health and the console's
+page as before. On the droplet `{"asks":true}`. Nobody has started a group through it yet.
+
+**The count** ("Counting the groups") came after that and went in with the gate
+(2027-01-02): `setup.sh` counted once, started the timer, and was given the count with the key
+and refused it without. Before that, `census.sql` was run over the tables 0.16.0's own migrations leave, made from its
 source, and not over the host's real file: 20,000 people in one group counted in 35 ms with a
 writer at work beside it, the host's files staying its own. It was run with two releases of
 sqlite, 3.45 as Ubuntu 24.04 has and a newer one. The gate's answer was asked for through the
-real Caddy and this Caddyfile. `setup.sh` and the timer were read and not run, since there is
-no systemd or Docker where this was written. The host itself was asked from outside what the app
-falls back on: `listRepos` and `describeRepo` named its one group, `community.ethogram.app`, and
-`/gate/census` is a 404 page of the console's, as it is until the gate is in.
+real Caddy and this Caddyfile. The host itself was asked from outside what the app falls back
+on: `listRepos` and `describeRepo` named its one group, `community.ethogram.app`.
 
-Asking our server who may start a group came on 2027-01-02, and has only been run in
-`scripts/check-group-names.mjs`: the gate itself, between a host and a server in memory. What
+Asking our server who may start a group came on 2027-01-02. Before the droplet had it, it was
+run only in `scripts/check-group-names.mjs`: the gate itself, between a host and a server in memory. What
 it rests on was asked of the live host that day, from outside: a token with a signature that
 isn't the account's gets 401 (`BadJwtSignature`) on `createGroup` and `startAccountMove`
 whatever is sent with it, a call with none gets `AuthMissing`, `getViewer` names nobody to

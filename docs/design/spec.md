@@ -5714,12 +5714,9 @@ accessibility, product and privacy, a first-time user) led to:
 82. **Groups we host** (D-70; the owner, 2027-01-02). Not drawn; built from
     Moderation's page, Insights' figures and the rows Groups has. §6 "Groups we
     host" says what is on it. What it leaves open:
-    - **The count isn't on yet** (plan P44.4): the host's gate and the key are
-      the owner's to put in. Until then the page is the groups and their
-      addresses, and says why.
-    - **Seen in the preview harness, and the count run over the host's own
-      tables, never over the real host's file.** Nobody has opened the page
-      signed in.
+    - **The host counts since 2027-01-02, and nobody has opened the page signed
+      in** (plan P44.4), so its figures have been seen in the preview harness
+      alone.
     - **It only looks.** Taking a group down is a command on the droplet. A
       button here would need our server to act on the host as an operator,
       which nothing does today.
@@ -5800,8 +5797,9 @@ accessibility, product and privacy, a first-time user) led to:
       before: the two are separate forms.
     - **Web only** (iOS spec 00, I-176): the iOS app shows its form, and says
       the server's words when a start is refused.
-    - Seen in the preview harness, never with a real account or on the real
-      host. Preview: `"/friends/groups/new-group?kind=own" --group-room 4`.
+    - The gate is on the real host since 2027-01-02; the page has been seen in
+      the preview harness, never with a real account. Preview:
+      `"/friends/groups/new-group?kind=own" --group-room 4`.
 86. **So many times a month** (D-74, the owner, 2027-01-02, with three phone
     shots). No artboard: D5's and DD3's yes or no are kept every day. For a yes or
     no with a goal of so many times a week, a month or a year
