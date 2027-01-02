@@ -4409,3 +4409,13 @@ What the research could not confirm without Xcode, and what the build found:
   - The package: 6,502 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
     exporters wrote nothing more on a second run (148 files).
   - The next free numbers: C-336 and I-181.
+- 2027-01-02 (Linux cloud session, no Xcode), the web's trackers dragged into your own order (web D-79, web plan P53, web
+  spec §10.91):
+  - Not carried (I-181, new): nothing is dragged here. An order made on the web for an area or a check-in shows, since both
+    were always read; one made for the trackers in neither doesn't yet.
+  - The model reads and keeps the new `position` on all six trackers (`TrackerValue.position`, `Kinds.allowedKeys`), and a
+    copy leaves it out (`copyTracker`). A new field of a tracker goes into the tests' table too (`Support/Lexicons.swift`):
+    without it `LexiconFixtureTests` and `LensRoundTripTests` fail, as they did here at first.
+  - The package: 6,502 tests in 540 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+    exporters wrote nothing. No file of the app target changed.
+  - The next free numbers: C-336 and I-182.
