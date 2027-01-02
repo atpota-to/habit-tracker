@@ -457,6 +457,9 @@ await checkAsync('names under our domain: refused before the host or the personâ
   const handler = require('../api/groups/[action].js')
   const config = require('../lib/config.js')
   config.groupHostUrl = HOST
+  // Who may start one is check-group-room.mjs's.
+  require('../lib/supabase.js').getSupabaseClient = () => ({ rpc: async () => ({ data: { days: 7, groups: [], stopped: false }, error: null }) })
+  require('../lib/supporters.js').readSupport = async () => ({ rows: [], supporter: null })
   const create = (handle, displayName) => postAs(handler, 'rpc', { method: 'org.atgrp.internal.createGroup', input: { handle, displayName } })
   eq(await create('paypal-login.groups.test', 'Crew'), [400, 'InvalidHandle'])
   eq(await create('crew.groups.test', 'Ethogram Support'), [400, 'NameNotAllowed'])

@@ -21,16 +21,25 @@
  *                                             host, through their PDS (service auth)
  *   GET  /groups/host                         the group host New group uses: its
  *                                             address and the domain handles go under
+ *   GET  /groups/room                         may this person start a group there, and
+ *                                             how far along they are (lib/group-room.js)
+ *   POST /groups/gate     { did, moving } or { did, group }
+ *                                             the same, asked by the gate in front of that
+ *                                             host (group-host/gate.cjs), and a group it
+ *                                             let through, to be counted. Its own secret
+ *                                             (GROUP_GATE_SECRET), no session.
  *   GET  /groups/blob?space=&repo=&cid=       an image in a group's space (its
  *                                             picture), as the bytes, read as the
  *                                             person (lib/space-blob.js)
  *
- * Everything but the callback carries the frontend session token (Bearer).
+ * Everything but the callback and the gate's call carries the frontend session
+ * token (Bearer).
  * Reads of a group's spaces (its profile, its members, the tracker space) go
  * through /spaces/read, as the person; writes as the group go through `act`.
  * docs/GROUPS.md has the flows.
  */
 
+const crypto = require('node:crypto');
 const config = require('../../lib/config');
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
@@ -48,6 +57,7 @@ const { readSpaceImage, sendImage } = require('../../lib/space-blob');
 const { didDocument, publicFetch } = require('../../lib/hosts');
 const { hostErrorCode } = require('../../lib/host-answer');
 const { checkCall } = require('../../lib/group-names');
+const { liveStore, roomFor, refusalWords } = require('../../lib/group-room');
 const { TtlCache } = require('../../lib/ttl-cache');
 
 const hostDidCache = new TtlCache({ ttlMs: 30 * 60 * 1000, max: 500 });
@@ -104,7 +114,8 @@ const RPC_METHODS = {
 };
 
 // Asked of this server's own group host (GROUP_HOST_URL), not a group's.
-const HOST_LEVEL = new Set(['org.atgrp.internal.createGroup', 'org.atgrp.internal.getActorInvites']);
+const CREATE = 'org.atgrp.internal.createGroup';
+const HOST_LEVEL = new Set([CREATE, 'org.atgrp.internal.getActorInvites']);
 
 const MAX_UPLOAD_BYTES = 2000000; // org.atgrp.about#avatar maxSize
 
@@ -197,6 +208,20 @@ async function groupSession(personDid, groupDid) {
 function checkNames(method, input) {
   const why = checkCall(method, input);
   if (why) throw httpError(400, why.message, why.field === 'name' ? 'NameNotAllowed' : 'InvalidHandle');
+}
+
+/** Who started what on this app's own host, and what the rule is worked out from. */
+const starts = () => {
+  if (!config.groupHostUrl) throw httpError(503, 'This app has no group host', 'NoGroupHost');
+  return liveStore({ hostUrl: config.groupHostUrl });
+};
+
+/** Is it the gate that asks? */
+function isGate(req) {
+  const given = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1] || '';
+  // Hashed first, so that neither its length nor its bytes are told by the time it takes.
+  const [a, b] = [given, process.env.GROUP_GATE_SECRET].map((v) => crypto.createHash('sha256').update(String(v)).digest());
+  return crypto.timingSafeEqual(a, b);
 }
 
 /** Any space a call as the group names must be the group's own, or an invite into someone's inbox. */
@@ -331,6 +356,12 @@ const handlers = {
     if (HOST_LEVEL.has(b.method)) {
       if (!config.groupHostUrl) throw httpError(503, 'This app has no group host', 'NoGroupHost');
       checkNames(b.method, b.input);
+      if (b.method === CREATE) {
+        // The host's gate asks the same of every app; here it is answered first,
+        // and with a code of its own.
+        const room = await roomFor(personDid, { store: starts() });
+        if (!room.may) throw httpError(403, refusalWords(room), 'NoGroupRoom');
+      }
       hostOrigin = new URL(config.groupHostUrl).origin;
     } else {
       const g = await resolveGroup(b.group || b.input?.group || b.params?.group);
@@ -346,7 +377,31 @@ const handlers = {
       body: b.input || {},
       headers: { 'atproto-proxy': `${hostDid}#atgrp` },
     });
+    // Counted by the gate as well. The group is made by now, so a list that
+    // couldn't be written is said in the log and not to them.
+    if (b.method === CREATE && DID_RE.test(data?.did || '')) {
+      await starts().keep(personDid, data.did).catch((e) => console.error('❌ [Groups] a start was not counted:', e.message));
+    }
     return data;
+  },
+
+  async room(req) {
+    const personDid = await personOf(req);
+    return roomFor(personDid, { store: starts() });
+  },
+
+  async gate(req) {
+    if (!process.env.GROUP_GATE_SECRET) throw httpError(503, 'This server has no secret for a gate', 'not_configured');
+    if (!isGate(req)) throw httpError(401, 'Not the gate');
+    const { did, moving = null, group = null } = req.body || {};
+    for (const d of [did, moving ?? did, group ?? did]) if (typeof d !== 'string' || d.length > 256 || !DID_RE.test(d)) throw httpError(400, 'A DID is required');
+    const store = starts();
+    if (group) {
+      await store.keep(did, group);
+      return { kept: true };
+    }
+    const room = await roomFor(did, { store, moving });
+    return { may: room.may, ...(room.may ? {} : { reason: room.reason, message: refusalWords(room) }) };
   },
 
   // Register this deployment for the person's inbox, so a group's invite
@@ -415,7 +470,7 @@ module.exports = async (req, res) => {
 
   const handler = handlers[action];
   if (!handler) return res.status(404).json({ success: false, error: 'Not found' });
-  const wantsPost = ['logout', 'act', 'upload', 'rpc', 'notify'].includes(action);
+  const wantsPost = ['logout', 'act', 'upload', 'rpc', 'notify', 'gate'].includes(action);
   if ((req.method === 'POST') !== wantsPost) return res.status(405).json({ success: false, error: 'Method not allowed' });
 
   try {

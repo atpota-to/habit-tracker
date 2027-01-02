@@ -93,6 +93,17 @@ on a server of its own) — plus **Supabase**.
   an official-looking group name from any app. Written, not on the droplet yet:
   `group-host/README.md`, "Putting the gate in". Until then only our backend
   refuses them, so our app does and the host's console and other apps don't.
+- ⬜ **Who may start a group there** (D-73, 2027-01-02; `docs/GROUPS.md`): one
+  after logging on seven days, five for supporters. In this order:
+  1. **`sql/041_group_starts.sql`, before the backend that reads it is
+     deployed.** After `040`. Without it our backend
+     starts no group at all (`GROUP_ROOM_READ_FAILED`), and the rest works.
+  2. Merge, which deploys the backend and the web app. New group goes by the
+     rule from then on.
+  3. **`GROUP_GATE_SECRET`** on the backend (`openssl rand -hex 32`) and a
+     Redeploy. Until then `/groups/gate` answers 503.
+  4. **The gate**, with the same secret in the droplet's `.env`. Until it is
+     in, the host's console and other apps start groups past the rule.
 - ⬜ **The count of groups on that host** (D-70, 2027-01-02), for Admin's
   Groups we host: how many people are in each, never who. Goes in with the gate
   above: a key (`openssl rand -hex 32`) in the droplet's `.env` as
@@ -265,6 +276,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/040_usage.sql` | how much the app is used (D-71, §9c): `trackerapp_account_seen` (the first and the last day each account opened the app) and `trackerapp_usage_opened` (a number for each day, week and month), `trackerapp_seen`, which counts an open, `trackerapp_usage`, which answers the admins' page, and 038's `trackerapp_account_dids` and `trackerapp_forget_private` again. After 038; before or after the backend that reads it (without it opens aren't counted and the page says so), and again after any re-run of 028, 031, 032, 034 or 038. **Applied 2027-01-02** | both on, **no policies**, service-role only |
 | `sql/037_full_access.sql` | full access without paying (D-55): the `grant` provider on `…_supporter_entitlements`, `trackerapp_set_access` (the only thing that writes one), the private view `trackerapp_anisota_members` over Anisota's `public.membership_tiers`, and 027's `trackerapp_supporters` and 028's `trackerapp_delete_account` again; after 034, before the backend that reads it, and again after any re-run of 027_supporters_apple or 028_account_deletion | (views and functions; the members' view is service-role only) |
 | `sql/038_moderation_actions.sql` | `trackerapp_moderation_actions` (what moderators hid, who is kept off feeds and who isn't shown, D-66; `docs/MODERATION.md` §4) and `action_id` on `trackerapp_reports`; the schema `trackerapp_private` with the three functions the read rules ask (never expose it); the "Public read access" policy of sixteen index tables made again to leave out hidden records, stopped accounts and what points at either; the challenge leaderboard closed to the app's key, read through `…_challenge_standings` from then on; `trackerapp_feed_entries` and `trackerapp_tracker_discovery` again, less the accounts kept off feeds, and five new views (`…_profile_entries`, `…_profile_trackers`, `…_xp_leaderboard`, `…_challenge_discovery`, `…_challenge_standings`); `trackerapp_moderated`, `trackerapp_moderate`, `trackerapp_moderation_lift`; `trackerapp_forget_private` and `trackerapp_account_dids` again. After 035, and **after** the backend and the web app that know it are deployed (a build from before it can't read a challenge's board once it is in). **Applied 2027-01-02** | the table on, **no policies**, service-role only; the views `security_invoker` |
+| `sql/041_group_starts.sql` | who may start a group on our own host (D-73): `trackerapp_group_starts` (who started which, and when), `first_seen_at` on `…_entry_records` (the day a log first reached us, by our clock; the consumer never writes it, and the column's default fills it), `trackerapp_group_room`, which answers for one account, and 040's `trackerapp_account_dids` and `trackerapp_forget_private` again. After 040, **before** the backend that asks it, and again after any re-run of 028, 031, 032, 034, 038 or 040 | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
@@ -419,6 +431,8 @@ import the same repo twice.
 | `ENABLE_EMAIL` | optional, `true` to ask each account's host for its email address at sign-in (`account:email`) and keep it (D-41, `docs/EMAIL.md`; needs `sql/027_account_email`, `028_email_sending` and `034`). Off, nothing is asked for or kept |
 | `MODERATOR_DIDS` | optional, the accounts that moderate (D-66, §9b): DIDs separated by commas or spaces. Unset, nobody does: `/moderation/review` answers 403 to everyone |
 | `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
+| `GROUP_GATE_SECRET` | optional, what the gate in front of our own group host asks `/groups/gate` with (D-73; `group-host/README.md`): any long random words, the same there. Unset, that answers 503, and the gate starts no group |
+| `GROUP_DAYS`, `FREE_GROUPS`, `SUPPORTER_GROUPS` | optional, who may start a group on that host (D-73, `docs/GROUPS.md`): 7 days, 1 group and 5 unless set. Needs `sql/041` |
 | `GROUP_HOST_CENSUS_KEY` | optional, only with a group host of our own: the key its count of groups is read with, the same as in the droplet's `.env` (D-70, `group-host/README.md` "Counting the groups"). Unset, Groups we host shows no figures |
 | `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
 | `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in, and signing in as a group: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
@@ -921,7 +935,8 @@ the others there), run `038` again: each of those makes a read rule or a feed
 view again without it. 020, 022, 025 and 036 make the leaderboard again,
 readable around the rules: once `038` is in, their `DROP` is refused while
 `trackerapp_challenge_standings` stands on it, so drop that view, run the
-older file, then run `038` again.
+older file, then run `038` again. After `038`, run `041` again, which knows
+two tables more.
 
 Going back: `DROP POLICY` and re-create "Public read access" `USING (true)` on
 the sixteen tables (`038` §4 lists them), `GRANT SELECT ON

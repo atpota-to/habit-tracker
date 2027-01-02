@@ -90,6 +90,8 @@ See `env.example`. Summary:
 | `NATIVE_REDIRECT_URIS` | Optional fallback: a private-use scheme callback, e.g. `app.ethogram://oauth/callback`. Any app on a device can claim a scheme: don't set it in production where the https kind works (below). |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | Optional: Stripe supporters (unset, the Stripe endpoints answer 503 and the web sheet offers Patreon only). With Stripe on, the webhook secret is required: without it the webhook applies nothing. |
 | `STRIPE_PORTAL_CONFIGURATION` | Optional: the billing portal configuration (`bpc_…`) Manage your support opens. Unset, the Stripe account's default. |
+| `GROUP_GATE_SECRET` | Optional: what the gate in front of the app's own group host asks `/groups/gate` with (D-73, `../group-host/README.md`). Unset, that answers 503. |
+| `GROUP_DAYS`, `FREE_GROUPS`, `SUPPORTER_GROUPS` | Optional: how many days of logging before a first group there, and how many at a time without and with support (`lib/group-room.js`). Unset: 7, 1 and 5. |
 | `USAGE_TIME_ZONE` | Optional: whose midnight a day starts at in the usage figures (D-71), as `Europe/London`. Unset, Eastern time (`America/New_York`). |
 | `FREE_TRACKERS`, `FREE_BOARDS` | Optional: how many active trackers and custom boards the apps allow without supporting them (D-43, `lib/limits.js`). Unset, no limit; neither applies while Stripe can't take a payment. |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | Optional: App Store supporters (both needed; unset, `/api/appstore/*` answers `503 not_configured`). The bundle id is `app.ethogram`; the Apple ID is the app's, from App Store Connect. |

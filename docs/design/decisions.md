@@ -81,6 +81,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-69 | A tracker can count records that name you: new followers, mentions | From another app in New tracker and a tracker's settings, the ideas, the number and challenge lexicons, the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
 | D-70 | The people who look after our group host see which groups are on it and how many people are in each, and never who | Settings, the group host, the backend, the privacy policy | asked for by the owner 2027-01-02, how far it goes left open; built on the host, the server and the web; the numbered details are defaults |
 | D-71 | Admin: one page for the app's own side, and how much the app is used | Settings, Moderation, People with full access, the server's database (`sql/040`), the privacy policy | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
+| D-73 | One group on our own host after logging on seven days; five at a time for supporters | New group, the Support sheet, the backend, the group host's gate, `sql/041` | the rule and its numbers **decided** 2027-01-02; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -3274,3 +3275,62 @@ tracker, each opening a page drawn as a tracker's page is.**
    an admin sees Admin with Moderation and Groups we host alone.
 8. **Everyone here is counted**, the brand account and whoever runs the app too.
 9. **Web only** (iOS spec 00, I-174). The iOS app's opens are counted.
+
+## D-73 · Who may start a group on our own host
+
+**The owner, 2027-01-02**: "Could we investigate putting some sort of system in
+place whereby if you're a free user, you have to earn a certain number of
+experience points or something before you're able to create a group on our group
+host? But if you're a paid member, you can create groups. Like you can create up
+to 5 groups. And that would be like an additional incentive for paid members,
+but it would also help us cut down on potential group spam."
+
+Then, of what was proposed: "Yes, these numbers that you suggest are good for
+me, and I would go ahead and get these implemented. ... We just need to make
+sure that, yeah, someone can't easily generate groups arbitrarily on the host."
+
+**Decided:**
+
+- **Without support: one group at a time**, once they have logged on **seven
+  different days**.
+- **Supporting: up to five at a time**, with no wait.
+- **Joining a group stays free**, and so does a private group on your own
+  account.
+
+**Days, not experience points.** XP is worked out from records in people's own
+accounts, whose dates and figures are whatever their writer says: a script can
+write a year of logs in a minute and reach any level. What can't be made up is
+the day a log reached our index, by our clock. Seven of those take seven days.
+
+**Where it holds.** Our app is only one way to ask the host for a group: its
+console and any other app ask it too. So the host's gate (D-48) asks our server
+before any of the five ways a group can get onto it, and with no answer no group
+is started. group-host's own invite codes can't do this: a code lets someone
+start any number, for good.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A group counts while it is on the host**, whoever runs it now: handing one
+   over doesn't free the place, and deleting it does.
+2. **When support ends nothing is taken away.** All five go on; they can start
+   another once they have none. There are no 30 days' grace as D-43 has, since
+   there is nothing to lose.
+3. **Anisota's members and people with full access (D-55) count as
+   supporting.**
+4. **Logs in a private space don't count**, since the server never hears of
+   them. New group says so to someone who keeps trackers in one. Days are UTC
+   days, and history brought in from before counts for nothing.
+5. **New group shows how far along you are** ("4 of 7 days") in place of the
+   form, with Support the app under it, and a private group a press away.
+6. **An account a moderator stopped (D-66) can't start one**, and reads only
+   "You can’t start a group here."
+7. **If our server doesn't answer, nobody starts a group** until it does.
+8. **Five a day for one person stays** (D-48), over the rest.
+9. **The numbers are the backend's** (`GROUP_DAYS`, `FREE_GROUPS`,
+   `SUPPORTER_GROUPS`), so they can change with no release.
+10. **Groups there before this** count for nobody: only what is started from
+    now on is kept.
+
+**What it doesn't stop:** someone patient with several accounts. It makes that
+slow, and what is made that way can be taken down. `docs/GROUPS.md`, "Who may
+start a group", has how it works; spec §10.85 what it leaves open.

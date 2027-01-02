@@ -2,7 +2,7 @@
  * What a deletion does to every table of the `trackerapp` schema: the list of
  * docs/design/account-deletion.md §3.2, kept as data for the two checks that
  * read it. check-account-delete.mjs fails when sql/ makes a table this list
- * hasn't, or when sql/028 (031, 032, 034, 037, 038 or 040, where it makes a function of
+ * hasn't, or when sql/028 (031, 032, 034, 037, 038, 040 or 041, where it makes a function of
  * 028's again) doesn't name one where the list says it goes;
  * check-account-sql.mjs runs the SQL and compares every row with it.
  *
@@ -52,6 +52,7 @@ export const ACCOUNT_TABLES = [
   // dismissed goes; what still stands (a hide, a limit, a stop) is kept as a
   // mark with no note. By the account, as a moderator: it stays with no name.
   { table: 'trackerapp_moderation_actions', column: ['actor_did', 'lifted_by'], rule: 'moderation', in: 'trackerapp_forget_private' },
+  server('group_starts', ['did', 'group_did']), // sql/041: which groups the account started on our group host, and who started it when it is one
   signIn('away_accounts', 'did'),
   // sql/040: how many accounts opened the app on a day, in a week, in a month. It names nobody.
   { table: 'trackerapp_usage_opened', column: null, rule: 'keep', in: null },
