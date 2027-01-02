@@ -140,7 +140,7 @@ src/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
     library/ palette/ feedback/ news/ invite/
-    invite/             Invite friends (P51, D-77; rule 30): InviteSheet.jsx (an
+    invite/             Invite friends (P52, D-78; rule 30): InviteSheet.jsx (an
                         app overlay), InviteCard.jsx (Friends and You),
                         InviteSlots.jsx (a place for each friend) and
                         InvitedBy.jsx (who asked, to a visitor), over
@@ -734,7 +734,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `loadChunk`: together they are 60 kB nothing else needs.
     `check-bsky-apps` holds all three.
 30. **What inviting earns is the server's to say, and an invite's address has one
-    maker** (D-77). No screen has a number of friends or months of its own: each
+    maker** (D-78). No screen has a number of friends or months of its own: each
     asks `hooks/useInvites.js`, which passes on the supporter status's `invites`
     or null, and null says nothing about earning. The words are
     `utils/invites.js`. An invite's address is made by

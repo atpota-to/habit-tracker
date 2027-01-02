@@ -271,7 +271,7 @@ export function supportPlaces({ isSupporter = false, wasSupporter = false, heard
   return { supporter, card: !supporter && offered && known, row: supporter }
 }
 
-/* ---- what a supporter has without paying (D-55, D-77) ---- */
+/* ---- what a supporter has without paying (D-55, D-78) ---- */
 
 /**
  * What stands for support where nobody pays: 'anisota' (an Anisota

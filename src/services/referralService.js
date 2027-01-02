@@ -26,7 +26,7 @@ const PENDING_REF_KEY = 'tracker-pending-ref'
 export const REFERRAL_XP = 100 // XP granted per confirmed referral
 // The two rungs below are the legacy ladder's, and nothing offers them now:
 // a colour scheme changes nothing visible, and time as a supporter is counted
-// and given by the server (D-77: utils/invites.js), by its own rule and numbers.
+// and given by the server (D-78: utils/invites.js), by its own rule and numbers.
 // So the invites page shows only rewards that exist (D-23,
 // utils/referrals.js#OMITTED_REWARDS).
 export const PREMIUM_SCHEMES_AT = 3 // was: all premium color schemes, free

@@ -1,4 +1,4 @@
-// What the Invite sheet can invite someone to beside the app (D-77): your
+// What the Invite sheet can invite someone to beside the app (D-78): your
 // challenges that haven't ended and your Atmosphere Groups people can get into
 // from a link (utils/inviteTargets.js#inviteTargets has the rules). `to` is
 // the one it was opened for, which is listed first whatever the lists say: a

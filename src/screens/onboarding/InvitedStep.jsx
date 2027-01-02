@@ -1,4 +1,4 @@
-// First run's first step for someone who came by an invite (D-77): "Did Mira
+// First run's first step for someone who came by an invite (D-78): "Did Mira
 // Okafor invite you?", with their face and handle, Also follow them, and the
 // one honest line. The foot answers it (FirstRun): Yes, they did writes the
 // public record that gives them the credit, and the follow; No writes nothing.

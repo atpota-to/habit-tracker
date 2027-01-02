@@ -165,7 +165,7 @@ public enum SupportSheetModel {
         return withoutPaying(i).map(SupportWords.rowValue(_:)) ?? SupportWords.rowValue
     }
 
-    /// How someone who doesn't pay came by what supporters have (web D-55, D-77):
+    /// How someone who doesn't pay came by what supporters have (web D-55, D-78):
     /// nil where anything paid for counts too, here or elsewhere.
     static func withoutPaying(_ i: SupportInputs) -> SupportReading.Via? {
         if case .subscription(let s) = i.store, s.entitles, isMine(i, s) { return nil }

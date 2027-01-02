@@ -11,11 +11,11 @@
  * equal (scripts/check-appstore.mjs runs the vectors through the JS and
  * checks sql/027's rule text against these constants; it runs no SQL).
  *
- * Three kinds of row pay nothing and count all the same (D-55, D-77): 'grant',
+ * Three kinds of row pay nothing and count all the same (D-55, D-78): 'grant',
  * full access given by hand (lib/access.js), and 'anisota', an active paid
  * membership of Anisota, which is no row of ours but one made here from the
  * view trackerapp_anisota_members as it is read. And one is earned:
- * 'invites' (sql/042, D-77, lib/invites.js), months for the friends someone
+ * 'invites' (sql/042, D-78, lib/invites.js), months for the friends someone
  * brought, which end on their date.
  *
  * Payments are written through the SQL function trackerapp_apply_entitlement, which

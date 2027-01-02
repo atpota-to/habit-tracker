@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-invites: supporter status earned by inviting friends (sql/042, D-77;
+ * check-invites: supporter status earned by inviting friends (sql/042, D-78;
  * docs/SUPPORTERS.md "Earned by inviting friends").
  *
  *   node scripts/check-invites.mjs     → exits 0 when all pass

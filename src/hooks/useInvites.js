@@ -1,4 +1,4 @@
-// How inviting friends stands for you (D-77): what the server last said, this
+// How inviting friends stands for you (D-78): what the server last said, this
 // launch's or the copy this device kept (which has no friends' names in it),
 // and whether what you earn waits because you are a supporter another way. It
 // asks the server nothing of its own (app/effects/LimitsWatcher.jsx does at

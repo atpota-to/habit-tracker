@@ -264,7 +264,7 @@ await check('previewTarget: everything else gets the home card', () => {
   }
 })
 
-await check('an invite’s address: who invites, and to what (D-77)', () => {
+await check('an invite’s address: who invites, and to what (D-78)', () => {
   const challenge = { kind: 'challenge', actor: PREVIEW_DID, rkey: '3abc' }
   const group = { kind: 'group', actor: 'longrun.sample.org' }
   eq(L.invitePath({ ref: '@alex.sample.org' }), '/invite/alex.sample.org')
@@ -316,7 +316,7 @@ await check('every other link the app gives is a page’s own address too, with 
     chart: [T.widgetSharePayload({ heading: 'Run', headline: { value: '14.1', unit: 'km' }, tracker: run, session }).link, 'tracker'],
     board: [T.reportSharePayload({ title: 'Weekly review', widgetCount: 3, session }).link, 'profile'],
   }
-  // An invite says who is asking in its address, and has a card of its own (D-77).
+  // An invite says who is asking in its address, and has a card of its own (D-78).
   for (const p of [T.challengeInvitePayload({ challenge: AUTUMN, session }), T.referralInvitePayload({ session })]) {
     const url = new URL(p.link, 'https://app.test')
     ok(url.pathname.startsWith(`/invite/${H}`) && !url.search, `${p.link}: who is asking, and nothing else`)
@@ -480,7 +480,7 @@ await check('an entry moved off the profile, one in a space, and a column that i
   for (const c of [tracker, profile]) ok(!/184|SECRETDOSE/.test(wordsOf(c)), 'no such value on a tracker’s or a profile’s tile')
 })
 
-await check('an invite’s card: who is asking, and the card of what they are asking you to (D-77)', async () => {
+await check('an invite’s card: who is asking, and the card of what they are asking you to (D-78)', async () => {
   const to = (rel, who = H) => `/invite/${who}${rel}`
   const november = social.challenges.find((c) => c.value.name === '100 km in November')
   const autumn = `/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`

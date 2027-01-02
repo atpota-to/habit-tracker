@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 042_invite_rewards.sql: supporter status earned by inviting friends
 -- (trackerapp schema)
--- docs/design/decisions.md D-77, docs/SUPPORTERS.md "Earned by inviting
+-- docs/design/decisions.md D-78, docs/SUPPORTERS.md "Earned by inviting
 -- friends". Run after 041 (and 037). Idempotent: safe to run again, and after
 -- any re-run of 028, 031, 032, 034, 038, 040 or 041 it must be: it makes their
 -- trackerapp_account_dids and trackerapp_forget_private again, each with the

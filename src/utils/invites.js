@@ -1,4 +1,4 @@
-// What inviting friends earns (D-77; docs/SUPPORTERS.md "Earned by inviting
+// What inviting friends earns (D-78; docs/SUPPORTERS.md "Earned by inviting
 // friends"). Pure: the Invite sheet, the Invite card, the invites page, the
 // Support sheet and scripts/check-invites.mjs all go by it. What an invite can
 // be to is utils/inviteTargets.js.

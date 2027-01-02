@@ -30,7 +30,7 @@ import s from './Sidebar.module.css'
  *                href | onClick, ariaLabel? }. The one dark thing in the
  *                sidebar.
  *   invite       { label: "Invite friends", href | onClick, dialog? }: as
- *                `support`, over it (D-77)
+ *                `support`, over it (D-78)
  *   support      { label: "Support the app", href | onClick, dialog? }: a
  *                quiet link with the heart, over the account (D-47).
  *                `dialog` when it opens a sheet (aria-haspopup)

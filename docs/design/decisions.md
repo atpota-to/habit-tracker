@@ -84,7 +84,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-72 | Bluesky things open in the Bluesky app you pick, from a list we keep | a profile's More, a post's View, the composer, Settings, the preferences and private settings lexicons, the privacy policy | asked for by the owner 2027-01-02; built on the web; which apps are listed and the other numbered details are defaults |
 | D-73 | One group on our own host after logging on seven days; five at a time for supporters | New group, the Support sheet, the backend, the group host's gate, `sql/041` | the rule and its numbers **decided** 2027-01-02; the numbered details are defaults |
 | D-74 | A yes or no to do so many times a month shows this month, a slot for each time | Trackers' board and list, a tracker's page, Home, the check-in's card, New tracker's preview | asked for by the owner 2027-01-02, the design left open; built on the web; the numbered details are defaults |
-| D-77 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
+| D-78 | Inviting friends is in easy reach, an invite can be to the app, a challenge or a group, each with its own card, and bringing friends who use the app earns months as a supporter: 3 for 3 friends, a year for 10 | The invite sheet and its links, Friends, You, the sidebar, Settings, Support, first run, the server, SQL, the privacy policy | decided by the owner 2027-01-02, in two messages; built on the server and the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -160,7 +160,7 @@ default; which apps are on the list and how it works are defaults chosen while
 building, none yet reviewed.
 D-74 (a yes or no to do so many times a month) is the owner's of 2027-01-02, with
 three phone shots; what it looks like is a default chosen while building.
-D-77 (inviting friends) is the owner's of 2027-01-02: what is earned, that only a
+D-78 (inviting friends) is the owner's of 2027-01-02: what is earned, that only a
 friend who uses the app counts, that it be easier to find, and that an invite
 may be to a challenge or a group with a card of its own. How each works is a
 default chosen while building, put to them before it was built.
@@ -3448,7 +3448,7 @@ at 0, one filled at 1, all four once it is kept. The same count is on its page (
     say how many days this week.
 12. **Web only** (iOS spec 00, I-177).
 
-## D-77 · Inviting friends: what an invite is to, and what it earns
+## D-78 · Inviting friends: what an invite is to, and what it earns
 
 **The owner, 2027-01-02:** "I think I'd like to figure out a way to make the
 invite, like referring and inviting friends loop more successful and front and
@@ -3521,5 +3521,5 @@ find; an invite can be to the app, a challenge or a group, each with its card.
 
 `sql/042` turns it on; until it is applied the sheet, the cards and the links
 all work, and nothing about earning is said. `docs/SUPPORTERS.md`, "Earned by
-inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.89
+inviting friends", has how it works, `docs/OG.md` the cards, and spec §10.90
 what it leaves open.

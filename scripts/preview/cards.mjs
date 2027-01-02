@@ -1,6 +1,6 @@
 // The harness's /api/og: a page's card drawn as api/og.js draws it (the same
 // reader, og/read.js, and the same look, og/board.js), over this run's fake
-// hosts and its clock, so a screen that shows a card (the Invite sheet, D-77)
+// hosts and its clock, so a screen that shows a card (the Invite sheet, D-78)
 // shows a true one. Emoji are left out, as the real card leaves them out when
 // they can't be fetched: the harness reaches no host.
 //

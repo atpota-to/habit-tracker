@@ -5,7 +5,7 @@
 //
 //   previewTarget(path)        an address → what to look up for it
 //   homeCard() … groupCard()   the looked-up public records → a card
-//   inviteCard() …             an invite's (D-77): who is inviting, and to what
+//   inviteCard() …             an invite's (D-78): who is inviting, and to what
 //   shareCard(params)          a post's card, or an old /s link's: its params → a card
 //
 // A card is plain words and numbers, no colour but a tracker's own `color`
@@ -697,7 +697,7 @@ export function feedbackItemCard({ item, person } = {}) {
 }
 
 /* ==========================================================================
-   An invite's card (D-77)
+   An invite's card (D-78)
    ========================================================================== */
 
 const INVITER = 40

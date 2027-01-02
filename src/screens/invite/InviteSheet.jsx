@@ -1,4 +1,4 @@
-// Invite friends (D-77): one sheet for every invite, wherever it is asked for
+// Invite friends (D-78): one sheet for every invite, wherever it is asked for
 // (app/overlays.js#openInvite). You pick what it is to, the app itself, a
 // challenge of yours or an Atmosphere Group of yours, and see the card its
 // link shows, since each has one of its own (docs/OG.md, "Invites"). Then share

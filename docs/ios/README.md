@@ -2305,7 +2305,7 @@ stands on its default until you answer. These matter most:
   to do 4 times a month says "0 of 4 this month" on the web, over a slot for each time.
   This app says "0 month streak" over the week's days, as both did; the web's is to
   be carried here once it can be built and seen on a Mac.
-- **I-180 Inviting friends** (web plan P51, web D-77, 2027-01-02): one sheet for
+- **I-180 Inviting friends** (web plan P52, web D-78, 2027-01-02): one sheet for
   invites to the app, a challenge or a group, and months as a supporter for
   bringing friends. Default: the app keeps its `?ref=` links and its question,
   and only says rightly how someone earned their support (C-338).
@@ -4349,7 +4349,7 @@ What the research could not confirm without Xcode, and what the build found:
   - Not carried (I-177, new); 00's front matter says what the specs quote that changed. No Swift changed and nothing was
     compiled. The exporters wrote nothing, and the harness's `times` variant is left out of the sample accounts.
   - The next free numbers: C-335 and I-178.
-- 2027-01-02 (Linux cloud session, no Xcode), the web's inviting friends (web plan P51, web D-77, web spec §10.89).
+- 2027-01-02 (Linux cloud session, no Xcode), the web's inviting friends (web plan P52, web D-78, web spec §10.90).
   - Not carried (I-180, new) but for one thing: whoever earned what supporters have by bringing friends was told "You support
     the app on the web. You can change it there." `SupportReading.Via.invites` has the web's words for it (C-338, new).
   - `Terms.policyDate` is January 5, 2027. The exporters wrote `limits.json`, `terms.json` and the preview's table catalogue.

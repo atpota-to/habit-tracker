@@ -674,7 +674,7 @@ function BadgesTab({ lv, who, avState, held = false, waiting = false, blockFaile
 /**
  * Someone with nothing of this app's in their repo (D-56): that they aren't
  * here yet, what a follow does meanwhile, and the Invite sheet, whose link you
- * can send them (D-77). Signed out there is nobody to invite as.
+ * can send them (D-78). Signed out there is nobody to invite as.
  */
 function NotHereState({ who }) {
   const signedOut = useSignedOut()
