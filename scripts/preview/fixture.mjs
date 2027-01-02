@@ -105,6 +105,8 @@ export const FRIENDS = [
   { key: 'ben', did: 'did:plc:preview7friend7ben', handle: 'benortiz.bsky.social', displayName: 'Ben Ortiz' },
 ]
 export const FOLLOWING = ['mira', 'jonas', 'sam']
+// The publications variant's one of Jonas's, which Alex writes in too (D-77).
+export const SHARED_PUBLICATION = `at://${FRIENDS[1].did}/site.standard.publication/3mallotment22`
 // "Blocked accounts 2" (D16).
 export const BLOCKED = [
   { did: 'did:plc:preview7blocked7one', handle: 'blocked-one.preview.test' },
@@ -288,6 +290,12 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 says (links.mjs): connected 40 days ago, with the 30 days
 //                 before brought in, and a goal of 100 by the year's end,
 //                 counting from the day it was made
+//   publications  articles in standard.site's collection, in four publications
+//                 (D-77): "Field notes" and "Slow kitchen", Alex's; "The
+//                 allotment", which is Jonas's (named with --social: its
+//                 record is in his repo), and a web address with no record;
+//                 "Long runs", Alex's too, has none yet. "Articles published"
+//                 counts the ones in Field notes since 40 days ago
 //   sittings      with --social: what Jonas logged outside his check-in, a
 //                 yes said twice and a timer used twice (socialFixture.mjs, D-59)
 //   colours       seven trackers in colours of their own, a near-white and
@@ -304,7 +312,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 are none of them logged day by day (Home's "Your trackers"
 //                 over "Nothing to log each day yet", spec §10.57). A name
 //                 the account doesn't have is refused
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'followers', 'sittings', 'colours', 'tiles', 'other-apps', 'streaks', 'only:<names>']
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'followers', 'publications', 'sittings', 'colours', 'tiles', 'other-apps', 'streaks', 'only:<names>']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones and only:<names> (each read by its own pattern).
@@ -2093,6 +2101,61 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
         ...(date < since ? { backfill: true } : {}),
         createdAt: `${date}T12:00:00.000Z`,
       })
+    }
+  }
+
+  // ================================================== publications only
+  // D-77: its entries are what the count writes, as the two above.
+  if (has('publications')) {
+    const PUB = 'site.standard.publication'
+    const DOC = 'site.standard.document'
+    records[PUB] ||= []
+    records[DOC] ||= []
+    const publication = (rkey, name, url) => push(PUB, rkey, { $type: PUB, name, url, preferences: { showInDiscover: true } }).uri
+    const field = publication('3mfieldnotes2', 'Field notes', 'https://notes.example.com')
+    const kitchen = publication('3mslowkitchen', 'Slow kitchen', 'https://kitchen.example.com/')
+    publication('3mlongruns2zz', 'Long runs', 'https://runs.example.com')
+    // [title, whose, how many days ago], the newest first, as a host lists them.
+    const ARTICLES = [
+      ['Bean rows, again', field, 0],
+      ['Stock, slowly', kitchen, 1],
+      ['First frost', field, 2],
+      ['The canal before seven', field, 3],
+      ['What the plot taught us', SHARED_PUBLICATION, 4],
+      ['Hill repeats', field, 5],
+      ['A letter to the zine', 'https://zine.example.org/', 8],
+      ['Flatbread for six', kitchen, 9],
+      ['Two weeks of rain', field, 11],
+      ['A new trowel', field, 16],
+      ['Leek and potato', kitchen, 19],
+      ['Digging the far bed', SHARED_PUBLICATION, 22],
+      ['On paper maps', 'https://zine.example.org', 25],
+      ['September light', field, 30],
+      ['Late swifts', field, 37],
+      ['Plum jam', kitchen, 44],
+      ['Summer, in lists', field, 58],
+      ['Watering at dusk', SHARED_PUBLICATION, 63],
+    ]
+    const counted = new Map()
+    const connectedAt = at(now, 40, 9, 30)
+    ARTICLES.forEach(([title, site, off], i) => {
+      const when = at(now, off, 8, 20)
+      if (when > now) return
+      push(DOC, tidAt(when.getTime(), 500 + i), { $type: DOC, title, path: `/${title.toLowerCase().replace(/[^a-z]+/g, '-')}`, site, publishedAt: iso(when) })
+      if (site === field && when >= connectedAt) counted.set(dateKey(when), (counted.get(dateKey(when)) || 0) + 1)
+    })
+    const articles = tracker('number', 41, {
+      name: 'Articles published',
+      inputMethod: 'value',
+      unit: 'articles',
+      scale: 0,
+      color: 'plum',
+      icon: '📰',
+      connection: { collection: DOC, metric: 'count', dateField: 'publishedAt', filters: [{ path: 'site', op: 'eq', equals: field }], connectedAt: iso(connectedAt) },
+      visibility: 'public',
+    })
+    for (const [date, n] of [...counted].sort()) {
+      entry(articles.uri, deterministicEntryRkey(articles.uri, date), { trackerKind: 'number', date, value: n, visibility: articles.value.visibility, auto: true, createdAt: `${date}T12:00:00.000Z` })
     }
   }
 

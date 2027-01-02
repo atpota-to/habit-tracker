@@ -83,6 +83,7 @@ import {
   C,
   FRIENDS,
   NS,
+  SHARED_PUBLICATION,
   SPACE_MEMBERS,
   at,
   challengeDay,
@@ -360,6 +361,7 @@ export function buildSocialFixture(base, now, opts = {}) {
   const privateFieldsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('private-fields')
   // --variant sittings (D-59): Jonas's Book and Guitar (below).
   const sittingsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('sittings')
+  const publicationsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('publications')
   // --variant routes (P8.6): Mira's Running, her imported runs with public routes (below).
   const routesOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('routes')
   const MIRA_RUN_METRICS = [
@@ -647,6 +649,9 @@ export function buildSocialFixture(base, now, opts = {}) {
     r.session(guitar, at(now, 0, 19, 15), 25, 'Songs')
     r.session(guitar, at(now, 0, 19, 42), 10, 'Scales')
   }
+
+  // --variant publications (D-77): the one Alex writes in that is Jonas's.
+  if (publicationsOn) P.jonas.put('site.standard.publication', SHARED_PUBLICATION.split('/').pop(), { $type: 'site.standard.publication', name: 'The allotment', url: 'https://allotment.example.net' })
 
   // ============================================================ Sam Lee (DD5)
   // 19:15: Reading 1h 10m (18:00 to 19:10), then Water 6 of 8.

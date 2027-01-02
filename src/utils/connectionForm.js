@@ -16,6 +16,9 @@
 //     one-per-account records are never a source, listed or typed;
 //   - what it counts (count | distinct | sum) and over which field, and the
 //     fields a sample of records offers (for a total, the numeric ones);
+//   - which publications an article's source counts (D-77): every one, or
+//     the ones picked, which is one of the conditions with a row id of its own
+//     (utils/publications.js);
 //   - conditions (path, op, equals) and the date field, with stable row ids
 //     while editing (`cleanConnection` drops them on save; a blank date field
 //     is the source's usual one);
@@ -28,8 +31,9 @@
 //     the connected summary.
 
 import { NS } from '../services/trackerService.js'
-import { FILTER_OPS, KNOWN_SOURCES, cleanConnection, connectionDefinition, fieldPath, knownSource, localDateOf, looksLikeNsid, summarizePreview, usualDateField, wordsOfCount } from './connection.js'
+import { FILTER_OPS, KNOWN_SOURCES, cleanConnection, connectionDefinition, fieldPath, knownSource, localDateOf, looksLikeNsid, summarizePreview, usualDateField, valuesOf, wordsOfCount } from './connection.js'
 import { LINK_FIELD, LINK_SOURCES, isLinkPath, isLinked, sourceFromKey, sourceKey } from './linkSources.js'
+import { PUBLICATION_COPY, PUBLICATION_ROW, otherConditions, pickedPublications, publicationFilter, publicationSource, publicationsValue } from './publications.js'
 import { fromStored } from './scale.js'
 import { dayKey, plusDays, shortDate } from './dates.js'
 import { formatNum } from './format.js'
@@ -238,8 +242,9 @@ let rowSeq = 0
 const rowId = () => `c${Date.now().toString(36)}${(rowSeq++).toString(36)}`
 
 /**
- * A stored connection as the form edits it: conditions get row ids, the date
- * field is spelled out, and the field is the path it reads (a play's
+ * A stored connection as the form edits it: conditions get row ids (the one
+ * that says which publications count, the picker's), the date field is
+ * spelled out, and the field is the path it reads (a play's
  * `artistName`, stored before its artists were read as a list, is
  * `artists.artistName`: connection.js#fieldPath).
  */
@@ -248,7 +253,12 @@ export function editableConnection(connection) {
   if (!c.metric) c.metric = 'count'
   if (!c.dateField) c.dateField = usualDateField(c)
   if (c.field) c.field = fieldPath(c.collection, c.field)
-  c.filters = (c.filters || []).map((f) => ({ id: f.id || rowId(), path: f.path || '', op: f.op || 'eq', equals: f.equals ?? '' }))
+  const pick = publicationFilter(c)
+  c.filters = (c.filters || []).map((f) => {
+    const row = { id: f.id || (f === pick ? PUBLICATION_ROW : rowId()), path: f.path || '', op: f.op || 'eq', equals: f.equals ?? '' }
+    const more = valuesOf(f).slice(1)
+    return more.length ? { ...row, orEquals: more } : row
+  })
   return c
 }
 
@@ -289,6 +299,22 @@ export function chooseMetric(connection, metric) {
   return out
 }
 
+/**
+ * Pick the publications that count: the values their articles name them by,
+ * [] for none yet, or null for every one. In one order, so that the same ones
+ * picked another way round are the same connection.
+ */
+export function pickPublications(connection, values) {
+  const c = editableConnection(connection)
+  const source = publicationSource(c)
+  if (!source) return c
+  if (!values) return { ...c, filters: otherConditions(c) }
+  const [equals = '', ...orEquals] = [...new Set(values)].sort()
+  const row = { id: PUBLICATION_ROW, path: source.path, op: 'eq', equals, ...(orEquals.length ? { orEquals } : {}) }
+  const pick = publicationFilter(c)
+  return { ...c, filters: pick ? c.filters.map((f) => (f === pick ? row : f)) : [row, ...c.filters] }
+}
+
 export function addCondition(connection) {
   const c = editableConnection(connection)
   return { ...c, filters: [...c.filters, { id: rowId(), path: '', op: 'eq', equals: '' }] }
@@ -306,6 +332,12 @@ export function removeCondition(connection, id) {
 
 const opNeedsValue = (op) => FILTER_OPS.find((o) => o.op === op)?.needsValue ?? true
 
+/** The values that stand beside a condition's own, in words ('' with none): the form has one field for a value. */
+export function moreValuesWords(f) {
+  const more = opNeedsValue(f?.op || 'eq') ? valuesOf(f).slice(1) : []
+  return more.length ? `Or ${more.join(', or ')}.` : ''
+}
+
 /** A condition row's problem in words ('' when it is complete or still blank). */
 export function conditionError(f) {
   const path = String(f?.path || '').trim()
@@ -319,7 +351,8 @@ export function conditionError(f) {
 /**
  * What stops the connection being saved, in words ('' when nothing): a
  * source to count, named like an NSID, from another app; the field a
- * new-ones count or a total reads; a condition half filled in
+ * new-ones count or a total reads; no publication picked where only some
+ * count (D-77); a condition half filled in
  * (cleanConnection would drop it without a word). The create flow appends
  * " to continue", so every phrase reads before it.
  */
@@ -331,6 +364,7 @@ export function connectionBlocker(connection) {
   if (isHiddenSource(c)) return 'Pick records from another app'
   if (isLinked(connection)) return isLinkPath(connection.linkPath) ? '' : 'Pick where it counts from'
   if (needsField(connection.metric) && !String(connection.field || '').trim()) return 'Choose the field it reads'
+  if (pickedPublications(connection)?.length === 0) return PUBLICATION_COPY.pick
   if ((connection.filters || []).some((f) => conditionError(f))) return 'Finish or remove the condition'
   return ''
 }
@@ -341,12 +375,12 @@ export function readyConnection(connection) {
   return cleanConnection(connection)
 }
 
-/** The conditions in words: "embed.$type is app.bsky.embed.external". */
+/** A condition in words: "embed.$type is app.bsky.embed.external", "langs is en or nl". */
 export function conditionWords(f) {
   const op = FILTER_OPS.find((o) => o.op === (f?.op || 'eq'))
   const path = String(f?.path || '').trim()
   if (!op || !path) return ''
-  return op.needsValue ? `${path} ${op.label} ${f.equals ?? ''}`.trim() : `${path} ${op.label}`
+  return op.needsValue ? `${path} ${op.label} ${valuesOf(f).join(' or ')}`.trim() : `${path} ${op.label}`
 }
 
 /** The disclosure's meta: "None", "1 condition", "2 conditions · playedTime". */
@@ -466,7 +500,8 @@ export function previewWords(facts, { connection, unit = '', connectedAt = null,
   if (!facts) return out
   const s = sourceOf(connection)
   const metric = connection?.metric || 'count'
-  const filters = (connection?.filters || []).some((f) => String(f?.path || '').trim())
+  const filters = otherConditions(connection).some((f) => String(f?.path || '').trim())
+  const picked = pickedPublications(connection)?.length
   if (!facts.records) {
     out.empty = true
     out.headline = s.linked ? `No ${s.many} yet` : `No ${s.many} in your account yet`
@@ -481,7 +516,7 @@ export function previewWords(facts, { connection, unit = '', connectedAt = null,
       return out
     }
     out.headline = `None of your ${recordsWords(facts.records, s)} count`
-    out.today = filters ? 'Check the conditions, or the field it reads.' : needsField(metric) ? 'Check the field it reads.' : 'Check the date field.'
+    out.today = filters ? 'Check the conditions, or the field it reads.' : picked ? PUBLICATION_COPY.noneCount : needsField(metric) ? 'Check the field it reads.' : 'Check the date field.'
     return out
   }
   const dayWords = `${formatNum(facts.days)} ${facts.days === 1 ? 'day' : 'days'}`
@@ -605,10 +640,12 @@ export function checkinStopWords(names = []) {
 
 /**
  * The read-only rows of a connected tracker's settings:
- * `[{ id, title, value }]` (Counts, As, Reads, Only when, Day from, Since, The days before).
+ * `[{ id, title, value }]` (Counts, As, Reads, Only in, Only when, Day from, Since, The days before).
  * `pastFrom` (pastFromOf): the first day of a past brought in only in part.
+ * `named`: the records of the publications picked, by address, once they are
+ * known (hooks/usePublications.js#usePublicationNames).
  */
-export function summaryRows(connection, { pastFrom = '' } = {}) {
+export function summaryRows(connection, { pastFrom = '', named = null } = {}) {
   if (!connection?.collection) return []
   const s = sourceOf(connection)
   const rows = [{ id: 'source', title: 'Counts', value: s.name }]
@@ -617,7 +654,9 @@ export function summaryRows(connection, { pastFrom = '' } = {}) {
   // The path it reads, which for a play's old `artistName` is not the stored one.
   const field = s.linked ? (s.known ? '' : placeWords(s.linkPath)) : fieldPath(connection.collection, String(connection.field || '').trim())
   if ((s.linked || needsField(connection.metric)) && field) rows.push({ id: 'field', title: 'Reads', value: field })
-  const conds = (connection.filters || []).map(conditionWords).filter(Boolean)
+  const picked = pickedPublications(connection)
+  if (picked) rows.push({ id: 'publications', title: 'Only in', value: publicationsValue(picked, named) })
+  const conds = otherConditions(connection).map(conditionWords).filter(Boolean)
   if (conds.length) rows.push({ id: 'filters', title: 'Only when', value: conds.join('; ') })
   const date = connection.dateField || 'createdAt'
   if (date !== s.dateField) rows.push({ id: 'date', title: 'Day from', value: date })

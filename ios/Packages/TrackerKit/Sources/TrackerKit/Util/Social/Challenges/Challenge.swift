@@ -247,9 +247,12 @@ public enum Challenge {
     /// out: the challenge lexicon doesn't carry them.
     public static let substrates: [Substrate] = Substrate.allCases.filter { $0 != .game && $0.isChallengeEligible }
 
-    /// `templateFromTracker(tracker)`: the template lifted off a tracker.
+    /// `templateFromTracker(tracker)`: the template lifted off a tracker. The
+    /// publications it counts are its owner's (00, C-337), and stay behind.
     public static func templateFromTracker(_ t: TrackerRef?) -> JSONObject {
-        pickTemplate(t?.value ?? [:])
+        var v = t?.value ?? [:]
+        if let connection = v["connection"]?.objectValue { v["connection"] = .object(Publications.without(connection)) }
+        return pickTemplate(v)
     }
 
     /// `templateFromDraft(draft, buildFields)`: the template of a tracker

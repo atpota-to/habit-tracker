@@ -12,6 +12,7 @@ import { doneDays, streakRule, streakStatus, streakWords } from './challengeStre
 import { isWorkout, storedSportOf } from './workout.js'
 import { isReadOnly } from './limits.js'
 import { cleanConnection, looksLikeNsid } from './connection.js'
+import { withoutPublications } from './publications.js'
 
 // A short human label for how a challenge ranks participants, derived from its
 // substrate + goal (parallels src/utils/goals.js goal types). A measured
@@ -268,9 +269,15 @@ function workoutKeys(v) {
   return { entryMode: 'workout', ...(sport ? { sport } : {}) }
 }
 
-/** The template subset lifted off an existing tracker record. */
+/**
+ * The template subset lifted off an existing tracker record. The publications
+ * one of yours counts (D-77) are yours, and no one else's articles are in
+ * them, so they stay behind; what was typed for the challenge itself (a draft,
+ * which has no address) is the challenge's.
+ */
 export function templateFromTracker(tracker) {
-  return pickTemplate(tracker?.value || {})
+  const v = tracker?.value || {}
+  return pickTemplate(tracker?.uri ? { ...v, connection: withoutPublications(v.connection) } : v)
 }
 
 /**

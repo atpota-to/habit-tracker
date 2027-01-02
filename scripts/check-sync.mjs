@@ -2057,6 +2057,75 @@ check('what an account’s other apps hold is read a few pages deep, and a faile
   eq(await store.readOtherApps(), null, 'signed out, nothing is read')
 })
 
+// ---- which publications (D-77) ------------------------------------------------
+const DOC = 'site.standard.document'
+const PUB = 'site.standard.publication'
+
+check('a tracker told to count some publications drops the others’ articles, the past ones once it is brought in again', async () => {
+  const w = world({ records: { [TC.number]: { articles: { name: 'Articles', inputMethod: 'value', unit: 'articles', visibility: 'public', connection: { collection: DOC, metric: 'count', dateField: 'publishedAt', connectedAt: '2026-10-10T08:00:00.000Z', backfilledAt: '2026-10-10T08:00:01.000Z' } } } } })
+  const uri = w.uri('number', 'articles')
+  const at = (key) => `at://${w.did}/${PUB}/${key}`
+  const write = (rkey, site, d) => w.host.put(DOC, rkey, { $type: DOC, site, publishedAt: `${d}T09:00:00.000Z` })
+  write('a1', at('notes'), '2026-10-02')
+  write('a2', at('kitchen'), '2026-10-03')
+  write('a3', at('notes'), '2026-10-12')
+  write('a4', at('kitchen'), '2026-10-12')
+  write('a5', at('kitchen'), '2026-10-14')
+  write('a6', 'https://zine.example', '2026-10-16')
+  for (const d of ['2026-10-02', '2026-10-03']) w.host.put(TC.entry, await deterministicEntryRkey(uri, d), { $type: TC.entry, tracker: uri, trackerKind: 'number', date: d, value: 1, auto: true, backfill: true, visibility: 'public', createdAt: `${d}T12:00:00.000Z` })
+  const d = await w.device().open()
+  eq(hostDays(w.host, uri), { '2026-10-02': 1, '2026-10-03': 1, '2026-10-12': 2, '2026-10-14': 1, '2026-10-16': 1 }, 'every publication')
+  const only = (equals, ...orEquals) => d.store.connectTracker(d.tracker(uri), { ...d.tracker(uri).value.connection, filters: [{ path: 'site', op: 'eq', equals, ...(orEquals.length ? { orEquals } : {}) }] })
+  await only(at('notes'))
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-02': 1, '2026-10-03': 1, '2026-10-12': 1 }, 'one: the days since it was connected')
+  ok((await d.store.backfillConnectedTracker(d.tracker(uri))).ok, 'brought in again')
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-02': 1, '2026-10-12': 1 }, 'and the ones before')
+  await only(at('notes'), 'https://zine.example')
+  await d.settle()
+  eq([hostDays(w.host, uri), d.days(uri)['2026-10-16']], [{ '2026-10-02': 1, '2026-10-12': 1, '2026-10-16': 1 }, 1], 'two')
+  eq(w.host.get(TC.number, 'articles').connection.filters, [{ path: 'site', op: 'eq', equals: at('notes'), orEquals: ['https://zine.example'] }], 'as the record says it')
+  d.close()
+})
+
+check('the publications to pick from are read whole or not at all', async () => {
+  const w = world()
+  const theirs = 'at://did:plc:someone/site.standard.publication/x'
+  w.host.put(PUB, 'notes', { $type: PUB, name: 'Field notes', url: 'https://notes.example' })
+  w.host.put(PUB, 'runs', { $type: PUB, name: 'Long runs' })
+  const notes = `at://${w.did}/${PUB}/notes`
+  ;[notes, notes, theirs, 'https://zine.example', undefined, 7].forEach((site, i) => w.host.put(DOC, `a${i}`, { $type: DOC, site, publishedAt: '2026-10-12T09:00:00.000Z' }))
+  const d = await w.device().open()
+  const got = await d.store.fetchPublications({ collection: DOC }, { picked: [`at://${w.did}/${PUB}/gone`, notes] })
+  eq(got.own.map((p) => [p.uri, p.value.name]).sort(), [[notes, 'Field notes'], [`at://${w.did}/${PUB}/runs`, 'Long runs']], 'yours')
+  eq(Object.entries(got.seen).sort(), [[notes, 2], [theirs, 1], ['https://zine.example', 1]].sort(), 'how many articles name each')
+  eq([got.named, got.capped], [{ [`at://${w.did}/${PUB}/gone`]: null, [theirs]: null }, false], 'the others asked for by name, and one that can’t be read is no failure')
+  eq(w.host.writes.length, 0, 'and nothing is written')
+  // Somebody else's host that never answers holds your own list up for 5 s, and no longer.
+  const fetched = globalThis.fetch
+  globalThis.fetch = (url, ...rest) => (String(url).includes('someone') ? new Promise(() => {}) : fetched(url, ...rest))
+  try {
+    const reading = d.store.fetchPublications({ collection: DOC })
+    await until(() => d.timers.some((t) => t.at - d.clock === 5000))
+    d.timers.filter((t) => t.at - d.clock === 5000).forEach((t) => t.fn())
+    const late = await reading
+    eq([late.own.length, late.named], [2, { [theirs]: null }], 'yours, and theirs with no name')
+  } finally {
+    globalThis.fetch = fetched
+  }
+  for (const failing of [DOC, PUB]) {
+    w.host.reads = async (collection) => {
+      if (collection === failing) throw xrpc(500, 'Internal Server Error')
+    }
+    eq(await d.store.fetchPublications({ collection: DOC }), null, `${failing} that didn’t read isn’t none`)
+  }
+  w.host.reads = null
+  const store = d.store
+  d.close()
+  eq(await store.fetchPublications({ collection: DOC }), null, 'signed out, nothing is read')
+})
+
 // ==== the outbox ================================================================
 const WATER = { name: 'Water', inputMethod: 'counter', unit: 'glasses', visibility: 'public' }
 

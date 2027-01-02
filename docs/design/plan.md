@@ -206,6 +206,13 @@ P46.2), its lexicon field published by the push to `main`. **The owner's to look
 at:** the seven apps on the list, each opened once for real (P46.3). Not in the
 iOS app (P46.4, iOS spec 00, I-175). What it leaves open is spec §10.84.
 
+**Phase 51** (2027-01-02) is D-77: a tracker of your articles counts every
+publication, or only the ones you pick. Built on the web (P51.1, P51.2), its
+lexicon field published by the push to `main`. The iOS app counts by the pick
+(P51.3, its core tested on Linux); picking there isn't built (P51.5, iOS spec 00,
+I-179). **The owner's to look at** with their own publications (P51.4). What it
+leaves open is spec §10.89.
+
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
 rather than this week's seven bars. Built on the web (P32.1, P32.2), its
@@ -2082,6 +2089,28 @@ consumer or backend change.
 - [ ] **P46.4** iOS: the list, the setting and the three places (iOS spec 00,
   I-175).
 
+## Phase 51 · Which publications count (D-77)
+
+No artboard (spec §6 "Which publications", §10.89). One lexicon field
+(`orEquals`); no SQL, consumer or backend change.
+
+- [x] **P51.1** The count: a condition with more than one value
+  (`connection.js#valuesOf`, `cleanConnection`), which sources can be split and
+  the pick as a condition (`utils/publications.js`, new, pure), its place in the
+  form's model (`connectionForm.js#pickPublications`), copies and challenges that
+  leave it behind; `COUNTED_AS` is 2. `check-connection`, and two cases in
+  `check-sync`.
+- [x] **P51.2** The screens: Which publications in From another app
+  (`ConnectionFields.jsx`, `hooks/usePublications.js`), Only in on a connected
+  tracker's settings; the privacy policy's line; the harness's `--variant
+  publications`.
+- [x] **P51.3** The iOS app's core counts by it and says it (iOS spec 00, C-337).
+- [ ] **P51.4** The owner's: pick one of your own publications on Articles
+  published, save, and Bring in past history again for the days before.
+- [ ] **P51.5** iOS: the picker (iOS spec 00, I-179).
+- [ ] **P51.6** To ask for: several values for any condition; the publication named
+  on the tracker's page; a tracker for each publication in one press.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -2089,6 +2118,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-02 | claude/quirky-davinci-p7hmf5 | P51.1 to P51.3: which publications an articles tracker counts (D-77; web, and the iOS core) | **The owner: "I have a couple of different publications and I want my tracker to only count blog posts that are for a specific publication. Or we could have it also optionally allow people to have it be across multiple publications."** Built: Every publication, or Only the ones I pick, in New tracker and on a tracker that already counts; the settings then say "Only in" with the names. **Worth knowing**: in the record it is a condition (`site is …`) whose other values are in a new `orEquals`, so the counting knows nothing of publications; an article can name its publication by its record or by its web address, and the two are one row; someone else's publication is named from their host, five seconds at most; a copy for someone else drops the pick. **Checked**: `check-connection` (349), two new cases in `check-sync` and the whole of it, the other scripts over what it touched, both apps' suites on Linux; the form in the harness in both themes and sizes with axe and a Tab walk, offline, loading, failed, nothing picked, and what a save writes. **Not checked**: a real account (P51.4); the iOS screens, which changed by one line, only parsed. Numbered after #279 and #282, which took D-71 and D-72 the same day. |
 | 2027-01-02 | #282, claude/adoring-johnson-mpw7jm | P46.1, P46.2: which Bluesky app things open in (D-72; web) | **The owner: "Can we add the Aturi waypoints package … when you tap to share something to Blue Sky or post to Blue Sky or copy or like open in Blue Sky, it would offer a pre-built list of client options that we curate, as well as a setting that would allow someone to choose their default."** Built: a list of seven apps (`constants/bskyApps.js`, ours to change), opened from a profile's More, View on a post just made, and a new Open in another app in the composer; each row copies that app's link; Always use the one I pick, and a Bluesky app row in Settings, kept with the account. **Worth knowing**: with an app picked no list shows; posting still happens in this app's own composer; the address is made before the press, or a browser blocks the window; the package's addresses and marks are 60 kB in chunks of their own, and `/app.js` holds neither. **Checked**: `check-bsky-apps` (new), the other checks over what it touched, the build, and the whole path in the harness (the list, the tick, the setting, and the address each press opened, for a profile, a post and a draft), in both themes and sizes with axe and a Tab walk. The iOS model reads and keeps the field (I-175). **Not checked**: the seven apps themselves, most of which this container can't reach (P46.3 is the owner's), and a phone with one of them installed. |
 | 2027-01-02 | #279, claude/practical-cray-wkf4zl | P45.1 to P45.3: Admin, and how much the app is used (D-71; web and server) | **The owner: "improve the admin side of the app … different sections … a little dashboard of trackers that are basically like internal trackers … usage of the app over time … number of active users … day, week, month … top users".** Built: one Admin row in Settings, its page with a row for each part, and Usage for an admin: eight tiles drawn as the board draws a tracker, each with a page drawn as a tracker's. **Worth knowing**: more than half of the people who opened the app on 2 January had logged nothing in public, so opens are counted apart (a first and a last day for each account and a number for each period, never which days). The figures are the server's, in its own time zone, and distinct people are never added up on the client. A new row for whoever looks after the app goes on Admin, and `check-you` fails on a second one in Settings. Numbered D-71, P45, §10.83 and I-174, since #276 and #278 had the ones before; #276 was merged first and its row moved onto Admin here. `sql/040` applied the same day, at the owner's word, its days in Eastern time. Open: the page seen signed in. |
 | 2027-01-02 | #280, claude/festive-thompson-n19uch | P19.6: link cards for feedback and the plain public pages (D-44; web) | **The owner: "some of our pages or routes in the app are missing their own OG image. Like we now have the feedback board … and its routes probably need it as well, like dynamic to reflect the content."** Asked from outside first (`curl` as Slackbot): `/feedback`, each piece of feedback, the legal pages and Create an account all answered with the app's default. Built: the board's card is its top four with votes, kind and status; a piece of feedback's is what it says, by whom, with its status and votes; the other four have their heading and a line. **The same rules as the page**: only the owner's and the named moderators' repos say what is pinned, hidden or decided; hidden gets the app's card byte for byte; a failed read is never "no feedback". **Left with the app's card**: the sign-in, Groups with no group named, and the leaderboard, which names people and is for someone signed in. **Checked** with `check-link-previews` (seven new cases over the harness's board), every card drawn and looked at, long titles and handles too, and `vercel.json` put through Vercel's own route compiler. **Not checked**: a deployment, Microcosm's answers from Vercel's edge, and a real piece of feedback (the board has none). |

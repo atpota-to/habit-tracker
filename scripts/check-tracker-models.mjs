@@ -2556,6 +2556,11 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
         const steps = { name: 'Steps', inputMethod: 'value', health: { metric: 'steps' } }
         const theirs = await store.copyTracker('number', steps, { uri: 'at://did:plc:mira/app.ethogram.number/steps', did: 'did:plc:mira' }, { visibility: 'public' })
         ok(theirs.value.visibility === 'public' && !('health' in theirs.value), 'a copy is never linked to Apple Health')
+        // ---- whose publications an articles tracker counts (D-77)
+        const site = (equals, ...orEquals) => ({ path: 'site', op: 'eq', equals, ...(orEquals.length ? { orEquals } : {}) })
+        const articles = { name: 'Articles', inputMethod: 'value', connection: { collection: 'site.standard.document', metric: 'count', connectedAt: 'x', filters: [site('at://did:plc:mira/site.standard.publication/a', 'https://mira.example'), { path: 'title', op: 'exists' }] } }
+        const pubs = async (source) => (await store.copyTracker('number', articles, source, { visibility: 'public' })).value.connection.filters.map((f) => f.path).join()
+        ok((await pubs({ uri: 'at://did:plc:mira/app.ethogram.number/a', did: 'did:plc:mira' })) === 'title' && (await pubs({ uri: `at://${ME}/app.ethogram.number/a`, did: ME })) === 'site,title', 'someone else’s copy counts every one of their own, and Duplicate keeps yours')
         ok((await store.copyTracker('number', { name: 'Pages', inputMethod: 'value', visibility: 'unlisted' })).value.visibility === 'unlisted', 'a copy of your own is never more visible than it')
         await store.savePreferences({ defaultVisibility: 'unlisted' })
         ok(store.getDefaultVisibility() === 'unlisted' && (await vis({ name: 'Water' })) === 'unlisted', 'New trackers start as still says')

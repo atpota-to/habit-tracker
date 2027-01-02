@@ -248,7 +248,7 @@ public enum AppSuggestions {
     private static func conditions(_ filters: [JSONValue]) -> [String] {
         filters.map { raw in
             let f = raw.objectValue ?? [:], op = Connections.text(f["op"])
-            return [Connections.text(f["path"]), op.isEmpty ? "eq" : op, Connections.present(f["equals"]).map(jsString) ?? ""]
+            return ([Connections.text(f["path"]), op.isEmpty ? "eq" : op] + Connections.values(of: f))
                 .joined(separator: "\u{0}")
         }.sorted { Analytics.precedes($0, $1) }
     }

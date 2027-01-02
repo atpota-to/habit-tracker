@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-175; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163, I-166, I-167 and I-169 to I-179; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -44,8 +44,8 @@ that of a group's members on the web, I-170 that of the web's
 challenges won by the longest streak, I-171 that of the web's Updates,
 I-172 that of the web's trackers that count records naming you,
 I-173 that of its page of the groups on our own host, I-174 that of
-its Admin page and I-175 that of which Bluesky app things open in there
-(all eight 2027-01-02).
+its Admin page, I-175 that of which Bluesky app things open in there and
+I-179 that of picking which publications count (all nine 2027-01-02).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -973,6 +973,21 @@ after Post to Bluesky as you log; (5) one optional field is new, `bskyApp`, on
 keeps it (01 §2.7) and nothing acts on it; (6) the privacy policy's Bluesky posts
 line says what an app you take a post to gets, `POLICY_DATE` as it was. No
 exporter reads any of it. `scripts/check-bsky-apps.mjs` asserts it.
+
+**Which publications an articles tracker counts (2027-01-02; web plan P51, web
+D-77, web spec §10.89).** The count is carried (C-337) and the picker isn't
+(I-179). On the web a tracker over standard.site's or Leaflet's articles can count
+only the publications picked, one or several. What the specs quote that changed:
+(1) one optional field is new, `orEquals`, on `#connectionFilter` (01 §2.2), and
+with it `connection.js`'s `testFilter` and `cleanConnection` (05 §2.21); (2)
+`connectionForm.js` (05 §2.22): `summaryRows` has a row `Only in` after Counts,
+`conditionWords` joins the values with "or", `previewWords` says "None are in the
+publications you picked." where that is why, and `readyConnection`'s blocker has
+`Pick a publication`; (3) `copyTracker` (someone else's) and
+`templateFromTracker` leave the pick behind; (4) the privacy policy's line about
+your other apps' records says whose host is asked for a publication's name,
+`POLICY_DATE` as it was. `utils/publications.js` and `hooks/usePublications.js`
+are new. `scripts/check-connection.mjs` asserts it.
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -4187,6 +4202,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-332 | A launch waited for the session's check, 8 s at most, though the account and its copy are on the phone; the web opens ahead of it since `c8fe5884` (`useAuth.js#opensAhead`) | **The web's conditions and rules** (03 §2.2 "Opening ahead"), in one pure rule, `LaunchAhead` (`Util/Shell/`), that the app target knows nothing of: `AuthSession.start()` gives it what the client kept of the session, the deletion's notes and flags and `OnboardingFacts` of this device's copy. Every call waits for the answer in the one place the client hands out the token, so a call added later can't leave early; a token taken from the Keychain for a request of its own must be `settledToken(as:)` instead. A saved profile from before this has no terms in it, which is unknown, so **the first launch after the update that brings this still waits**. Widgets, intents and a Health wake in the app's process go through the same client and wait the same way. Owners 03, 02, 11, 12. (`LaunchAheadTests`, `LaunchAheadClientTests`, `LaunchAheadOnADeviceTests`) | the app is up as soon as its copy is read, and nothing is sent that wouldn't have been |
 | C-333 | A change in Apple Health may start the app in the background, for about thirty seconds, and each such start read the whole account, 100 rows a request: with years of entries it ends before they are in, the change is never done with, and the next wake starts over (20 §5.4; the web has nothing like it) | **A start for Apple Health binds the account and paints this phone's copy, and doesn't read it** (`TrackerStore.initialize(did:handle:reading:)`, `readIfUnread()`; 02 §3.9), nor does a scene made in the background, nor what its spaces answer. The app coming into view reads it, and so do a widget's or an intent's start and the background refreshes, as before. **A change that only goes on this phone is done with once the overlay's file holds it** (`healthNeedsAccount`), which is when no tracker of those types here is agreed to be copied from this phone, by its receipt. What is copied still waits for a whole load (rule 9), or a run logged by hand on another device would be copied beside it. Reading only the days that changed, for those, was left out: an account holds no other proof that a row isn't there, and a space's row has no swap to refuse a second one. Owners 20, 02. (`HealthWakeTests`) | the wake does what it was for, and the account's records aren't asked for when it has no use for them |
 | C-334 | The web counts records in other people's repos that name the tracker's owner, new Bluesky followers (web D-69): a connection with a `linkPath`, which the app doesn't count (I-172). New followers and New follows name the same collection, so an app that read the collection alone would write the accounts you follow over the people who follow you, in the account, and the web would write them back | **Such a tracker is left alone** (`Connections.isLinked`): no sync, no Bring in past history, no preview, no Change it; its days show as they are, and its settings say where it counts ("It catches up when you open Ethogram in a browser, not here."). It can be disconnected, renamed, given a goal, duplicated. `linkPath` is read and kept, its source and unit are worded as on the web (`sourceName(connection:)`, `knownSource(of:)`, `unitFor`), and the two ideas that make one aren't in the app's catalogue (`presetsHere()` in the exporter). A `linkPath` of any shape counts as one. Owners 01, 02, 05. (`LinkedConnectionTests`) | two apps never write the same day two ways |
+| C-337 | On the web a tracker of your articles can count only the publications you pick (web D-77): a condition with more values than one, `orEquals`. An app that read `equals` alone would count the first publication only, write those days into the account, and the web would write them back | **The app counts by every value** (`Connections.values(of:)`, `passes`), keeps `orEquals` through every edit (`cleanFilter`, a `ConditionRow`'s), and says the pick in a tracker's settings as how many, "Only in · 2 publications" (`Publications.words`), with no read of their names. Change it shows the pick as the condition it is, its other values under the field ("Or …"). Track this too and a challenge's template leave it behind (`Publications.without`); Duplicate keeps it. No picker (I-179). Owners 01, 02, 05, 06, 12. (`PublicationsTests`, `TrackerCopyTests`) | two apps never write the same day two ways |
 
 ---
 
@@ -5980,6 +5996,17 @@ group's members" at the end.
   their marks as assets. **Default: (a)**, until the web's list has been used and
   the owner has settled which apps are on it. Touches 06, 12, 13.
 
+**Which publications count** (web D-77, web spec §10.89, 2027-01-02)
+
+- **I-179 Picking which publications count.** On the web since 2027-01-02 (the
+  owner: "I want my tracker to only count blog posts that are for a specific
+  publication … also optionally allow people to have it be across multiple
+  publications"). The app counts by the pick and says it (C-337). Options: (a) left
+  so, a pick made and changed on the web; (b) the web's: two choices and the list of
+  publications in From another app and New tracker, with `publicationChoices` ported
+  and held by a fixture, and the two reads it makes. **Default: (a)**, until the
+  web's has been used with a real account. Touches 03, 05, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5991,6 +6018,11 @@ group's members" at the end.
 ---
 
 ## Review notes
+
+**Which publications an articles tracker counts (2027-01-02; web D-77, plan P51.1 to
+P51.3).** §7: C-337 new; §8: I-179 new; 01 §2.2, 05 §2.21. The front matter says what
+the web changed. The next free numbers are 336 for a ruling and 177 for an owner
+question (164, 165 and 168 are free).
 
 **Which Bluesky app things open in (2027-01-02; web D-72, plan P46.1 and P46.2).**
 The front matter says what the web changed and that none of it is carried. §8:
@@ -6288,7 +6320,8 @@ and the web's decision, written as D-49, is D-66.
 The next free ruling was C-330; C-330 to C-333 are in since (the log above), so it is C-334, and the next
 owner's question I-171, in since too (Updates), I-173 (Groups we host; I-172 is
 #278's) and I-174 (the web's Admin page) and I-175 (which
-Bluesky app things open in there), so it is I-176.
+Bluesky app things open in there) and I-179 (picking which publications count), so it
+is I-180; C-334 and C-337 are in too, so the next ruling is C-338.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is
