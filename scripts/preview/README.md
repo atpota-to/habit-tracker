@@ -1725,7 +1725,7 @@ differently for it. `--no-preload` shoots the route error on purpose;
 node scripts/preview/shoot.mjs --offline / /friends --social
 node scripts/preview/shoot.mjs --offline --social /friends --click Like --tag queued   # "Offline · 1 change to sync"
 node scripts/preview/shoot.mjs --offline /trackers --click "New tracker" --size desktop --tag new   # New tracker, offline
-node scripts/preview/shoot.mjs --offline /trackers --click New --tag new                            # the same on a phone ("+ New")
+node scripts/preview/shoot.mjs --offline /trackers --click "Log or start something" --click "New tracker" --tag new   # the same on a phone, from the plus
 node scripts/preview/shoot.mjs --offline --no-preload /trackers --click "New tracker" --size desktop --tag new-nopreload   # the route error
 ```
 
@@ -1805,7 +1805,7 @@ them wait (busy, or a row's shape).
 ```
 node scripts/preview/shoot.mjs --first-load fail / /trackers /profile /achievements --size both --theme both
 node scripts/preview/shoot.mjs --first-load fail / --click "Try again" --tag retry   # the recovery: the account loads
-node scripts/preview/shoot.mjs --first-load fail / --click Log --tag log            # the log sheet's picker
+node scripts/preview/shoot.mjs --first-load fail / --size desktop --click "Log something" --tag log   # the log sheet's picker
 node scripts/preview/shoot.mjs --first-load hold / /profile --size both              # the boot screen, held
 node scripts/preview/shoot.mjs --first-load fail --no-cold "/trackers/board?board=gone" \
   /profile/did:plc:preview7harness7fixturez/app.ethogram.number/gone        # a link the snapshot lacks: didn't load, not gone
@@ -1943,7 +1943,7 @@ it finds there, an older run's too.
 ```
 node scripts/preview/shoot.mjs / detail:Run /friends --size both --theme both --axe --aria --focus-walk 80 --out /tmp/a11y
 node scripts/preview/shoot.mjs --logged-out person:Mira --size both --theme both --axe --aria --focus-walk 80 --out /tmp/a11y
-node scripts/preview/shoot.mjs / --click Log --tag log --theme both --aria --focus-walk 40   # a sheet: its trap, the inert page behind
+node scripts/preview/shoot.mjs / --click "Log or start something" --tag plus --theme both --aria --focus-walk 40   # a sheet: its trap, the inert page behind
 node scripts/preview/shoot.mjs --all --axe notes --focus-walk 80 notes --out /tmp/a11y-all   # the whole pass, findings as notes (exit 0)
 node scripts/preview/a11y-report.mjs /tmp/a11y                                                # -> /tmp/a11y/a11y-report.md
 ```
@@ -2074,7 +2074,7 @@ once, `app/viewTransitions.js`).
 
 ```sh
 node scripts/preview/shoot.mjs /trackers --preload --motion 150,450,900 --motion-rate 0.25 --goto detail:Run --click Back   # a push, then Back
-node scripts/preview/shoot.mjs /trackers --preload --motion 400,800,1300 --motion-rate 0.25 --click New --click "sel:label:has-text('A count')" --click Next   # into a flow, a step
+node scripts/preview/shoot.mjs /trackers --preload --motion 400,800,1300 --motion-rate 0.25 --click "Log or start something" --click "New tracker" --click "sel:label:has-text('A count')" --click Next   # into a flow, a step
 node scripts/preview/shoot.mjs / --variant first-run --preload --motion 250,600 --motion-rate 0.25 --click Water --click Next   # a step kept in state
 ```
 
@@ -2237,7 +2237,8 @@ node scripts/preview/shoot.mjs "/trackers/new/details?kind=auto" --click "See wh
 node scripts/preview/shoot.mjs --variant followers "detail:New followers" --size both --theme both
 node scripts/preview/shoot.mjs --variant other-apps "/trackers/new/details?kind=auto" --click "Show 2 more" --click "Links saved"   # New tracker's rows, one pressed
 node scripts/preview/shoot.mjs --variant no-trackers / /trackers /trackers/board /check-in/evening --size both --theme both
-node scripts/preview/shoot.mjs --variant no-trackers / --click Log --tag log          # the log sheet's empty picker
+node scripts/preview/shoot.mjs --variant no-trackers / --size desktop --click "Log something" --tag log   # the log sheet's empty picker
+node scripts/preview/shoot.mjs --variant no-trackers / --click "Log or start something" --tag plus   # the plus with nothing to log
 node scripts/preview/shoot.mjs --variant all-archived / /trackers --size both --theme both
 node scripts/preview/shoot.mjs --variant library,only:Books / --size both --theme both               # one tracker, Books: Your trackers, Nothing to log each day yet
 node scripts/preview/shoot.mjs --variant "connected,only:Posts+Kitchen reno" / --size both --theme both   # one that counts itself and a project

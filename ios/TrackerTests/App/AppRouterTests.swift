@@ -1161,11 +1161,21 @@ import UIKit
         #expect(router.overlays.open.isEmpty && router.overlays.held.isEmpty)
     }
 
+    /// While the app loads the plus is there, and has nothing to open yet.
+    @Test func thePlusWaitsForTheApp() {
+        for phase in [GatePhase.booting, .signedOut, .terms] {
+            let router = router(phase)
+            #expect(!router.openAddSheet() && router.overlays.open.isEmpty, "\(phase)")
+        }
+    }
+
     /// Each sheet's kind, and that nothing opens for nobody.
     @Test func eachSheet() {
         let router = router(), overlays = router.overlays
         router.openLogSheet(trackerUri: Self.run, date: "2026-10-17", rkey: "3kone", edit: true)
         #expect(overlays.presented?.kind == .log)
+        #expect(router.openAddSheet() && overlays.presented?.kind == .add)
+        #expect(router.openAddSheet() && overlays.open.count == 2, "the plus has one sheet, however often it is pressed")
         overlays.openReport(ReportTarget(type: "account", did: "did:plc:mira"))
         #expect(overlays.presented?.kind == .report)
         overlays.openImportSheet(Self.run)
@@ -1174,7 +1184,7 @@ import UIKit
         #expect(overlays.presented?.kind == .accounts)
         overlays.openLibrarySheet(Self.run)
         #expect(overlays.presented?.kind == .library)
-        #expect(overlays.open.count == 5)
+        #expect(overlays.open.count == 6)
         overlays.close(overlays.presented?.id ?? "")
         #expect(overlays.presented?.kind == .accounts)
         router.gate(.signedOut)

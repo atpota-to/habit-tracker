@@ -268,7 +268,7 @@ struct HomeBoot: View {
             }
             .loading()
         } actions: {
-            BootPill(width: layout == .phone ? 73 : 150).accessibilityHidden(true)
+            if layout != .phone { BootPill(width: 150).accessibilityHidden(true) }
             BootDot(size: 44).accessibilityHidden(true)
         }
     }
@@ -398,7 +398,6 @@ private struct TrackersHeadShape: View {
             Group {
                 if layout == .phone {
                     BootDot(size: 44)
-                    BootPill(width: 96)
                 } else {
                     BootBlock(height: 44, radius: Radius.field).modifier(TrackersSearchWidth())
                     SwitchShape(count: 2, at: at, segment: 68)

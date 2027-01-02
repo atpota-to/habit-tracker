@@ -195,6 +195,8 @@ import Observation
     /// The records of a number's day this app's own stands in front of since
     /// the last load, which brings them back into the list (`putDay`).
     @ObservationIgnored var dayRest: [TrackerDay: [RepoRecord]] = [:]
+    /// What the sheet behind the plus last said it logged (`logNow`).
+    @ObservationIgnored var loggedToast: Int?
 
     // The drain.
     @ObservationIgnored var ledger = WriteLedger()

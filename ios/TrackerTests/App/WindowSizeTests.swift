@@ -101,9 +101,24 @@ import UIKit
         func filled() -> [Bool] {
             (stage.places?.tabBar.items ?? []).map { $0.image.map { "\($0)".contains(".fill)") } ?? false }
         }
-        try await stage.wait("one filled, of \(filled())") { filled() == [true, false, false, false] }
+        try await stage.wait("one filled, of \(filled())") { filled() == [true, false, false, false, false] }
         stage.container.router.select(.friends)
-        try await stage.wait("the third filled, of \(filled())") { filled() == [false, false, true, false] }
+        // The plus is the third, and never filled as a place is.
+        try await stage.wait("the fourth filled, of \(filled())") { filled() == [false, false, false, true, false] }
+    }
+
+    /// The plus is a tab to the system and no place: pressed, its sheet opens
+    /// over the page you are on, and the bar stays where it was (web D-76).
+    @Test func thePlusOpensItsSheetAndIsNeverWhereYouAre() async throws {
+        let stage = try await Stage(size: CGSize(width: 402, height: 874), shape: .narrow), router = stage.container.router
+        router.select(.trackers)
+        try await stage.wait("the bar") { router.phase == .ready && stage.places?.tabs.count == 5 && stage.places?.view.window != nil }
+        let places = try #require(stage.places), plus = places.tabs[2]
+        try await stage.wait("its sheet") {
+            places.delegate?.tabBarController?(places, shouldSelectTab: plus) == false && router.overlays.presented?.kind == .add
+        }
+        #expect(router.overlays.open.count == 1, "asked again, it is still the one sheet")
+        #expect(router.selectedTab == .trackers && places.selectedTab !== plus)
     }
 
     // MARK: Which frame
