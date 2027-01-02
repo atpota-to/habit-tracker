@@ -1737,8 +1737,10 @@ printed as 0), `loadReferralStats(did)` (=
 `referralPerks(loadReferralCount)`), `loadReferralLeaderboard({ limit = 25 })`
 → `[{ did, handle, referrals }]` (no caller yet). Boot: `captureRefFromUrl()`
 (stores `tracker-pending-ref` and strips `?ref=`). Store-only:
-`getPendingRef()`, `clearPendingRef()`. Links: use `utils/og.js#shareUrl({ ...,
-ref: handle || did, to })`, not the unused `buildInviteLink`. The ladder and
+`getPendingRef()`, `clearPendingRef()`. Links: a page's own
+address, `utils/appLink.js#buildAppLink({ ref: handle || did, path })`, not the
+unused `buildInviteLink`; a profile's Share carries no code
+(`friends/share.js#profileLink`). The ladder and
 the invites page's model: `utils/referrals.js` (`invitesModel`; D-23: only
 rewards that exist).
 
@@ -2266,7 +2268,8 @@ what a record can say before anything reads it (`utils/foreign.js`).
 | `utils/bskyPictures.js` | §3.14 | `smallFace(url)`, `ui/Avatar`'s: a Bluesky avatar at 128 px, first up to 44 px, last above |
 | `utils/undrawnPictures.js` | `noteUndrawn(url)`, `isUndrawn(url)`, `onUndrawn(fn)` → off | the addresses of pictures that didn't draw since the page opened, whole or small, in memory: `useAvatarUrl` then gives the same picture's address on its owner's host |
 | `utils/richtext.js` | `utf8Len`, `buildRichText`, `externalEmbed`, `clampPostText`, `POST_MAX_GRAPHEMES`, `postBudget`, `hostOf` | the composer's budget (300 graphemes less the mention line) |
-| `utils/og.js` | `ogImageUrl(params)`, `shareUrl({ ref, to, ... })` | URL builders; the functions may not be deployed; `hue` is accepted from older links and ignored |
+| `utils/og.js` | `ogImageUrl(params)`, `ogRouteParam(polyline)` | the picture on a composed post; the function may not be deployed; `hue` is accepted from older links and ignored |
+| `utils/appLink.js` | `appOrigin()`, `buildAppLink({ ref, path, params })` | every link the app gives: a page's own address, with who shared it (`docs/OG.md`, "The links the app gives") |
 | `utils/pagePreview.js` | `previewTarget(address)`, `canonicalPath`, `homeCard`, `profileCard`, `trackerCard`, `challengeCard`, `entryCard`, `groupCard`, `shareCard`, `entriesFromRows`, `previewTile`, `weekChart`, `dayWords`, `windowWords` | pure; no screen imports it: the link-preview functions do (`og/read.js`, `api/og.js`; `docs/OG.md`, D-44). A preview is a broadcast surface, so every card goes through `feedItem.js#broadcastItemFields` and `entryOnProfile`; `check-link-previews` |
 | `utils/appLink.js` | `appOrigin`, `buildAppLink` | |
 | `utils/pace.js` | `daysBetween`, `projectPace` | a project's pace (its steps against the finish-by date); a goal's pace is `goalPace.js` (P9.2) |
@@ -3178,8 +3181,8 @@ Legacy paths (`app/routes.jsx#REDIRECTS`) and the other public addresses:
 | `/compose`, `/moderate`, `/report`, `/timer/reconcile`, `/settings/spaces/members`, `/settings/groups/new` | legacy hint-only pages | not found: compose and report are overlays (`app/overlays.js`), the double stop is a card on the tracker's page, members are managed on the group's page, New group is `/friends/groups/new-group` |
 | `/settings` | Stripe success, cancel and portal return URL | Settings, which handles `?support=` (§3.11) |
 | `/achievements` | the level-up toast's target | Achievements |
-| `/s?kind&title&subtitle&value&unit&handle&ref&to` | Vercel rewrite to `api/share.js`: OG meta, then a redirect to `to` with `?ref=` (an off-site `to` lands on `/`; `session`, `did`, `signin` and `error` are dropped from it, so a share link never carries a session); the page follows the device's theme for the moment before the redirect | kept; the SW never answers it (§5.5) |
-| `/api/og?kind&title&…` | a share link's card as a PNG, also the Bluesky thumb: the Board look (the light canvas, an ink panel, the figure in a white tile; a route's tile in its tracker's colour; `docs/OG.md`, D-44) | kept, redrawn at P19.1; the params are as they were, and `hue` from older links is ignored |
+| `/s?kind&title&subtitle&value&unit&handle&ref&to` | Vercel rewrite to `api/share.js`: OG meta, then a redirect to `to` with `?ref=` (an off-site `to` lands on `/`; `session`, `did`, `signin` and `error` are dropped from it, so a share link never carries a session); the page follows the device's theme for the moment before the redirect | kept for the links made before 2027-01-01 (the app makes none since); the SW never answers it (§5.5) |
+| `/api/og?kind&title&…` | a composed post's picture (the Bluesky thumb), and an old `/s` link's card, as a PNG: the Board look (the light canvas, an ink panel, the figure in a white tile; a route's tile in its tracker's colour; `docs/OG.md`, D-44) | kept, redrawn at P19.1; the params are as they were, and `hue` from older links is ignored |
 | `/api/og?path=<address>` | a page's own card, from its public records (`og/read.js#cardFor`, `utils/pagePreview.js`): a profile, a tracker, a challenge, an entry, a group; the app's own card for anything else, anything not public and anything in a space | new at P19.1; the app never asks for it, link readers do |
 | `/profile/…`, `/challenge/…`, `/activity/…`, `/friends/groups` with a link reader's `User-Agent` | Vercel rewrite to `api/page.js`: the app's shell with the page's title, description and `og:`/`twitter:` tags (`og/tags.js`), `og:image` the row above | new at P19.1; a person's browser gets `index.html` as before, and the SW is no part of it |
 | any path `?ref=` | `captureRefFromUrl` | kept |

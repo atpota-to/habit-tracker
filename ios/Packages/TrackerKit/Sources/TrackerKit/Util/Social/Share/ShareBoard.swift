@@ -119,7 +119,7 @@ public enum ShareBoard {
         let og: [(String, String?)] = [("kind", OGKind.log.rawValue), ("title", name),
                                        ("subtitle", ShareText.clip(headings.joined(separator: " · "), 120)), ("handle", session?.handle)]
         let ref = session?.handle.flatMap { $0.isEmpty ? nil : $0 } ?? session?.did
-        let link = links.shareURL(og + [("to", ShareText.profileSharePath(session))], ref: ref)
+        let link = links.buildAppLink(ref: ref, path: ShareText.profileSharePath(session))
         let description = "\(ShareText.clip(headings.joined(separator: ", "), 200)). \(AppInfo.tagline)"
         return SharePayload(kind: .log, message: ShareText.fitPostLines(head: "\(name):", lines: tiles.map(line)),
                             embed: RichText.externalEmbed(uri: link, title: "\(name) · \(ShareText.appName)", description: description),

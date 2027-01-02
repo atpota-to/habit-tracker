@@ -4124,6 +4124,17 @@ What the research could not confirm without Xcode, and what the build found:
     yourself now, and the settings rows are on Settings alone.
   - Not carried: I-166 is the owner's question. No Swift changed; the three exporters were run and wrote nothing.
   - The next free numbers: C-325 and I-167 (I-162 to I-165 are the open branches' to take).
+- 2027-01-01 (Linux cloud session, no Xcode), Share on a profile gives the profile's own address (web D-44, web plan P19.4):
+  - `ShareActions.profileLink(_:)` is `/profile/<handle>` on the web app, with no `/s` and no referral code (13 §1.4);
+    `ShareActionsTests.theLinks` and `withNoWebApp` say so. Parsed only: neither has been built or run.
+  - Then every other link (web plan P19.5): `AppLinks.shareURL` is gone and each is `buildAppLink(ref:path:)`, a page's own
+    address with `ref` alone (`ShareText`, `ShareBoard`, `ShareActions.inviteLink`), a challenge's `/challenge/<did>/<rkey>`.
+    A `/s` link the app receives is still read (`shareDestination`). I-7's paths gain `/challenge/*`. 06 and 13 say so.
+  - Checked on Linux: TrackerKit built and its whole suite run, 6288 tests with 40 issues: the four `TypedNumberTests` ones
+    Linux always has, and 36 in `LexiconFixtureTests` and `LensRoundTripTests` about lexicon keys `main` has with no Swift
+    beside them (`tile`, `precision`, `timeFormat` and more, the entries above; I-155, I-158, I-159, I-163). Every
+    sharing suite passes. The app's own files and tests (`ShareActions`, `PreviewSheet`, `ComposerTests`,
+    `ShortcutTests`) were only parsed: a Mac has still to build them.
 - 2027-01-01 (Linux cloud session, no Xcode), when an automatic figure was (web spec §10.75, web plan P33.4):
   - The owner, from two phone shots of the web's Friends: some cards had no time, and the order looked off. An entry a
     tracker counted by itself is stamped with its day alone, and its card was placed at that noon UTC. The app had the

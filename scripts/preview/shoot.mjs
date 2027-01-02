@@ -230,7 +230,7 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
     (a section: details, input, goal, metrics, checkins, sharing, connection, more)
   activity:<Tracker> (its latest entry)  checkin:<id>  done:<id>  checkins:<id>|new
-  challenge:<Name>  challenge-link:<Name> (its record permalink, as a share link opens it)
+  challenge:<Name>  challenge-link:<Name> (its record permalink, as links from before 2027 open it)
   activity-link:<Tracker> (its latest entry's record permalink)
   person:<Name>[/<tab>] (person:Alex or person:me: the account's own, by handle)
   area:<Name> (folder:<Name> too) an area’s page
@@ -1667,8 +1667,8 @@ function resolvePath(raw, fixture, spaceFixture, social = null, feedback = null)
       const c = byName(fixture.snapshot.challenges, arg, 'challenge')
       return `/challenge/${fixture.did}/${c.rkey}`
     }
-    // The record permalink a challenge's share link opens
-    // (utils/shareText.js#challengeSharePath).
+    // The record permalink, which a challenge's share links named until
+    // 2027-01-01 (they name /challenge/… since).
     case 'challenge-link':
       return recordPath(byName(fixture.snapshot.challenges, arg, 'challenge').uri)
     case 'person': {

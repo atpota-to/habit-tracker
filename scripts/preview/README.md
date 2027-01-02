@@ -515,7 +515,7 @@ activity-link:Run            the same entry at its record permalink, /profile/<d
 checkin:evening  done:morning  checkins:evening  checkins:new
 challenge:"Autumn kilometres"     /challenge/<did>/<rkey>
 challenge-link:"Autumn kilometres"   its record permalink, /profile/<did>/<challenge nsid>/<rkey>:
-                             the address a challenge's share link opens
+                             the address its share links named until 2027-01-01
 person:Mira  person:Mira/people   /profile/<Mira's did>[/people]
 person:Alex  person:me[/<tab>]    the account's own, /profile/alexrivera.bsky.social (by handle,
                              as its share link names it)

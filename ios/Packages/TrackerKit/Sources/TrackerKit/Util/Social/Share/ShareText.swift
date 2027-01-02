@@ -211,7 +211,7 @@ public enum ShareText {
                 og.append(("value", figure.period.isEmpty ? figure.valueText : "\(figure.valueText) \(figure.period)"))
             }
         }
-        let link = links.shareURL(og + [("to", to)], ref: ref)
+        let link = links.buildAppLink(ref: ref, path: to)
         let message = logPostText(trackerName: name, kind: substrate, valueText: figure.valueText, streak: figure.streak, note: note,
                                   custom: Analytics.truthyString(share?.raw["message"]), includeStreak: !nameOnly, event: event,
                                   period: figure.period, total: figure.total)
@@ -273,19 +273,26 @@ public enum ShareText {
     // MARK: Where a shared link lands
 
     // These links are public and permanent, and whoever opens one is usually
-    // someone else: they name a record's own permalink, else Groups and
-    // challenges, else your profile, never a page of yours alone.
+    // someone else: they name a challenge's page or a tracker's permalink, else
+    // Groups and challenges, else your profile, never a page of yours alone.
 
     /// A public record's permalink, `/profile/:did/:nsid/:rkey`; nil for
     /// anything but a repo's at-uri, a space's included.
     public static func recordSharePath(_ uri: String?) -> String? {
-        let parts = (uri ?? "").unicodeScalars.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 5, parts[0] == "at:", parts[1].isEmpty, !parts[2].isEmpty, !parts[3].isEmpty, !parts[4].isEmpty else { return nil }
-        return "/profile/\(parts[2])/\(parts[3])/\(parts[4])"
+        publicRecord(uri).map { "/profile/\($0.did)/\($0.nsid)/\($0.rkey)" }
     }
 
-    /// Where a challenge's link opens: its permalink, else Groups.
-    public static func challengeSharePath(uri: String?) -> String { recordSharePath(uri) ?? groupsPath }
+    private static func publicRecord(_ uri: String?) -> (did: String, nsid: String, rkey: String)? {
+        let parts = (uri ?? "").unicodeScalars.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 5, parts[0] == "at:", parts[1].isEmpty, !parts[2].isEmpty, !parts[3].isEmpty, !parts[4].isEmpty else { return nil }
+        return (parts[2], parts[3], parts[4])
+    }
+
+    /// Where a challenge's link opens: its page, `/challenge/:did/:rkey`, else
+    /// Groups.
+    public static func challengeSharePath(uri: String?) -> String {
+        publicRecord(uri).map { "/challenge/\($0.did)/\($0.rkey)" } ?? groupsPath
+    }
 
     /// Your public profile, else Home.
     public static func profileSharePath(_ s: ShareSession?) -> String {
@@ -339,7 +346,7 @@ public enum ShareText {
         let name = Analytics.truthyString(v.raw["name"]), description = Analytics.truthyString(v.raw["description"])
         let og: [(String, String?)] = [("kind", OGKind.challenge.rawValue), ("title", name ?? "Challenge"),
                                        ("subtitle", description ?? Challenge.rankDescriptor(v, viewer: viewer)), ("handle", session?.handle)]
-        let link = links.shareURL(og + [("to", or(to, challengeSharePath(uri: challenge?.uri)))], ref: ref(of: session))
+        let link = links.buildAppLink(ref: ref(of: session), path: or(to, challengeSharePath(uri: challenge?.uri)))
         let unit = Figures.figureUnit(FigureHolder(jsObject: v.raw["template"]?.objectValue ?? [:]), viewer: viewer)
         return SharePayload(kind: .challenge,
                             message: inviteText("challenge", name: name, unit: unit, goalType: v.raw["goal"]?.objectValue?["type"]?.stringValue),
@@ -355,7 +362,7 @@ public enum ShareText {
         if inSpace(space: dashboard?.space, uri: dashboard?.uri) { return nil }
         let name = or(title, "Untitled board"), charts = JSFormat.pluralize(widgetCount, "chart")
         let og: [(String, String?)] = [("kind", OGKind.log.rawValue), ("title", name), ("subtitle", charts), ("handle", session?.handle)]
-        let link = links.shareURL(og + [("to", or(to, profileSharePath(session)))], ref: ref(of: session))
+        let link = links.buildAppLink(ref: ref(of: session), path: or(to, profileSharePath(session)))
         return SharePayload(kind: .log, message: widgetPostText(title: name, valueText: nil, sublabel: charts),
                             embed: widgetCardEmbed(link: link, title: name, valueText: charts), link: link,
                             ogImageUrl: links.ogImageURL(og), subject: dashboard.flatMap { $0.uri.isEmpty ? nil : $0.uri })
@@ -373,7 +380,7 @@ public enum ShareText {
         let og: [(String, String?)] = [("kind", OGKind.log.rawValue), ("title", heading), ("value", value),
                                        ("subtitle", headline.sublabel), ("handle", session?.handle)]
         let path = or(to, recordSharePath(tracker?.uri) ?? profileSharePath(session))
-        let link = links.shareURL(og + [("to", path)], ref: ref(of: session))
+        let link = links.buildAppLink(ref: ref(of: session), path: path)
         return SharePayload(kind: .log, message: widgetPostText(title: heading, valueText: value, sublabel: headline.sublabel),
                             embed: widgetCardEmbed(link: link, title: heading, valueText: value), link: link,
                             ogImageUrl: links.ogImageURL(og), subject: tracker.flatMap { $0.uri.isEmpty ? nil : $0.uri })
@@ -474,7 +481,7 @@ public enum ShareText {
     /// `omitted`; with none left the post is the check-in alone and
     /// `omittedAll` says so. nil when nothing was answered.
     ///
-    /// The picture and the link carry a route only when exactly one answer
+    /// The picture carries a route only when exactly one answer
     /// shown has a public one.
     public static func checkinSummaryPayload(name: String = "Check-in", dateLabel: String = "", answers: [SummaryAnswer],
                                              streak: String = "", session: ShareSession? = nil, to: String? = nil,
@@ -491,7 +498,7 @@ public enum ShareText {
         let og: [(String, String?)] = [("kind", OGKind.log.rawValue), ("title", title),
                                        ("subtitle", names.isEmpty ? nil : clip(names.joined(separator: " · "), 120)),
                                        ("handle", session?.handle)] + summaryRoute(shown)
-        let link = links.shareURL(og + [("to", or(to, profileSharePath(session)))], ref: ref(of: session))
+        let link = links.buildAppLink(ref: ref(of: session), path: or(to, profileSharePath(session)))
         let description = names.isEmpty ? tagline : "\(clip(names.joined(separator: ", "), 200)). \(tagline)"
         let omitted = unique(left)
         return SharePayload(kind: .log, message: message,
@@ -519,7 +526,7 @@ public enum ShareText {
         let og: [(String, String?)] = [("kind", OGKind.referral.rawValue),
                                        ("title", "Join \(or(handle, "").isEmpty ? "me" : "@\(handle ?? "")") on \(appName)"),
                                        ("subtitle", tagline), ("handle", handle)]
-        let link = links.shareURL(og + [("to", to)], ref: ref)
+        let link = links.buildAppLink(ref: ref, path: to)
         return SharePayload(kind: .invite, message: referralInviteText(), embed: inviteCardEmbed(link: link, handle: handle), link: link,
                             ogImageUrl: links.ogImageURL(og))
     }

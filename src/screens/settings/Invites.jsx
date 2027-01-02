@@ -8,9 +8,9 @@
 //                    Copy your link where there is none (screens/friends/
 //                    share.js), and Post the invite on Bluesky (the composer
 //                    with utils/shareText.js#referralInvitePayload). The link
-//                    is the one the post carries: the /s share route with
-//                    ?ref=<your handle> (utils/og.js#shareUrl), so it unfurls
-//                    anywhere and lands on Home.
+//                    is the one the post carries: the app's address with
+//                    ?ref=<your handle> (utils/appLink.js#buildAppLink), which
+//                    lands on Home and unfurls as the app's own card.
 //   Joined through your link   the count (hooks/useReferralStats over
 //                    referralService.readReferralCount: AppView), as a figure
 //                    and a plain noun ("4 people"; the heading says the

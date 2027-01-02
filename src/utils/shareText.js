@@ -22,15 +22,16 @@
 // row's public value (#broadcastValue, never the joined row), so a moving
 // time off your profile or private drops "in 52:10" and a distance that
 // isn't public posts the count ("2 runs"); nothing of it goes into the OG
-// card's or the /s link's params (the summary's carry the trackers' names
-// only, and a route, below), and an auto-share still posts no workout figure
+// card's params (the summary's carry the trackers' names only, and a route,
+// below), and an auto-share still posts no workout figure
 // (shareLog.js). Any later figure in a post must read the same way: only
 // public inputs (fieldPrivacy.js#metricOnBroadcast, #goalOnBroadcast,
 // #fieldOnBroadcast) from public values (#broadcastRows), nothing private in
-// api/og.js's, api/share.js's or utils/og.js's params (they carry whatever
-// they are given).
+// api/og.js's or utils/og.js's params (they carry whatever they are given).
+// A link carries a page's address and a referral code, never a word or a
+// figure.
 // Routes (P8.6, D-28 decision 3) meet the TRAP the same way: the summary's
-// OG card and /s link carry `route` and `color` only when exactly one shown
+// OG card carries `route` and `color` only when exactly one shown
 // answer (a public tracker, outside any space, no entry moved off your
 // profile: #shareableAnswer) carries a route, and that route is the answer's
 // PUBLIC entry's own (the caller passes fieldPrivacy.js#broadcastRoute's
@@ -41,7 +42,8 @@
 // (accountabilityPost and auto-share, boards, charts, invites).
 
 import { externalEmbed, POST_MAX_GRAPHEMES } from './richtext.js'
-import { ogImageUrl, ogRouteParam, shareUrl } from './og.js'
+import { ogImageUrl, ogRouteParam } from './og.js'
+import { buildAppLink } from './appLink.js'
 import { rankDescriptor } from './challenge.js'
 import { figureUnit, measuredFigure } from './figures.js'
 import { pluralize } from './format.js'
@@ -121,8 +123,8 @@ export function logCardEmbed({ link, trackerName, event = 'log', valueText, stre
  * utils/shareLog.js#logShareFigure (`{ valueText, period, total, streak }`);
  * `share` is the tracker's share config (or a draft of it, for Preview):
  * its `message` heads the post and `includeStreak: false` leaves every
- * figure out, from the text, the card and the OG image alike. The link goes
- * through `/s` with the referral code (`ref`) and lands on `to` (Home).
+ * figure out, from the text, the card and the OG image alike. The link opens
+ * `to` (Home) and carries the referral code (`ref`).
  */
 export function accountabilityPost({ name, substrate, event = 'log', figure = {}, note, share = null, handle, ref, to = '/' } = {}) {
   const nameOnly = share?.includeStreak === false
@@ -137,7 +139,7 @@ export function accountabilityPost({ name, substrate, event = 'log', figure = {}
       og.value = period ? `${valueText} ${period}` : valueText
     }
   }
-  const link = shareUrl({ ...og, ref: ref || undefined, to })
+  const link = buildAppLink({ ref, path: to })
   const message = logPostText({
     trackerName: name,
     kind: substrate,
@@ -203,9 +205,9 @@ export function widgetCardEmbed({ link, title, valueText, image }) {
 //
 // Each returns the `openBskyCompose` payload (data-map §2.19): `{ kind,
 // message, mentions?, embed, link, ogImageUrl, subject?, omitted?,
-// omittedAll? }`. The link goes through the `/s` share route with the
-// sharer's referral code (`session.handle`, else their DID), so it unfurls
-// anywhere and attributes a sign-up. `subject` is the at-uri of what is
+// omittedAll? }`. The link is a page's own address with the sharer's referral
+// code (`session.handle`, else their DID), so it unfurls as that page does
+// (D-44) and attributes a sign-up. `subject` is the at-uri of what is
 // shared (a challenge, a board, a tracker), so the composer can refuse
 // anything in a private space a second time and name a tracker that is off
 // your profile; `omitted` names the trackers a summary or a board left out,
@@ -218,9 +220,9 @@ const handleOf = (session) => (session?.handle ? String(session.handle).replace(
 
 // Where a shared link lands in the new UI (spec §6, data-map §5.6). These
 // links are public and permanent, and whoever taps one is usually someone
-// else, so they name public routes that keep resolving: a challenge's or a
-// tracker's own permalink (the record route renders it for anyone), else
-// Groups and challenges, else your profile. Never a route of your own (the
+// else, so they name public routes that keep resolving: a challenge's page, a
+// tracker's own permalink (either renders for anyone), else Groups and
+// challenges, else your profile. Never a route of your own (the
 // Board is yours: a stranger would get the sign-in page, a signed-in reader
 // their own board). A caller may pass its own `to`.
 export const GROUPS_PATH = '/friends/groups'
@@ -233,9 +235,10 @@ export function recordSharePath(uri) {
   return m ? `/profile/${m[1]}/${m[2]}/${m[3]}` : null
 }
 
-/** The permalink a challenge's share link opens: `/profile/:did/:nsid/:rkey`, else Groups. */
+/** The page a challenge's share link opens: `/challenge/:did/:rkey`, as the app shows it, else Groups. */
 export function challengeSharePath(challenge) {
-  return recordSharePath(challenge?.uri) || GROUPS_PATH
+  const m = PUBLIC_RECORD.exec(String(challenge?.uri || ''))
+  return m ? `/challenge/${m[1]}/${m[3]}` : GROUPS_PATH
 }
 
 /** Your public profile, where a check-in's summary link lands: `/profile/<handle>` (else your DID, else Home). */
@@ -310,7 +313,7 @@ export function challengeInvitePayload({ challenge, mentions = [], session = nul
     subtitle: v.description || rankDescriptor(v),
     handle: session?.handle,
   }
-  const link = shareUrl({ ...og, ref: refOf(session), to: to || challengeSharePath(challenge) })
+  const link = buildAppLink({ ref: refOf(session), path: to || challengeSharePath(challenge) })
   return {
     kind: 'challenge',
     // Composed once for everyone, in the inviter's units (D-25): "the most mi".
@@ -335,7 +338,7 @@ export function reportSharePayload({ title, widgetCount = 0, session = null, to 
   const name = title || 'Untitled board'
   const sub = pluralize(widgetCount, 'chart')
   const og = { kind: 'log', title: name, subtitle: sub, handle: session?.handle }
-  const link = shareUrl({ ...og, ref: refOf(session), to: to || profileSharePath(session) })
+  const link = buildAppLink({ ref: refOf(session), path: to || profileSharePath(session) })
   return {
     kind: 'log',
     message: widgetPostText({ title: name, sublabel: sub }),
@@ -364,7 +367,7 @@ export function widgetSharePayload({ heading, headline, session = null, to = nul
     subtitle: headline.sublabel || undefined,
     handle: session?.handle,
   }
-  const link = shareUrl({ ...og, ref: refOf(session), to: to || recordSharePath(tracker?.uri) || profileSharePath(session) })
+  const link = buildAppLink({ ref: refOf(session), path: to || recordSharePath(tracker?.uri) || profileSharePath(session) })
   return {
     kind: 'log',
     message: widgetPostText({ title: heading, valueText, sublabel: headline.sublabel }),
@@ -486,7 +489,7 @@ export function fitPostLines({ head = '', lines = [], tail = '' } = {}) {
  *
  * An answer's `route` is a workout's PUBLIC route polyline (its public
  * entry's, fieldPrivacy.js#broadcastRoute: never a part's). When exactly one
- * shown answer carries one, the OG card and the link carry it, coarse
+ * shown answer carries one, the OG card carries it, coarse
  * (og.js#ogRouteParam), with the tracker's colour (`color`, a label id), and
  * the card draws the line (D-28 decision 3); otherwise neither key is there.
  */
@@ -503,7 +506,7 @@ export function checkinSummaryPayload({ name = 'Check-in', dateLabel = '', answe
 
   const names = shown.map((a) => nameOfTracker(a.tracker))
   const og = { kind: 'log', title, subtitle: names.length ? clip(names.join(' · '), 120) : undefined, handle: session?.handle, ...summaryRoute(shown) }
-  const link = shareUrl({ ...og, ref: refOf(session), to: to || profileSharePath(session) })
+  const link = buildAppLink({ ref: refOf(session), path: to || profileSharePath(session) })
   return {
     kind: 'log',
     message,
@@ -529,16 +532,15 @@ function summaryRoute(shown) {
 
 /**
  * "Come and track with me": `referralInviteText`, the invite card and a link
- * carrying your referral code (`?ref=<handle>`, else your DID) through the
- * `/s` route, landing on Home. Null without a session (there is no code to
- * carry).
+ * carrying your referral code (`?ref=<handle>`, else your DID), landing on
+ * Home. Null without a session (there is no code to carry).
  */
 export function referralInvitePayload({ session = null, to = '/' } = {}) {
   const ref = refOf(session)
   if (!ref) return null
   const handle = handleOf(session)
   const og = { kind: 'referral', title: `Join ${handle ? `@${handle}` : 'me'} on ${APP_NAME}`, subtitle: TAGLINE, handle }
-  const link = shareUrl({ ...og, ref, to })
+  const link = buildAppLink({ ref, path: to })
   return {
     kind: 'invite',
     message: referralInviteText(),

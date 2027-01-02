@@ -151,13 +151,12 @@ struct ProfilePhoto: View {
     }
 }
 
-/// The system's share sheet with their page, which is credited to you when
-/// someone joins from it. Nothing where the build has no web app to link to.
+/// The system's share sheet with their page's own address. Nothing where the
+/// build has no web app to link to.
 private struct ShareProfile: View {
     let page: ProfileModel
     let variant: IconButtonVariant
     let size: IconButtonSize
-    @Environment(AuthSession.self) private var auth
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.services) private var services
 
@@ -172,7 +171,7 @@ private struct ShareProfile: View {
     private var title: String { ProfilePage.shareTitle(displayName: page.profile.displayName, handle: page.handle) }
 
     private var url: URL? {
-        services.flatMap { ShareActions(config: $0.config, toasts: toasts).profileLink(page.person, auth.session) }
+        services.flatMap { ShareActions(config: $0.config, toasts: toasts).profileLink(page.person) }
     }
 }
 

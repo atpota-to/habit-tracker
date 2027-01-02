@@ -100,7 +100,7 @@ function Head({ titleId, wearing, desktop, chips, chipLoading }) {
   // By DID: the lists open at once and offline (a handle would need looking
   // up first, and a failed lookup would call your own account missing).
   const actor = session?.did || session?.handle
-  const share = () => shareLink({ url: profileLink({ did: session?.did, handle: session?.handle, name: mine.displayName || undefined }, session), title: name }, 'Profile link')
+  const share = () => shareLink({ url: profileLink({ did: session?.did, handle: session?.handle }), title: name }, 'Profile link')
   return (
     <ProfileHead
       beside={<Tools desktop={desktop} />}

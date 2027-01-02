@@ -2731,7 +2731,7 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Util/Social/AppViewState.swift` | `AppViewState` | 06 | 06 inside `Referrals.swift`; 13 `AppViewTrust.state` |
 | `Util/Social/ThreadGate.swift`, `BlockSet.swift`, `ActorSearch.swift` | 13 §20 pure logic (13 §20's `SupportStatus` is `SupportModel`, 24 §6.7: no file of its own) | 13 | |
 | `Util/Social/SupportPlans.swift`, `AppStoreSubscription.swift`, `SupportSheetModel.swift`, `SupportWords.swift` | `SupportPlan`, `SupportPlans`; `AppStoreSubscription`, `AppStoreReading`, `SupportOffer`, `SupportOffersReading`, `SupportActivity`, `SupportTokenReading`; `SupportServerReading`, `SupportInputs`, `SupportSheetState`, `SupportAction`, `SupportSheetContent`, `SupportSheetModel` (the pure merge, `isMine`); `SupportWords` (every iOS support string) | 24 | 24 §6.1–§6.5 |
-| `Util/Social/Share/RichText.swift`, `ShareText.swift`, `ShareCompose.swift`, `ShareBoard.swift`, `ShareLog.swift`, `ShareTriggers.swift`, `OG.swift` | sharing, `AppLinks`, `OGKind` | 06 | 12 `Boards/ShareBoard.swift`, `Sharing/*`; 13 `OG.shareUrl` |
+| `Util/Social/Share/RichText.swift`, `ShareText.swift`, `ShareCompose.swift`, `ShareBoard.swift`, `ShareLog.swift`, `ShareTriggers.swift`, `OG.swift` | sharing, `AppLinks`, `OGKind` | 06 | 12 `Boards/ShareBoard.swift`, `Sharing/*`; 13 `AppLinks.buildAppLink` |
 | `Util/Routing/Permalinks.swift` | `Permalinks`, `RecordRoute`, `SplitURI` | 06 | |
 | `Util/Routing/Paths.swift` | `Place`, `TrackerSuffix`, `TrackerSettingsSection`, `NewTrackerStep`, `Paths`, `RouteParser`, `LegalPage` (+ `PublicPage.legal`, `areasPath`, the `.area` record target) | 11 | 12 `FlowRoute.newTracker(step: FormStep)` with `.all` |
 | `Util/Routing/PageTransition.swift` | `PageTransitionKind`, `NavAction`, `kind`, `sameScreen` (`app/pageTransition.js`; C-101) | 11 | added 2026-11-22 |
@@ -3288,7 +3288,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | 13 | `FeedItem` namespace | 06's `FeedItem` statics |
 | 13 | `SyncState` | `SyncStatus` |
 | 13 | `store.getDefaultVisibility()` | `store.defaultVisibility` |
-| 13 | `OG.shareUrl(kind:title:handle:ref:to:)`, `ogImageUrl` | `AppLinks.shareURL(_:ref:)`, `AppLinks.ogImageURL(_:)` (+ `ShareText` builders) |
+| 13 | `OG.shareUrl(kind:title:handle:ref:to:)`, `ogImageUrl` | `AppLinks.buildAppLink(ref:path:)` (web P19.5: no `/s` link is made), `AppLinks.ogImageURL(_:)` (+ `ShareText` builders) |
 | 13 | `Images.uploadBlobImage` | `ImageService.uploadBlobImage` |
 | 13 | `ExportData.allJson(store)` | `ExportData.exportAllFile(_:now:)` |
 | 13 | `EntryActions.delete` | `EntryActions.deleteEntry` |
@@ -4311,7 +4311,7 @@ your profile" at the end.
   N6.5, the build behaves as the old default (status read-only, C-93). Still
   open: I-47 to I-49. Touches 03, 13, 24.
 - **I-7 Production web origin and universal links.** Options: name the origin
-  and claim `/s`, `/profile/*`, `/space/*` with an AASA file plus
+  and claim `/s`, `/profile/*`, `/challenge/*`, `/space/*` with an AASA file plus
   `applinks:` (links open the app), or links always open Safari. **Default:
   origin from `TRACKER_WEB_APP_URL`; no `applinks:` until the origin and
   AASA exist; `?ref=` capture works for any link the app does receive.**

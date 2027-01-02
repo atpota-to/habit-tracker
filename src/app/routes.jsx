@@ -14,7 +14,7 @@
 // /sign-in and /create-account (OAuth lands there; signed in they go to /),
 // and /privacy, /terms and /contact (the OAuth client metadata names the
 // first two, and the landing links all three).
-// The /s share route is served by api/share.js before the app loads.
+// The /s share route (links made until 2027-01-01) is served by api/share.js before the app loads.
 import { Navigate } from 'react-router-dom'
 import AppRoot from './AppRoot.jsx'
 import Shell from './Shell.jsx'
