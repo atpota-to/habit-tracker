@@ -4369,3 +4369,13 @@ What the research could not confirm without Xcode, and what the build found:
   - `Terms.policyDate` is January 5, 2027. The exporters wrote `limits.json`, `terms.json` and the preview's table catalogue.
   - The core alone changed, and no app file.
   - The next free numbers: C-335 and I-181 (C-338 was taken clear of the open pull requests).
+- 2027-01-02 (Linux cloud session, no Xcode), the publications a tracker of your articles counts (web plan P53, web D-79, web spec §10.91).
+  - The count is carried (C-339, new): a condition may have more values than one (`orEquals`), which the core reads, keeps
+    and counts by, so the two apps write the same days. A tracker's settings say "Only in · 2 publications"; Track this
+    too leaves the pick behind. New: `Util/Connections/Publications.swift`, `PublicationsTests`.
+  - Picking them is not (I-182, new).
+  - The app target's part, parsed and not compiled: `Screens/TrackerSettings/ConnectionFields.swift`, which says a
+    condition's other values under its field.
+  - The package: 6,498 tests in 539 suites, all passing but the four `TypedNumberTests` checks that fail on Linux only. The
+    exporters wrote nothing.
+  - The next free numbers: C-335 (338 and 339 are taken) and I-181 (182 is).
