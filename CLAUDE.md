@@ -1611,7 +1611,7 @@ challenge's template counts its new owner's. `utils/linkSources.js` holds the ru
 from its key, a TID, so no record is read. **New followers and New follows share a
 collection**: ask `isLinked(connection)`, pass whole connections to `knownSource`,
 `sourceOf` and `sourceName`, and compare sources by `sourceKey` (architecture rule
-27). Someone who unfollows comes off the day they followed; an index that suddenly
+28). Someone who unfollows comes off the day they followed; an index that suddenly
 lists nothing is a failed read, not none. Likes, reposts and replies you get can't
 be counted so: they name a post, not you. Nothing asks the index at a launch with no
 such tracker; the privacy policy says when it is asked. Not seen with a signed-in
