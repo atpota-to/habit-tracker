@@ -99,8 +99,14 @@ node scripts/check-group-names.mjs run-club paypal-login "Support Team"
 One person may start five groups in a day (`GROUP_HOST_NEW_PER_DAY`), which the gate counts
 in memory, so a restart of the gate starts the count again. How many they may have at all is
 "Who may start a group", below. The operators (`GROUP_HOST_ADMINS`) are held to neither rule
-nor count, in the console as with `atgrp`, so `ethogram-news` is ours to start. Our app holds
-them to the rules like anyone.
+nor count, in the console as with `atgrp`, so `ethogram-news` is ours to start. Our app goes
+by a list of its own, the admins of People with full access (D-83, `docs/GROUPS.md` "Names
+under our domain"): an admin may ask for a name kept for us there, and gets it here only if
+they are an operator too. So put an admin's DID in `GROUP_HOST_ADMINS` if they should have both.
+
+A group started with an official name ("Ethogram Support") is ours, but nothing says so to
+the gate, which holds its name to the rules whenever its details are saved. Add its DID to
+`OWN_GROUPS` in `names.cjs`, as below.
 
 **What it doesn't do.** It catches what is plain, in English and for about a hundred
 companies. It reads no About text and no picture. An account brought here from elsewhere has
@@ -118,8 +124,9 @@ docker compose logs gate --since 168h --no-log-prefix | grep -v listening
 (`cp group-host/names.cjs backend/lib/group-names.js`), run
 `node scripts/check-group-names.mjs`, send the folder to the droplet ("First install", step
 3) and `docker compose restart gate`. Before making a new subdomain of `ethogram.app`, add
-it to `RESERVED` there and to `GROUP_HOST_RESERVED_ADDRESSES`; the check holds every word of
-the second to be in the first.
+it to `RESERVED` and `IN_USE` there and to `GROUP_HOST_RESERVED_ADDRESSES`; the check holds
+every word of the last to be in the first. `RESERVED` is kept from everyone but an admin, and
+`IN_USE` from them too.
 
 ## What runs where
 

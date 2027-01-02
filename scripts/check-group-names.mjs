@@ -136,6 +136,19 @@ await check('ours, and anything official', () => {
   )
 })
 
+await check('an admin of ours may use what is kept for us, and nothing else that is refused (D-83)', () => {
+  const ours = { ours: true }
+  all((t) => checkAddress(t, ours), words('community support ethogram ethogram-news my-ethogram official-birders account-verify paypal-help run-club'), null)
+  all((t) => checkName(t, ours), ['Ethogram Support', 'Support Team', 'Account Security', 'PayPal Support', 'Run Club'], null)
+  // Somewhere of ours already, and another alphabet's letters.
+  all((t) => checkAddress(t, ours), words('www api groups dashboard xn--pypal-4ve'), 'official')
+  all((t) => checkAddress(t, ours), words('ethogram-nazis fuck-support kill-yourself'), 'offensive')
+  all((t) => checkName(t, ours), ['Ethogram Nazis', 'n1gger support'], 'offensive')
+  all((t) => checkAddress(t, ours), words('a -ab ab_c'), 'shape')
+  const call = (handle, displayName, by) => checkCall(STARTS[0], { handle, displayName }, by)?.field ?? null
+  eq([call('community.groups.test', 'Ethogram Support'), call('community.groups.test', 'Ethogram Support', ours), call('community.groups.test', 'Nazis', ours)], ['address', null, 'name'])
+})
+
 await check('a company’s name alone, or on a desk of its own', () => {
   all(
     checkAddress,

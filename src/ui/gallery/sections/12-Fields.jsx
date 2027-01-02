@@ -63,6 +63,19 @@ function Numbers() {
   )
 }
 
+function Checked() {
+  const typing = useText('run-cl')
+  const free = useText('run-club')
+  const taken = useText('longrun')
+  return (
+    <Stack>
+      <Field label="Address, being asked about" status="checking" hint="Its handle: run-cl.groups.test" {...typing} />
+      <Field label="Address, free" status="yes" hint="run-club.groups.test is available." {...free} />
+      <Field label="Address, taken" status="no" error="longrun.groups.test is taken. Try another." {...taken} />
+    </Stack>
+  )
+}
+
 function Locked() {
   return (
     <Stack>
@@ -127,6 +140,10 @@ export function Section() {
 
       <Demo title="Numbers, hints and errors" note="A unit inside the field; an error is ink with an icon, never red.">
         <Numbers />
+      </Demo>
+
+      <Demo title="Checked as you type" note="An arc, a filled check, a ringed cross: told apart by shape, never colour (New group).">
+        <Checked />
       </Demo>
 
       <Demo title="Locked, disabled, empty" note="A setting that can't change says why.">

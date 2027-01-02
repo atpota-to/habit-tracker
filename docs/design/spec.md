@@ -559,6 +559,12 @@ artboard.
 **Fields**
 - `Field`: label above (13px, 700, `--dim`), 52px input, 16px radius. Focused
   or active: 2px ink inset ring. Outline: §10.1. D8, DD4.
+- **A value checked as it is typed** ends in a mark, 26px: an arc turning while it
+  is asked about, a filled ink disc with a check for a yes, a 2px ring with a cross
+  for a no. Shape says which, never colour. The words under it are bold ink, with no
+  icon of their own since the mark is one: "run-club.ethogram.app is available.",
+  "…is taken. Try another." A screen reader hears them as they come. No answer draws
+  nothing, and is never a cross (D-83, §10.97; New group's address).
 
 **Lists and data**
 - `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
@@ -674,7 +680,8 @@ artboard.
 - `Sheet` (phone) / `Dialog` (desktop, not drawn: §10.4): `role="dialog"`,
   `aria-modal`, labelled by its title, focus moves in on open and back on
   close (to `<main>` when its opener has gone), Esc closes, the page behind
-  is `inert`. D4b, D14. A `toolbar` sits between the title and the scrolling
+  is `inert`. On a touch device it opens with the keyboard down, whatever
+  field it has (§8, §10.96). D4b, D14. A `toolbar` sits between the title and the scrolling
   body and never scrolls (the emoji sheet's search and groups); a `note`
   stays put between the body and the actions (the log sheet's privacy
   sentence, which a long form used to push out of sight under the
@@ -738,7 +745,7 @@ the comment at the head of its file names any artboard it borrows from.
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
-| New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first, and for a group of its own says how far along you are in place of the form where you can't start one yet (§10.85) |
+| New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first, and for a group of its own says how far along you are in place of the form where you can't start one yet (§10.85), and whether its address can be had as you type it (§10.97) |
 | Someone's profile | D15 | `/profile/:actor`, `/profile/:actor/:tab` (keep) | Track this too; tabs `check-ins` and `badges` (none is Trackers), lists `followers` and `following`; your own DID or handle opens You, except its two lists |
 | You | D15, D16's level card | `/profile` (keep) | Your profile (D-63, §10.73): tabs `?tab=check-ins` and `?tab=badges` (none is Trackers), Settings and Notifications beside the picture |
 | Edit profile | not drawn | `/profile/edit` | |
@@ -3606,7 +3613,14 @@ Just you).
   checkboxes' group. A row's note is part of its checkbox's description;
   one already in another tracker is a disabled checkbox. The privacy
   sentence describes Choose files, and a failed import is an alert.
-- Sheets and dialogs: §5.
+- Sheets and dialogs: §5. With a mouse a sheet may open on its field (New
+  board's name, a note's words). On a touch device focus goes to the sheet,
+  and the keyboard comes up when the field is tapped: as it opens, and as one
+  of its steps is drawn (New area's name, Add an account's handle, Back to a
+  book's search). Search and commands alone opens on its field: from 1000px it
+  is pinned to the top, clear of the keyboard, and under that only a key opens
+  it. A press on a sheet's own button that finds something missing still puts
+  focus on the field that is (`utils/mobileAutofocus.js#sheetFocus`).
 - A route change moves focus to the new screen's `<main>`, unless the screen
   put it on a field itself; the first page of a visit starts at the skip
   link. Back to a page (the back link, the browser's Back, Esc out of a
@@ -6207,3 +6221,51 @@ accessibility, product and privacy, a first-time user) led to:
     - Seen in Chromium with the harness, not on a phone or with the person who
       wrote. Preview: `/trackers/new --click "A count" --click Next`,
       `/trackers --click "Add 1 to Water"`.
+96. **The keyboard over a sheet that just opened** (P7.24; the owner, 2027-01-02,
+    with a phone shot of New board: "The inputs shouldn't get automatically
+    focused on mobile because it causes the keyboard on mobile to come up and it
+    covers the sheet initially"). The rule was there and a few sheets were let off
+    it, on the thought that the tap which opened them was a tap to type: New board
+    and Rename, a check-in's note, a journal's words, New area's second step. A
+    sheet sits at the foot of the screen, which is where the keyboard goes, so the
+    shot shows its title and nothing else. None is let off now (§8). What it
+    leaves open:
+    - **One more tap to write a note.** It opens on the whole sheet, and the words
+      wait for a tap.
+    - **An iPad is a touch device too**, so a dialog there opens with the keyboard
+      down, and with a keyboard of its own attached its field isn't focused either
+      (Tab reaches it).
+    - **Found beside it**: Add an account opened saying "Type your handle" before
+      anything was typed, since the press that opened the step also sent its empty
+      form. Mended.
+    - **Not in the iOS app** (iOS spec 00, I-186), whose sheets the system moves
+      above the keyboard.
+    - Seen in Chromium as a touch phone, where no keyboard is drawn, and not on an
+      iPhone.
+97. **A check or a cross by a group's address** (D-83; the owner, 2027-01-02, with a
+    phone shot; §5 "Fields"). No artboard. New group's address is asked about 0.4
+    seconds after the last key, once it is three letters long, and the line under it
+    says what came back:
+    - "Its handle: run-club.ethogram.app", in the quiet hint's look, until something
+      is known, and where nobody answered.
+    - "run-club.ethogram.app is available." · "longrun.ethogram.app is taken. Try
+      another." · "That address can’t be used here. Try another."
+    - To an admin (D-55), of one kept for us: "support.ethogram.app is reserved. You
+      can use it as an admin."
+    - An address that can't be one, left for that long: "Lowercase letters, numbers
+      and hyphens only, not at either end."
+    A start refused over the name says so under Name, one over the address in the
+    address's own line, and focus goes there. The foot says what is about neither.
+    What it leaves open:
+    - **The name is checked only when Make is pressed.** Nothing about it is asked as
+      it is typed.
+    - **An admin the host doesn't count as an operator** sees a check and is then
+      refused: the app can't ask the host who its operators are. The words then say
+      where the two lists are. Never seen: whether the host's own list of words
+      (`GROUP_HOST_RESERVED_ADDRESSES`) holds its operators too.
+    - **An official name can't be saved again** later until the group's DID is in
+      `OWN_GROUPS` (D-83.5).
+    - **Web only** (iOS spec 00, I-187). Seen in the preview harness, never with a
+      real account. Preview: `"/friends/groups/new-group?kind=own" --groups --click
+      'sel:input[maxlength="64"]' --type "Run Club"`, and with `--access list` as an
+      admin.

@@ -962,6 +962,11 @@ both gates from `docs/SPACES.md`:
   (`0` to `7`), `full` (the one you may have), `supporter-full` (all five),
   `stopped` or `fail`: `"/friends/groups/new-group?kind=own" --group-room 4`.
   Without it you may.
+  A new group's address and name are held to the backend's own rules
+  (`backend/lib/group-names.js`), and the field says so as they are typed (D-83):
+  `"/friends/groups/new-group?kind=own" --groups --click 'sel:input[maxlength="63"]'
+  --type longrun` is taken, `support` can't be used, and with `--access list` the
+  account is an admin, who may use it.
   `--group-members <n>` (3 to 1000; brings `--groups`) gives Long Run and the
   private group Morning run crew that many members, made-up people with an
   admin and two pace setters among them and some with no name: the page's five

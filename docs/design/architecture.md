@@ -11,7 +11,8 @@ src/
   main.jsx              boot: the global stylesheets, ?ref= capture, the
                         theme, the mobile autofocus guard (a text field that
                         mounts focused on a touch device is blurred unless a
-                        tap brought it: utils/mobileAutofocus.js) and the update
+                        tap brought it into the page; a sheet never opens on
+                        one there: utils/mobileAutofocus.js) and the update
                         check, then the data router; nothing visual
   app/                  the shell and app-wide behaviour
     routes.jsx          the one route table (createBrowserRouter)

@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-82 (there is no D-75), all
+- `docs/design/decisions.md`: product decisions D-1 to D-83 (there is no D-75), all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's, D-80's, D-81's and D-82's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's, D-65's, D-66's, D-67's, D-68's, D-69's, D-70's, D-71's, D-72's, D-73's, D-74's, D-76's, D-77's, D-78's, D-79's, D-80's, D-81's, D-82's and D-83's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -385,8 +385,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   twice, an automatic figure at the time it was counted; also your own rows in the feed yielding to the
   store, what was deleted here, and a list's rows arriving and leaving,
   `utils/listPresence.js`; also when All stands in for Following, D-65),
-  `check-group-names` (what a group may not be called under our domain, the
-  gate's calls and limit, the backend's copy, the Caddyfile's and
+  `check-group-names` (what a group may not be called under our domain, and what an
+  admin of ours may, D-83; the gate's calls and limit, the backend's copy, the Caddyfile's and
   `env.example`'s lists; and the gate asking who may start one, D-73: every way
   onto the host, a forged token, a hang-up, several at once, a server that is down), `check-group-census` (Groups we host, D-70:
   `group-host/census.sql` over the tables of the release pinned
@@ -1321,6 +1321,10 @@ app counts nothing.
   A desktop sub-page of rows (Settings, Check-ins, Notifications) sits in
   `ui/SubColumn`, 680px at the page's left edge, and a title's size goes by
   how far in the page is (spec §3.4), not by which screen it is.
+  On a touch device a sheet opens with the keyboard down, which would cover it (spec
+  §8): pass its field as `initialFocus` and `ui/Sheet` decides, and where a step of a
+  sheet moves focus go through `utils/mobileAutofocus.js#sheetFocus`. `data-tap-focus`
+  is for a field a tap opens in the page, never one in a sheet (`check-shell` has the list).
   Flows (a check-in and its summary, New tracker, New challenge, New group, and
   first run, which the gate draws rather than a route) use `FocusLayout` with a way
   out (`Esc`). Signed out, a public page uses `PublicLayout` (no tabs, no
@@ -1348,8 +1352,8 @@ last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
 P7.11: its Low ones, spec §10.66), a card that leaves Friends' feed
 (P7.13, spec §10.59), a screen's file that didn't come asked for again
-(P7.17, P7.22, spec §10.69), and a goal no longer typed as what each tap adds
-(P7.23, spec §10.95).
+(P7.17, P7.22, spec §10.69), a goal no longer typed as what each tap adds
+(P7.23, spec §10.95), and no keyboard over a sheet that just opened (P7.24, spec §10.96).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
@@ -1444,6 +1448,9 @@ challenge reaches together (P55.6), on the web only: "Community challenges", bel
 owner has still to start the first one (P55.3).
 Phase 56 is Coffee, kept in Arabica (P56.1 to P56.3, D-82), on the web only:
 "Coffee", below; no real account has used it yet.
+Phase 57 is a check or a cross by a group's address as it is typed, and names kept
+for us for admins (P57.1, P57.2, D-83), on the server and the web: "Atmosphere
+Groups", below; not seen with a real account (P57.3).
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -3797,7 +3804,15 @@ a day for one person) and by `/groups/rpc` and `/groups/act`, which refuse with
 `InvalidHandle` or `NameNotAllowed`. A host's new call that names a group goes
 into `names.cjs#CALLS` and the Caddyfile's list. `check-group-names` holds all of
 it together; given names, it prints what each gets. The gate is on the droplet
-since 2027-01-02 (`docs/SETUP.md`'s status).
+since 2027-01-02 (`docs/SETUP.md`'s status). **An admin** (D-55) may start a group
+in our app with what is refused only as `official` (`{ ours: true }`, D-83), never
+with what is offensive or one of `names.cjs`' `IN_USE`, and only where the host
+lets them too: its gate goes by its own `GROUP_HOST_ADMINS`, and a refusal there is
+`NotOperator`. Renaming is held to the rules whoever asks. **New group says as you
+type whether an address can be had** (D-83; web only, iOS spec 00's I-187; spec §5
+"Fields", §10.97): `hooks/useAddressCheck.js` asks `GET /groups/address` and
+`atgroups.js#addressView` words it, over `ui/Field`'s `status` (an arc, a check, a
+cross). No answer is never a cross.
 
 **Who may start one on our own host** (D-73; `docs/GROUPS.md`, "Who may start a
 group"): one, after logs of theirs first reached our index on 7 different days (by

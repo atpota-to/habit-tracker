@@ -878,6 +878,42 @@ export function addressProblem(label) {
   return null
 }
 
+const ADDRESS_STATES = ['free', 'taken', 'refused']
+
+/** The server's answer about an address, or null for one that says nothing (an older backend, a failed read). */
+export function cleanAddressAnswer(raw) {
+  if (!ADDRESS_STATES.includes(raw?.state)) return null
+  return { state: raw.state, kept: raw.kept === true }
+}
+
+/** What a refused start says of the address, as the answer above, or null for any other failure. */
+export function addressAnswerOf(code) {
+  if (code === 'HandleTaken') return { state: 'taken', kept: false }
+  return code === 'InvalidHandle' ? { state: 'refused', kept: false } : null
+}
+
+/**
+ * What New group's address field shows for what is typed: `{ status, words }`,
+ * `status` being 'yes', 'no', 'checking' or null (nothing to say yet, or nobody
+ * answered, which is never a no: the server says when the group is made).
+ * `answer` is about this very address: undefined while it is being typed or
+ * asked about, null where nobody said.
+ */
+export function addressView(label, domain, answer, { online = true } = {}) {
+  const v = String(label || '').trim()
+  const handle = `${v || 'name'}.${domain}`
+  const plain = { status: null, words: domain ? `Its handle: ${handle}` : '' }
+  if (!v || v.length < 3) return plain
+  // "run-" on the way to "run-club" isn't a mistake yet.
+  if (addressProblem(v)) return answer === undefined ? plain : { status: 'no', words: addressProblem(v) }
+  if (!domain) return plain
+  if (answer === undefined) return online ? { ...plain, status: 'checking' } : plain
+  if (!answer) return plain
+  if (answer.state === 'taken') return { status: 'no', words: `${handle} is taken. Try another.` }
+  if (answer.state === 'refused') return { status: 'no', words: 'That address can’t be used here. Try another.' }
+  return { status: 'yes', words: answer.kept ? `${handle} is reserved. You can use it as an admin.` : `${handle} is available.` }
+}
+
 /** A typed name for the group's address ("Morning Run Crew!" -> "morning-run-crew"). */
 export function suggestAddress(name) {
   return String(name || '')
@@ -923,6 +959,8 @@ export function groupErrorWords(err, fallback = 'That didn’t work.') {
       return 'This group host doesn’t let you start groups.'
     case 'NoGroupRoom':
       return err.message || 'You can’t start a group here.'
+    case 'NotOperator':
+      return err.message || 'The group host keeps that one back.'
     case 'GROUP_ROOM_READ_FAILED':
       return 'Couldn’t check whether you can start a group. Try again in a minute.'
     case 'NoGroupHost':
