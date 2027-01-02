@@ -5444,6 +5444,13 @@ accessibility, product and privacy, a first-time user) led to:
       come name no file, so there the error page's reload is all there is.
     - **One missing stylesheet holds every screen not yet loaded**, each
       costing a reload, since the page can't tell whose it is.
+    - **An older page under newer code** (the owner, 2027-01-02, a shot of You
+      with its tiles one a row and no space between them, two minutes after the
+      deploy that changed the grid's file) was the same look from another
+      cause, no file having failed: the page was the build before's, its code
+      the new one's. The code now puts its own stylesheet in before anything is
+      drawn (data-map §5.5). Made again in Chromium with the real worker; not
+      seen in Safari.
 70. **The ideas** (§6 "Ideas"; D-60, every detail a default the owner hasn't
     reviewed). D0a draws first run's chips on one line and More ideas as one
     fold holding every group; New tracker's first step is not drawn with

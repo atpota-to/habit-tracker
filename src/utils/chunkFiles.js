@@ -1,5 +1,7 @@
-// A lazy chunk's files that didn't come the first time: asked for again, past
-// what the browser kept, before the chunk is given up on.
+// The build's files a page is missing: a lazy chunk's that didn't come the
+// first time, asked for again, past what the browser kept, before the chunk is
+// given up on (loadChunk); and the page's own stylesheet, where the page came
+// from another build than its code (pageStyles, at the end).
 //
 // The build loads a lazy chunk's stylesheets beside its module (Vite's
 // preload helper, in /app.js), and that helper remembers every file it has
@@ -35,6 +37,19 @@
 //
 // The helper's own words and its event are what this reads: check-build
 // holds the built /app.js to them.
+//
+// The page's own stylesheet. /app.js has one name in every build and the
+// stylesheet beside it in index.html has its hash, so the two can be of two
+// builds: a page the old service worker answered, whose /app.js was asked for
+// a moment later, when the new worker had taken over. The old stylesheet still
+// comes (a deployment carries the last builds' files), the page hears of no
+// change of worker, since that came before its first script, and so nothing
+// reloads it. A CSS module's class names change with the file, so every part
+// of the shell and of ui/ whose styles the deploy touched was drawn with none:
+// the tiles on You one under another with no gaps, their grid having no rule
+// (2027-01-02). So /app.js carries the name of the stylesheet it was built
+// with (vite.config.js#ownStyles), and before anything is drawn pageStyles
+// puts that one in the page in the other's place.
 
 const STYLE_FAILED = /Unable to preload CSS for (\S+)/
 const MODULE_FAILED = /(?:Failed to fetch dynamically imported module|error loading dynamically imported module): (\S+)/
@@ -54,6 +69,11 @@ export function moduleOf(error) {
 // A stylesheet that couldn't be had is not asked for again for this long.
 export const RETRY_AFTER_MS = 5000
 
+// How long the first drawing waits for the page's own stylesheet. It is nearly
+// always in the worker's cache already; past this the page is drawn as it is,
+// and restyled when it comes.
+export const PAGE_STYLES_MS = 4000
+
 const hrefOf = (link) => link.getAttribute('href') || ''
 
 // Is this link's stylesheet in the page? A link that failed has no sheet, or
@@ -67,7 +87,7 @@ function hasStyles(link) {
 }
 
 /**
- * One page's lazy files: `{ load, note, missing }`. `fetch` and `doc` are
+ * One page's files: `{ load, note, missing, page }`. `fetch` and `doc` are
  * the browser's unless a check passes its own.
  */
 export function chunkFiles({ fetch = (...args) => globalThis.fetch(...args), doc = () => globalThis.document, now = () => Date.now() } = {}) {
@@ -111,21 +131,21 @@ export function chunkFiles({ fetch = (...args) => globalThis.fetch(...args), doc
       else doc().head.appendChild(el)
     })
 
-  async function mendStyle(href) {
+  async function mendStyle(href, beside) {
     const links = linksOf(href)
     if (links.some(hasStyles)) return true
     if (!(await fetchAgain(href, /css/))) return false
-    const after = links[links.length - 1] || null
+    const after = links[links.length - 1] || beside || null
     // The second address is for a browser that still answers the first from
     // what it kept: the server reads the same file whatever the query.
     return (await link(href, after)) || (await link(`${href}?again=1`, after))
   }
 
-  function mend(href) {
+  function mend(href, beside) {
     let attempt = mending.get(href)
     if (!attempt) {
       if (now() - (gaveUp.get(href) ?? -Infinity) < RETRY_AFTER_MS) return Promise.resolve(false)
-      attempt = mendStyle(href)
+      attempt = mendStyle(href, beside)
         .catch(() => false)
         .then((ok) => {
           mending.delete(href)
@@ -182,7 +202,24 @@ export function chunkFiles({ fetch = (...args) => globalThis.fetch(...args), doc
     return broken.size ? mendAll().then(take) : take()
   }
 
-  return { load, note, missing: () => [...broken.keys()] }
+  /**
+   * The page's own stylesheet, as this build made it. Null when the page has
+   * it (or `href` is empty: the dev server), so nothing waits; else a promise
+   * of whether it is in now, which never rejects. It goes where the other
+   * build's was, under every lazy chunk's, and that one goes once it is in, so
+   * nothing on screen (the splash) is without styles meanwhile. Where it can't
+   * be had the page keeps what it came with.
+   */
+  function page(href) {
+    if (!href || linksOf(href).length) return null
+    const others = [...doc().querySelectorAll('link[rel="stylesheet"]')].filter((l) => hrefOf(l).startsWith('/assets/'))
+    return mend(href, others[others.length - 1]).then((ok) => {
+      if (ok) others.forEach((l) => l.remove())
+      return ok
+    })
+  }
+
+  return { load, note, missing: () => [...broken.keys()], page }
 }
 
 const files = chunkFiles()
@@ -192,3 +229,17 @@ if (typeof window !== 'undefined') window.addEventListener?.('vite:preloadError'
 
 /** Load a lazy chunk (a screen, a sheet) with its stylesheets: `() => import('./X.jsx')`. */
 export const loadChunk = (importer) => files.load(importer)
+
+// The build writes the name over this (vite.config.js#ownStyles); empty from
+// the dev server, whose styles come with the code.
+const OWN_STYLES = typeof __OWN_STYLES__ === 'undefined' ? '' : __OWN_STYLES__
+
+/**
+ * Before the first drawing: null when the page came with this build's
+ * stylesheet, which is nearly always, else a promise that settles once it is
+ * in, can't be had, or PAGE_STYLES_MS has gone.
+ */
+export function pageStyles() {
+  const coming = files.page(OWN_STYLES)
+  return coming && Promise.race([coming, new Promise((r) => setTimeout(r, PAGE_STYLES_MS))])
+}

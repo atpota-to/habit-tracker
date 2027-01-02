@@ -88,7 +88,9 @@ Gabarito and Rethink Sans with no font cache to fetch.
    `--mode kept` (it has it, and the browser kept a 404 for it until a
    `fetch()` asks past that; the harness intercepts requests, which turns
    the browser's own cache off, so the kept answer is played by the
-   server), `--times <n>` for only the first n. Build with the harness's
+   server), `--times <n>` for only the first n. `--page <older build>` answers
+   with that build's page under this one's code, as a worker taking over
+   between the two does. Build with the harness's
    settings, then point the run at it; `GET /__fault` lists what was asked
    for among the failing files. The VITE settings can't be read back off a
    build, so the run notes that they weren't checked.
