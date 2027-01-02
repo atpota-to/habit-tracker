@@ -2876,6 +2876,17 @@ Just you).
     a form's row, a note as a quote), with a public route as a line.
   - **A group**: "Group", `@handle`, and one tile, "Sign in to see this
     group." Nothing else about a group is public.
+  - **The feedback board** (D-61): "Feedback" and what it is for in the
+    panel; one white tile with its top four, each the votes under an arrow
+    beside its title and "Suggestion · Planned · 1 reply". Nobody is named.
+    With nothing to show, or when it can't be read, "Found a bug, or want
+    something the app doesn’t do? Say so here.", never that there is none.
+  - **A piece of feedback**: who sent it and the day; the tile has its kind's
+    emoji, "Bug · Under review", its title, the start of its text, and "3
+    votes · 2 replies". Title "… · Feedback". One a moderator hid gets the
+    app's own card.
+  - **The privacy policy, the terms, Contact and Create an account**: the
+    tagline in the panel, and a white tile with the page's heading and a line.
   - **A post the app composes** (and a `/s` link from before 2027-01-01):
     the kind's label, the title and the handle in the panel; the figure and its line in a white tile.
   - **Everything else**, and everything that isn't public: the app's own
@@ -4261,6 +4272,13 @@ accessibility, product and privacy, a first-time user) led to:
       `?ref=` and nothing else (the owner, the same day; `docs/OG.md`, "The
       links the app gives"). A pasted invite shows the app's own card.
     - **No Share button on a tracker's page** (plan P19.3).
+    - **Feedback's cards** (plan P19.6) are drawn over the harness's board
+      only: the real one has no feedback yet. What is finished is left off
+      the board's card, as off the page's Active, and a piece's card keeps
+      the kind's emoji for the three kinds the app offers, else a speech
+      bubble. All defaults.
+    - **The leaderboard keeps the app's card**: it names people, and only
+      someone signed in sees it.
     - **The index is nearly empty**, so most real cards will be the kind
       with no figure until it fills.
     - **iOS** gives the same links (iOS spec 06, 13).

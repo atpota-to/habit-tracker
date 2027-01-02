@@ -45,6 +45,13 @@ form and the Allow sheet each say so.
   they can't be reached the board says it didn't load. The privacy policy
   names them, since they see the address of whoever opens the board.
 
+A link to the board, or to one piece of feedback, shows a card of its own
+where it is pasted (`docs/OG.md`, D-44): the top four, or what the feedback
+says with its status and votes. `og/read.js` reads the same records by the
+same rules, on the server, so what a moderator hid is on neither; a card
+already drawn is kept up to an hour, and a service that showed one keeps its
+own copy.
+
 Nothing is kept on the device. A count you just moved is shown as moved for
 two minutes while the index catches up.
 
